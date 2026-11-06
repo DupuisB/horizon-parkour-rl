@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a and M4b are accepted. M5a is ready for user review. M5b and M6–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a and M4b are accepted. M5a is accepted. M5b and M6–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -62,7 +62,9 @@ Throughput declined at larger counts, and repeating larger worlds increased memo
 
 ### M5a — Deterministic course generation
 
-Ready for user review at `be354c4985198ef8ed8d4606c0661cd3f00e1d19`. Three level platform families generate complete v1 courses from explicit seeds and bounded parameters. Verification passed 48 correctness tests with Horizon enabled, including 3,000 seed and family combinations, byte-identical CLI exports across processes, and three physics smoke tests through the existing adapter. [Generator contract and exact verification evidence](GENERATION.md).
+The user accepted M5a at verified revision `100dbebc908612f9b32871261bed8c5822d0e1d6`, which records the evidence for implementation commit `be354c4985198ef8ed8d4606c0661cd3f00e1d19`. The three level platform families generate complete v1 courses from explicit seeds and bounded parameters. Plain verification passed 24 correctness tests, and Horizon verification passed 48 with three opt-in benchmarks skipped. The recorded checks include 3,000 seed and family combinations, byte-identical CLI exports, matching resource hashes, and three controlled-tick smoke routes with two goal landings and one intermediate landing. [Exact commands and results](GENERATION.md#verification).
+
+Generator validation establishes structural validity. The smoke routes provide physical evidence for those routes on the pinned Horizon build and prepared Minecraft 26.3 bundle. Wider physical reachability, sequence completion, fresh resource preparation, and other host platforms remain outside the accepted evidence.
 
 ### M5b — Reachability
 
