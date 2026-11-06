@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b awaits user acceptance. M3–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b is accepted. M3 is in validation. M4–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -24,6 +24,7 @@ On 2026-11-06, the user approved proceeding to M2b from M2a at `0090255db11d3506
 The focused test matched the baseline's zero-based tick-63 position exactly at `(0.5, 64.49520087700593, 19.449894318810372)`. The four jumps landed at ticks 23, 37, 51 and 65. The M2a report recorded explicit failures with the resource variable unset and with the movement table omitted. The evidence covers one static platform and the existing resource bundle. Fresh resource preparation, other host platforms, course loading and episode reset were outside the M2a verification. The Horizon reference was clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. See the [integration guide](HORIZON_INTEGRATION.md).
 
 ### M2b — Single-agent parkour environment
+The user accepted M2b on 2026-11-06 at implementation commit `589cfa750d70d9c0b23e18fd6165c6a670e64345`, based on the previously reported evidence and limitations below.
 
 The environment loads M1 fixture geometry into Horizon, exposes reset and one-tick step, and reports grounded landing success, fall failure or time-limit truncation. On the original two-platform gap, the scripted player jumps at episode tick 9 and lands on cobblestone at tick 20. With the jump omitted, the player falls below the configured Y = 60 threshold on tick 21. Both trajectories replay identically after reset. See the [action, observation and outcome rules](ENVIRONMENT.md).
 
