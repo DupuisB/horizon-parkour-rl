@@ -42,3 +42,47 @@ Every generated course passes v1 validation, which checks the version and identi
 ## Reachability
 
 Structural validation describes the geometry and clearances. The physics smoke tests exercise selected generated routes on pinned Horizon resources. M5b must establish which parameter combinations admit reproducible start-to-goal trajectories, including diagonal steering, takeoff timing, and successive landings. That work needs an explicit success criterion and a way to report or exclude configurations where the reachability check fails.
+
+## Verification
+
+The implementation at `be354c4985198ef8ed8d4606c0661cd3f00e1d19` passed the checks below on x86-64 Linux/WSL2 with Rust 1.99.1, the Zig 0.14.1 C compiler wrapper, and the prepared Minecraft Java 26.3 bundle. [Resource provenance](HORIZON_INTEGRATION.md#resources-and-commands).
+
+```bash
+export HORIZON_RESOURCES=/mnt/c/Users/benyo/AppData/Roaming/horizon-launcher/versions/v0.2.50/.local/horizon-client/26.3
+unset DISPLAY WAYLAND_DISPLAY
+./scripts/setup.sh
+./scripts/verify.sh
+./scripts/verify.sh --horizon
+cargo test --locked --test generator -- --nocapture
+cargo test --locked --features horizon --test parkour_environment generated:: -- --nocapture
+out=$(mktemp -d)
+cargo run --locked --bin generate-course -- --seed 12345 --family diagonal --output "$out/course.json"
+cargo run --locked --bin generate-course -- --seed 12345 --family diagonal --output "$out/repeat.json"
+cmp "$out/course.json" "$out/repeat.json"
+sha256sum "$out/course.json"
+(cd "$HORIZON_RESOURCES" && sha256sum -c /home/ben/experiments/horizon-rl-baseline/resource-hashes.txt)
+taskset -c 0 ./scripts/benchmark.sh 1 1
+git -C ../horizon rev-parse HEAD
+git -C ../horizon status --short
+git diff --check
+```
+
+Setup passed the C compile and link probe. Plain verification passed 24 correctness tests. Horizon verification passed 48 correctness tests and skipped three opt-in release benchmarks. Both modes passed the tooling failure-path checks. All six resource hashes matched, the reference executable passed its 64-tick movement and replay smoke checks, and the reference Horizon checkout was clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. The M4b benchmark matrix and standalone vanilla parity checks were outside the M5a run.
+
+The six focused generator tests passed. The structural sweep used seeds 0 through 999 with each default family configuration, yielding 3,000 valid courses and the distinct block-coordinate layouts below. The tests reconstruct rectangles from occupied rows and check their dimensions, materials, count, gap and lateral ranges, spawn support, and goal. Other cases cover the two-block minimum, the 384-block maximum, rejected configurations, and JSON round trips. Two independent CLI processes per family produced matching bytes and files readable with `Course::load`. The standalone diagonal CLI comparison passed with SHA-256 `5b041f62b44646ef1e44ce50820c80186056ee6740c858e12011fafebaa023a4`.
+
+| Default family | Seeds | Distinct block-coordinate layouts |
+| --- | ---: | ---: |
+| Straight | 1,000 | 241 |
+| Diagonal | 1,000 | 633 |
+| Sequence | 1,000 | 1,000 |
+
+All three focused Horizon tests passed. They loaded generated courses through the v1 JSON reader and the environment adapter, using 2 × 2 platforms and two empty Z rows at each gap.
+
+| Family and seed | Controlled-tick result |
+| --- | --- |
+| Straight, 12345 | Goal landing on tick 20 and exact trace replay after reset. The script without a jump fell below Y = 60 on tick 21. |
+| Diagonal, 78 | With X displacement +1, the steered jump landed on the goal block `(1, 63, 5)` on tick 20. |
+| Sequence, 19 | On a four-platform course with zero lateral displacement, the first jump landed on the intermediate block `(0, 63, 5)` on tick 20. |
+
+During development, the focused Horizon command first failed to compile with E0583 because the integration test module path was implicit. After the path was corrected, it exited 101 on a sequence assertion that expected support at Z = 4. The native tick reported Z = 5, also on the intended platform. The test now checks both valid support rows. The final suite passed. Physics evidence covers those three courses and the prepared bundle. It establishes two goal landings and one intermediate landing, with broader reachability still open.

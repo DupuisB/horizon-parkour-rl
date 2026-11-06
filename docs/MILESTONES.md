@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a and M4b are accepted. M5–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a and M4b are accepted. M5a is ready for user review. M5b and M6–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -59,7 +59,14 @@ The recorded Horizon verification suite passed all 39 correctness tests, includi
 Throughput declined at larger counts, and repeating larger worlds increased memory use and initialization time. If a native Horizon tick fails, the batch can be partially advanced and returns its completed prefix. Recovery from an induced native error was outside the reported checks. Vanilla local-player wall contact and sprint parity remains unresolved. [API contract](ENVIRONMENT.md#synchronous-batch-stepping), [M3 parity evidence](PHYSICS_VALIDATION.md#vanilla-evidence).
 
 ## M5 — Procedural parkour generation
-Objective: generate reproducible courses. Depends on M1 and M3. Deliverables: seed and difficulty controls, validity checks. Non-goals: optimal course difficulty or training curriculum. Acceptance: same seed/config yields same valid course; failure cases are explicit. Verification to implement: seeded fixtures and validation tests. Evidence: seeds, configurations and results.
+
+### M5a — Deterministic course generation
+
+Ready for user review at `be354c4985198ef8ed8d4606c0661cd3f00e1d19`. Three level platform families generate complete v1 courses from explicit seeds and bounded parameters. Verification passed 48 correctness tests with Horizon enabled, including 3,000 seed and family combinations, byte-identical CLI exports across processes, and three physics smoke tests through the existing adapter. [Generator contract and exact verification evidence](GENERATION.md).
+
+### M5b — Reachability
+
+Planned. Establish reproducible start-to-goal trajectories for defined parameter combinations and report reachability failures against an explicit success criterion. [Reachability scope](GENERATION.md#reachability).
 
 ## M6 — Reinforcement learning integration
 Objective: connect the environment to an initial training experiment. Depends on M4 and M5. Deliverables: Python interface, observations, actions and rewards. Non-goals: choosing an extensive training architecture in advance. Acceptance: a reproducible small experiment runs with documented interfaces. Verification to implement: binding contract and experiment smoke tests. Evidence: commands, configuration and outputs.
