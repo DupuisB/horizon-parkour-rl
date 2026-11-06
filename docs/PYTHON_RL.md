@@ -48,6 +48,11 @@ finally:
 
 Pass v1 course JSON text. Construction validates the course and spawn through Rust. If `resources` is omitted, the constructor loads a bundle from `HORIZON_RESOURCES`. Share one `Resources` instance across environments to reuse the prepared tables. The extension uses one calling thread. The episode defaults are 200 ticks and fall threshold Y = −64. Limits are shared across the slots in a batch.
 
+`ParkourBatch(..., track_position=True)` includes a float64 `position` array
+of feet coordinates in reset and step info. Rows follow slot order and
+retain the last coordinates of inactive slots. Before reset they contain
+NaN. The policy observation and the default info contract are unchanged.
+
 Reset is required before the first step and after every terminal or truncated episode. An explicit nonnegative integer seed initializes Gymnasium's RNG in the single environment and initializes the native world RNG with that seed's low 64 bits interpreted as a signed integer. A batch seeds slot `i` from `seed + i`, including in a partial reset. `seed=None` replays the current world seed, initially 42 in each slot. Course spawn is fixed. The policy and action-space RNGs are independently seeded by their callers.
 
 Batch outputs always have one row per slot in construction order. Use a boolean `mask` of length `num_envs` to reset selected slots and an `active` mask of the same shape to step selected slots. Omitting either mask selects every slot. Supply a full `(num_envs, action_width)` action array even with a mask. Skipped rows retain their last observation and outcome flags and return zero reward. An unreset row has a zero observation and `needs_reset` status. Batch info includes arrays of completed `tick` counts, `status` and, on step, a `stepped` mask. Single info contains scalar `tick` and `status`. Returned arrays are independent snapshots.

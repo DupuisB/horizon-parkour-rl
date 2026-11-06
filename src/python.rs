@@ -51,7 +51,13 @@ self_cell!(
 
 type Action = (u8, u8, u8, u8, u8);
 const YAW_CHOICES: usize = 7;
-type Frames = (Py<PyBytes>, Vec<f64>, Vec<u8>, Vec<u32>);
+type Frames = (
+    Py<PyBytes>,
+    Vec<f64>,
+    Vec<u8>,
+    Vec<u32>,
+    Option<Py<PyBytes>>,
+);
 
 #[pyclass(unsendable, module = "horizon_parkour._native")]
 struct NativeBatch {
@@ -59,6 +65,7 @@ struct NativeBatch {
     courses: Vec<Course>,
     max_ticks: u32,
     headings: Vec<[f32; 5]>,
+    track_position: bool,
 }
 
 fn action(keys: Action, headings: &[f32; 5]) -> PyResult<PlayerAction> {
@@ -110,6 +117,9 @@ impl NativeBatch {
         let mut rewards = Vec::with_capacity(count);
         let mut statuses = Vec::with_capacity(count);
         let mut ticks = Vec::with_capacity(count);
+        let mut positions = self
+            .track_position
+            .then(|| Vec::with_capacity(count * size_of::<[f64; 3]>()));
         for (id, result) in ids.zip(results) {
             observation::encode(
                 result.observation,
@@ -120,8 +130,23 @@ impl NativeBatch {
             rewards.push(result.reward);
             statuses.push(status_code(result.status));
             ticks.push(result.observation.tick);
+            if let Some(positions) = &mut positions {
+                positions.extend(
+                    result
+                        .observation
+                        .position
+                        .into_iter()
+                        .flat_map(f64::to_le_bytes),
+                );
+            }
         }
-        (PyBytes::new(py, &bytes).unbind(), rewards, statuses, ticks)
+        (
+            PyBytes::new(py, &bytes).unbind(),
+            rewards,
+            statuses,
+            ticks,
+            positions.map(|bytes| PyBytes::new(py, &bytes).unbind()),
+        )
     }
 }
 
@@ -133,6 +158,7 @@ impl NativeBatch {
         definitions: Vec<String>,
         max_ticks: u32,
         fall_below_y: f64,
+        track_position: bool,
     ) -> PyResult<Self> {
         let config = EpisodeConfig {
             max_ticks,
@@ -164,6 +190,7 @@ impl NativeBatch {
             headings,
             courses,
             max_ticks,
+            track_position,
         })
     }
 
@@ -253,9 +280,14 @@ mod tests {
             let root = std::env::var_os("HORIZON_RESOURCES").expect("set HORIZON_RESOURCES");
             let resources = Py::new(py, Resources::new(root.into()).unwrap()).unwrap();
             let flat = include_str!("../fixtures/courses/flat-platform.json");
-            let mut batch =
-                NativeBatch::new(resources.borrow(py), vec![flat.to_string(); 4], 40, 60.0)
-                    .unwrap();
+            let mut batch = NativeBatch::new(
+                resources.borrow(py),
+                vec![flat.to_string(); 4],
+                40,
+                60.0,
+                true,
+            )
+            .unwrap();
             batch
                 .set
                 .with_dependent_mut(|_, set| set.clear_player_attributes_for_test(2));
@@ -278,16 +310,20 @@ mod tests {
             assert!(message.contains("Horizon: stepping episode at tick 1"));
             assert!(message.contains("missing movement attribute"), "{message}");
             assert_eq!(args.get_item(1).unwrap().extract::<usize>().unwrap(), 2);
-            let (_, rewards, statuses, ticks) =
+            let (_, rewards, statuses, ticks, positions) =
                 args.get_item(2).unwrap().extract::<Frames>().unwrap();
             assert_eq!(rewards, [0.0]);
             assert_eq!(statuses, [0]);
             assert_eq!(ticks, [1]);
+            assert_eq!(
+                positions.unwrap().bind(py).as_bytes().len(),
+                size_of::<[f64; 3]>()
+            );
 
             let rejection = batch.step(py, vec![forward_sprint; 4]).unwrap_err();
             assert!(rejection.is_instance_of::<PyValueError>(py));
             assert!(rejection.to_string().contains("PhysicsError"));
-            let (_, _, _, ticks) = batch
+            let (_, _, _, ticks, _) = batch
                 .step(
                     py,
                     vec![forward_sprint, forward_sprint, None, forward_sprint],
@@ -295,7 +331,7 @@ mod tests {
                 .unwrap();
             assert_eq!(ticks, [2, 1, 1]);
             batch.reset(py, vec![(2, None)]).unwrap();
-            let (_, _, _, ticks) = batch
+            let (_, _, _, ticks, _) = batch
                 .step(py, vec![None, None, forward_sprint, None])
                 .unwrap();
             assert_eq!(ticks, [1]);

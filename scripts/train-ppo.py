@@ -171,9 +171,14 @@ def train(args, config, courses, resource_dir, resources):
         "action_version": config["action_version"], "segment_seed": seed,
         "start_step": start, "stop_at": target,
     })
+    if config.get("approach_reward_scale", 0.0) != 0:
+        metadata["reward"] = "native_sparse_v1+discounted_approach_v1"
     if args.resume:
         prior = read_json(args.resume / "config.json")
-        if any(prior[key] != value for key, value in config.items() if key != "total_timesteps"):
+        prior_settings = {"approach_reward_scale": 0.0, **prior}
+        settings = {"approach_reward_scale": 0.0, **config}
+        del prior_settings["total_timesteps"], settings["total_timesteps"]
+        if prior_settings != settings:
             raise ValueError("resume must use the same configuration except for the total timestep budget")
         original = read_json(args.resume / "provenance.json")
         for key in ("project_commit", "working_tree_dirty", "observation_version", "resource_sha256"):

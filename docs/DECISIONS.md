@@ -54,3 +54,22 @@ input headings at native precision. The options depend only on course geometry
 and the spawn pose and share the M5b1 angle calculation. This keeps the action
 space compatible with categorical PPO, while limiting yaw to seven choices.
 [Policy action specification](PYTHON_RL.md#policy-action-v2).
+
+## Optional approach potential — implemented in M6a3
+
+Keep the native reward and outcome as the evaluation reference. The PPO
+configuration can add a discounted potential difference using exact feet
+coordinates from batch info. The launch direction points horizontally from
+spawn toward the nearest point of the goal footprint. The first gap in the
+level runway along this ray sets the distance scale. Let `d(s)` be the
+projection of horizontal displacement from spawn onto that direction, and
+`L` the distance from spawn to the edge. Then `p(s) = clip(d(s)/L, 0, 1)`
+and the potential is `Φ(s) = α p(s)`. The PPO reward is
+`native_reward + gamma * next_potential - current_potential`. The spawn,
+terminated states, and truncated states have zero potential. The
+configuration key `approach_reward_scale` defaults to zero. M6a3 uses
+α = 0.10 and PPO's existing γ = 0.99. A shaping term is bounded in
+absolute value by α. The complete discounted shaping sum telescopes to
+zero from spawn, even for oscillations. SB3 still bootstraps from the
+terminal observation at a timeout, as it did in M6a2. The telescoping
+identity applies to rewards returned by the environment.

@@ -49,7 +49,10 @@ def _world_seed(seed):
 class ParkourBatch:
     """Fixed slots with explicit resets and one native masked batch call per step."""
 
-    def __init__(self, courses, *, resources=None, max_ticks=200, fall_below_y=-64.0, action_version=1):
+    def __init__(
+        self, courses, *, resources=None, max_ticks=200, fall_below_y=-64.0,
+        action_version=1, track_position=False,
+    ):
         if isinstance(courses, str):
             raise TypeError("courses must be an iterable of v1 course JSON strings")
         definitions = list(courses)
@@ -70,8 +73,9 @@ class ParkourBatch:
         )
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
         self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
-        self._native = _native.NativeBatch(resources, definitions, max_ticks, fall_below_y)
+        self._native = _native.NativeBatch(resources, definitions, max_ticks, fall_below_y, track_position)
         self._observations = np.zeros((self.num_envs, OBSERVATION_WIDTH), np.float32)
+        self._positions = np.full((self.num_envs, 3), np.nan) if track_position else None
         self._status = np.full(self.num_envs, 6, np.uint8)
         self._ticks = np.zeros(self.num_envs, np.uint32)
 
@@ -86,14 +90,19 @@ class ParkourBatch:
         return mask
 
     def _update(self, ids, frames):
-        data, rewards, statuses, ticks = frames
+        data, rewards, statuses, ticks, positions = frames
         self._observations[ids] = np.frombuffer(data, dtype="<f4").reshape(-1, OBSERVATION_WIDTH)
+        if self._positions is not None:
+            self._positions[ids] = np.frombuffer(positions, dtype="<f8").reshape(-1, 3)
         self._status[ids] = np.frombuffer(statuses, dtype=np.uint8)
         self._ticks[ids] = ticks
         return rewards
 
     def _info(self):
-        return {"status": _STATUS[self._status], "tick": self._ticks.copy()}
+        info = {"status": _STATUS[self._status], "tick": self._ticks.copy()}
+        if self._positions is not None:
+            info["position"] = self._positions.copy()
+        return info
 
     def reset(self, *, seed=None, mask=None):
         """Reset the selected slots. An explicit seed initializes slot i with seed + i."""
