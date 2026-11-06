@@ -1,0 +1,872 @@
+{
+  "aggregate_ticks_per_second": [
+    202161.408508788,
+    188747.11505186712
+  ],
+  "benchmark": "m5b2-v1",
+  "episode_config": {
+    "fall_below_y": 60.0,
+    "max_ticks": 40
+  },
+  "horizon_revision": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
+  "manifest_sha256": "98b96ca0a644becd5dc168f5dab323abcf2c78824ed0966a6c63be2c7436350c",
+  "minecraft_version": "26.3",
+  "project_commit": "867c8a3f04a4a733427bbf6121e11e70b36f4fff",
+  "replay_identical": true,
+  "results": {
+    "evaluation": {
+      "inactive": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 6
+            },
+            "episodes": 6,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 240,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 4
+            },
+            "episodes": 4,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 160,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 7
+            },
+            "episodes": 7,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 280,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 3
+            },
+            "episodes": 3,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 120,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 0,
+            "success": 0,
+            "truncation": 20
+          },
+          "episodes": 20,
+          "mean_episode_length": 40.0,
+          "mean_return": 0.0,
+          "physics_ticks": 800,
+          "rates": {
+            "failure": 0.0,
+            "success": 0.0,
+            "truncation": 1.0
+          }
+        },
+        "step_seconds": [
+          0.003811729,
+          0.003723951
+        ],
+        "ticks_per_second": [
+          209878.50920146736,
+          214825.59786635215
+        ],
+        "trace_sha256": "5fb72a0d5783dd4d96814a8a433e7782363749d52780ca94bb0483631a86932c"
+      },
+      "random": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 1,
+              "success": 0,
+              "truncation": 5
+            },
+            "episodes": 6,
+            "mean_episode_length": 36.666666666666664,
+            "mean_return": -0.16666666666666666,
+            "physics_ticks": 220,
+            "rates": {
+              "failure": 0.16666666666666666,
+              "success": 0.0,
+              "truncation": 0.8333333333333334
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 2,
+              "success": 0,
+              "truncation": 2
+            },
+            "episodes": 4,
+            "mean_episode_length": 33.75,
+            "mean_return": -0.5,
+            "physics_ticks": 135,
+            "rates": {
+              "failure": 0.5,
+              "success": 0.0,
+              "truncation": 0.5
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 4,
+              "success": 0,
+              "truncation": 3
+            },
+            "episodes": 7,
+            "mean_episode_length": 31.714285714285715,
+            "mean_return": -0.5714285714285714,
+            "physics_ticks": 222,
+            "rates": {
+              "failure": 0.5714285714285714,
+              "success": 0.0,
+              "truncation": 0.42857142857142855
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 2,
+              "success": 0,
+              "truncation": 1
+            },
+            "episodes": 3,
+            "mean_episode_length": 37.0,
+            "mean_return": -0.6666666666666666,
+            "physics_ticks": 111,
+            "rates": {
+              "failure": 0.6666666666666666,
+              "success": 0.0,
+              "truncation": 0.3333333333333333
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 9,
+            "success": 0,
+            "truncation": 11
+          },
+          "episodes": 20,
+          "mean_episode_length": 34.4,
+          "mean_return": -0.45,
+          "physics_ticks": 688,
+          "rates": {
+            "failure": 0.45,
+            "success": 0.0,
+            "truncation": 0.55
+          }
+        },
+        "step_seconds": [
+          0.005567243,
+          0.004095258
+        ],
+        "ticks_per_second": [
+          123580.01976921072,
+          167999.1834458293
+        ],
+        "trace_sha256": "4297dda1b93234491c95a91fe601c354db177e42d22bef1d01bd364ab60a8c4f"
+      },
+      "scripted": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 6,
+              "success": 0,
+              "truncation": 0
+            },
+            "episodes": 6,
+            "mean_episode_length": 27.666666666666668,
+            "mean_return": -1.0,
+            "physics_ticks": 166,
+            "rates": {
+              "failure": 1.0,
+              "success": 0.0,
+              "truncation": 0.0
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 2,
+              "success": 2,
+              "truncation": 0
+            },
+            "episodes": 4,
+            "mean_episode_length": 22.0,
+            "mean_return": 0.0,
+            "physics_ticks": 88,
+            "rates": {
+              "failure": 0.5,
+              "success": 0.5,
+              "truncation": 0.0
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 7,
+              "success": 0,
+              "truncation": 0
+            },
+            "episodes": 7,
+            "mean_episode_length": 27.571428571428573,
+            "mean_return": -1.0,
+            "physics_ticks": 193,
+            "rates": {
+              "failure": 1.0,
+              "success": 0.0,
+              "truncation": 0.0
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 3,
+              "success": 0,
+              "truncation": 0
+            },
+            "episodes": 3,
+            "mean_episode_length": 27.666666666666668,
+            "mean_return": -1.0,
+            "physics_ticks": 83,
+            "rates": {
+              "failure": 1.0,
+              "success": 0.0,
+              "truncation": 0.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 18,
+            "success": 2,
+            "truncation": 0
+          },
+          "episodes": 20,
+          "mean_episode_length": 26.5,
+          "mean_return": -0.8,
+          "physics_ticks": 530,
+          "rates": {
+            "failure": 0.9,
+            "success": 0.1,
+            "truncation": 0.0
+          }
+        },
+        "step_seconds": [
+          0.002664716,
+          0.004357878
+        ],
+        "ticks_per_second": [
+          198895.49205243637,
+          121618.82457471274
+        ],
+        "trace_sha256": "6133676b89a81036b1d12e33437a27a07c8c0c37e3ab70603df78e185d8180d4"
+      }
+    },
+    "training": {
+      "inactive": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 48
+            },
+            "episodes": 48,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 1920,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 32
+            },
+            "episodes": 32,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 1280,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 56
+            },
+            "episodes": 56,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 2240,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 24
+            },
+            "episodes": 24,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 960,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 0,
+            "success": 0,
+            "truncation": 160
+          },
+          "episodes": 160,
+          "mean_episode_length": 40.0,
+          "mean_return": 0.0,
+          "physics_ticks": 6400,
+          "rates": {
+            "failure": 0.0,
+            "success": 0.0,
+            "truncation": 1.0
+          }
+        },
+        "step_seconds": [
+          0.026239305,
+          0.029151811
+        ],
+        "ticks_per_second": [
+          243908.8992639096,
+          219540.39150432197
+        ],
+        "trace_sha256": "6c138c3640250b0a8c43fc1986048d3b8831492c1857cf677ec2679446d5b72d"
+      },
+      "random": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 19,
+              "success": 1,
+              "truncation": 28
+            },
+            "episodes": 48,
+            "mean_episode_length": 35.75,
+            "mean_return": -0.375,
+            "physics_ticks": 1716,
+            "rates": {
+              "failure": 0.3958333333333333,
+              "success": 0.020833333333333332,
+              "truncation": 0.5833333333333334
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 10,
+              "success": 0,
+              "truncation": 22
+            },
+            "episodes": 32,
+            "mean_episode_length": 37.21875,
+            "mean_return": -0.3125,
+            "physics_ticks": 1191,
+            "rates": {
+              "failure": 0.3125,
+              "success": 0.0,
+              "truncation": 0.6875
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 29,
+              "success": 0,
+              "truncation": 27
+            },
+            "episodes": 56,
+            "mean_episode_length": 35.30357142857143,
+            "mean_return": -0.5178571428571429,
+            "physics_ticks": 1977,
+            "rates": {
+              "failure": 0.5178571428571429,
+              "success": 0.0,
+              "truncation": 0.48214285714285715
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 8,
+              "success": 0,
+              "truncation": 16
+            },
+            "episodes": 24,
+            "mean_episode_length": 37.291666666666664,
+            "mean_return": -0.3333333333333333,
+            "physics_ticks": 895,
+            "rates": {
+              "failure": 0.3333333333333333,
+              "success": 0.0,
+              "truncation": 0.6666666666666666
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 66,
+            "success": 1,
+            "truncation": 93
+          },
+          "episodes": 160,
+          "mean_episode_length": 36.11875,
+          "mean_return": -0.40625,
+          "physics_ticks": 5779,
+          "rates": {
+            "failure": 0.4125,
+            "success": 0.00625,
+            "truncation": 0.58125
+          }
+        },
+        "step_seconds": [
+          0.031334685,
+          0.034757134
+        ],
+        "ticks_per_second": [
+          184428.2142935217,
+          166268.0242853165
+        ],
+        "trace_sha256": "6d341c62d5bb2e0043a81f735e4a655bc59851d5059f0bbf6440e05ad41f6b5b"
+      },
+      "scripted": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 36,
+              "success": 10,
+              "truncation": 2
+            },
+            "episodes": 48,
+            "mean_episode_length": 24.6875,
+            "mean_return": -0.5416666666666666,
+            "physics_ticks": 1185,
+            "rates": {
+              "failure": 0.75,
+              "success": 0.20833333333333334,
+              "truncation": 0.041666666666666664
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 15,
+              "success": 12,
+              "truncation": 5
+            },
+            "episodes": 32,
+            "mean_episode_length": 26.25,
+            "mean_return": -0.09375,
+            "physics_ticks": 840,
+            "rates": {
+              "failure": 0.46875,
+              "success": 0.375,
+              "truncation": 0.15625
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 54,
+              "success": 2,
+              "truncation": 0
+            },
+            "episodes": 56,
+            "mean_episode_length": 24.821428571428573,
+            "mean_return": -0.9285714285714286,
+            "physics_ticks": 1390,
+            "rates": {
+              "failure": 0.9642857142857143,
+              "success": 0.03571428571428571,
+              "truncation": 0.0
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 22,
+              "success": 2,
+              "truncation": 0
+            },
+            "episodes": 24,
+            "mean_episode_length": 25.791666666666668,
+            "mean_return": -0.8333333333333334,
+            "physics_ticks": 619,
+            "rates": {
+              "failure": 0.9166666666666666,
+              "success": 0.08333333333333333,
+              "truncation": 0.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 127,
+            "success": 26,
+            "truncation": 7
+          },
+          "episodes": 160,
+          "mean_episode_length": 25.2125,
+          "mean_return": -0.63125,
+          "physics_ticks": 4034,
+          "rates": {
+            "failure": 0.79375,
+            "success": 0.1625,
+            "truncation": 0.04375
+          }
+        },
+        "step_seconds": [
+          0.018169844,
+          0.01948315
+        ],
+        "ticks_per_second": [
+          222016.21543916393,
+          207050.7079194073
+        ],
+        "trace_sha256": "0a812094cac6311e037f4f3c8844181a34293822324ca1f47cff92fe8261fee5"
+      }
+    },
+    "validation": {
+      "inactive": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 6
+            },
+            "episodes": 6,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 240,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 4
+            },
+            "episodes": 4,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 160,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 7
+            },
+            "episodes": 7,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 280,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 3
+            },
+            "episodes": 3,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 120,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 0,
+            "success": 0,
+            "truncation": 20
+          },
+          "episodes": 20,
+          "mean_episode_length": 40.0,
+          "mean_return": 0.0,
+          "physics_ticks": 800,
+          "rates": {
+            "failure": 0.0,
+            "success": 0.0,
+            "truncation": 1.0
+          }
+        },
+        "step_seconds": [
+          0.003821594,
+          0.003775659
+        ],
+        "ticks_per_second": [
+          209336.73226407618,
+          211883.54138972826
+        ],
+        "trace_sha256": "927c4ad1d476bb772c62dadb7e1887e53baf61a49957fd1ca4948e9522c0816d"
+      },
+      "random": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 2,
+              "success": 0,
+              "truncation": 4
+            },
+            "episodes": 6,
+            "mean_episode_length": 36.5,
+            "mean_return": -0.3333333333333333,
+            "physics_ticks": 219,
+            "rates": {
+              "failure": 0.3333333333333333,
+              "success": 0.0,
+              "truncation": 0.6666666666666666
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 1,
+              "success": 0,
+              "truncation": 3
+            },
+            "episodes": 4,
+            "mean_episode_length": 35.0,
+            "mean_return": -0.25,
+            "physics_ticks": 140,
+            "rates": {
+              "failure": 0.25,
+              "success": 0.0,
+              "truncation": 0.75
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 3,
+              "success": 0,
+              "truncation": 4
+            },
+            "episodes": 7,
+            "mean_episode_length": 32.0,
+            "mean_return": -0.42857142857142855,
+            "physics_ticks": 224,
+            "rates": {
+              "failure": 0.42857142857142855,
+              "success": 0.0,
+              "truncation": 0.5714285714285714
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 0,
+              "success": 0,
+              "truncation": 3
+            },
+            "episodes": 3,
+            "mean_episode_length": 40.0,
+            "mean_return": 0.0,
+            "physics_ticks": 120,
+            "rates": {
+              "failure": 0.0,
+              "success": 0.0,
+              "truncation": 1.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 6,
+            "success": 0,
+            "truncation": 14
+          },
+          "episodes": 20,
+          "mean_episode_length": 35.15,
+          "mean_return": -0.3,
+          "physics_ticks": 703,
+          "rates": {
+            "failure": 0.3,
+            "success": 0.0,
+            "truncation": 0.7
+          }
+        },
+        "step_seconds": [
+          0.005716727,
+          0.004614501
+        ],
+        "ticks_per_second": [
+          122972.4630894566,
+          152345.83327644743
+        ],
+        "trace_sha256": "13f4f4662d5a32dde55c03b72279a5c7dcd792a4c89a41716eedbe25b6c6856a"
+      },
+      "scripted": {
+        "by_category": {
+          "basic_diagonal": {
+            "counts": {
+              "failure": 5,
+              "success": 1,
+              "truncation": 0
+            },
+            "episodes": 6,
+            "mean_episode_length": 22.166666666666668,
+            "mean_return": -0.6666666666666666,
+            "physics_ticks": 133,
+            "rates": {
+              "failure": 0.8333333333333334,
+              "success": 0.16666666666666666,
+              "truncation": 0.0
+            }
+          },
+          "basic_straight": {
+            "counts": {
+              "failure": 3,
+              "success": 1,
+              "truncation": 0
+            },
+            "episodes": 4,
+            "mean_episode_length": 21.25,
+            "mean_return": -0.5,
+            "physics_ticks": 85,
+            "rates": {
+              "failure": 0.75,
+              "success": 0.25,
+              "truncation": 0.0
+            }
+          },
+          "extended_diagonal": {
+            "counts": {
+              "failure": 7,
+              "success": 0,
+              "truncation": 0
+            },
+            "episodes": 7,
+            "mean_episode_length": 20.857142857142858,
+            "mean_return": -1.0,
+            "physics_ticks": 146,
+            "rates": {
+              "failure": 1.0,
+              "success": 0.0,
+              "truncation": 0.0
+            }
+          },
+          "long_straight": {
+            "counts": {
+              "failure": 3,
+              "success": 0,
+              "truncation": 0
+            },
+            "episodes": 3,
+            "mean_episode_length": 29.333333333333332,
+            "mean_return": -1.0,
+            "physics_ticks": 88,
+            "rates": {
+              "failure": 1.0,
+              "success": 0.0,
+              "truncation": 0.0
+            }
+          }
+        },
+        "overall": {
+          "counts": {
+            "failure": 18,
+            "success": 2,
+            "truncation": 0
+          },
+          "episodes": 20,
+          "mean_episode_length": 22.6,
+          "mean_return": -0.8,
+          "physics_ticks": 452,
+          "rates": {
+            "failure": 0.9,
+            "success": 0.1,
+            "truncation": 0.0
+          }
+        },
+        "step_seconds": [
+          0.002525064,
+          0.002987988
+        ],
+        "ticks_per_second": [
+          179005.36382444168,
+          151272.36120091513
+        ],
+        "trace_sha256": "afdba711dd66227689f06019f980a0d7319e1a63480562bde94fc2c22b50a7b9"
+      }
+    }
+  },
+  "runtime": {
+    "affinity": [
+      0
+    ],
+    "gymnasium": "1.2.3",
+    "numpy": "2.4.2",
+    "platform": "Linux-6.18.33.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "python": "3.12.14"
+  },
+  "schema": 1,
+  "seed": 20261106
+}

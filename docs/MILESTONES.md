@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 is ready for user review. Further M6 work and M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -78,6 +78,12 @@ The frozen benchmark includes only witnessed-reachable layouts and contains 160 
 
 ## M6 — Reinforcement learning integration
 Objective: connect the environment to an initial training experiment. Depends on M4 and M5. Deliverables: Python interface, observations, actions and rewards. Non-goals: choosing an extensive training architecture in advance. Acceptance: a reproducible small experiment runs with documented interfaces. Verification to implement: binding contract and experiment smoke tests. Evidence: commands, configuration and outputs.
+
+### M6a1 — RL interface and baseline evaluation
+
+Ready for user review. The Python interface at `f1488518a4d149fb1f12fe0d8f97a275e97816e2` wraps the pinned Horizon tick in a single-agent Gymnasium environment and an explicit synchronous batch API. It uses 421 float32 features, four discrete keyboard controls and one controlled tick per applied action. The pinned setup and cross-language tests cover seeded resets, action and observation ordering, native outcome parity, atomic input rejection and partial native batch errors. [Setup and interface](PYTHON_RL.md).
+
+The evaluator at `867c8a3f04a4a733427bbf6121e11e70b36f4fff` ran three fixed policies on the unmodified M5b2-v1 splits. On evaluation courses, the scripted policy landed two of 20 jumps, the seeded random policy landed zero and the inactive policy truncated all 20. All nine trace hashes reproduced in a separate process. Plain and Horizon verification passed 24 and 59 Rust correctness tests, respectively. Python verification passed six Python tests and a native fault test. [Results, limitations and exact verification commands](M6A1_BASELINES.md).
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.

@@ -18,7 +18,7 @@ export HORIZON_RESOURCES=/absolute/path/to/prepared/26.3
 ./scripts/verify-python.sh
 ```
 
-`uv.lock` pins all Python dependencies, including Gymnasium 1.2.3, NumPy 2.4.2 and maturin 1.12.6. `Cargo.lock` pins PyO3 0.28.2, self_cell 1.3.0 and Horizon. Rebuild the editable extension after Rust changes. The Python verification script checks the Python Cargo feature, induces a native tick error in a Rust test and runs Python tests against a separate Rust trace executable. The frozen-benchmark baseline evaluation is opt-in.
+`uv.lock` pins all Python dependencies, including Gymnasium 1.2.3, NumPy 2.4.2 and maturin 1.12.6. `Cargo.lock` pins PyO3 0.28.2, self_cell 1.3.0 and Horizon. Rebuild the editable extension after Rust changes. The Python verification script checks the Python Cargo feature, induces a native tick error in a Rust test and runs Python tests against a separate Rust trace executable. The frozen-benchmark baseline evaluation is opt-in. [Evaluation commands and results](M6A1_BASELINES.md).
 
 ## Construction and stepping
 
