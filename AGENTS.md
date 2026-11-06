@@ -9,3 +9,4 @@ Build a reproducible parkour research environment using Horizon's controlled phy
 - Before reporting a milestone complete, run setup, `scripts/verify.sh`, and milestone-specific acceptance tests. Report exact commands, failures, skips, and limitations. A documented roadmap is not an accepted milestone; acceptance requires user approval.
 - Make atomic commits regularly: commit each coherent, independently reviewable unit of work as soon as it is complete and appropriately verified. Use descriptive messages; do not combine unrelated changes or include someone else's unapproved work. Report verification failures and do not commit broken work unless explicitly requested. Respect instructions to avoid commits, keep changes reviewable, and never rewrite existing history.
 - Report changes, files modified, commands and results, known limitations, current Git commit, and the recommended next action.
+- Ensure regular and atomical commits. Use conventional commits.
