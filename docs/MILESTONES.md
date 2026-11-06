@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a is ready for review. The rest of M2 and M3–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, subject to the final acceptance record below. M2b and M3–M7 are pending.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -19,7 +19,9 @@ Objective: one player and course via Horizon controlled tick. Depends on M1 and 
 
 ### M2a — Pinned headless tick integration
 
-The `horizon` feature builds a movement test against Horizon's public APIs. The test walks, sprints, jumps and lands on the baseline platform. Run `./scripts/setup.sh`, `./scripts/verify.sh --horizon` and `cargo test --locked --features horizon --test horizon_movement -- --nocapture` with the [prepared resources](HORIZON_INTEGRATION.md). Course loading and reset/step remain part of M2. M2a is awaiting user acceptance.
+On 2026-11-06, the user approved proceeding to M2b from M2a at `0090255db11d3506516336138a91ab634f6f8d9e`, subject to recording the M2a evidence. That revision passed `./scripts/setup.sh`, `./scripts/verify.sh`, `./scripts/verify.sh --horizon` and `cargo test --locked --features horizon --test horizon_movement -- --nocapture` on Linux/WSL with Rust 1.99.1, the Zig 0.14.1 C compiler wrapper, and the prepared Minecraft Java 26.3 launcher bundle. At the start of M2b, setup and the focused headless test passed again, and `sha256sum -c` matched all six hashes recorded by the baseline.
+
+The focused test matched the baseline's zero-based tick-63 position exactly at `(0.5, 64.49520087700593, 19.449894318810372)`. The four jumps landed at ticks 23, 37, 51 and 65. The M2a report recorded explicit failures with the resource variable unset and with the movement table omitted. The evidence covers one static platform and the existing resource bundle. Fresh resource preparation, other host platforms, course loading and episode reset were outside the M2a verification. The Horizon reference was clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. See the [integration guide](HORIZON_INTEGRATION.md).
 
 ## M3 — Correctness and physics validation
 Objective: validate tick and collision behavior. Depends on M2. Deliverables: deterministic replay and comparison cases against reference Horizon. Non-goals: exhaustive vanilla proof. Acceptance: agreed scenarios and tolerances pass, limitations recorded. Verification to implement: differential trajectory and collision tests. Evidence: inputs, per-tick comparison and reference commit.
