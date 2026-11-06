@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b and M3 are accepted. M4a is ready for user review. M4b and M5–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3 and M4a are accepted. M4b is in progress. M5–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -44,11 +44,15 @@ The user accepted M3 on 2026-11-06 at verified commit `9653ffab362816381a5a6f753
 
 ### M4a — Sequential isolation
 
-Ready for user review. A set owns one Horizon world, player and episode per slot and shares one prepared resource bundle. Tests match isolated and interleaved trajectories at 1, 16 and 128 slots, including forward and reverse step order, staggered resets, mixed courses and separate RNG streams. Release benchmarks at all three sizes measure startup, allocator and resident memory, aggregate step throughput and reset latency. See the [ownership and verification report](INDEPENDENT_ENVIRONMENTS.md).
+The user accepted M4a at `be743859783a6cdab447aca9761671be7fa61858` based on the reported correctness and performance evidence. A set owns one Horizon world, player and episode per slot and shares one prepared resource bundle.
 
-### M4b — Follow-up
+Setup and both verification modes passed. Horizon verification passed 36 correctness tests and skipped two opt-in benchmarks. The focused isolation tests compared 27,840 interleaved steps at 1, 16 and 128 slots in forward and reverse order, including mixed courses, staggered resets and separate RNG streams. The 11 focused Horizon integration tests and the reference executable's 64-tick movement and replay smoke checks passed. All six resource hashes matched.
 
-Pending M4a review and scope approval.
+At 128 slots on one logical CPU, median aggregate throughput was 302.4 k ticks/s on the gap and 324.6 k ticks/s on the flat platform. Warm allocator growth was about 18.3 and 17.7 KiB per additional slot, respectively. These release runs used static one-chunk fixtures, one prepared 26.3 bundle and same-build determinism. Larger worlds and counts were outside the measurement. The M3 vanilla minor wall collision and sprint parity limitation remains open. [Ownership, commands and results](INDEPENDENT_ENVIRONMENTS.md).
+
+### M4b — Synchronous batch stepping and scaling
+
+Add a synchronous one-tick batch over the existing independent worlds. Compare its trajectories with individual stepping and benchmark 1 through 1,024 slots, including larger and mixed courses. Keep the benchmark opt-in.
 
 ## M5 — Procedural parkour generation
 Objective: generate reproducible courses. Depends on M1 and M3. Deliverables: seed and difficulty controls, validity checks. Non-goals: optimal course difficulty or training curriculum. Acceptance: same seed/config yields same valid course; failure cases are explicit. Verification to implement: seeded fixtures and validation tests. Evidence: seeds, configurations and results.
