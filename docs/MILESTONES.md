@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b is accepted. M3 is ready for user review. M4–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b and M3 are accepted. M4–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -38,7 +38,7 @@ Two release benchmark processes averaged 267,145 environment ticks/s and 268,379
 
 ## M3 — Correctness and physics validation
 
-Ready for user review. The project suite passed lifecycle, reset, and controlled-tick regression tests on the pinned Horizon build. Five native comparisons matched over 649 ticks, and 160 resets replayed 20,768 ticks exactly. Vanilla ledge-backoff parity passed on both pinned JARs. The vanilla sprint scene exposed a minor wall-collision and sprint-state discrepancy in its server-actor oracle. See the [M3 verification report](PHYSICS_VALIDATION.md) for commands, scope, and the first divergent tick. M3 acceptance is pending user approval.
+The user accepted M3 on 2026-11-06 at verified commit `9653ffab362816381a5a6f753b415508ec4b092e` with full vanilla local-player wall/sprint parity still unresolved. The project suite passed lifecycle, reset, and controlled-tick regression tests on the pinned Horizon build. Five native comparisons matched over 649 ticks, and 160 resets replayed 20,768 ticks exactly. Vanilla ledge-backoff parity passed on both pinned JARs. The vanilla sprint scene exposed a minor wall-collision and sprint-state discrepancy in its server-actor oracle. See the [M3 verification report](PHYSICS_VALIDATION.md) for commands, scope, and the first divergent tick.
 
 ## M4 — Independent environments
 Objective: independently resettable environments stepped sequentially. Depends on M3. Deliverables: multi-environment lifecycle and isolation checks. Non-goals: parallel optimization. Acceptance: reset or actions in one environment do not change another's trajectory. Verification to implement: interleaving and RNG isolation tests. Evidence: reproducible traces and test output.
