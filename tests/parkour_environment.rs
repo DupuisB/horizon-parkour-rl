@@ -9,6 +9,8 @@ use std::{env, path::PathBuf, sync::OnceLock};
 
 #[path = "parkour_environment/generated.rs"]
 mod generated;
+#[path = "parkour_environment/reachability.rs"]
+mod reachability;
 
 fn resources() -> &'static HorizonResources {
     static RESOURCES: OnceLock<HorizonResources> = OnceLock::new();

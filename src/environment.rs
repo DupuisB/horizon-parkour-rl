@@ -11,6 +11,7 @@ use horizon_client_lib::{
 };
 use horizon_core::{geometry::Vec3, random::LegacyRandom};
 use horizon_world::{block_collision::BlockCollisionRegistry, registry::BlockStateId};
+use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
     fmt,
@@ -58,7 +59,7 @@ impl HorizonResources {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EpisodeConfig {
     /// The episode truncates after this many controlled ticks unless it terminates first.
     pub max_ticks: u32,
@@ -76,7 +77,7 @@ impl Default for EpisodeConfig {
 }
 
 /// Held keys for one tick. Opposing movement keys cancel under Horizon's keyboard rules.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayerAction {
     pub forward: bool,
     pub backward: bool,
@@ -104,7 +105,7 @@ impl PlayerAction {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Observation {
     /// Feet center in world [X, Y, Z], with +X east, +Y up and +Z south.
     pub position: [f64; 3],
@@ -121,14 +122,14 @@ pub struct Observation {
     pub goal_offset: [f64; 3],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Failure {
     Fell,
     InvalidPlayerState,
     PhysicsError,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EpisodeStatus {
     Running,
     Success,
@@ -146,7 +147,7 @@ impl EpisodeStatus {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StepResult {
     pub observation: Observation,
     pub status: EpisodeStatus,

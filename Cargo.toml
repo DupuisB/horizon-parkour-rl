@@ -35,3 +35,7 @@ libmimalloc-sys = { git = "https://github.com/ludovic111/horizon.git", rev = "41
 
 [profile.dev]
 debug = "line-tables-only"
+
+[[bin]]
+name = "parkour-reachability"
+required-features = ["horizon"]
