@@ -55,7 +55,7 @@ The original [two-platform gap](../fixtures/courses/two-platform-gap.json) has e
 cargo test --locked --features horizon --test parkour_environment -- --nocapture
 ```
 
-The feature-gated checks also compare each step against the direct native tick, read back each fixture's registry states, and exercise truncation, invalid courses and spawn hitboxes, missing resources, yaw, strafing and sneak.
+The feature-gated checks also compare each step against the direct native tick, read back each fixture's registry states, and exercise truncation, invalid courses and spawn hitboxes, missing resources, yaw, strafing and sneak. The [M3 validation report](PHYSICS_VALIDATION.md) covers deterministic replays, collision cases and the scoped vanilla comparisons.
 
 ## Throughput
 
