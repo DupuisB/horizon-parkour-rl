@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Train or evaluate a bounded, single-threaded Horizon PPO run."""
+
+import argparse
+from contextlib import ExitStack
+from hashlib import file_digest, sha256
+from importlib.metadata import version
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
+
+# Set before importing NumPy and Torch. Their math libraries can read these on import.
+for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[variable] = "1"
+
+from torch import nn
+
+from horizon_parkour import OBSERVATION_VERSION, Resources
+from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, evaluate_policy, make_batch
+
+ROOT = Path(__file__).resolve().parents[1]
+FROZEN = ROOT / "benchmark/m5b2-v1"
+MANIFEST_SHA256 = "98b96ca0a644becd5dc168f5dab323abcf2c78824ed0966a6c63be2c7436350c"
+HORIZON = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
+RESOURCES = (
+    "horizon-resources.json", "attributes.json", "movement-properties.nbt",
+    "gameplay-facts.json", "cached-collision.nbt", "block-tags.json",
+)
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def write_json(path, data):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n")
+    temporary.replace(path)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def resource_hashes(resource_dir):
+    return {name: digest(resource_dir / name) for name in RESOURCES}
+
+
+def source_metadata(resource_dir):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    cpu = platform.processor()
+    proc_cpu = Path("/proc/cpuinfo")
+    if proc_cpu.exists():
+        cpu = next((line.partition(":")[2].strip() for line in proc_cpu.read_text().splitlines()
+                    if line.startswith("model name")), cpu)
+    return {
+        "schema": 1,
+        "benchmark": FROZEN.name,
+        "manifest_sha256": MANIFEST_SHA256,
+        "project_commit": git("rev-parse", "HEAD"),
+        "working_tree_dirty": bool(git("status", "--porcelain")),
+        "horizon_revision": HORIZON,
+        "minecraft_version": "26.3",
+        "course_version": 1,
+        "observation_version": OBSERVATION_VERSION,
+        "reward": "native_sparse_v1",
+        "resource_sha256": resource_hashes(resource_dir),
+        "runtime": {
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+            "cpu": cpu,
+            "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
+            "torch_threads": 1,
+            "torch_interop_threads": 1,
+            "rust": subprocess.check_output(["rustc", "--version"], cwd=ROOT, text=True).strip(),
+            "packages": {name: version(name) for name in (
+                "horizon-parkour", "torch", "stable-baselines3", "gymnasium", "numpy", "maturin",
+            )},
+            "uv_lock_sha256": digest(ROOT / "uv.lock"),
+            "cargo_lock_sha256": digest(ROOT / "Cargo.lock"),
+        },
+    }
+
+
+def load_courses(config, exporter):
+    manifest = (FROZEN / "manifest.jsonl").read_bytes()
+    if sha256(manifest).hexdigest() != MANIFEST_SHA256:
+        raise ValueError("the M5b2-v1 manifest differs from the frozen benchmark")
+    splits = {entry["case"]["id"]: entry["split"] for entry in map(json.loads, manifest.splitlines())}
+    train, validation = config["training_ids"], config["validation_ids"]
+    for ids, split in ((train, "training"), (validation, "validation")):
+        if not ids or len(set(ids)) != len(ids) or any(splits.get(course_id) != split for course_id in ids):
+            raise ValueError(f"expected distinct, nonempty course IDs from the frozen {split} split")
+    courses = {}
+    with tempfile.TemporaryDirectory() as work:
+        for course_id in (*train, *validation):
+            path = Path(work) / "course.json"
+            subprocess.run([exporter, "course", FROZEN, course_id, path], check=True)
+            courses[course_id] = path.read_text()
+            path.unlink()
+    return courses
+
+
+def evaluation_suites(stack, courses, config, resources):
+    suites = {}
+    for name, key in (("training", "training_ids"), ("validation", "validation_ids")):
+        ids = config[key] * config["eval_episodes_per_course"][name]
+        batch = make_batch(ids, courses, config, resources)
+        stack.callback(batch.close)
+        suites[name] = batch, ids
+    return suites
+
+
+def assess(model, suites, config):
+    return {
+        name: {
+            mode: evaluate_policy(model, batch, ids, config["eval_seed"], mode == "greedy")
+            for mode in ("greedy", "sampled")
+        }
+        for name, (batch, ids) in suites.items()
+    }
+
+
+def checkpoint(run, step):
+    record = read_json(run / "metrics" / f"{step:09d}.json")
+    path = run / "checkpoints" / f"{step:09d}.zip"
+    if digest(path) != record["checkpoint_sha256"]:
+        raise ValueError(f"checkpoint checksum does not match: {path}")
+    return path
+
+
+def record(run, model, suites, config, training):
+    step = model.num_timesteps
+    evaluation = assess(model, suites, config)
+    path = run / "checkpoints" / f"{step:09d}.zip"
+    temporary = path.with_suffix(".tmp.zip")
+    model.save(temporary)
+    temporary.replace(path)
+    write_json(run / "metrics" / f"{step:09d}.json", {
+        "step": step,
+        "checkpoint_sha256": digest(path),
+        "training": training,
+        "evaluation": evaluation,
+    })
+    print(f"{step}: " + ", ".join(
+        f"{name} {mode}={values['success_rate']:.1%}"
+        for name, modes in evaluation.items() for mode, values in modes.items()
+    ), flush=True)
+
+
+def train(args, config, courses, resource_dir, resources):
+    batch_steps = len(config["training_ids"]) * config["slots_per_course"] * config["ppo"]["n_steps"]
+    target = config["total_timesteps"] if args.stop_at is None else args.stop_at
+    start = args.resume_step if args.resume else 0
+    sizes = (config["total_timesteps"], config["eval_interval"], target, start)
+    if (any(value % batch_steps for value in sizes) or config["eval_interval"] <= 0
+            or not 0 <= start < target <= config["total_timesteps"]):
+        raise ValueError("budget, evaluation interval, and stop/resume steps must align to full rollouts")
+    if batch_steps % config["ppo"]["batch_size"]:
+        raise ValueError("the PPO minibatch size must divide the rollout size")
+
+    metadata = source_metadata(resource_dir)
+    seed = (config["seed"] + start) % (2**32)
+    metadata.update({
+        "action_version": config["action_version"], "segment_seed": seed,
+        "start_step": start, "stop_at": target,
+    })
+    if args.resume:
+        prior = read_json(args.resume / "config.json")
+        if any(prior[key] != value for key, value in config.items() if key != "total_timesteps"):
+            raise ValueError("resume must use the same configuration except for the total timestep budget")
+        original = read_json(args.resume / "provenance.json")
+        for key in ("project_commit", "working_tree_dirty", "observation_version", "resource_sha256"):
+            if original[key] != metadata[key]:
+                raise ValueError(f"resume provenance mismatch: {key}")
+        if original["working_tree_dirty"]:
+            raise ValueError("resume requires a checkpoint from a clean source tree")
+        source = checkpoint(args.resume, start)
+        metadata["resume"] = {"run": str(args.resume), "checkpoint_sha256": digest(source)}
+
+    args.output.mkdir(parents=True)
+    (args.output / "metrics").mkdir()
+    (args.output / "checkpoints").mkdir()
+    write_json(args.output / "config.json", config)
+    write_json(args.output / "provenance.json", metadata)
+    with ExitStack() as stack:
+        ids = config["training_ids"] * config["slots_per_course"]
+        env = ParkourVecEnv(make_batch(ids, courses, config, resources))
+        stack.callback(env.close)
+        suites = evaluation_suites(stack, courses, config, resources)
+        if args.resume:
+            model = TimedPPO.load(source, env=env, device="cpu", seed=seed)
+            if model.num_timesteps != start:
+                raise ValueError("checkpoint timestep does not match the requested resume step")
+        else:
+            layers = config["hidden_layers"]
+            model = TimedPPO(
+                "MlpPolicy", env, seed=seed, device="cpu", **config["ppo"],
+                policy_kwargs={"net_arch": {"pi": layers, "vf": layers}, "activation_fn": nn.Tanh},
+            )
+        record(args.output, model, suites, config, None)
+        while model.num_timesteps < target:
+            steps = min(config["eval_interval"], target - model.num_timesteps)
+            training = model.learn_window(steps, env)
+            record(args.output, model, suites, config, training)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exporter", type=Path, default=ROOT / "target/release/parkour-benchmark")
+    commands = parser.add_subparsers(dest="command", required=True)
+    training = commands.add_parser("train")
+    training.add_argument("config", type=Path)
+    training.add_argument("output", type=Path)
+    training.add_argument("--stop-at", type=int)
+    training.add_argument("--resume", type=Path)
+    training.add_argument("--resume-step", type=int, default=0)
+    evaluation = commands.add_parser("evaluate")
+    evaluation.add_argument("run", type=Path)
+    evaluation.add_argument("step", type=int)
+    evaluation.add_argument("output", type=Path)
+    args = parser.parse_args()
+    configure_runtime()
+
+    if args.command == "train" and (args.resume is None) != (args.resume_step == 0):
+        parser.error("--resume and a positive --resume-step must be supplied together")
+    config_path = args.config if args.command == "train" else args.run / "config.json"
+    config = read_json(config_path)
+    for key in ("seed", "eval_seed"):
+        if not 0 <= config[key] < 2**32:
+            raise ValueError(f"{key} must fit in an unsigned 32-bit integer")
+    if config["slots_per_course"] <= 0 or any(
+        config["eval_episodes_per_course"][name] <= 0 for name in ("training", "validation")
+    ):
+        raise ValueError("training and evaluation slot counts must be positive")
+    courses = load_courses(config, args.exporter.resolve())
+    resource_dir = Path(os.environ["HORIZON_RESOURCES"])
+    resources = Resources(resource_dir)
+    if args.command == "train":
+        train(args, config, courses, resource_dir, resources)
+    else:
+        if args.output.exists():
+            raise FileExistsError(args.output)
+        prior = read_json(args.run / "provenance.json")
+        if (prior["observation_version"] != OBSERVATION_VERSION
+                or prior["action_version"] != config["action_version"]
+                or prior["resource_sha256"] != resource_hashes(resource_dir)):
+            raise ValueError("evaluation environment differs from the recorded run")
+        source = checkpoint(args.run, args.step)
+        with ExitStack() as stack:
+            suites = evaluation_suites(stack, courses, config, resources)
+            model = TimedPPO.load(source, device="cpu")
+            write_json(args.output, {
+                "step": args.step,
+                "checkpoint_sha256": digest(source),
+                "evaluation": assess(model, suites, config),
+            })
+
+
+if __name__ == "__main__":
+    main()
