@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "id": "diagonal-jump",
+  "blocks": [
+    {"position": {"x": -2, "y": 63, "z": 0}, "id": "minecraft:stone"},
+    {"position": {"x": -2, "y": 63, "z": 1}, "id": "minecraft:stone"},
+    {"position": {"x": 1, "y": 63, "z": 3}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 1, "y": 63, "z": 4}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [-1.5, 64.0, 0.5], "yaw": -45.0, "pitch": 0.0},
+  "goal": {"min": {"x": 1, "y": 63, "z": 3}, "max": {"x": 1, "y": 63, "z": 4}}
+}

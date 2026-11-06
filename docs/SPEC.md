@@ -14,4 +14,4 @@ No course implementation, physics implementation or extraction, training system,
 
 ## Open decisions
 
-Horizon acquisition and API boundary; block and course format; resource provisioning; action and observation schema; deterministic scope and tolerance; reset ownership and RNG; Python binding and batching strategy; replay format and visualization path. Resolve these in the relevant milestone rather than prescribing an RL algorithm now.
+Horizon acquisition and API boundary, resource provisioning, action and observation schema, deterministic simulation scope and tolerance, reset ownership and RNG, Python binding and batching strategy, and the replay format and visualization path. The [v1 course format](COURSE_FORMAT.md) defines the static geometry and validation rules.

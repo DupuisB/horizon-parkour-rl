@@ -12,6 +12,6 @@ if git -C "$horizon" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   printf 'Horizon reference available: %s (%s)\n' "$horizon" "$commit"
   [[ "$commit" == 41f822b659789780f58d32c63ddfb6887ea1b8bf ]] || printf 'Warning: checkout differs from the reference commit; M2 must use the pinned commit.\n' >&2
 else
-  printf 'Horizon checkout not found at %s; optional for M0, required for later integration.\n' "$horizon"
+  printf 'Horizon checkout not found at %s; required for later integration.\n' "$horizon"
 fi
-printf 'Rust and required M0 tools available: %s\n' "$version"
+printf 'Required Rust and Git tools available: %s\n' "$version"

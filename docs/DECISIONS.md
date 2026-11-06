@@ -14,5 +14,6 @@ Recommended next step: acquire a separate checkout at the exact commit (or an ex
 ## Determinism — provisional
 Explicitly own and reset relevant player, world and RNG state; verify repeatability rather than assuming cross-platform bit identity. Alternative: best-effort nondeterminism; rejected for validation.
 
-## Course independent of simulation and rendering — provisional
-Rationale: portable definitions, reproducible tests and future visualization. Alternative: make Horizon chunks the public course format; defer until the requirements are known.
+## Course format v1 — implemented in M1
+
+The [course format](COURSE_FORMAT.md) uses strict, versioned JSON with explicit block placements and coordinate-sorted output. Explicit geometry lets later tools reconstruct a generated course independently of generator code or seed. A closed list of two full blocks keeps format validation independent of Horizon's registry. Registry resolution and player-sized collision checks belong to the future loader and environment.

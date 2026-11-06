@@ -1,6 +1,6 @@
 # Milestones
 
-M0 is accepted. M1–M7 await acceptance. Commands marked for implementation are future work.
+M0 is accepted. M1 is ready for review. M2–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -10,7 +10,9 @@ The original M0 report recorded passing `./scripts/setup.sh` and `./scripts/veri
 Horizon dependency integration remains open. The M0 lockfile does not pin Horizon, and dependency resolution, workspace patches and game-resource provisioning still need validation for this project. The existing benchmark executable's build provenance was not independently verified.
 
 ## M1 — Course representation
-Objective: minimal deterministic serializable course. Depends on M0. Scope/deliverables: validated block/course representation, documented format and fixtures. Non-goals: procedural generation or simulation. Acceptance: identical inputs round-trip deterministically; invalid inputs fail clearly; fixtures are portable. Verification to implement: serialization, validation and determinism tests under `scripts/verify.sh`. Evidence: test output and format examples.
+M1 implements a minimal deterministic course representation, [versioned JSON schema](COURSE_FORMAT.md), and four hand-authored fixtures. Acceptance requires deterministic round trips, clear rejection of invalid inputs, and portable fixtures. Review and acceptance remain with the user.
+
+Run `./scripts/setup.sh`, `cargo test --locked --test course --test course_fixtures`, and `./scripts/verify.sh`. The course tests cover canonical serialization, file I/O, validation, version compatibility and fixture geometry. The verification script runs both suites. Physics reachability and Horizon integration are later milestones.
 
 ## M2 — Single-agent environment
 Objective: one player and course via Horizon controlled tick. Depends on M1 and pinned dependency integration. Deliverables: explicit reset/step, action and observation interfaces, resource setup. Non-goals: physics rewrite, batching or training. Acceptance: controlled trajectory advances and complete reset repeats it. Verification to implement: headless integration and reset tests. Evidence: resource provenance, commands and state traces.
