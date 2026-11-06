@@ -9,6 +9,24 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tempfile = "3"
+horizon-client-lib = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf", default-features = false, optional = true }
+horizon-core = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf", optional = true }
+
+[features]
+horizon = ["dep:horizon-client-lib", "dep:horizon-core"]
+
+[[test]]
+name = "horizon_movement"
+required-features = ["horizon"]
 
 [workspace]
 resolver = "2"
+
+# Cargo applies patches only from the consuming workspace.
+[patch.crates-io]
+naga = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf" }
+wgpu-hal = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf" }
+libmimalloc-sys = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf" }
+
+[profile.dev]
+debug = "line-tables-only"

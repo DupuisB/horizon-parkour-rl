@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2–M7 are planned.
+M0 and M1 are accepted. M2a is ready for review. The rest of M2 and M3–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -15,7 +15,11 @@ M1 was accepted on 2026-11-06 after the requested final checks passed at `2319d9
 `./scripts/setup.sh`, `cargo test --locked --test course --test course_fixtures`, and `./scripts/verify.sh` passed with Rust 1.99.1 and the Zig 0.14.1 C compiler wrapper. Setup compiled and linked a C probe. The verification script also checked that setup failed with an actionable diagnostic when `CC` pointed to a missing executable. All 14 course tests and four fixture tests passed, including cases for invalid coordinates, duplicate block positions, unsupported states and properties, and non-finite spawn positions and angles. The format defines block and spawn coordinates and the half-open horizontal bounds of a landing region. Physics reachability belongs to later milestones.
 
 ## M2 — Single-agent environment
-Objective: one player and course via Horizon controlled tick. Depends on M1 and pinned dependency integration. Deliverables: explicit reset/step, action and observation interfaces, resource setup. Non-goals: physics rewrite, batching or training. Acceptance: controlled trajectory advances and complete reset repeats it. Verification to implement: headless integration and reset tests. Evidence: resource provenance, commands and state traces.
+Objective: one player and course via Horizon controlled tick. Depends on M1 and pinned dependency integration. Deliverables: explicit reset/step, action and observation interfaces, resource setup. Non-goals: physics rewrite, batching or training. Acceptance: controlled trajectory advances and complete reset repeats it. Verification: headless integration and reset tests. Evidence: resource provenance, commands and state traces.
+
+### M2a — Pinned headless tick integration
+
+The `horizon` feature builds a movement test against Horizon's public APIs. The test walks, sprints, jumps and lands on the baseline platform. Run `./scripts/setup.sh`, `./scripts/verify.sh --horizon` and `cargo test --locked --features horizon --test horizon_movement -- --nocapture` with the [prepared resources](HORIZON_INTEGRATION.md). Course loading and reset/step remain part of M2. M2a is awaiting user acceptance.
 
 ## M3 — Correctness and physics validation
 Objective: validate tick and collision behavior. Depends on M2. Deliverables: deterministic replay and comparison cases against reference Horizon. Non-goals: exhaustive vanilla proof. Acceptance: agreed scenarios and tolerances pass, limitations recorded. Verification to implement: differential trajectory and collision tests. Evidence: inputs, per-tick comparison and reference commit.

@@ -1,8 +1,10 @@
 # Proposed architecture
 
-**Existing reference:** Horizon's `MotionWorld::controlled_simulation_tick` combines player input, movement and collision with other systems. The separate baseline invokes it directly using a mutable scene and prepared 26.3 resources. This project does not yet link or invoke Horizon.
+**Existing reference.** Horizon's `MotionWorld::controlled_simulation_tick` combines player input, movement and collision with other systems. The separate baseline invokes it directly using a mutable scene and prepared 26.3 resources.
 
 **Implemented in M1**. The Rust `course` module describes static geometry independently of rendering and simulation and provides validated JSON I/O. See the [course format](COURSE_FORMAT.md).
+
+**Implemented in M2a.** The feature-gated movement test links pinned Horizon crates and uses the same public tick and resource loaders as the baseline. It steps one player on an in-memory stone platform and inspects player state after each tick. See the [integration guide](HORIZON_INTEGRATION.md).
 
 **Proposed environment**. The environment owns the player state and the mutable world and RNG state needed by the controlled tick. Reset restores all relevant state. A small step interface accepts an action and produces an observation plus status. The action and observation schemas and simulation mechanics remain open.
 
