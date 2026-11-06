@@ -11,6 +11,8 @@ from . import _native
 Resources = _native.Resources
 OBSERVATION_WIDTH = _native.OBSERVATION_WIDTH
 ACTION_SIZES = (3, 3, 2, 2)
+ACTION_SIZES_V2 = (*ACTION_SIZES, _native.YAW_CHOICES)
+OBSERVATION_VERSION = 1
 _STATUS = np.array(
     ["running", "success", "fell", "invalid_player_state", "truncated", "physics_error", "needs_reset"]
 )
@@ -47,7 +49,7 @@ def _world_seed(seed):
 class ParkourBatch:
     """Fixed slots with explicit resets and one native masked batch call per step."""
 
-    def __init__(self, courses, *, resources=None, max_ticks=200, fall_below_y=-64.0):
+    def __init__(self, courses, *, resources=None, max_ticks=200, fall_below_y=-64.0, action_version=1):
         if isinstance(courses, str):
             raise TypeError("courses must be an iterable of v1 course JSON strings")
         definitions = list(courses)
@@ -60,7 +62,12 @@ class ParkourBatch:
             resources = Resources(root)
         self.num_envs = len(definitions)
         self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
-        self.single_action_space = gym.spaces.MultiDiscrete(ACTION_SIZES)
+        if action_version not in (1, 2):
+            raise ValueError("action_version must be 1 or 2")
+        self.action_version = action_version
+        self.single_action_space = gym.spaces.MultiDiscrete(
+            ACTION_SIZES if action_version == 1 else ACTION_SIZES_V2
+        )
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
         self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
         self._native = _native.NativeBatch(resources, definitions, max_ticks, fall_below_y)
@@ -111,18 +118,23 @@ class ParkourBatch:
         """Advance active slots once, returning rows for all slots in construction order."""
         active = self._mask(active)
         actions = np.asarray(actions)
-        if actions.shape != (self.num_envs, len(ACTION_SIZES)):
-            raise ValueError(f"expected actions of shape ({self.num_envs}, {len(ACTION_SIZES)})")
+        sizes = self.single_action_space.nvec
+        if actions.shape != (self.num_envs, len(sizes)):
+            raise ValueError(f"expected actions of shape ({self.num_envs}, {len(sizes)})")
         if not np.issubdtype(actions.dtype, np.integer):
             raise ValueError("actions must be integers")
-        if np.any(actions < 0) or np.any(actions >= ACTION_SIZES):
+        if np.any(actions < 0) or np.any(actions >= sizes):
             raise ValueError("action out of range")
         blocked = np.flatnonzero(active & (self._status != 0))
         if blocked.size:
             slot = blocked[0]
             raise gym.error.ResetNeeded(f"slot {slot} is {_STATUS[self._status[slot]]}; reset before stepping")
         ids = np.flatnonzero(active)
-        native_actions = [tuple(row) if enabled else None for row, enabled in zip(actions.tolist(), active)]
+        rows = actions.tolist()
+        if self.action_version == 1:
+            for row in rows:
+                row.append(0)  # Keep the current yaw.
+        native_actions = [tuple(row) if enabled else None for row, enabled in zip(rows, active)]
         try:
             frames = self._native.step(native_actions)
         except _native.NativeBatchError as error:
@@ -141,9 +153,10 @@ class ParkourEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, course, *, resources=None, max_ticks=200, fall_below_y=-64.0):
+    def __init__(self, course, *, resources=None, max_ticks=200, fall_below_y=-64.0, action_version=1):
         self._batch = ParkourBatch(
-            [course], resources=resources, max_ticks=max_ticks, fall_below_y=fall_below_y
+            [course], resources=resources, max_ticks=max_ticks, fall_below_y=fall_below_y,
+            action_version=action_version,
         )
         self.observation_space = self._batch.single_observation_space
         self.action_space = self._batch.single_action_space

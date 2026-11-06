@@ -6,5 +6,5 @@ export PYO3_PYTHON
 PYO3_PYTHON=$(command -v python)
 cargo clippy --locked --features python --all-targets -- -D warnings
 cargo test --locked --features python --lib python::tests
-cargo build --locked --features horizon --example python-oracle
+cargo build --locked --features horizon --example python-oracle --bin parkour-reachability
 python -m unittest discover -s tests/python -v

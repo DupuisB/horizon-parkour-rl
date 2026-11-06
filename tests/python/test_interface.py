@@ -16,22 +16,24 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG = {"max_ticks": 40, "fall_below_y": 60.0}
 
 
-def expected_observation(raw, course):
+def expected_observation(raw, course, max_ticks=40):
     position = np.array(raw["position"])
     base = np.floor(position).astype(int)
-    yaw = math.radians(raw["yaw"])
+    yaw = math.radians(float(np.float32(raw["yaw"])))
     goal_min = course["goal"]["min"]
     goal_max = course["goal"]["max"]
+    goal = [(goal_min[a] + goal_max[a] + 1) / 2 for a in "xyz"]
+    goal[1] = goal_max["y"] + 1
     extents = [(goal_max[axis] - goal_min[axis] + 1) / 8 for axis in ("x", "z")]
     geometry = np.zeros((5, 9, 9), dtype=np.float32)
     for block in course["blocks"]:
         dx, dy, dz = np.array([block["position"][axis] for axis in "xyz"]) - base
         if -4 <= dx <= 4 and -3 <= dy <= 1 and -4 <= dz <= 4:
             geometry[dy + 3, dz + 4, dx + 4] = 1
-    remaining = np.float32(1) - np.float32(raw["tick"]) / np.float32(40)
+    remaining = np.float32(1) - np.float32(raw["tick"]) / np.float32(max_ticks)
     return np.array([
         *np.clip(raw["velocity"], -1, 1), raw["grounded"], raw["sprinting"],
-        math.sin(yaw), math.cos(yaw), *np.clip(np.array(raw["goal_offset"]) / 16, -1, 1),
+        math.sin(yaw), math.cos(yaw), *np.clip((goal - position) / 16, -1, 1),
         *np.clip(extents, -1, 1), *(position - base), remaining, *geometry.ravel(),
     ], dtype=np.float32)
 
@@ -91,6 +93,72 @@ class InterfaceTest(unittest.TestCase):
             self.assertEqual(info, {"status": "success", "tick": 20})
             with self.assertRaises(gym.error.ResetNeeded):
                 env.step([0, 0, 0, 0])
+
+    def test_m5b1_witnesses_replay_with_policy_actions(self):
+        oracle = Path(json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=ROOT
+        ))["target_directory"]) / "debug/parkour-reachability"
+        cases = [
+            (["search", "fixtures/courses/two-platform-gap.json"], 1),
+            (["search", "fixtures/courses/diagonal-jump.json"], 2),
+            (["generate", "diagonal", "34"], 2),
+        ]
+        with tempfile.TemporaryDirectory() as work:
+            for i, (command, version) in enumerate(cases):
+                with self.subTest(command=command):
+                    output = Path(work) / f"{i}.json"
+                    subprocess.run(
+                        [oracle, *command, "128", "20261106", output], cwd=ROOT,
+                        check=True, capture_output=True,
+                    )
+                    witness = json.loads(output.read_text())
+                    self.replay_witness(witness, version)
+
+    def replay_witness(self, witness, version):
+        course = witness["course"]
+        config = witness["search"]["episode"]
+        max_ticks = config["max_ticks"]
+        spawn_x, _, spawn_z = course["spawn"]["position"]
+        left = course["goal"]["min"]["x"] + 0.5
+        right = course["goal"]["max"]["x"] + 0.5
+        goal_z = (course["goal"]["min"]["z"] + course["goal"]["max"]["z"] + 1) / 2
+
+        def aim(x):
+            return math.degrees(math.atan2(spawn_x - x, goal_z - spawn_z))
+
+        near = aim(min(max(spawn_x, left), right))
+        headings = [None, 0.0] + [
+            np.float32((yaw + 180) % 360 - 180)
+            for yaw in (near, near - 10, near + 10, aim((left + right) / 2), course["spawn"]["yaw"])
+        ]
+        changed_yaw = False
+        with ParkourEnv(json.dumps(course), resources=self.resources, action_version=version, **config) as env:
+            obs, info = env.reset(seed=witness["search"]["world_seed"])
+            self.assertEqual(info, {"status": "running", "tick": 0})
+            np.testing.assert_array_equal(obs, expected_observation(witness["initial"], course, max_ticks))
+            for frame in witness["frames"]:
+                keys, step = frame["action"], frame["result"]
+                self.assertFalse(keys["forward"] and keys["backward"])
+                self.assertFalse(keys["left"] and keys["right"])
+                self.assertFalse(keys["sneak"])
+                action = [
+                    int(keys["forward"]) + 2 * int(keys["backward"]),
+                    int(keys["left"]) + 2 * int(keys["right"]),
+                    int(keys["jump"]),
+                    int(keys["sprint"]),
+                ]
+                yaw = None if keys["yaw"] is None else np.float32(keys["yaw"])
+                changed_yaw |= yaw is not None and yaw != np.float32(course["spawn"]["yaw"])
+                if version == 2:
+                    action.append(headings.index(yaw))
+                self.assertTrue(env.action_space.contains(action))
+                obs, reward, terminated, truncated, info = env.step(action)
+                self.assertTrue(np.isfinite(obs).all() and env.observation_space.contains(obs))
+                np.testing.assert_array_equal(obs, expected_observation(step["observation"], course, max_ticks))
+                self.assertEqual((reward, terminated, truncated), (step["reward"], step["status"] == "Success", False))
+                self.assertEqual(info, {"status": status_name(step["status"]), "tick": step["observation"]["tick"]})
+            self.assertEqual(info["status"], "success")
+            self.assertEqual(changed_yaw, version == 2)
 
     def test_mixed_batch_matches_native_in_slot_order_with_explicit_resets(self):
         batch = self.make_batch()

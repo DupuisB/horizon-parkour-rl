@@ -4,6 +4,7 @@ use crate::{
         BatchError, EnvironmentError, EnvironmentSpec, EpisodeConfig, EpisodeStatus, Failure,
         HorizonResources, ParkourEnvironmentSet, PlayerAction, StepResult,
     },
+    reachability::candidate_headings,
 };
 use pyo3::{
     create_exception,
@@ -48,7 +49,8 @@ self_cell!(
     }
 );
 
-type Action = (u8, u8, u8, u8);
+type Action = (u8, u8, u8, u8, u8);
+const YAW_CHOICES: usize = 7;
 type Frames = (Py<PyBytes>, Vec<f64>, Vec<u8>, Vec<u32>);
 
 #[pyclass(unsendable, module = "horizon_parkour._native")]
@@ -56,11 +58,17 @@ struct NativeBatch {
     set: OwnedSet,
     courses: Vec<Course>,
     max_ticks: u32,
+    headings: Vec<[f32; 5]>,
 }
 
-fn action(keys: Action) -> PyResult<PlayerAction> {
-    let (longitudinal, lateral, jump, sprint) = keys;
-    if longitudinal > 2 || lateral > 2 || jump > 1 || sprint > 1 {
+fn action(keys: Action, headings: &[f32; 5]) -> PyResult<PlayerAction> {
+    let (longitudinal, lateral, jump, sprint, heading) = keys;
+    if longitudinal > 2
+        || lateral > 2
+        || jump > 1
+        || sprint > 1
+        || usize::from(heading) >= YAW_CHOICES
+    {
         return Err(PyValueError::new_err("action out of range"));
     }
     Ok(PlayerAction {
@@ -70,6 +78,11 @@ fn action(keys: Action) -> PyResult<PlayerAction> {
         right: lateral == 2,
         jump: jump == 1,
         sprint: sprint == 1,
+        yaw: match heading {
+            0 => None,
+            1 => Some(0.0),
+            _ => Some(headings[usize::from(heading) - 2]),
+        },
         ..PlayerAction::default()
     })
 }
@@ -145,8 +158,10 @@ impl NativeBatch {
             ParkourEnvironmentSet::new(resources, &specs)
         })
         .map_err(environment_error)?;
+        let headings = courses.iter().map(candidate_headings).collect();
         Ok(Self {
             set,
+            headings,
             courses,
             max_ticks,
         })
@@ -179,9 +194,13 @@ impl NativeBatch {
     }
 
     fn step(&mut self, py: Python<'_>, actions: Vec<Option<Action>>) -> PyResult<Frames> {
+        if actions.len() != self.courses.len() {
+            return Err(PyValueError::new_err("invalid action count"));
+        }
         let actions = actions
             .into_iter()
-            .map(|keys| keys.map(action).transpose())
+            .zip(&self.headings)
+            .map(|(keys, headings)| keys.map(|keys| action(keys, headings)).transpose())
             .collect::<PyResult<Vec<_>>>()?;
         let active = actions
             .iter()
@@ -218,6 +237,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.py().get_type::<NativeBatchError>(),
     )?;
     module.add("OBSERVATION_WIDTH", observation::WIDTH)?;
+    module.add("YAW_CHOICES", YAW_CHOICES)?;
     Ok(())
 }
 
@@ -239,7 +259,7 @@ mod tests {
             batch
                 .set
                 .with_dependent_mut(|_, set| set.clear_player_attributes_for_test(2));
-            let forward_sprint = Some((1, 0, 0, 1));
+            let forward_sprint = Some((1, 0, 0, 1, 0));
             let error = batch
                 .step(
                     py,

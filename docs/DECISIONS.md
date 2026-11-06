@@ -45,3 +45,12 @@ Hash sorted block placements and the goal so labels, seeds, block order and init
 ## In-process Python binding — implemented in M6a1
 
 PyO3 and maturin provide typed calls and exceptions while keeping worlds resident in the Rust process that runs the Python policy. A C ABI with ctypes would require a manual ownership and error protocol. A subprocess protocol would add transport and serialization to every decision. The optional Cargo feature uses self_cell to retain an owned resource reference alongside the existing borrowed environment set. The native wrapper packs each batch's float32 observation rows into one buffer and NumPy reads it in Python. One native call steps the active slots in order. Python owns the Gymnasium spaces and explicit reset and mask contract. [Python interface and setup](PYTHON_RL.md), [PyO3 distribution guide](https://pyo3.rs/v0.28.2/building-and-distribution.html), [maturin project layout](https://www.maturin.rs/project_layout.html).
+
+## Optional policy heading control — implemented in M6a2
+
+Keep the fixed-heading v1 controls for existing callers and straight-jump
+training. Add a categorical heading component in v2 that can replay all M5b1
+input headings at native precision. The options depend only on course geometry
+and the spawn pose and share the M5b1 angle calculation. This keeps the action
+space compatible with categorical PPO, while limiting yaw to seven choices.
+[Policy action specification](PYTHON_RL.md#policy-action-v2).

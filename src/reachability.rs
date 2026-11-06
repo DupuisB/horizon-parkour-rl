@@ -224,14 +224,14 @@ impl Candidate {
     }
 }
 
-fn candidates(course: &Course, seed: u64) -> Vec<Candidate> {
+pub(crate) fn candidate_headings(course: &Course) -> [f32; 5] {
     let [x, _, z] = course.spawn.position;
     let left = f64::from(course.goal.min.x) + 0.5;
     let right = f64::from(course.goal.max.x) + 0.5;
     let goal_z = (f64::from(course.goal.min.z) + f64::from(course.goal.max.z) + 1.0) / 2.0;
     let aim = |target_x: f64| (x - target_x).atan2(goal_z - z).to_degrees();
     let near = aim(x.clamp(left, right));
-    let mut headings = [
+    [
         near,
         near - 10.0,
         near + 10.0,
@@ -239,7 +239,11 @@ fn candidates(course: &Course, seed: u64) -> Vec<Candidate> {
         course.spawn.yaw,
     ]
     .map(|yaw| ((yaw + 180.0).rem_euclid(360.0) - 180.0) as f32)
-    .map(|yaw| if yaw == 180.0 { -180.0 } else { yaw });
+    .map(|yaw| if yaw == 180.0 { -180.0 } else { yaw })
+}
+
+fn candidates(course: &Course, seed: u64) -> Vec<Candidate> {
+    let mut headings = candidate_headings(course);
     let preferred_yaw = headings[0];
     headings.sort_by(f32::total_cmp);
 

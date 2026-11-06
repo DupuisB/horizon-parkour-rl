@@ -50,7 +50,7 @@ Pass v1 course JSON text. Construction validates the course and spawn through Ru
 
 Reset is required before the first step and after every terminal or truncated episode. An explicit nonnegative integer seed initializes Gymnasium's RNG in the single environment and initializes the native world RNG with that seed's low 64 bits interpreted as a signed integer. A batch seeds slot `i` from `seed + i`, including in a partial reset. `seed=None` replays the current world seed, initially 42 in each slot. Course spawn is fixed. The policy and action-space RNGs are independently seeded by their callers.
 
-Batch outputs always have one row per slot in construction order. Use a boolean `mask` of length `num_envs` to reset selected slots and an `active` mask of the same shape to step selected slots. Omitting either mask selects every slot. Supply a full `(num_envs, 4)` action array even with a mask. Skipped rows retain their last observation and outcome flags and return zero reward. An unreset row has a zero observation and `needs_reset` status. Batch info includes arrays of completed `tick` counts, `status` and, on step, a `stepped` mask. Single info contains scalar `tick` and `status`. Returned arrays are independent snapshots.
+Batch outputs always have one row per slot in construction order. Use a boolean `mask` of length `num_envs` to reset selected slots and an `active` mask of the same shape to step selected slots. Omitting either mask selects every slot. Supply a full `(num_envs, action_width)` action array even with a mask. Skipped rows retain their last observation and outcome flags and return zero reward. An unreset row has a zero observation and `needs_reset` status. Batch info includes arrays of completed `tick` counts, `status` and, on step, a `stepped` mask. Single info contains scalar `tick` and `status`. Returned arrays are independent snapshots.
 
 The batch validates input before advancing any slot. A malformed action or mask raises an input error, and selecting a finished or unreset slot raises Gymnasium's `ResetNeeded`. If Horizon fails during a tick, Python raises `PhysicsError` with the failed `slot` and a `completed` batch result. Its `info["stepped"]` marks the active prefix that actually advanced. The failed slot retains its last confirmed observation and tick, reports `physics_error` and requires reset. Slots later in the batch stay unchanged. The caller decides how to handle the applied prefix.
 
@@ -86,3 +86,37 @@ Use four integers in `MultiDiscrete([3, 3, 2, 2])`. All 36 combinations are vali
 Controls in the same vector are simultaneous. Horizon handles diagonal keyboard movement, sprint gating and its native forward double-tap window. Releasing the sprint key can leave an active sprint in progress under native rules. The jump input is a held key for that tick. A single press uses 1 for one tick, then 0. Holding it across ticks lets Horizon evaluate jumping each tick, including a subsequent grounded jump after the native cooldown. A jump input received in the air does not force lift. The policy leaves yaw at the course spawn value throughout the episode. Each applied action advances exactly one controlled physics tick. The policy has keyboard controls only.
 
 Native success terminates with +1, ordinary failure terminates with −1, and running and time-limit truncation return 0. Termination takes precedence when an outcome occurs on the limit tick. [Outcome and landing rules](ENVIRONMENT.md#outcome-and-reward).
+
+## Policy action v2
+
+Pass `action_version=2` to either Python environment to use
+`MultiDiscrete([3, 3, 2, 2, 7])`. The fifth component selects a heading
+before the tick. The first four controls retain their v1 meanings. Batch
+action width follows the selected version. The default is v1.
+
+| Heading index | Absolute yaw |
+| --- | --- |
+| 0 | Hold the current yaw |
+| 1 | 0°, facing +Z |
+| 2 | Aim from spawn feet to the nearest X in the goal's range of block centers, at the goal's Z center |
+| 3 | Heading 2 minus 10° |
+| 4 | Heading 2 plus 10° |
+| 5 | Aim from spawn feet to the goal's horizontal center |
+| 6 | Course spawn yaw |
+
+The setpoints are derived from the course definition at construction and
+wrapped to `[-180, 180)` at native precision. Multiple choices can give the
+same angle. The selected heading persists until changed or reset. Neither
+version exposes sneak or both opposing keys on the same axis. V2 supports the
+entire M5b1 search action vocabulary, including distinct approach and takeoff
+headings. Arbitrary yaw outside these setpoints remains outside the policy
+contract. No actions, outcomes, or timings are read from a witness to construct
+the action space.
+
+The Python tests regenerate the M5b1 straight fixture, diagonal fixture and
+generated diagonal seed 34 witnesses. They encode the recorded inputs as normal
+`ParkourEnv.step` actions and compare all 421 policy features, ticks, rewards,
+and outcomes at every step. The straight fixture replays in v1 because its
+explicit yaw inputs equal spawn yaw. The diagonal cases change yaw and replay
+in v2. The existing native parity test also exercises simultaneous forward or
+backward, lateral, sprint and held jump inputs. [M5b1 witness protocol](REACHABILITY.md).
