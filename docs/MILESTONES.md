@@ -1,9 +1,13 @@
 # Milestones
 
-Status: M0 is ready for review only after its checks and initial commit; acceptance requires user approval. M1–M7 are not started. Later commands are targets to implement, not existing commands.
+M0 is accepted. M1–M7 await acceptance. Commands marked for implementation are future work.
 
 ## M0 — Reproducible project foundation
-Objective: independent, reviewable workspace with reference evidence. Dependencies: Rust and Git; Horizon and benchmark are read-only references. Scope/deliverables: repository, documentation, setup, verification, benchmark wrapper and initial commit. Non-goals: course or simulator implementation. Acceptance: clean independent Git repo, all specified documents and roadmap, exact reference and dependency limitations documented, setup and verification pass or external blocker explicitly reported, benchmark evidence cited, commit created. Verification: `./scripts/setup.sh` and `./scripts/verify.sh`; inspect `git status`, commit and original checkout status. Evidence: command output, commit ID and limitations; user approval remains pending.
+The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
+
+The original M0 report recorded passing `./scripts/setup.sh` and `./scripts/verify.sh` with Rust 1.99.1. Verification covered Cargo metadata, formatting, compilation, Clippy, and the benchmark wrapper's failure paths. Cargo ran zero Rust tests at M0. The report also recorded a successful `./scripts/benchmark.sh 1 1` smoke run using the existing executable and prepared resources, with a 64-tick episode and passing movement and replay checks. The Horizon checkout was reported clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. See [baseline evidence](BASELINE.md) for provenance and measured workloads.
+
+Horizon dependency integration remains open. The M0 lockfile does not pin Horizon, and dependency resolution, workspace patches and game-resource provisioning still need validation for this project. The existing benchmark executable's build provenance was not independently verified.
 
 ## M1 — Course representation
 Objective: minimal deterministic serializable course. Depends on M0. Scope/deliverables: validated block/course representation, documented format and fixtures. Non-goals: procedural generation or simulation. Acceptance: identical inputs round-trip deterministically; invalid inputs fail clearly; fixtures are portable. Verification to implement: serialization, validation and determinism tests under `scripts/verify.sh`. Evidence: test output and format examples.
