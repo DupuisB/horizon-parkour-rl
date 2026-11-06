@@ -36,7 +36,7 @@ From this project root, with Rust 1.99.1, a native C toolchain and the resource 
 cargo test --locked --features horizon --test horizon_movement -- --nocapture
 ```
 
-Plain `./scripts/verify.sh` verifies the course and tooling. With `--horizon`, verification also runs the controlled movement and M2b environment tests. The tests fail if `HORIZON_RESOURCES` is unset or required game files are unavailable. The environment uses the same public resource loaders, chunk placement and controlled tick APIs. It names the collision registry type from the already-transitive `horizon-world` crate, pinned directly at the same revision. [Environment API](ENVIRONMENT.md).
+Plain `./scripts/verify.sh` verifies the course and tooling. With `--horizon`, verification also runs the controlled movement, episode, isolation and batch tests. The tests fail if `HORIZON_RESOURCES` is unset or required game files are unavailable. The environment uses the same public resource loaders, chunk placement and controlled tick APIs. It names the collision registry type from the already-transitive `horizon-world` crate, pinned directly at the same revision. [Environment API](ENVIRONMENT.md).
 
 ## Reference comparison
 

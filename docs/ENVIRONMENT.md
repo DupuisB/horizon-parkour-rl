@@ -55,6 +55,8 @@ The set checks the action count first, then checks each slot's episode status an
 
 If Horizon returns an error during a native tick, `BatchError::Physics` identifies the failed slot and carries the results for all preceding slots in ID order. The failed slot enters `Failure::PhysicsError` and requires reset. Later slots remain at their previous ticks. Callers can use individual operations to recover the intended episode alignment before resuming batch calls.
 
+The opt-in benchmark compares both stepping APIs on identical and mixed courses at up to 1,024 slots. [Reproduction commands and measurements](BATCH_SCALING.md).
+
 ## Action and observation
 
 Each successful call to `step` executes one `MotionWorld::controlled_simulation_tick`. The action supplies the keyboard's forward, backward, left, right, jump, sprint and sneak flags for that tick. Horizon handles movement, opposite directions, sprint decisions and key history. The optional absolute yaw is applied before movement and retained until changed. It must be finite and in `[-180, 180)` degrees. Zero faces +Z and +90 faces −X. Yaw validation errors leave the episode unchanged.

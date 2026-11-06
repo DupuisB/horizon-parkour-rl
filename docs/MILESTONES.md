@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3 and M4a are accepted. M4b is in progress. M5–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3 and M4a are accepted. M4b is ready for user review. M5–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -52,7 +52,7 @@ At 128 slots on one logical CPU, median aggregate throughput was 302.4 k ticks/s
 
 ### M4b — Synchronous batch stepping and scaling
 
-Add a synchronous one-tick batch over the existing independent worlds. Compare its trajectories with individual stepping and benchmark 1 through 1,024 slots, including larger and mixed courses. Keep the benchmark opt-in.
+Ready for user review. The set advances one tick per slot in construction order after validating the full batch. The Horizon verification suite passed all 39 correctness tests, including batch parity with individual stepping, interleaved resets and atomic input rejection. All 50 opt-in benchmark processes completed across five counts from 1 to 1,024 and five course layouts. At 1,024 slots, batch medians ranged from 159.6 to 229.0 k aggregate ticks/s. The large layout used 131.65 MiB of warm process RSS and the mixed layout used 72.73 MiB. [API contract](ENVIRONMENT.md#synchronous-batch-stepping), [verification and scaling report](BATCH_SCALING.md).
 
 ## M5 — Procedural parkour generation
 Objective: generate reproducible courses. Depends on M1 and M3. Deliverables: seed and difficulty controls, validity checks. Non-goals: optimal course difficulty or training curriculum. Acceptance: same seed/config yields same valid course; failure cases are explicit. Verification to implement: seeded fixtures and validation tests. Evidence: seeds, configurations and results.
