@@ -13,4 +13,6 @@ Install rustup and Rust 1.99.1 with rustfmt, Clippy, and a native C compiler and
 
 Course verification needs no local Horizon checkout or game resources. Cargo may fetch pinned Horizon sources when resolving the lockfile. Set `HORIZON_DIR` to report the revision of another reference checkout.
 
-For the headless movement and environment tests, set `HORIZON_RESOURCES` to a prepared Minecraft 26.3 resource directory and run `./scripts/verify.sh --horizon`. See the [integration guide](docs/HORIZON_INTEGRATION.md) for resource preparation and expected results. The separate `./scripts/benchmark.sh` command runs the existing reference benchmark executable. See the [baseline evidence](docs/BASELINE.md).
+For the headless movement and environment tests, set `HORIZON_RESOURCES` to a prepared Minecraft 26.3 resource directory and run `./scripts/verify.sh --horizon`. See the [integration guide](docs/HORIZON_INTEGRATION.md) for resource preparation and expected results.
+
+The opt-in environment benchmark measures the scripted gap jump. The separate `./scripts/benchmark.sh` command runs the existing reference benchmark executable. [Environment throughput](docs/ENVIRONMENT.md#throughput), [baseline evidence](docs/BASELINE.md).

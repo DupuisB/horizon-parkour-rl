@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, subject to the final acceptance record below. M2b and M3–M7 are pending.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b awaits user acceptance. M3–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -22,6 +22,18 @@ Objective: one player and course via Horizon controlled tick. Depends on M1 and 
 On 2026-11-06, the user approved proceeding to M2b from M2a at `0090255db11d3506516336138a91ab634f6f8d9e`, subject to recording the M2a evidence. That revision passed `./scripts/setup.sh`, `./scripts/verify.sh`, `./scripts/verify.sh --horizon` and `cargo test --locked --features horizon --test horizon_movement -- --nocapture` on Linux/WSL with Rust 1.99.1, the Zig 0.14.1 C compiler wrapper, and the prepared Minecraft Java 26.3 launcher bundle. At the start of M2b, setup and the focused headless test passed again, and `sha256sum -c` matched all six hashes recorded by the baseline.
 
 The focused test matched the baseline's zero-based tick-63 position exactly at `(0.5, 64.49520087700593, 19.449894318810372)`. The four jumps landed at ticks 23, 37, 51 and 65. The M2a report recorded explicit failures with the resource variable unset and with the movement table omitted. The evidence covers one static platform and the existing resource bundle. Fresh resource preparation, other host platforms, course loading and episode reset were outside the M2a verification. The Horizon reference was clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. See the [integration guide](HORIZON_INTEGRATION.md).
+
+### M2b — Single-agent parkour environment
+
+The environment loads M1 fixture geometry into Horizon, exposes reset and one-tick step, and reports grounded landing success, fall failure or time-limit truncation. On the original two-platform gap, the scripted player jumps at episode tick 9 and lands on cobblestone at tick 20. With the jump omitted, the player falls below the configured Y = 60 threshold on tick 21. Both trajectories replay identically after reset. See the [action, observation and outcome rules](ENVIRONMENT.md).
+
+Verification on Linux/WSL used Rust 1.99.1, the Zig 0.14.1 C compiler wrapper, and the same prepared launcher bundle as M2a, with `DISPLAY` and `WAYLAND_DISPLAY` unset. `./scripts/setup.sh` and `./scripts/verify.sh` passed, including 18 course and fixture tests and the tooling failure checks. `./scripts/verify.sh --horizon` passed all 29 correctness tests and skipped the opt-in throughput measurement. `cargo test --locked --features horizon --test horizon_movement --test parkour_environment -- --nocapture` passed all nine focused tests. `git diff --exit-code 0090255 -- tests/horizon_movement.rs` passed, and the Horizon reference checkout was clean at the pinned commit before and after verification.
+
+`cargo test --locked --features horizon --test parkour_environment sprints_and_jumps_across_the_existing_gap_then_replays -- --exact` exited 101 as expected in two runs. With `HORIZON_RESOURCES` unset it requested a prepared bundle. With the resource directory pointing to a temporary bundle omitting `cached-collision.nbt`, it reported a collision-loading error. `taskset -c 0 ./scripts/benchmark.sh 1 1` passed the reference executable's 64-tick movement and replay smoke checks.
+
+Only the two-platform fixture's jump was evaluated for reachability. All four fixtures were checked for block placement. Determinism was verified on the same build and resource bundle. Fresh resource preparation and other host platforms remain unverified.
+
+Two release benchmark processes averaged 267,145 environment ticks/s and 268,379 direct native ticks/s on the same gap route, excluding initialization and resets. The per-run wrapper delta changed sign. The published flat-platform baseline is 244,531 ticks/s. The release linker reported that it ignored a deprecated optimization setting. [Benchmark command and conditions](ENVIRONMENT.md#throughput).
 
 ## M3 — Correctness and physics validation
 Objective: validate tick and collision behavior. Depends on M2. Deliverables: deterministic replay and comparison cases against reference Horizon. Non-goals: exhaustive vanilla proof. Acceptance: agreed scenarios and tolerances pass, limitations recorded. Verification to implement: differential trajectory and collision tests. Evidence: inputs, per-tick comparison and reference commit.

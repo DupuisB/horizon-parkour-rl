@@ -84,3 +84,5 @@ fn steps_match_native_ticks_and_reset_restores_the_player_clock_and_rng() {
     assert_eq!(environment.player.health.tick_count, 0);
     assert_eq!(environment.world.revision, revision);
 }
+
+mod benchmark;

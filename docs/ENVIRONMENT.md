@@ -8,13 +8,15 @@ use horizon_parkour_rl::{
     environment::{EpisodeConfig, HorizonResources, ParkourEnvironment, PlayerAction},
 };
 
-let root = std::env::var("HORIZON_RESOURCES")?;
-let resources = HorizonResources::load(root)?;
-let course = Course::load("fixtures/courses/two-platform-gap.json")?;
-let mut environment = ParkourEnvironment::new(&course, &resources, EpisodeConfig::default())?;
-let start = environment.reset();
-let first_tick = environment.step(PlayerAction::default())?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::var("HORIZON_RESOURCES")?;
+    let resources = HorizonResources::load(root)?;
+    let course = Course::load("fixtures/courses/two-platform-gap.json")?;
+    let mut environment = ParkourEnvironment::new(&course, &resources, EpisodeConfig::default())?;
+    println!("{:?}", environment.reset());
+    println!("{:?}", environment.step(PlayerAction::default())?);
+    Ok(())
+}
 ```
 
 ## World and reset
@@ -54,3 +56,23 @@ cargo test --locked --features horizon --test parkour_environment -- --nocapture
 ```
 
 The feature-gated checks also compare each step against the direct native tick, read back each fixture's registry states, and exercise truncation, invalid courses and spawn hitboxes, missing resources, yaw, strafing and sneak.
+
+## Throughput
+
+Run the opt-in benchmark with the prepared bundle on an allowed CPU. The reported runs pinned CPU 0 on an Intel Core Ultra 7 255H under WSL2, with Rust 1.99.1, the Zig 0.14.1 C compiler wrapper, release opt-level 3, thin LTO and one codegen unit. The test uses the system allocator.
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  taskset -c 0 cargo test --release --locked --features horizon --lib \
+  benchmark_environment -- --ignored --nocapture
+```
+
+Each process warmed up both paths and ran five alternating pairs of 200,000 ticks per path. Each sample replayed the same 20-tick successful gap route 10,000 times. Timing excludes resource loading, world construction, reset and the post-episode landing position check. Both paths time the action loop, event queue clearing and native tick. The environment path also times action validation, observation creation, reward calculation and outcome checks, with results passed to `black_box`.
+
+| Run | Direct native ticks/s | Environment ticks/s | Environment time minus native per tick |
+| --- | ---: | ---: | ---: |
+| 1 | 260,767 | 274,997 | −0.198 µs |
+| 2 | 276,448 | 259,729 | +0.233 µs |
+| Combined | 268,379 | 267,145 | +0.017 µs |
+
+The combined rates divide two million ticks per path by 7.452152 s of native time and 7.486575 s of environment time. The per-run delta changed sign, so this measurement could not resolve the wrapper overhead. The environment's combined throughput was 9.2% above the historical 244,531 ticks/s baseline. That baseline ran longer episodes on a larger flat stone platform and used mimalloc. The same-course comparison above controls for geometry, script and allocator. [Baseline conditions](BASELINE.md).
