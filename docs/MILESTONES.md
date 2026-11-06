@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b and M5a are accepted. M5b1 is ready for user review. M5b2 and M6–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b and M5a are accepted. M5b1 is accepted. M5b2 and M6–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -68,7 +68,7 @@ Generator validation establishes structural validity. The smoke routes provide p
 
 ### M5b1 — Single-jump reachability
 
-Ready for user review. The harness at `b006deae08d6fc57dc140ffbd601d6b52cbc91b3` searches ordinary player inputs through the pinned Horizon environment and verifies each successful trajectory by exact replay. Both M1 jump fixtures and all 200 distinct sampled M5a default layouts produced replayed witnesses. Horizon verification passed 53 correctness tests with three opt-in benchmarks skipped. Search exhaustion is unresolved. Wider parameter ranges, other default layouts and sequences remain open. [Commands, results and limitations](REACHABILITY.md).
+The user accepted M5b1 based on the evidence at `0f2d5ea90b160dc0288029b88af406d1e344ed03`. The harness at `b006deae08d6fc57dc140ffbd601d6b52cbc91b3` searches ordinary player inputs through the pinned Horizon environment and verifies each successful trajectory by exact replay. Both M1 jump fixtures and all 200 distinct sampled M5a default straight and diagonal layouts produced replayed witnesses. A separate CLI process replayed 203 saved witnesses, including the two fixtures and an additional diagonal example. Repeated sample runs produced byte-identical summaries and witnesses. Horizon verification passed 53 correctness tests with three opt-in benchmarks skipped. Search exhaustion is unresolved. Wider parameter ranges and other default layouts were outside the evaluation, and multi-platform completion remains unverified. A successful search witness establishes reachability from the recorded initial state. It gives no measure of RL difficulty or robustness. [Commands, results and limitations](REACHABILITY.md).
 
 ### M5b2 — Follow-up reachability
 
