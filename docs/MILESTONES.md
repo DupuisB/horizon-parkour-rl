@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a and M5b1 are accepted. M5b2 is ready for user review. M6–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -72,7 +72,9 @@ The user accepted M5b1 based on the evidence at `0f2d5ea90b160dc0288029b88af406d
 
 ### M5b2 — Parkour generator calibration and training benchmark
 
-Ready for user review. Implementation and frozen evidence are at `dc8548a42f7a8d50fb217dc6235daf78edc0379f`. The bounded sweep witnessed 433 of 960 distinct layouts. It also evaluated 180 paired spawn variants and replayed 640 perturbations on 32 training witnesses. The benchmark freezes 160 training, 20 validation and 20 evaluation courses with distinct geometry. An independent process reproduced the deterministic evidence byte for byte. Horizon verification passed 58 correctness tests and skipped three opt-in throughput measurements. The results characterize the controller and the sampled initial states. RL difficulty and successive-jump completion remain open. [Calibration results, frozen splits and commands](CALIBRATION.md).
+The user accepted M5b2 on 2026-11-06 based on the evidence at `830255930d61a05becc323db949bb23d264ee3c0`. Implementation and frozen evidence are at `dc8548a42f7a8d50fb217dc6235daf78edc0379f`. The bounded sweep found successful witnesses for 433 of 960 distinct layouts. Search left the other 527 unresolved, with no proof of impossibility. Robustness testing covered selected initial-condition perturbations, including 180 paired spawn variants and 640 replays on 32 training witnesses.
+
+The frozen benchmark includes only witnessed-reachable layouts and contains 160 training, 20 validation and 20 evaluation courses with distinct geometry. An independent process reproduced the deterministic evidence byte for byte. Horizon verification passed 58 correctness tests and skipped three opt-in throughput measurements. Search effort has no validated interpretation as RL difficulty. Multi-platform completion and broader vanilla parity remain open. [Calibration results, frozen splits and verification commands](CALIBRATION.md).
 
 ## M6 — Reinforcement learning integration
 Objective: connect the environment to an initial training experiment. Depends on M4 and M5. Deliverables: Python interface, observations, actions and rewards. Non-goals: choosing an extensive training architecture in advance. Acceptance: a reproducible small experiment runs with documented interfaces. Verification to implement: binding contract and experiment smoke tests. Evidence: commands, configuration and outputs.
