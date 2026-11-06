@@ -12,6 +12,8 @@
 
 **Implemented in M4b.** The set also accepts one action per slot and returns one result per slot in construction order. It preflights the entire batch, then invokes the same controlled tick path as individual stepping. Episode resets remain explicit. See the [batch contract](ENVIRONMENT.md#synchronous-batch-stepping).
 
+**Implemented in M5a.** The Rust `generator` module builds bounded, seeded platform layouts directly as v1 courses. The CLI saves the complete course through the existing writer, and the environment loads generated and authored courses through the same adapter. [Generation and validation](GENERATION.md).
+
 Replay records are a later milestone. Replay will record course identity, initial state, actions and version information sufficient for verification. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary.
 
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

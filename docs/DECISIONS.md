@@ -29,3 +29,7 @@ Give each slot its own Horizon world and share the prepared resource tables by r
 ## Batch validation — implemented in M4b
 
 Use a dense action slice and an owned result vector in stable slot order. Preflight all slots with the individual step validator before any ticks. Both APIs then use the same tick and outcome path. Callers own reset timing. A native tick failure returns the completed prefix and the failed ID, preserving the individual step's reset requirement without cloning Horizon worlds for rollback. [Batch contract](ENVIRONMENT.md#synchronous-batch-stepping).
+
+## Bounded platform generation — implemented in M5a
+
+Generate one layer of rectangular platforms separated by empty rows. This makes non-overlap and spawn clearance follow from the geometry and lets v1 validation check the finished course directly. Check the block budget against the largest possible layout before sampling so every seed shares the same configuration validity. Archive the complete v1 JSON for replay. [Generator contract](GENERATION.md).

@@ -13,6 +13,8 @@ Install rustup and Rust 1.99.1 with rustfmt, Clippy, and a native C compiler and
 
 Course verification needs no local Horizon checkout or game resources. Cargo may fetch pinned Horizon sources when resolving the lockfile. Set `HORIZON_DIR` to report the revision of another reference checkout.
 
+Use the seeded course generator to export straight, diagonal, or sequence layouts as v1 JSON. [Generator commands and parameters](docs/GENERATION.md).
+
 For the headless movement and environment tests, set `HORIZON_RESOURCES` to a prepared Minecraft 26.3 resource directory and run `./scripts/verify.sh --horizon`. See the [integration guide](docs/HORIZON_INTEGRATION.md) for resource preparation and expected results.
 
 The opt-in environment benchmarks cover the scripted gap jump and compare batch with individual stepping across up to 1,024 slots. The separate `./scripts/benchmark.sh` command runs the existing reference benchmark executable. [Environment throughput](docs/ENVIRONMENT.md#throughput), [batch scaling](docs/BATCH_SCALING.md), [baseline evidence](docs/BASELINE.md).

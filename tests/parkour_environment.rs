@@ -7,6 +7,9 @@ use horizon_parkour_rl::{
 };
 use std::{env, path::PathBuf, sync::OnceLock};
 
+#[path = "parkour_environment/generated.rs"]
+mod generated;
+
 fn resources() -> &'static HorizonResources {
     static RESOURCES: OnceLock<HorizonResources> = OnceLock::new();
     RESOURCES.get_or_init(|| {
