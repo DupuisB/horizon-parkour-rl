@@ -304,9 +304,15 @@ fn wall_ceiling_and_sneak_edge_match_native() {
     );
     let [_, vertical, below, _] = collisions[2].1.collisions;
     assert!(vertical && !below, "jump never hit the ceiling");
+    let wall_hit = collisions[8..]
+        .windows(2)
+        .find(|ticks| ticks[0].1.collisions[0])
+        .expect("sprint never hit the wall");
+    // The pinned controlled tick uses LocalPlayer's minor-collision rule.
+    assert!(wall_hit[0].1.collisions[3], "first wall contact is minor");
     assert!(
-        collisions[8..].iter().any(|(_, state)| state.collisions[0]),
-        "sprint never hit the wall"
+        wall_hit[1].0.observation.sprinting,
+        "minor contact keeps sprint active on the next tick"
     );
     let wall_z = collisions.last().unwrap().0.observation.position[2];
     assert!((wall_z - (1.0 - f64::from(0.6_f32) / 2.0)).abs() < 1e-9);
