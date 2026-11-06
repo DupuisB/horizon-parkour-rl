@@ -48,10 +48,12 @@ fn run_gap_script(environment: &mut ParkourEnvironment<'_>, jump: bool) -> Vec<S
 }
 
 fn assert_reset_required(environment: &mut ParkourEnvironment<'_>, status: EpisodeStatus) {
-    assert!(matches!(
-        environment.step(PlayerAction::default()),
-        Err(EnvironmentError::EpisodeFinished(actual)) if actual == status
-    ));
+    for yaw in [None, Some(90.0), Some(f32::NAN)] {
+        assert!(matches!(
+            environment.step(PlayerAction { forward: true, jump: true, yaw, ..Default::default() }),
+            Err(EnvironmentError::EpisodeFinished(actual)) if actual == status
+        ));
+    }
 }
 
 #[test]
@@ -221,6 +223,69 @@ fn spawn_settling_and_walking_on_goal_are_not_landings() {
         }
     }
     panic!("player did not walk into the goal");
+}
+
+#[test]
+fn goal_landings_use_half_open_bounds_and_actual_support() {
+    let mut course = fixture("flat-platform");
+    for (name, x, z, success, support_z) in [
+        ("inside", 0.5, 2.5, true, 2),
+        ("inclusive minimum X", 0.0, 2.5, true, 2),
+        ("inclusive minimum Z", 0.5, 2.0, true, 2),
+        ("exclusive maximum X", 2.0, 2.5, false, 2),
+        ("exclusive maximum Z", 0.5, 3.0, false, 2),
+        ("outside with foot overlap", 2.25, 2.5, false, 2),
+        ("adjacent non-goal block", 0.5, 1.875, false, 1),
+    ] {
+        course.spawn.position = [x, 65.0, z];
+        let mut environment =
+            ParkourEnvironment::new(&course, resources(), EpisodeConfig::default()).unwrap();
+        for tick in 1..=12 {
+            let step = environment.step(PlayerAction::default()).unwrap();
+            let landed = step.observation.grounded;
+            let expected = if landed && success {
+                EpisodeStatus::Success
+            } else {
+                EpisodeStatus::Running
+            };
+            assert_eq!(step.status, expected, "{name}, tick {tick}");
+            assert_eq!(step.reward, if landed && success { 1.0 } else { 0.0 });
+            if landed {
+                assert_eq!(step.observation.position, [x, 64.0, z], "{name}");
+                assert_eq!(
+                    step.observation.supporting_block.unwrap().z,
+                    support_z,
+                    "{name}"
+                );
+                break;
+            }
+            assert!(tick < 12, "no landing observed for {name}");
+        }
+    }
+}
+
+#[test]
+fn flying_over_goal_and_landing_beyond_it_never_awards_success() {
+    let mut course = fixture("two-platform-gap");
+    course.goal.max.z = 4;
+    let config = EpisodeConfig {
+        max_ticks: 20,
+        ..Default::default()
+    };
+    let mut environment = ParkourEnvironment::new(&course, resources(), config).unwrap();
+    let trace = run_gap_script(&mut environment, true);
+    assert!(trace.iter().any(|step| {
+        let [_, y, z] = step.observation.position;
+        (4.0..5.0).contains(&z) && y > 64.0 && !step.observation.grounded
+    }));
+    let landed = trace.last().unwrap();
+    assert_eq!(landed.status, EpisodeStatus::Truncated);
+    assert_eq!(landed.reward, 0.0);
+    assert!(landed.observation.grounded);
+    assert_eq!(
+        landed.observation.supporting_block,
+        Some(BlockPos { x: 0, y: 63, z: 5 })
+    );
 }
 
 #[test]

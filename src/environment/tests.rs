@@ -56,33 +56,31 @@ fn fixtures_place_exact_registry_states_at_world_coordinates() {
 }
 
 #[test]
-fn steps_match_native_ticks_and_reset_restores_the_player_clock_and_rng() {
+fn reset_restores_rng_even_after_consuming_random_values() {
     let resources = resources();
     let course = course("two-platform-gap");
-    let config = EpisodeConfig::default();
-    let mut environment = ParkourEnvironment::new(&course, &resources, config).unwrap();
-    let mut native = ParkourEnvironment::new(&course, &resources, config).unwrap();
-    let revision = environment.world.revision;
-    for index in 0..20 {
-        let action = gap_action(index);
-        let step = environment.step(action).unwrap();
-        native
-            .motion()
-            .controlled_simulation_tick(action.keys())
-            .unwrap();
-        native.tick += 1;
-        assert_eq!(environment.player.health.tick_count, index as i32 + 1);
-        assert_eq!(step.observation, native.observe());
-    }
-    assert_eq!(environment.world.revision, revision);
+    let mut environment =
+        ParkourEnvironment::new(&course, &resources, EpisodeConfig::default()).unwrap();
+    let mut seeded = LegacyRandom::new(42);
+    let initial_state = seeded.state();
+    let first_gaussian = seeded.next_gaussian().to_bits();
+    let second_gaussian = seeded.next_gaussian().to_bits();
 
-    // Consume RNG explicitly so the reset check is independent of whether this route uses it.
-    let first_random = environment.initial_random.clone().next_long();
+    // Leave a cached Gaussian as well as an advanced generator state before reset.
     environment.world.random.next_long();
-    assert_eq!(environment.reset().tick, 0);
-    assert_eq!(environment.world.random.next_long(), first_random);
-    assert_eq!(environment.player.health.tick_count, 0);
-    assert_eq!(environment.world.revision, revision);
+    environment.world.random.next_gaussian();
+    assert_ne!(environment.world.random.state(), initial_state);
+    environment.reset();
+    assert_eq!(environment.world.random.state(), initial_state);
+    assert_eq!(
+        environment.world.random.next_gaussian().to_bits(),
+        first_gaussian
+    );
+    assert_eq!(
+        environment.world.random.next_gaussian().to_bits(),
+        second_gaussian
+    );
 }
 
 mod benchmark;
+mod validation;
