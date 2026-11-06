@@ -23,7 +23,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The adapter validates the M1 course, resolves the default air, stone and cobblestone states, and writes each block at its exact integer position in a Horizon Overworld chunk. Unlisted cells and absent chunks are air. Horizon checks the standing player's full hitbox at spawn. It supplies the initial motion state, including zero velocity and unset ground and support flags. The first controlled ticks establish ground contact. The player starts at the M1 feet position with the M1 yaw and pitch converted to Horizon's angle precision.
 
-Reset clones the initial `PlayerMotion`, including its attribute allocator and modifiers, health and movement clocks, jump and sprint history, collision flags, and support state. It also restores Horizon's world RNG snapshot, seeded with 42, and clears the episode tick and outcome. The resident world contains static blocks and no entities. The controlled tick reads geometry and world rules and can consume RNG. The host does not run a separate world update, so scene time, chunk membership and block state stay fixed across episodes. Replays have been verified on the same build and resource bundle.
+Reset clones the initial `PlayerMotion`, including its attribute allocator and modifiers, health and movement clocks, jump and sprint history, collision flags, and support state. It also restores Horizon's world RNG snapshot and clears the episode tick and outcome. `ParkourEnvironment::new` seeds the RNG with 42. Use `ParkourEnvironment::with_seed` to choose the seed. The resident world contains static blocks and no entities. The controlled tick reads geometry and world rules and can consume RNG. The host does not run a separate world update, so scene time, chunk membership and block state stay fixed across episodes. Replays have been verified on the same build and resource bundle.
+
+## Multiple environments
+
+Supply one `EnvironmentSpec` per slot with its course (including spawn and goal), episode limits and world RNG seed. Load the prepared bundle once for the headless process and pass it to the set. Construction builds every slot at tick zero. IDs are zero-based indices in spec order. A failed construction returns the underlying environment error. An out-of-range ID returns `EnvironmentError::UnknownEnvironment(id)`. The following example reuses the loaded resources.
+
+```rust
+use horizon_parkour_rl::environment::{EnvironmentSpec, ParkourEnvironmentSet};
+
+let gap = Course::load("fixtures/courses/two-platform-gap.json")?;
+let flat = Course::load("fixtures/courses/flat-platform.json")?;
+let mut set = ParkourEnvironmentSet::new(
+    &resources,
+    &[
+        EnvironmentSpec { course: &gap, config: EpisodeConfig::default(), world_seed: 42 },
+        EnvironmentSpec { course: &flat, config: EpisodeConfig::default(), world_seed: -9 },
+    ],
+)?;
+let first = set.step(0, PlayerAction::default())?;
+let flat_spawn = set.reset(1)?;
+```
+
+Each call operates on one slot. A finished slot requires its own reset and the other slots remain available. Reset replays the seed assigned at construction. The [M4a report](INDEPENDENT_ENVIRONMENTS.md) covers isolation, the supported process configuration and the sequential benchmark.
 
 ## Action and observation
 

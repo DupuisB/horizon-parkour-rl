@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b and M3 are accepted. M4–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b and M3 are accepted. M4a is ready for user review. M4b and M5–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -41,7 +41,14 @@ Two release benchmark processes averaged 267,145 environment ticks/s and 268,379
 The user accepted M3 on 2026-11-06 at verified commit `9653ffab362816381a5a6f753b415508ec4b092e` with full vanilla local-player wall/sprint parity still unresolved. The project suite passed lifecycle, reset, and controlled-tick regression tests on the pinned Horizon build. Five native comparisons matched over 649 ticks, and 160 resets replayed 20,768 ticks exactly. Vanilla ledge-backoff parity passed on both pinned JARs. The vanilla sprint scene exposed a minor wall-collision and sprint-state discrepancy in its server-actor oracle. See the [M3 verification report](PHYSICS_VALIDATION.md) for commands, scope, and the first divergent tick.
 
 ## M4 — Independent environments
-Objective: independently resettable environments stepped sequentially. Depends on M3. Deliverables: multi-environment lifecycle and isolation checks. Non-goals: parallel optimization. Acceptance: reset or actions in one environment do not change another's trajectory. Verification to implement: interleaving and RNG isolation tests. Evidence: reproducible traces and test output.
+
+### M4a — Sequential isolation
+
+Ready for user review. A set owns one Horizon world, player and episode per slot and shares one prepared resource bundle. Tests match isolated and interleaved trajectories at 1, 16 and 128 slots, including forward and reverse step order, staggered resets, mixed courses and separate RNG streams. Release benchmarks at all three sizes measure startup, allocator and resident memory, aggregate step throughput and reset latency. See the [ownership and verification report](INDEPENDENT_ENVIRONMENTS.md).
+
+### M4b — Follow-up
+
+Pending M4a review and scope approval.
 
 ## M5 — Procedural parkour generation
 Objective: generate reproducible courses. Depends on M1 and M3. Deliverables: seed and difficulty controls, validity checks. Non-goals: optimal course difficulty or training curriculum. Acceptance: same seed/config yields same valid course; failure cases are explicit. Verification to implement: seeded fixtures and validation tests. Evidence: seeds, configurations and results.

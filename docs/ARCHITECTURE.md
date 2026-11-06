@@ -8,6 +8,8 @@
 
 **Implemented in M2b.** The feature-gated environment builds a static Horizon world from an M1 course, borrows prepared resource tables, and owns the player and world RNG state used by the controlled tick. Reset restores the player and RNG snapshots and clears the episode state. Step applies keyboard input and optional yaw, advances one controlled tick, and reports the observation, status and reward. See the [environment API](ENVIRONMENT.md).
 
-Multi-environment isolation and replay records are later milestones. Replay will record course identity, initial state, actions and version information sufficient for verification. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary.
+**Implemented in M4a.** `ParkourEnvironmentSet` builds a separate world and player for each slot using one prepared resource bundle. It steps or resets the selected slot synchronously. The original single-environment constructor still uses world seed 42. See the [ownership audit and scaling measurements](INDEPENDENT_ENVIRONMENTS.md).
+
+Replay records are a later milestone. Replay will record course identity, initial state, actions and version information sufficient for verification. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary.
 
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

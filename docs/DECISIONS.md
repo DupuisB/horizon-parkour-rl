@@ -21,3 +21,7 @@ The [course format](COURSE_FORMAT.md) uses strict, versioned JSON with explicit 
 ## Static world reset — implemented in M2b
 
 Keep the course geometry resident and snapshot Horizon's player and world RNG. For static stone and cobblestone, the controlled tick has no scene geometry or clock writes and the host performs no separate world tick. Cloning the native player captures the movement attributes and private tick history as well as the public observation fields. The native tick test checks that course geometry retains its revision through the episode. [Environment reset](ENVIRONMENT.md#world-and-reset).
+
+## World ownership — implemented in M4a
+
+Give each slot its own Horizon world and share the prepared resource tables by reference. The controlled tick borrows the mutable scene, which owns the RNG and collision inputs. Separate worlds keep those inputs under the same ownership as the player and episode. Horizon already interns uniform sections. Further geometry sharing can be evaluated independently if measurements on larger courses warrant it. [Ownership and measurements](INDEPENDENT_ENVIRONMENTS.md).
