@@ -83,5 +83,7 @@ fn reset_restores_rng_even_after_consuming_random_values() {
 }
 
 mod benchmark;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod benchmark_set;
 mod independence;
 mod validation;
