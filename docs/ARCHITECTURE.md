@@ -14,6 +14,6 @@
 
 **Implemented in M5a.** The Rust `generator` module builds bounded, seeded platform layouts directly as v1 courses. The CLI saves the complete course through the existing writer, and the environment loads generated and authored courses through the same adapter. [Generation and validation](GENERATION.md).
 
-Replay records are a later milestone. Replay will record course identity, initial state, actions and version information sufficient for verification. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary.
+**Implemented in M5b1.** The feature-gated reachability harness enumerates scripted controls, runs each attempt through the existing environment, and records successful landings as self-contained JSON witnesses. Replay rebuilds the course and compares every controlled tick. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary. [Reachability harness](REACHABILITY.md).
 
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

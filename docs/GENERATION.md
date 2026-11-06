@@ -41,7 +41,7 @@ Every generated course passes v1 validation, which checks the version and identi
 
 ## Reachability
 
-Structural validation describes the geometry and clearances. The physics smoke tests exercise selected generated routes on pinned Horizon resources. M5b must establish which parameter combinations admit reproducible start-to-goal trajectories, including diagonal steering, takeoff timing, and successive landings. That work needs an explicit success criterion and a way to report or exclude configurations where the reachability check fails.
+Structural validation describes the geometry and clearances. The physics smoke tests exercise selected generated routes on pinned Horizon resources. M5b1 evaluates straight and diagonal single jumps through the environment's landing criterion and archives replayed witnesses. Search exhaustion is classified as unresolved. [Single-jump evaluation and limits](REACHABILITY.md).
 
 ## Verification
 

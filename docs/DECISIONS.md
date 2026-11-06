@@ -33,3 +33,7 @@ Use a dense action slice and an owned result vector in stable slot order. Prefli
 ## Bounded platform generation — implemented in M5a
 
 Generate one layer of rectangular platforms separated by empty rows. This makes non-overlap and spawn clearance follow from the geometry and lets v1 validation check the finished course directly. Check the block budget against the largest possible layout before sampling so every seed shares the same configuration validity. Archive the complete v1 JSON for replay. [Generator contract](GENERATION.md).
+
+## Bounded control search — implemented in M5b1
+
+Use a finite, seeded grid of scripted controls for single jumps and let the environment judge landings. Confirm successes in a fresh environment and save the exact actions and observations so replay is independent of candidate ordering. Classify budget exhaustion as unresolved and evaluate distinct geometries to keep recurring generator layouts from inflating sample counts. [Search, replay and evidence](REACHABILITY.md).

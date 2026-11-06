@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a and M4b are accepted. M5a is accepted. M5b and M6–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b and M5a are accepted. M5b1 is ready for user review. M5b2 and M6–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -66,9 +66,13 @@ The user accepted M5a at verified revision `100dbebc908612f9b32871261bed8c5822d0
 
 Generator validation establishes structural validity. The smoke routes provide physical evidence for those routes on the pinned Horizon build and prepared Minecraft 26.3 bundle. Wider physical reachability, sequence completion, fresh resource preparation, and other host platforms remain outside the accepted evidence.
 
-### M5b — Reachability
+### M5b1 — Single-jump reachability
 
-Planned. Establish reproducible start-to-goal trajectories for defined parameter combinations and report reachability failures against an explicit success criterion. [Reachability scope](GENERATION.md#reachability).
+Ready for user review. The harness at `b006deae08d6fc57dc140ffbd601d6b52cbc91b3` searches ordinary player inputs through the pinned Horizon environment and verifies each successful trajectory by exact replay. Both M1 jump fixtures and all 200 distinct sampled M5a default layouts produced replayed witnesses. Horizon verification passed 53 correctness tests with three opt-in benchmarks skipped. Search exhaustion is unresolved. Wider parameter ranges, other default layouts and sequences remain open. [Commands, results and limitations](REACHABILITY.md).
+
+### M5b2 — Follow-up reachability
+
+Planned. Consider broader parameter coverage and successive jumps using the M5b1 evidence.
 
 ## M6 — Reinforcement learning integration
 Objective: connect the environment to an initial training experiment. Depends on M4 and M5. Deliverables: Python interface, observations, actions and rewards. Non-goals: choosing an extensive training architecture in advance. Acceptance: a reproducible small experiment runs with documented interfaces. Verification to implement: binding contract and experiment smoke tests. Evidence: commands, configuration and outputs.
