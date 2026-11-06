@@ -1,0 +1,10 @@
+/target/
+/.local/
+/.venv/
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+.DS_Store
+/artifacts/
