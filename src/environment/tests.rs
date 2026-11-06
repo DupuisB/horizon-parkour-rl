@@ -83,4 +83,5 @@ fn reset_restores_rng_even_after_consuming_random_values() {
 }
 
 mod benchmark;
+mod independence;
 mod validation;

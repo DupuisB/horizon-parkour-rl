@@ -1,4 +1,4 @@
-//! Single-agent parkour driven by Horizon's controlled movement tick.
+//! Independent parkour episodes driven by Horizon's controlled movement tick.
 
 use crate::course::{BlockId, BlockPos, Course, CourseError, Goal};
 use horizon_client_lib::{
@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 
-const WORLD_SEED: i64 = 42;
+const DEFAULT_WORLD_SEED: i64 = 42;
 const CONTACT_EPSILON: f64 = 1e-6;
 
 /// Prepared Minecraft Java 26.3 tables. Load once and borrow for each course.
@@ -162,6 +162,7 @@ pub enum EnvironmentError {
     Horizon(String),
     InvalidYaw,
     EpisodeFinished(EpisodeStatus),
+    UnknownEnvironment(usize),
 }
 
 impl fmt::Display for EnvironmentError {
@@ -184,6 +185,7 @@ impl fmt::Display for EnvironmentError {
             Self::EpisodeFinished(status) => {
                 write!(f, "episode is {status:?}; reset before stepping")
             }
+            Self::UnknownEnvironment(id) => write!(f, "no parkour environment with ID {id}"),
         }
     }
 }
@@ -194,6 +196,62 @@ impl Error for EnvironmentError {
             Self::Course(error) => Some(error),
             _ => None,
         }
+    }
+}
+
+/// Initial conditions for one slot in a `ParkourEnvironmentSet`.
+#[derive(Clone, Copy, Debug)]
+pub struct EnvironmentSpec<'a> {
+    pub course: &'a Course,
+    pub config: EpisodeConfig,
+    /// Seed for Horizon's world RNG, restored on every reset.
+    pub world_seed: i64,
+}
+
+/// Fixed set of episodes with zero-based IDs in construction order.
+pub struct ParkourEnvironmentSet<'a> {
+    environments: Vec<ParkourEnvironment<'a>>,
+}
+
+impl<'a> ParkourEnvironmentSet<'a> {
+    /// Builds each world independently using one prepared resource bundle.
+    pub fn new(
+        resources: &'a HorizonResources,
+        specs: &[EnvironmentSpec<'_>],
+    ) -> Result<Self, EnvironmentError> {
+        let mut environments = Vec::with_capacity(specs.len());
+        for spec in specs {
+            environments.push(ParkourEnvironment::with_seed(
+                spec.course,
+                resources,
+                spec.config,
+                spec.world_seed,
+            )?);
+        }
+        Ok(Self { environments })
+    }
+
+    /// Resets only the selected episode.
+    pub fn reset(&mut self, env_id: usize) -> Result<Observation, EnvironmentError> {
+        Ok(self.environment_mut(env_id)?.reset())
+    }
+
+    /// Advances only the selected episode by one tick.
+    pub fn step(
+        &mut self,
+        env_id: usize,
+        action: PlayerAction,
+    ) -> Result<StepResult, EnvironmentError> {
+        self.environment_mut(env_id)?.step(action)
+    }
+
+    fn environment_mut(
+        &mut self,
+        env_id: usize,
+    ) -> Result<&mut ParkourEnvironment<'a>, EnvironmentError> {
+        self.environments
+            .get_mut(env_id)
+            .ok_or(EnvironmentError::UnknownEnvironment(env_id))
     }
 }
 
@@ -215,11 +273,21 @@ impl<'a> ParkourEnvironment<'a> {
         resources: &'a HorizonResources,
         config: EpisodeConfig,
     ) -> Result<Self, EnvironmentError> {
+        Self::with_seed(course, resources, config, DEFAULT_WORLD_SEED)
+    }
+
+    /// Starts an episode with an explicit seed for Horizon's world RNG.
+    pub fn with_seed(
+        course: &Course,
+        resources: &'a HorizonResources,
+        config: EpisodeConfig,
+        world_seed: i64,
+    ) -> Result<Self, EnvironmentError> {
         course.validate().map_err(EnvironmentError::Course)?;
         if !config.fall_below_y.is_finite() || !(1..=i32::MAX as u32).contains(&config.max_ticks) {
             return Err(EnvironmentError::InvalidConfig);
         }
-        let world = course_world(course, resources)?;
+        let world = course_world(course, resources, world_seed)?;
         let [x, y, z] = course.spawn.position;
         let mut player = PlayerMotion::new(&resources.motion, Vec3::new(x, y, z))
             .map_err(|error| EnvironmentError::Horizon(format!("initializing player: {error}")))?;
@@ -379,7 +447,11 @@ impl<'a> ParkourEnvironment<'a> {
     }
 }
 
-fn course_world(course: &Course, resources: &HorizonResources) -> Result<World, EnvironmentError> {
+fn course_world(
+    course: &Course,
+    resources: &HorizonResources,
+    world_seed: i64,
+) -> Result<World, EnvironmentError> {
     let air = resources.state("minecraft:air")?;
     // Horizon's empty sections use registry state zero.
     if air != BlockStateId(0) {
@@ -389,7 +461,7 @@ fn course_world(course: &Course, resources: &HorizonResources) -> Result<World, 
     }
     let stone = resources.state("minecraft:stone")?;
     let cobblestone = resources.state("minecraft:cobblestone")?;
-    let mut world = World::new(air, WORLD_SEED);
+    let mut world = World::new(air, world_seed);
     for block in &course.blocks {
         let BlockPos { x, y, z } = block.position;
         let column = (x >> 4, z >> 4);

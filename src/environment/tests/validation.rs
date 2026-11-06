@@ -3,7 +3,7 @@ use horizon_core::position::BlockPos as NativeBlockPos;
 use horizon_world::ground_support::GroundState;
 
 #[derive(Debug, PartialEq)]
-struct MovementState {
+pub(super) struct MovementState {
     position: [u64; 3],
     velocity: [u64; 3],
     angles: [u32; 3],
@@ -24,7 +24,7 @@ fn vector_bits(v: Vec3) -> [u64; 3] {
 }
 
 impl MovementState {
-    fn capture(player: &PlayerMotion, world: &World) -> Self {
+    pub(super) fn capture(player: &PlayerMotion, world: &World) -> Self {
         let collision = player.collision;
         let sprint = player.sprint_input;
         Self {
@@ -82,7 +82,7 @@ fn compare_and_replay(
     let mut env = ParkourEnvironment::new(course, resources, config).unwrap();
     // Share the course loader, but bypass the adapter's player initialization,
     // key translation, observation and step logic in the reference path.
-    let mut world = course_world(course, resources).unwrap();
+    let mut world = course_world(course, resources, DEFAULT_WORLD_SEED).unwrap();
     let [x, y, z] = course.spawn.position;
     let mut player = PlayerMotion::new(&resources.motion, Vec3::new(x, y, z)).unwrap();
     player.yaw = course.spawn.yaw as f32;
