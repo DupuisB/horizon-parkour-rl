@@ -16,4 +16,8 @@ Explicitly own and reset relevant player, world and RNG state; verify repeatabil
 
 ## Course format v1 — implemented in M1
 
-The [course format](COURSE_FORMAT.md) uses strict, versioned JSON with explicit block placements and coordinate-sorted output. Explicit geometry lets later tools reconstruct a generated course independently of generator code or seed. A closed list of two full blocks keeps format validation independent of Horizon's registry. Registry resolution and player-sized collision checks belong to the future loader and environment.
+The [course format](COURSE_FORMAT.md) uses strict, versioned JSON with explicit block placements and coordinate-sorted output. Explicit geometry lets later tools reconstruct a generated course independently of generator code or seed. A closed list of two full blocks keeps format validation independent of Horizon's registry. Registry resolution and player-sized collision checks belong to the M2b environment.
+
+## Static world reset — implemented in M2b
+
+Keep the course geometry resident and snapshot Horizon's player and world RNG. For static stone and cobblestone, the controlled tick has no scene geometry or clock writes and the host performs no separate world tick. Cloning the native player captures the movement attributes and private tick history as well as the public observation fields. The native tick test checks that course geometry retains its revision through the episode. [Environment reset](ENVIRONMENT.md#world-and-reset).

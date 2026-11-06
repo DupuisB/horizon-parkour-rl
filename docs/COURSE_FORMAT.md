@@ -20,9 +20,9 @@ V1 uses a fixed Overworld-style placement range. X and Z are in `[-30_000_000, 3
 
 ## Spawn and landing area
 
-The spawn position is the center of the player's feet in world coordinates, with no eye-height or block-center offset. The cell containing that point, found by flooring each coordinate, must be empty. A spawn on a block's top face lies in the cell above it. Airborne starts are allowed. The format checks that single point. A future environment must check the full player hitbox and apply the spawn to its reset state. Yaw is in `[-180, 180)` degrees. Zero faces +Z and +90 faces -X. Pitch is in `[-90, 90]` degrees. Zero is level and positive values look down.
+The spawn position is the center of the player's feet in world coordinates, with no eye-height or block-center offset. The cell containing that point, found by flooring each coordinate, must be empty. A spawn on a block's top face lies in the cell above it. Airborne starts are allowed. The format checks that single point, and the Horizon environment checks the full player hitbox. Yaw is in `[-180, 180)` degrees. Zero faces +Z and +90 faces -X. Pitch is in `[-90, 90]` degrees. Zero is level and positive values look down.
 
-The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. The landing region is at `min.y + 1` with X in `[min.x, max.x + 1)` and Z in `[min.z, max.z + 1)`. The minimum edges are included and the maximum edges are excluded, following grid membership. A one-block goal uses identical corners. The format validates this surface geometry. Player clearance, grounded contact, success tolerances and jump reachability belong to later environment and physics checks.
+The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. The landing region is at `min.y + 1` with X in `[min.x, max.x + 1)` and Z in `[min.z, max.z + 1)`. The minimum edges are included and the maximum edges are excluded, following grid membership. A one-block goal uses identical corners. The format validates the surface geometry. The environment evaluates grounded contact and goal success during a physics tick. [Landing rule](ENVIRONMENT.md#outcome-and-reward).
 
 ## Reading and writing
 
@@ -37,8 +37,8 @@ The validated reader orders blocks lexicographically by `(x, y, z)`. The writer 
 - Two pads offset on both horizontal axes, with a negative-X start. [diagonal-jump.json](../fixtures/courses/diagonal-jump.json)
 - Four separated platforms with a change of elevation. [platform-sequence.json](../fixtures/courses/platform-sequence.json)
 
-These fixtures describe geometry. Their jumps have yet to be evaluated with physics.
+M2b verifies a scripted jump across the two-platform gap. [Scripted validation](ENVIRONMENT.md#scripted-validation).
 
 ## Horizon boundary
 
-A future loader will consume a validated course, resolve the namespaced block IDs to the pinned Horizon registry's default states, and place the blocks into an empty world using its world and chunk APIs. That loader owns resource availability, registry resolution, supported world bounds and collision checks for the initialized player. The future environment can use the same data to reset the player and evaluate the goal surface. Generation, visualization and replay can share the portable definition.
+The M2b loader validates the course, resolves the namespaced block IDs to the pinned Horizon registry's default states and places the blocks using its world and chunk APIs. The environment uses the same spawn and goal fields for reset and landing checks. [Environment API](ENVIRONMENT.md).

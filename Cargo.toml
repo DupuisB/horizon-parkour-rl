@@ -11,12 +11,17 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 tempfile = "3"
 horizon-client-lib = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf", default-features = false, optional = true }
 horizon-core = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf", optional = true }
+horizon-world = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf", optional = true }
 
 [features]
-horizon = ["dep:horizon-client-lib", "dep:horizon-core"]
+horizon = ["dep:horizon-client-lib", "dep:horizon-core", "dep:horizon-world"]
 
 [[test]]
 name = "horizon_movement"
+required-features = ["horizon"]
+
+[[test]]
+name = "parkour_environment"
 required-features = ["horizon"]
 
 [workspace]
