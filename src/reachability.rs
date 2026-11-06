@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt, num::NonZeroUsize};
 
 const WITNESS_VERSION: u32 = 1;
-const HORIZON_REVISION: &str = "41f822b659789780f58d32c63ddfb6887ea1b8bf";
-const MINECRAFT_VERSION: &str = "26.3";
+pub(crate) const HORIZON_REVISION: &str = "41f822b659789780f58d32c63ddfb6887ea1b8bf";
+pub(crate) const MINECRAFT_VERSION: &str = "26.3";
 const SETTLE_TICKS: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -171,7 +171,7 @@ impl Witness {
     }
 }
 
-fn run_attempt(
+pub(crate) fn run_attempt(
     environment: &mut ParkourEnvironment<'_>,
     actions: impl IntoIterator<Item = PlayerAction>,
 ) -> Result<(Observation, Vec<Frame>), EnvironmentError> {
@@ -187,7 +187,7 @@ fn run_attempt(
     Ok((initial, frames))
 }
 
-fn landed(frames: &[Frame]) -> bool {
+pub(crate) fn landed(frames: &[Frame]) -> bool {
     frames
         .last()
         .is_some_and(|frame| frame.result.status == EpisodeStatus::Success)

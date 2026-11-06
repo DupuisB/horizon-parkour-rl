@@ -1,5 +1,7 @@
 //! Portable course definitions for Minecraft parkour research.
 
+#[cfg(feature = "horizon")]
+pub mod benchmark;
 pub mod course;
 #[cfg(feature = "horizon")]
 pub mod environment;
