@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 is accepted. M6a2 is ready for user review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 is accepted. M6a2 is accepted. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -89,14 +89,18 @@ The evidence covers one baseline policy seed, same-build replay, and witnessed-r
 
 ### M6a2 — First PPO training experiment
 
-Ready for user review. One straight and two diagonal M5b1 witnesses replayed
+The user accepted M6a2 as a reproducible completed experiment at
+`c45e5a00dad70fc4e9baa4518d279f816bfd841f` with the learning failure unresolved.
+One straight and two diagonal M5b1 witnesses replayed
 through public policy actions with exact encoded observations and outcomes.
 The opt-in PPO runner trained for 131,072 ticks on one frozen training
 course at `e18c3cf001b823687fe2f640d30ef6d73bd468e8`. Its final greedy and
 sampled policies each landed 0/64 episodes, compared with 64/64 for the fixed
 script on that course. PPO shifted toward avoiding falls and timing out
 short of the runway edge. Checkpoint evaluation reproduced in a separate
-process. Experiment B was gated on learning and was skipped. Frozen
+process with identical assessment metrics and all four trace hashes. The
+original checkpoint and window metrics remain under `artifacts/ppo/a`.
+Experiment B was gated on learning and was skipped. Frozen
 evaluation courses were reserved for a future final assessment.
 [Experiment, artifacts and verification](M6A2_PPO.md).
 
