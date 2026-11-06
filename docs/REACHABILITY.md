@@ -55,7 +55,7 @@ The p95 is the 95th sorted attempt count in each 100-layout sample. Wall time in
 
 The fixed first candidate solved 66 straight and 51 diagonal cases. The 16-attempt column uses the prefix of the same search order. All 14 diagonal layouts whose first 16 attempts missed had a two-block shift and a gap of at least two rows. Within the three-row, two-block-shift group, the 11 positive shifts averaged 34.36 attempts and the six negative shifts averaged 11.67. The fixed spawn is near the low-X edge of the start platform. A positive shift increases the minimum target X, while some negative shifts still align with the spawn column. This is a plausible contributor to the observed asymmetry. Diagonal seed 34 was unresolved with budget 16 and produced a witness on attempt 73 with budget 128.
 
-These samples establish reachability for the recorded layouts. The remaining default layouts, wider configured gap and lateral ranges, narrow platforms, and course sequences are outside this evaluation. Questions for M5b2 include which of those layouts admit witnesses, whether different approach or air inputs improve low-budget coverage, and how landing position and velocity affect the next jump in a sequence.
+These samples establish reachability for the recorded layouts. The remaining default layouts, wider configured gap and lateral ranges, narrow platforms, and course sequences were outside M5b1. M5b2 evaluates a broader single-jump sample and tests witness robustness. [M5b2 calibration](CALIBRATION.md).
 
 ## Verification commands
 

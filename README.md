@@ -19,4 +19,6 @@ For the headless movement and environment tests, set `HORIZON_RESOURCES` to a pr
 
 The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
 
+The `parkour-benchmark` CLI regenerates and checks the frozen M5b2 single-jump benchmark and exports its course references as v1 JSON. [Calibration results and reproduction commands](docs/CALIBRATION.md).
+
 The opt-in environment benchmarks cover the scripted gap jump and compare batch with individual stepping across up to 1,024 slots. The separate `./scripts/benchmark.sh` command runs the existing reference benchmark executable. [Environment throughput](docs/ENVIRONMENT.md#throughput), [batch scaling](docs/BATCH_SCALING.md), [baseline evidence](docs/BASELINE.md).

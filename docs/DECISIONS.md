@@ -37,3 +37,7 @@ Generate one layer of rectangular platforms separated by empty rows. This makes 
 ## Bounded control search — implemented in M5b1
 
 Use a finite, seeded grid of scripted controls for single jumps and let the environment judge landings. Confirm successes in a fresh environment and save the exact actions and observations so replay is independent of candidate ordering. Classify budget exhaustion as unresolved and evaluate distinct geometries to keep recurring generator layouts from inflating sample counts. [Search, replay and evidence](REACHABILITY.md).
+
+## Geometry-based benchmark splits — implemented in M5b2
+
+Hash sorted block placements and the goal so labels, seeds, block order and initial-state variants cannot create duplicate geometry across splits. Use witnessed standard-spawn layouts and assign fixed per-category quotas in geometry-hash order. Freeze validation and evaluation membership for this benchmark version. Store witness actions separately from course references, and check those actions against a digest of the full replayed trace. [Identity and split procedure](CALIBRATION.md#frozen-benchmark-and-evidence).
