@@ -20,9 +20,9 @@ V1 uses a fixed Overworld-style placement range. X and Z are in `[-30_000_000, 3
 
 ## Spawn and landing area
 
-The spawn feet cell must be empty. Airborne starts are allowed. The format checks that single point. A future environment must check the full player hitbox and apply the spawn to its reset state. Yaw is in `[-180, 180)` degrees. Zero faces +Z and +90 faces -X. Pitch is in `[-90, 90]` degrees. Zero is level and positive values look down.
+The spawn position is the center of the player's feet in world coordinates, with no eye-height or block-center offset. The cell containing that point, found by flooring each coordinate, must be empty. A spawn on a block's top face lies in the cell above it. Airborne starts are allowed. The format checks that single point. A future environment must check the full player hitbox and apply the spawn to its reset state. Yaw is in `[-180, 180)` degrees. Zero faces +Z and +90 faces -X. Pitch is in `[-90, 90]` degrees. Zero is level and positive values look down.
 
-The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. Its landing surface is at `min.y + 1`, spanning X from `min.x` to `max.x + 1` and Z from `min.z` to `max.z + 1`. A one-block goal uses identical corners. The format validates this surface geometry. Player clearance, grounded contact, success tolerances and jump reachability belong to later environment and physics checks.
+The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. The landing region is at `min.y + 1` with X in `[min.x, max.x + 1)` and Z in `[min.z, max.z + 1)`. The minimum edges are included and the maximum edges are excluded, following grid membership. A one-block goal uses identical corners. The format validates this surface geometry. Player clearance, grounded contact, success tolerances and jump reachability belong to later environment and physics checks.
 
 ## Reading and writing
 

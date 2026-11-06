@@ -4,7 +4,7 @@ A separate research project for a headless Minecraft parkour environment using H
 
 Read [AGENTS.md](AGENTS.md), the [specification](docs/SPEC.md), [architecture](docs/ARCHITECTURE.md), [milestones](docs/MILESTONES.md), [decisions](docs/DECISIONS.md), and [measured baseline](docs/BASELINE.md).
 
-Install rustup and Rust 1.99.1 with rustfmt, Clippy, and a native linker. Then run:
+Install rustup and Rust 1.99.1 with rustfmt, Clippy, and a native C compiler and linker. Setup checks that `cc` (or the compiler executable named by `CC`) can compile and link a C program. Then run:
 
 ```sh
 ./scripts/setup.sh
