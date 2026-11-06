@@ -23,13 +23,13 @@ unsafe extern "C" {
     fn mallinfo2() -> MallInfo;
 }
 
-fn allocated_bytes() -> usize {
+pub(super) fn allocated_bytes() -> usize {
     // SAFETY: glibc's mallinfo2 takes no arguments and returns ten size_t fields.
     let info = unsafe { mallinfo2() };
     info.uordblks + info.hblkhd
 }
 
-fn rss_kib() -> u64 {
+pub(super) fn rss_kib() -> u64 {
     let status = fs::read_to_string("/proc/self/smaps_rollup").expect("Linux procfs RSS");
     status
         .lines()
