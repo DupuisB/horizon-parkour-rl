@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3 and M4a are accepted. M4b is ready for user review. M5–M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a and M4b are accepted. M5–M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -52,7 +52,11 @@ At 128 slots on one logical CPU, median aggregate throughput was 302.4 k ticks/s
 
 ### M4b — Synchronous batch stepping and scaling
 
-Ready for user review. The set advances one tick per slot in construction order after validating the full batch. The Horizon verification suite passed all 39 correctness tests, including batch parity with individual stepping, interleaved resets and atomic input rejection. All 50 opt-in benchmark processes completed across five counts from 1 to 1,024 and five course layouts. At 1,024 slots, batch medians ranged from 159.6 to 229.0 k aggregate ticks/s. The large layout used 131.65 MiB of warm process RSS and the mixed layout used 72.73 MiB. [API contract](ENVIRONMENT.md#synchronous-batch-stepping), [verification and scaling report](BATCH_SCALING.md).
+The user accepted M4b at `0af0026a5b2359285ef156828fab02f5ce7db8ad` based on the reported verification and benchmarks. That revision includes the batch implementation at `a0ada3415dc08331a0caf8d629b4d141df88ee7b` and the benchmark harness at `6abd8a221b15c6b189b6a0c34ef64038596c00f5`.
+
+The recorded Horizon verification suite passed all 39 correctness tests, including batch parity with individual stepping, interleaved resets and atomic input rejection. All 50 opt-in benchmark processes completed across five counts from 1 to 1,024 and five course layouts. At 1,024 slots, batch medians ranged from 159.6 to 229.0 k aggregate ticks/s. The large layout used 131.65 MiB of warm process RSS and the mixed layout used 72.73 MiB. [Verification commands and scaling report](BATCH_SCALING.md).
+
+Throughput declined at larger counts, and repeating larger worlds increased memory use and initialization time. If a native Horizon tick fails, the batch can be partially advanced and returns its completed prefix. Recovery from an induced native error was outside the reported checks. Vanilla local-player wall contact and sprint parity remains unresolved. [API contract](ENVIRONMENT.md#synchronous-batch-stepping), [M3 parity evidence](PHYSICS_VALIDATION.md#vanilla-evidence).
 
 ## M5 — Procedural parkour generation
 Objective: generate reproducible courses. Depends on M1 and M3. Deliverables: seed and difficulty controls, validity checks. Non-goals: optimal course difficulty or training curriculum. Acceptance: same seed/config yields same valid course; failure cases are explicit. Verification to implement: seeded fixtures and validation tests. Evidence: seeds, configurations and results.
