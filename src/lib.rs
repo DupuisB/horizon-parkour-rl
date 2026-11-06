@@ -1,1 +1,3 @@
-//! Project foundation. Course and simulation functionality begins in later milestones.
+//! Portable course definitions for Minecraft parkour research.
+
+pub mod course;

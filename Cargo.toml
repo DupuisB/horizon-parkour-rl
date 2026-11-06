@@ -5,5 +5,10 @@ edition = "2024"
 rust-version = "1.99"
 publish = false
 
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tempfile = "3"
+
 [workspace]
 resolver = "2"
