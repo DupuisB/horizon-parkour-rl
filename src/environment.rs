@@ -199,6 +199,54 @@ impl Error for EnvironmentError {
     }
 }
 
+#[derive(Debug)]
+pub enum BatchError {
+    ActionCount {
+        expected: usize,
+        actual: usize,
+    },
+    /// Preflight rejected this slot. No episode advanced.
+    Rejected {
+        env_id: usize,
+        source: EnvironmentError,
+    },
+    /// Horizon failed during a tick. The prefix contains the results for
+    /// slots 0..env_id. The failed slot requires reset and later slots are untouched.
+    Physics {
+        env_id: usize,
+        completed: Vec<StepResult>,
+        source: EnvironmentError,
+    },
+}
+
+impl fmt::Display for BatchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ActionCount { expected, actual } => {
+                write!(f, "expected {expected} batch actions, got {actual}")
+            }
+            Self::Rejected { env_id, source } => {
+                write!(f, "batch rejected at slot {env_id}: {source}")
+            }
+            Self::Physics { env_id, source, .. } => {
+                write!(
+                    f,
+                    "batch stopped at slot {env_id} after {env_id} successful ticks: {source}"
+                )
+            }
+        }
+    }
+}
+
+impl Error for BatchError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::ActionCount { .. } => None,
+            Self::Rejected { source, .. } | Self::Physics { source, .. } => Some(source),
+        }
+    }
+}
+
 /// Initial conditions for one slot in a `ParkourEnvironmentSet`.
 #[derive(Clone, Copy, Debug)]
 pub struct EnvironmentSpec<'a> {
@@ -243,6 +291,38 @@ impl<'a> ParkourEnvironmentSet<'a> {
         action: PlayerAction,
     ) -> Result<StepResult, EnvironmentError> {
         self.environment_mut(env_id)?.step(action)
+    }
+
+    /// Advances every slot once, taking one action per slot and returning results in ID order.
+    /// An empty set accepts an empty batch. A wrong length, invalid yaw or finished
+    /// episode rejects the entire batch before stepping. Callers reset slots explicitly.
+    /// A native tick error stops the batch and returns the completed prefix.
+    pub fn step_batch(&mut self, actions: &[PlayerAction]) -> Result<Vec<StepResult>, BatchError> {
+        if actions.len() != self.environments.len() {
+            return Err(BatchError::ActionCount {
+                expected: self.environments.len(),
+                actual: actions.len(),
+            });
+        }
+        for (env_id, (env, action)) in self.environments.iter().zip(actions).enumerate() {
+            env.validate_step(*action)
+                .map_err(|source| BatchError::Rejected { env_id, source })?;
+        }
+
+        let mut results = Vec::with_capacity(actions.len());
+        for (env_id, (env, action)) in self.environments.iter_mut().zip(actions).enumerate() {
+            match env.step_validated(*action) {
+                Ok(result) => results.push(result),
+                Err(source) => {
+                    return Err(BatchError::Physics {
+                        env_id,
+                        completed: results,
+                        source,
+                    });
+                }
+            }
+        }
+        Ok(results)
     }
 
     fn environment_mut(
@@ -331,13 +411,25 @@ impl<'a> ParkourEnvironment<'a> {
 
     /// Advances one controlled tick. A physics error requires reset before the next step.
     pub fn step(&mut self, action: PlayerAction) -> Result<StepResult, EnvironmentError> {
+        self.validate_step(action)?;
+        self.step_validated(action)
+    }
+
+    fn validate_step(&self, action: PlayerAction) -> Result<(), EnvironmentError> {
         if self.status != EpisodeStatus::Running {
             return Err(EnvironmentError::EpisodeFinished(self.status));
         }
+        if action
+            .yaw
+            .is_some_and(|yaw| !(-180.0..180.0).contains(&yaw))
+        {
+            return Err(EnvironmentError::InvalidYaw);
+        }
+        Ok(())
+    }
+
+    fn step_validated(&mut self, action: PlayerAction) -> Result<StepResult, EnvironmentError> {
         if let Some(yaw) = action.yaw {
-            if !(-180.0..180.0).contains(&yaw) {
-                return Err(EnvironmentError::InvalidYaw);
-            }
             self.player.yaw = yaw;
         }
 

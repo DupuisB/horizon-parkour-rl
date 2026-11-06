@@ -10,6 +10,8 @@
 
 **Implemented in M4a.** `ParkourEnvironmentSet` builds a separate world and player for each slot using one prepared resource bundle. It steps or resets the selected slot synchronously. The original single-environment constructor still uses world seed 42. See the [ownership audit and scaling measurements](INDEPENDENT_ENVIRONMENTS.md).
 
+**Implemented in M4b.** The set also accepts one action per slot and returns one result per slot in construction order. It preflights the entire batch, then invokes the same controlled tick path as individual stepping. Episode resets remain explicit. See the [batch contract](ENVIRONMENT.md#synchronous-batch-stepping).
+
 Replay records are a later milestone. Replay will record course identity, initial state, actions and version information sufficient for verification. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary.
 
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

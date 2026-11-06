@@ -25,3 +25,7 @@ Keep the course geometry resident and snapshot Horizon's player and world RNG. F
 ## World ownership — implemented in M4a
 
 Give each slot its own Horizon world and share the prepared resource tables by reference. The controlled tick borrows the mutable scene, which owns the RNG and collision inputs. Separate worlds keep those inputs under the same ownership as the player and episode. Horizon already interns uniform sections. Further geometry sharing can be evaluated independently if measurements on larger courses warrant it. [Ownership and measurements](INDEPENDENT_ENVIRONMENTS.md).
+
+## Batch validation — implemented in M4b
+
+Use a dense action slice and an owned result vector in stable slot order. Preflight all slots with the individual step validator before any ticks. Both APIs then use the same tick and outcome path. Callers own reset timing. A native tick failure returns the completed prefix and the failed ID, preserving the individual step's reset requirement without cloning Horizon worlds for rollback. [Batch contract](ENVIRONMENT.md#synchronous-batch-stepping).
