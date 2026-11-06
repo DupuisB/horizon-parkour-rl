@@ -226,3 +226,27 @@ fn every_finished_outcome_rejects_the_whole_batch_until_explicit_reset() {
         );
     }
 }
+
+#[test]
+fn seeded_reset_replaces_only_the_selected_world_rng_snapshot() {
+    use horizon_core::random::RandomSource;
+
+    let resources = resources();
+    let flat = course("flat-platform");
+    let spec = EnvironmentSpec {
+        course: &flat,
+        config: EpisodeConfig::default(),
+        world_seed: 42,
+    };
+    let mut set = ParkourEnvironmentSet::new(&resources, &[spec; 2]).unwrap();
+    set.step_batch(&[PlayerAction::default(); 2]).unwrap();
+    let other = snapshot(&set.environments[1]);
+    let expected = ParkourEnvironment::with_seed(&flat, &resources, spec.config, -17).unwrap();
+    assert_eq!(set.reset_seeded(0, -17).unwrap(), expected.observe());
+    assert_eq!(snapshot(&set.environments[0]), snapshot(&expected));
+    assert_eq!(snapshot(&set.environments[1]), other);
+    set.environments[0].world.random.next_long();
+    set.step(0, PlayerAction::default()).unwrap();
+    assert_eq!(set.reset(0).unwrap(), expected.observe());
+    assert_eq!(snapshot(&set.environments[0]), snapshot(&expected));
+}

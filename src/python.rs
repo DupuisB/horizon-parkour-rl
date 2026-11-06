@@ -1,0 +1,284 @@
+use crate::{
+    course::Course,
+    environment::{
+        BatchError, EnvironmentError, EnvironmentSpec, EpisodeConfig, EpisodeStatus, Failure,
+        HorizonResources, ParkourEnvironmentSet, PlayerAction, StepResult,
+    },
+};
+use pyo3::{
+    create_exception,
+    exceptions::{PyRuntimeError, PyValueError},
+    prelude::*,
+    types::PyBytes,
+};
+use self_cell::self_cell;
+use std::{path::PathBuf, rc::Rc};
+
+mod observation;
+
+create_exception!(_native, NativeBatchError, PyRuntimeError);
+
+#[pyclass(unsendable, module = "horizon_parkour._native")]
+struct Resources(Rc<HorizonResources>);
+
+#[pymethods]
+impl Resources {
+    #[new]
+    fn new(path: PathBuf) -> PyResult<Self> {
+        Ok(Self(Rc::new(
+            HorizonResources::load(path).map_err(environment_error)?,
+        )))
+    }
+}
+
+fn environment_error(error: EnvironmentError) -> PyErr {
+    match error {
+        EnvironmentError::Horizon(_) | EnvironmentError::MissingMovementTable(_) => {
+            PyRuntimeError::new_err(error.to_string())
+        }
+        _ => PyValueError::new_err(error.to_string()),
+    }
+}
+
+self_cell!(
+    struct OwnedSet {
+        owner: Rc<HorizonResources>,
+        #[covariant]
+        dependent: ParkourEnvironmentSet,
+    }
+);
+
+type Action = (u8, u8, u8, u8);
+type Frames = (Py<PyBytes>, Vec<f64>, Vec<u8>, Vec<u32>);
+
+#[pyclass(unsendable, module = "horizon_parkour._native")]
+struct NativeBatch {
+    set: OwnedSet,
+    courses: Vec<Course>,
+    max_ticks: u32,
+}
+
+fn action(keys: Action) -> PyResult<PlayerAction> {
+    let (longitudinal, lateral, jump, sprint) = keys;
+    if longitudinal > 2 || lateral > 2 || jump > 1 || sprint > 1 {
+        return Err(PyValueError::new_err("action out of range"));
+    }
+    Ok(PlayerAction {
+        forward: longitudinal == 1,
+        backward: longitudinal == 2,
+        left: lateral == 1,
+        right: lateral == 2,
+        jump: jump == 1,
+        sprint: sprint == 1,
+        ..PlayerAction::default()
+    })
+}
+
+fn status_code(status: EpisodeStatus) -> u8 {
+    match status {
+        EpisodeStatus::Running => 0,
+        EpisodeStatus::Success => 1,
+        EpisodeStatus::Failure(Failure::Fell) => 2,
+        EpisodeStatus::Failure(Failure::InvalidPlayerState) => 3,
+        EpisodeStatus::Truncated => 4,
+        EpisodeStatus::Failure(Failure::PhysicsError) => 5,
+    }
+}
+
+impl NativeBatch {
+    fn frames(
+        &self,
+        py: Python<'_>,
+        ids: impl Iterator<Item = usize>,
+        results: Vec<StepResult>,
+    ) -> Frames {
+        let count = results.len();
+        let mut bytes = Vec::with_capacity(count * observation::WIDTH * size_of::<f32>());
+        let mut rewards = Vec::with_capacity(count);
+        let mut statuses = Vec::with_capacity(count);
+        let mut ticks = Vec::with_capacity(count);
+        for (id, result) in ids.zip(results) {
+            observation::encode(
+                result.observation,
+                &self.courses[id],
+                self.max_ticks,
+                &mut bytes,
+            );
+            rewards.push(result.reward);
+            statuses.push(status_code(result.status));
+            ticks.push(result.observation.tick);
+        }
+        (PyBytes::new(py, &bytes).unbind(), rewards, statuses, ticks)
+    }
+}
+
+#[pymethods]
+impl NativeBatch {
+    #[new]
+    fn new(
+        resources: PyRef<'_, Resources>,
+        definitions: Vec<String>,
+        max_ticks: u32,
+        fall_below_y: f64,
+    ) -> PyResult<Self> {
+        let config = EpisodeConfig {
+            max_ticks,
+            fall_below_y,
+        };
+        let courses = definitions
+            .iter()
+            .enumerate()
+            .map(|(id, json)| {
+                Course::from_json(json)
+                    .map_err(|error| PyValueError::new_err(format!("course at slot {id}: {error}")))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let specs: Vec<_> = courses
+            .iter()
+            .map(|course| EnvironmentSpec {
+                course,
+                config,
+                world_seed: 42,
+            })
+            .collect();
+        let set = OwnedSet::try_new(Rc::clone(&resources.0), |resources| {
+            ParkourEnvironmentSet::new(resources, &specs)
+        })
+        .map_err(environment_error)?;
+        Ok(Self {
+            set,
+            courses,
+            max_ticks,
+        })
+    }
+
+    fn reset(&mut self, py: Python<'_>, slots: Vec<(usize, Option<i64>)>) -> PyResult<Frames> {
+        if slots.iter().any(|(id, _)| *id >= self.courses.len()) {
+            return Err(PyValueError::new_err("invalid reset slot"));
+        }
+        let results = self
+            .set
+            .with_dependent_mut(|_, set| {
+                slots
+                    .iter()
+                    .map(|&(id, seed)| {
+                        let observation = match seed {
+                            Some(seed) => set.reset_seeded(id, seed),
+                            None => set.reset(id),
+                        }?;
+                        Ok(StepResult {
+                            observation,
+                            reward: 0.0,
+                            status: EpisodeStatus::Running,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, EnvironmentError>>()
+            })
+            .map_err(environment_error)?;
+        Ok(self.frames(py, slots.into_iter().map(|(id, _)| id), results))
+    }
+
+    fn step(&mut self, py: Python<'_>, actions: Vec<Option<Action>>) -> PyResult<Frames> {
+        let actions = actions
+            .into_iter()
+            .map(|keys| keys.map(action).transpose())
+            .collect::<PyResult<Vec<_>>>()?;
+        let active = actions
+            .iter()
+            .enumerate()
+            .filter_map(|(id, keys)| keys.map(|_| id));
+        match self
+            .set
+            .with_dependent_mut(|_, set| set.step_masked(&actions))
+        {
+            Ok(results) => Ok(self.frames(py, active, results)),
+            Err(error) => {
+                let message = error.to_string();
+                match error {
+                    BatchError::Physics {
+                        env_id, completed, ..
+                    } => {
+                        let frames =
+                            self.frames(py, active.take_while(|&id| id < env_id), completed);
+                        Err(NativeBatchError::new_err((message, env_id, frames)))
+                    }
+                    _ => Err(PyValueError::new_err(message)),
+                }
+            }
+        }
+    }
+}
+
+#[pymodule]
+fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<Resources>()?;
+    module.add_class::<NativeBatch>()?;
+    module.add(
+        "NativeBatchError",
+        module.py().get_type::<NativeBatchError>(),
+    )?;
+    module.add("OBSERVATION_WIDTH", observation::WIDTH)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::PyTuple;
+
+    #[test]
+    fn a_horizon_tick_error_crosses_the_boundary_with_only_the_completed_active_prefix() {
+        Python::initialize();
+        Python::attach(|py| {
+            let root = std::env::var_os("HORIZON_RESOURCES").expect("set HORIZON_RESOURCES");
+            let resources = Py::new(py, Resources::new(root.into()).unwrap()).unwrap();
+            let flat = include_str!("../fixtures/courses/flat-platform.json");
+            let mut batch =
+                NativeBatch::new(resources.borrow(py), vec![flat.to_string(); 4], 40, 60.0)
+                    .unwrap();
+            batch
+                .set
+                .with_dependent_mut(|_, set| set.clear_player_attributes_for_test(2));
+            let forward_sprint = Some((1, 0, 0, 1));
+            let error = batch
+                .step(
+                    py,
+                    vec![forward_sprint, None, forward_sprint, forward_sprint],
+                )
+                .unwrap_err();
+            assert!(error.is_instance_of::<NativeBatchError>(py));
+            let args = error
+                .value(py)
+                .getattr("args")
+                .unwrap()
+                .cast_into::<PyTuple>()
+                .unwrap();
+            let message = args.get_item(0).unwrap().extract::<String>().unwrap();
+            assert!(message.contains("after 1 successful ticks"));
+            assert!(message.contains("Horizon: stepping episode at tick 1"));
+            assert!(message.contains("missing movement attribute"), "{message}");
+            assert_eq!(args.get_item(1).unwrap().extract::<usize>().unwrap(), 2);
+            let (_, rewards, statuses, ticks) =
+                args.get_item(2).unwrap().extract::<Frames>().unwrap();
+            assert_eq!(rewards, [0.0]);
+            assert_eq!(statuses, [0]);
+            assert_eq!(ticks, [1]);
+
+            let rejection = batch.step(py, vec![forward_sprint; 4]).unwrap_err();
+            assert!(rejection.is_instance_of::<PyValueError>(py));
+            assert!(rejection.to_string().contains("PhysicsError"));
+            let (_, _, _, ticks) = batch
+                .step(
+                    py,
+                    vec![forward_sprint, forward_sprint, None, forward_sprint],
+                )
+                .unwrap();
+            assert_eq!(ticks, [2, 1, 1]);
+            batch.reset(py, vec![(2, None)]).unwrap();
+            let (_, _, _, ticks) = batch
+                .step(py, vec![None, None, forward_sprint, None])
+                .unwrap();
+            assert_eq!(ticks, [1]);
+        });
+    }
+}

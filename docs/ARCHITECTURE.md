@@ -14,8 +14,10 @@
 
 **Implemented in M5a.** The Rust `generator` module builds bounded, seeded platform layouts directly as v1 courses. The CLI saves the complete course through the existing writer, and the environment loads generated and authored courses through the same adapter. [Generation and validation](GENERATION.md).
 
-**Implemented in M5b1.** The feature-gated reachability harness enumerates scripted controls, runs each attempt through the existing environment, and records successful landings as self-contained JSON witnesses. Replay rebuilds the course and compares every controlled tick. A future Horizon visualization will reconstruct courses and trajectories. Python/PyTorch integration is a later boundary. [Reachability harness](REACHABILITY.md).
+**Implemented in M5b1.** The feature-gated reachability harness enumerates scripted controls, runs each attempt through the existing environment, and records successful landings as self-contained JSON witnesses. Replay rebuilds the course and compares every controlled tick. A future Horizon visualization will reconstruct courses and trajectories. [Reachability harness](REACHABILITY.md).
 
 **Implemented in M5b2.** The feature-gated benchmark uses the existing generator and reachability controller to sweep single-jump geometry and replay successful actions from perturbed spawns. Its versioned archive separates the course manifest, replay inputs and measurements. Course export produces v1 definitions for the existing environment. [Calibration and benchmark](CALIBRATION.md).
+
+**Implemented in M6a1.** An optional PyO3 extension wraps the synchronous native set. Python exposes Gymnasium single episodes and masked batches, with fixed policy observations, keyboard actions and explicit resets. [Python interface](PYTHON_RL.md).
 
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

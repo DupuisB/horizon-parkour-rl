@@ -1,0 +1,19 @@
+[build-system]
+requires = ["maturin==1.12.6"]
+build-backend = "maturin"
+
+[project]
+name = "horizon-parkour"
+version = "0.1.0"
+description = "Gymnasium interface to the controlled Horizon parkour tick"
+requires-python = ">=3.12,<3.13"
+dependencies = ["gymnasium==1.2.3", "numpy==2.4.2"]
+
+[dependency-groups]
+dev = ["maturin==1.12.6"]
+
+[tool.maturin]
+features = ["python"]
+python-source = "python"
+module-name = "horizon_parkour._native"
+locked = true

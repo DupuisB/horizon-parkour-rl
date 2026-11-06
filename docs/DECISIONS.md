@@ -41,3 +41,7 @@ Use a finite, seeded grid of scripted controls for single jumps and let the envi
 ## Geometry-based benchmark splits — implemented in M5b2
 
 Hash sorted block placements and the goal so labels, seeds, block order and initial-state variants cannot create duplicate geometry across splits. Use witnessed standard-spawn layouts and assign fixed per-category quotas in geometry-hash order. Freeze validation and evaluation membership for this benchmark version. Store witness actions separately from course references, and check those actions against a digest of the full replayed trace. [Identity and split procedure](CALIBRATION.md#frozen-benchmark-and-evidence).
+
+## In-process Python binding — implemented in M6a1
+
+PyO3 and maturin provide typed calls and exceptions while keeping worlds resident in the Rust process that runs the Python policy. A C ABI with ctypes would require a manual ownership and error protocol. A subprocess protocol would add transport and serialization to every decision. The optional Cargo feature uses self_cell to retain an owned resource reference alongside the existing borrowed environment set. The native wrapper packs each batch's float32 observation rows into one buffer and NumPy reads it in Python. One native call steps the active slots in order. Python owns the Gymnasium spaces and explicit reset and mask contract. [Python interface and setup](PYTHON_RL.md), [PyO3 distribution guide](https://pyo3.rs/v0.28.2/building-and-distribution.html), [maturin project layout](https://www.maturin.rs/project_layout.html).

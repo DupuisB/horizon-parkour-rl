@@ -8,3 +8,6 @@
 *.tmp
 .DS_Store
 /artifacts/
+
+__pycache__/
+/python/horizon_parkour/*.so

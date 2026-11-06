@@ -1,0 +1,171 @@
+"""Synchronous Gymnasium and batch interfaces for the Horizon controlled tick."""
+
+import os
+from operator import index
+
+import gymnasium as gym
+import numpy as np
+
+from . import _native
+
+Resources = _native.Resources
+OBSERVATION_WIDTH = _native.OBSERVATION_WIDTH
+ACTION_SIZES = (3, 3, 2, 2)
+_STATUS = np.array(
+    ["running", "success", "fell", "invalid_player_state", "truncated", "physics_error", "needs_reset"]
+)
+
+
+class PhysicsError(RuntimeError):
+    """Horizon stopped during a tick. See slot and completed for the applied prefix."""
+
+    def __init__(self, message, slot, completed):
+        super().__init__(message)
+        self.slot = slot
+        self.completed = completed
+
+
+def _seed_value(seed):
+    if seed is None:
+        return None
+    if isinstance(seed, (bool, np.bool_)):
+        raise ValueError("seed must be a nonnegative integer")
+    try:
+        value = index(seed)
+    except TypeError as error:
+        raise ValueError("seed must be a nonnegative integer") from error
+    if value < 0:
+        raise ValueError("seed must be a nonnegative integer")
+    return value
+
+
+def _world_seed(seed):
+    # Interpret the low 64 bits as a signed integer for Horizon.
+    return (seed + (1 << 63)) % (1 << 64) - (1 << 63)
+
+
+class ParkourBatch:
+    """Fixed slots with explicit resets and one native masked batch call per step."""
+
+    def __init__(self, courses, *, resources=None, max_ticks=200, fall_below_y=-64.0):
+        if isinstance(courses, str):
+            raise TypeError("courses must be an iterable of v1 course JSON strings")
+        definitions = list(courses)
+        if not definitions:
+            raise ValueError("at least one course is required")
+        if resources is None:
+            root = os.environ.get("HORIZON_RESOURCES")
+            if not root:
+                raise ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")
+            resources = Resources(root)
+        self.num_envs = len(definitions)
+        self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
+        self.single_action_space = gym.spaces.MultiDiscrete(ACTION_SIZES)
+        self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
+        self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
+        self._native = _native.NativeBatch(resources, definitions, max_ticks, fall_below_y)
+        self._observations = np.zeros((self.num_envs, OBSERVATION_WIDTH), np.float32)
+        self._status = np.full(self.num_envs, 6, np.uint8)
+        self._ticks = np.zeros(self.num_envs, np.uint32)
+
+    def _mask(self, mask):
+        if self._native is None:
+            raise RuntimeError("environment is closed")
+        if mask is None:
+            return np.ones(self.num_envs, dtype=bool)
+        mask = np.asarray(mask)
+        if mask.shape != (self.num_envs,) or mask.dtype != np.dtype(bool):
+            raise ValueError(f"expected a boolean mask of shape ({self.num_envs},)")
+        return mask
+
+    def _update(self, ids, frames):
+        data, rewards, statuses, ticks = frames
+        self._observations[ids] = np.frombuffer(data, dtype="<f4").reshape(-1, OBSERVATION_WIDTH)
+        self._status[ids] = np.frombuffer(statuses, dtype=np.uint8)
+        self._ticks[ids] = ticks
+        return rewards
+
+    def _info(self):
+        return {"status": _STATUS[self._status], "tick": self._ticks.copy()}
+
+    def reset(self, *, seed=None, mask=None):
+        """Reset the selected slots. An explicit seed initializes slot i with seed + i."""
+        mask = self._mask(mask)
+        seed = _seed_value(seed)
+        ids = np.flatnonzero(mask)
+        slots = [(int(i), None if seed is None else _world_seed(seed + int(i))) for i in ids]
+        self._update(ids, self._native.reset(slots))
+        return self._observations.copy(), self._info()
+
+    def _step_result(self, ids, frames):
+        rewards = np.zeros(self.num_envs, np.float64)
+        rewards[ids] = self._update(ids, frames)
+        stepped = np.zeros(self.num_envs, dtype=bool)
+        stepped[ids] = True
+        info = self._info()
+        info["stepped"] = stepped
+        terminated = ((self._status >= 1) & (self._status <= 3)) | (self._status == 5)
+        return self._observations.copy(), rewards, terminated, self._status == 4, info
+
+    def step(self, actions, *, active=None):
+        """Advance active slots once, returning rows for all slots in construction order."""
+        active = self._mask(active)
+        actions = np.asarray(actions)
+        if actions.shape != (self.num_envs, len(ACTION_SIZES)):
+            raise ValueError(f"expected actions of shape ({self.num_envs}, {len(ACTION_SIZES)})")
+        if not np.issubdtype(actions.dtype, np.integer):
+            raise ValueError("actions must be integers")
+        if np.any(actions < 0) or np.any(actions >= ACTION_SIZES):
+            raise ValueError("action out of range")
+        blocked = np.flatnonzero(active & (self._status != 0))
+        if blocked.size:
+            slot = blocked[0]
+            raise gym.error.ResetNeeded(f"slot {slot} is {_STATUS[self._status[slot]]}; reset before stepping")
+        ids = np.flatnonzero(active)
+        native_actions = [tuple(row) if enabled else None for row, enabled in zip(actions.tolist(), active)]
+        try:
+            frames = self._native.step(native_actions)
+        except _native.NativeBatchError as error:
+            message, slot, completed = error.args
+            self._status[slot] = 5
+            result = self._step_result(ids[ids < slot], completed)
+            raise PhysicsError(message, slot, result) from error
+        return self._step_result(ids, frames)
+
+    def close(self):
+        self._native = None
+
+
+class ParkourEnv(gym.Env):
+    """One course with Gymnasium's reset and step contract."""
+
+    metadata = {"render_modes": []}
+
+    def __init__(self, course, *, resources=None, max_ticks=200, fall_below_y=-64.0):
+        self._batch = ParkourBatch(
+            [course], resources=resources, max_ticks=max_ticks, fall_below_y=fall_below_y
+        )
+        self.observation_space = self._batch.single_observation_space
+        self.action_space = self._batch.single_action_space
+        self.render_mode = None
+
+    def reset(self, *, seed=None, options=None):
+        if options:
+            raise ValueError("this environment has no reset options")
+        seed = _seed_value(seed)
+        observations, info = self._batch.reset(seed=seed)
+        super().reset(seed=seed)
+        return observations[0], {"status": str(info["status"][0]), "tick": int(info["tick"][0])}
+
+    def step(self, action):
+        observations, rewards, terminated, truncated, info = self._batch.step(np.asarray(action)[None, ...])
+        return (
+            observations[0],
+            float(rewards[0]),
+            bool(terminated[0]),
+            bool(truncated[0]),
+            {"status": str(info["status"][0]), "tick": int(info["tick"][0])},
+        )
+
+    def close(self):
+        self._batch.close()

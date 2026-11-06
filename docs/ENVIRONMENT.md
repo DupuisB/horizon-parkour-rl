@@ -45,7 +45,7 @@ let first = set.step(0, PlayerAction::default())?;
 let flat_spawn = set.reset(1)?;
 ```
 
-`step(id, action)` and `reset(id)` operate on one slot. A finished slot requires its own reset and the other slots remain available for individual stepping. Reset replays the seed assigned at construction. The [M4a report](INDEPENDENT_ENVIRONMENTS.md) covers isolation, the supported process configuration and the sequential benchmark.
+`step(id, action)` and `reset(id)` operate on one slot. A finished slot requires its own reset and the other slots remain available for individual stepping. Reset replays the current seed, initially assigned at construction. `reset_seeded(id, world_seed)` replaces the selected RNG snapshot and resets the slot. The [M4a report](INDEPENDENT_ENVIRONMENTS.md) covers isolation, the supported process configuration and the sequential benchmark.
 
 ### Synchronous batch stepping
 
@@ -54,6 +54,8 @@ let flat_spawn = set.reset(1)?;
 The set checks the action count first, then checks each slot's episode status and yaw in ID order. A count mismatch returns `BatchError::ActionCount`. An invalid yaw or finished slot returns `BatchError::Rejected` with the first offending ID and the corresponding individual-step error. Every slot stays unchanged on these preflight errors. Reset any finished slots explicitly before the next batch. You can interleave individual steps and resets with batches, so a batch may contain episodes at different ticks.
 
 If Horizon returns an error during a native tick, `BatchError::Physics` identifies the failed slot and carries the results for all preceding slots in ID order. The failed slot enters `Failure::PhysicsError` and requires reset. Later slots remain at their previous ticks. Callers can use individual operations to recover the intended episode alignment before resuming batch calls.
+
+`step_masked(&actions)` takes one optional action per slot. It validates all selected actions before ticking and compacts successful results in ascending slot order. A physics error carries the completed active prefix before its failed slot. Skipped slots keep their episode state.
 
 The opt-in benchmark compares both stepping APIs on identical and mixed courses at up to 1,024 slots. [Reproduction commands and measurements](BATCH_SCALING.md).
 

@@ -211,8 +211,8 @@ pub enum BatchError {
         env_id: usize,
         source: EnvironmentError,
     },
-    /// Horizon failed during a tick. The prefix contains the results for
-    /// slots 0..env_id. The failed slot requires reset and later slots are untouched.
+    /// Horizon failed during a tick. Results contain the completed active slots
+    /// before env_id in slot order. The failed slot requires reset.
     Physics {
         env_id: usize,
         completed: Vec<StepResult>,
@@ -229,10 +229,15 @@ impl fmt::Display for BatchError {
             Self::Rejected { env_id, source } => {
                 write!(f, "batch rejected at slot {env_id}: {source}")
             }
-            Self::Physics { env_id, source, .. } => {
+            Self::Physics {
+                env_id,
+                source,
+                completed,
+            } => {
                 write!(
                     f,
-                    "batch stopped at slot {env_id} after {env_id} successful ticks: {source}"
+                    "batch stopped at slot {env_id} after {} successful ticks: {source}",
+                    completed.len()
                 )
             }
         }
@@ -285,6 +290,17 @@ impl<'a> ParkourEnvironmentSet<'a> {
         Ok(self.environment_mut(env_id)?.reset())
     }
 
+    /// Replaces the selected slot's world RNG seed and resets the episode.
+    pub fn reset_seeded(
+        &mut self,
+        env_id: usize,
+        world_seed: i64,
+    ) -> Result<Observation, EnvironmentError> {
+        let env = self.environment_mut(env_id)?;
+        env.initial_random = LegacyRandom::new(world_seed);
+        Ok(env.reset())
+    }
+
     /// Advances only the selected episode by one tick.
     pub fn step(
         &mut self,
@@ -299,20 +315,39 @@ impl<'a> ParkourEnvironmentSet<'a> {
     /// episode rejects the entire batch before stepping. Callers reset slots explicitly.
     /// A native tick error stops the batch and returns the completed prefix.
     pub fn step_batch(&mut self, actions: &[PlayerAction]) -> Result<Vec<StepResult>, BatchError> {
+        self.step_slots(actions.iter().copied().map(Some))
+    }
+
+    /// Steps only slots with an action. A skipped slot may be in any episode
+    /// state. Results are compacted into ascending slot order.
+    pub fn step_masked(
+        &mut self,
+        actions: &[Option<PlayerAction>],
+    ) -> Result<Vec<StepResult>, BatchError> {
+        self.step_slots(actions.iter().copied())
+    }
+
+    fn step_slots(
+        &mut self,
+        actions: impl ExactSizeIterator<Item = Option<PlayerAction>> + Clone,
+    ) -> Result<Vec<StepResult>, BatchError> {
         if actions.len() != self.environments.len() {
             return Err(BatchError::ActionCount {
                 expected: self.environments.len(),
                 actual: actions.len(),
             });
         }
-        for (env_id, (env, action)) in self.environments.iter().zip(actions).enumerate() {
-            env.validate_step(*action)
-                .map_err(|source| BatchError::Rejected { env_id, source })?;
+        for (env_id, (env, action)) in self.environments.iter().zip(actions.clone()).enumerate() {
+            if let Some(action) = action {
+                env.validate_step(action)
+                    .map_err(|source| BatchError::Rejected { env_id, source })?;
+            }
         }
 
         let mut results = Vec::with_capacity(actions.len());
         for (env_id, (env, action)) in self.environments.iter_mut().zip(actions).enumerate() {
-            match env.step_validated(*action) {
+            let Some(action) = action else { continue };
+            match env.step_validated(action) {
                 Ok(result) => results.push(result),
                 Err(source) => {
                     return Err(BatchError::Physics {
@@ -324,6 +359,23 @@ impl<'a> ParkourEnvironmentSet<'a> {
             }
         }
         Ok(results)
+    }
+
+    #[cfg(all(test, feature = "python"))]
+    pub(crate) fn clear_player_attributes_for_test(&mut self, env_id: usize) {
+        use horizon_world::attributes::{
+            entity::Catalog,
+            live::{Identities, LiveAttributes},
+        };
+        let catalog = Catalog::from_json(&serde_json::json!({
+            "data_version": horizon_world::DATA_VERSION,
+            "attributes": [],
+            "entities": {"minecraft:player": {}}
+        }))
+        .unwrap();
+        let next: Box<dyn Identities> = Box::new(|| 0);
+        self.environments[env_id].player.attributes =
+            LiveAttributes::new(Arc::new(catalog), "minecraft:player", &[], next).unwrap();
     }
 
     fn environment_mut(

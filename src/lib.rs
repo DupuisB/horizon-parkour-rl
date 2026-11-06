@@ -8,3 +8,6 @@ pub mod environment;
 pub mod generator;
 #[cfg(feature = "horizon")]
 pub mod reachability;
+
+#[cfg(feature = "python")]
+mod python;
