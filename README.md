@@ -24,3 +24,5 @@ The `parkour-benchmark` CLI regenerates and checks the frozen M5b2 single-jump b
 The opt-in environment benchmarks cover the scripted gap jump and compare batch with individual stepping across up to 1,024 slots. The separate `./scripts/benchmark.sh` command runs the existing reference benchmark executable. [Environment throughput](docs/ENVIRONMENT.md#throughput), [batch scaling](docs/BATCH_SCALING.md), [baseline evidence](docs/BASELINE.md).
 
 The Gymnasium environment and synchronous Python batch share Horizon's controlled tick. [Pinned Python setup, interface and verification](docs/PYTHON_RL.md).
+
+The opt-in PPO runner trains and evaluates a single-threaded policy with reproducible seeds, checkpoints, and frozen course splits. [First experiment and reproduction commands](docs/M6A2_PPO.md).

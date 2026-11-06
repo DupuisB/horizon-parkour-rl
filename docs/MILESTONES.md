@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 is accepted. Further M6 work and M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 is accepted. M6a2 is ready for user review. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -86,6 +86,19 @@ The user accepted M6a1 based on the verification recorded at `6302b4b341f5c241b1
 The evaluator at `867c8a3f04a4a733427bbf6121e11e70b36f4fff` ran three fixed policies on the unmodified M5b2-v1 splits. On evaluation courses, the scripted policy landed two of 20 jumps, the seeded random policy landed zero and the inactive policy truncated all 20. All nine trace hashes reproduced in a separate process. Plain and Horizon verification passed 24 and 59 Rust correctness tests, respectively. Python verification passed six Python tests and a native fault test. [Results, limitations and exact verification commands](M6A1_BASELINES.md).
 
 The evidence covers one baseline policy seed, same-build replay, and witnessed-reachable level single jumps. The fixed script used no lateral steering. Multi-platform completion, broader vanilla parity, other hosts, and cross-build determinism remain open.
+
+### M6a2 — First PPO training experiment
+
+Ready for user review. One straight and two diagonal M5b1 witnesses replayed
+through public policy actions with exact encoded observations and outcomes.
+The opt-in PPO runner trained for 131,072 ticks on one frozen training
+course at `e18c3cf001b823687fe2f640d30ef6d73bd468e8`. Its final greedy and
+sampled policies each landed 0/64 episodes, compared with 64/64 for the fixed
+script on that course. PPO shifted toward avoiding falls and timing out
+short of the runway edge. Checkpoint evaluation reproduced in a separate
+process. Experiment B was gated on learning and was skipped. Frozen
+evaluation courses were reserved for a future final assessment.
+[Experiment, artifacts and verification](M6A2_PPO.md).
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
