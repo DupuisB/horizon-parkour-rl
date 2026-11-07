@@ -20,4 +20,6 @@
 
 **Implemented in M6a1.** An optional PyO3 extension wraps the synchronous native set. Python exposes Gymnasium single episodes and masked batches, with fixed policy observations, keyboard actions and explicit resets. [Python interface](PYTHON_RL.md).
 
+**Implemented in M7a.** The opt-in offline viewer builds the M1 course with the shared Horizon world adapter. It feeds static chunks and a recorded player pose to Horizon's native mesher, player model and renderer through a separate window entry point. Its playback cursor only reads the archived samples. [Integration decision and launch instructions](M7A_REPLAY.md).
+
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

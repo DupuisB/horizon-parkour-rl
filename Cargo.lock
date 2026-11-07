@@ -1270,15 +1270,20 @@ dependencies = [
 name = "horizon-parkour-rl"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "glam",
  "horizon-client-lib",
  "horizon-core",
  "horizon-world",
+ "png",
+ "pollster",
  "pyo3",
  "self_cell",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "winit",
 ]
 
 [[package]]
