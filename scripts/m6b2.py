@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Predeclare, evaluate and run the single M6b2 native landing experiment."""
+
+import argparse
+from collections import Counter
+from contextlib import closing
+import gzip
+import json
+import os
+from pathlib import Path
+import runpy
+from time import perf_counter
+
+# These helpers also pin the CPU math libraries before importing NumPy or Torch.
+GENERAL = runpy.run_path(str(Path(__file__).with_name("evaluate-generalization.py")))
+LANDING, TRAINER = GENERAL["LANDING"], GENERAL["TRAINER"]
+
+import numpy as np
+from stable_baselines3.common.save_util import load_from_zip_file
+import torch
+
+from horizon_parkour import ACTION_SIZES, OBSERVATION_WIDTH, ParkourBatch, Resources
+from horizon_parkour.ppo import ParkourVecEnv, evaluate as evaluate_batch, evaluate_policy, make_batch
+
+ROOT, FROZEN = TRAINER["ROOT"], TRAINER["FROZEN"]
+SOURCE = ROOT / "experiments/m6a6-evidence"
+PLAN = ROOT / "experiments/m6b2-plan"
+START, BUDGET, WINDOW = 262_144, 131_072, 16_384
+STOP = START + BUDGET
+WITNESSES_SHA256 = "41351ffcf1412c498f2eadb826b90a5370303e04fa89c2012bd2c4566a7b3f43"
+# Strata give coverage of each reachable gap, both short and long runways,
+# and three lateral displacement magnitudes among the fixed-yaw witnesses.
+STRATA = (
+    (1, 0, "shortest"), (1, 0, "longest"), (2, 0, "shortest"), (3, 0, "longest"),
+    (1, -1, "shortest"), (2, -3, "shortest"), (3, -1, "shortest"), (4, -2, "shortest"),
+)
+read_json, write_json, digest = (TRAINER[key] for key in ("read_json", "write_json", "digest"))
+load_courses = TRAINER["load_courses"]
+
+
+def witness_actions(actions, yaw, max_ticks):
+    if not 0 < len(actions) <= max_ticks:
+        return None
+    rows = []
+    for a in actions:
+        if (a["yaw"] not in (None, yaw) or a["sneak"]
+                or (a["forward"] and a["backward"]) or (a["left"] and a["right"])):
+            return None
+        rows.append([int(a["forward"]) + 2 * int(a["backward"]),
+                     int(a["left"]) + 2 * int(a["right"]), int(a["jump"]), int(a["sprint"])])
+    return rows
+
+
+def select_cases(cases, witnesses, original_id, max_ticks):
+    # All generated spawns in this benchmark face +Z. Replay checks the
+    # selected exports against their actual spawn yaw as well.
+    candidates = [case for case in cases if case["id"] != original_id
+                  and witness_actions(witnesses[case["id"]], 0, max_ticks) is not None]
+    selected = []
+    for gap, shift, runway in STRATA:
+        sign = 1 if runway == "shortest" else -1
+        choices = [c for c in candidates if c["course"]["gap"] == gap and c["course"]["shift_x"] == shift]
+        if not choices:
+            raise ValueError(f"no compatible training witness in stratum {gap}, {shift}, {runway}")
+        case = min(choices, key=lambda c: (sign * c["spawn_to_edge_z"], c["id"]))
+        selected.append({**case, "runway_priority": runway})
+        candidates = [c for c in candidates if c["geometry_sha256"] != case["geometry_sha256"]]
+    return selected
+
+
+def select(output, resources, exporter):
+    manifest, witnesses_path = (FROZEN / name for name in ("manifest.jsonl", "witnesses.jsonl"))
+    if digest(manifest) != TRAINER["MANIFEST_SHA256"] or digest(witnesses_path) != WITNESSES_SHA256:
+        raise ValueError("frozen manifest or witness digest differs")
+    cases = [r["case"] for r in map(json.loads, manifest.read_text().splitlines()) if r["split"] == "training"]
+    if len(cases) != 160:
+        raise ValueError("expected 160 frozen training courses")
+    ids = {c["id"] for c in cases}
+    witnesses = {r["id"]: r["actions"] for r in map(json.loads, witnesses_path.read_text().splitlines())
+                 if r["id"] in ids}
+    prior = read_json(SOURCE / "config.json")
+    original, = prior["training_ids"]
+    selected = select_cases(cases, witnesses, original, prior["episode"]["max_ticks"])
+    config = {**prior, "training_ids": [c["id"] for c in selected], "slots_per_course": 1,
+              "total_timesteps": BUDGET}
+    # This experiment uses the separate, predeclared inference protocol below.
+    del config["eval_episodes_per_course"], config["eval_interval"]
+    courses = load_courses(config, exporter)
+    for case in selected:
+        cid = case["id"]
+        yaw = json.loads(courses[cid])["spawn"]["yaw"]
+        actions = witness_actions(witnesses[cid], yaw, config["episode"]["max_ticks"])
+        if actions is None or len(actions) != case["landing"]["ticks"]:
+            raise ValueError(f"stored witness is incompatible with native v1: {cid}")
+        with closing(make_batch([cid], courses, config, resources)) as batch:
+            rows = iter(actions)
+            result = evaluate_batch(
+                batch, [cid], lambda _obs: np.array([next(rows)]), GENERAL["WORLD_SEED"],
+            )
+        if result["outcomes"] != {"success": 1} or result["mean_length"] != len(actions) or result["mean_return"] != 1:
+            raise ValueError(f"v1 witness failed native landing replay: {cid}")
+        case["v1_replay"] = {"ticks": len(actions), "trace_sha256": result["trace_sha256"]}
+    output.mkdir(parents=True)
+    write_json(output / "config.json", config)
+    write_json(output / "selection.json", {
+        "schema": 1, "split": "training", "manifest_sha256": TRAINER["MANIFEST_SHA256"],
+        "witnesses_sha256": WITNESSES_SHA256, "excluded_original_course": original,
+        "rule": "Use strata in order; choose the required runway extreme, then ascending course ID. "
+                "Exclude the original course and already assigned geometry. Require a stored witness "
+                "using v1 inputs at fixed yaw within 40 ticks, and verify its native landing.",
+        "witness_world_seed": GENERAL["WORLD_SEED"], "slots": selected,
+    })
+
+
+def configuration():
+    config = read_json(PLAN / "config.json")
+    selection = read_json(PLAN / "selection.json")
+    prior = read_json(SOURCE / "config.json")
+    del prior["eval_episodes_per_course"], prior["eval_interval"]
+    ids = [c["id"] for c in selection["slots"]]
+    if (len(set(ids)) != 8 or len({c["geometry_sha256"] for c in selection["slots"]}) != 8
+            or config != {**prior, "training_ids": ids, "slots_per_course": 1, "total_timesteps": BUDGET}):
+        raise ValueError("expected the predeclared eight-course continuation with unchanged PPO settings")
+    return config
+
+
+class CourseTrainingEnv(ParkourVecEnv):
+    """Count native synchronous steps and completed episodes in construction order."""
+
+    def __init__(self, batch, ids):
+        self.course_ids = tuple(ids)
+        if len(set(ids)) != len(ids) or len(ids) != batch.num_envs:
+            raise ValueError("expected exactly one slot per course")
+        super().__init__(batch)
+
+    def start_window(self):
+        super().start_window()
+        self.steps_per_slot = 0
+        self.course_outcomes = [Counter() for _ in self.course_ids]
+        self.course_returns = np.zeros(self.num_envs)
+        self.course_lengths = np.zeros(self.num_envs, dtype=np.int64)
+
+    def step_wait(self):
+        observations, rewards, done, infos = super().step_wait()
+        self.steps_per_slot += 1
+        for slot in np.flatnonzero(done):
+            info = infos[slot]
+            self.course_outcomes[slot][info["status"]] += 1
+            self.course_returns[slot] += info["episode"]["r"]
+            self.course_lengths[slot] += info["episode"]["l"]
+        return observations, rewards, done, infos
+
+    def course_report(self):
+        report = {}
+        for slot, cid in enumerate(self.course_ids):
+            outcomes = self.course_outcomes[slot]
+            episodes = outcomes.total()
+            report[cid] = {
+                "slot": slot, "ticks": self.steps_per_slot, "episodes": episodes, "outcomes": dict(outcomes),
+                "mean_return": float(self.course_returns[slot]) / episodes if episodes else None,
+                "mean_length": int(self.course_lengths[slot]) / episodes if episodes else None,
+            }
+        return report
+
+
+def restore(source, env, seed, config):
+    model = TRAINER["load_landing_checkpoint"](source, env, START, seed)
+    data, parameters, _ = load_from_zip_file(source, device="cpu")
+    torch.testing.assert_close(model.policy.state_dict(), parameters["policy"], rtol=0, atol=0)
+    torch.testing.assert_close(model.policy.optimizer.state_dict(), parameters["policy.optimizer"], rtol=0, atol=0)
+    layers = config["hidden_layers"]
+    if (model._n_updates != data["_n_updates"] or model._last_obs is not None
+            or model.policy.net_arch != {"pi": layers, "vf": layers}
+            or model.policy.activation_fn is not torch.nn.Tanh
+            or model.observation_space.shape != (OBSERVATION_WIDTH,)
+            or tuple(model.action_space.nvec) != ACTION_SIZES):
+        raise ValueError("unexpected restored PPO architecture, spaces or rollout state")
+    for name, value in config["ppo"].items():
+        actual = getattr(model, name)
+        if (actual(1.0) if callable(actual) else actual) != value:
+            raise ValueError(f"unexpected restored PPO setting: {name}")
+    return model
+
+
+def check_provenance(run, config, resource_dir):
+    prior = read_json(run / "provenance.json")
+    for key, expected in {
+        "observation_version": TRAINER["OBSERVATION_VERSION"], "action_version": config["action_version"],
+        "horizon_revision": TRAINER["HORIZON"], "manifest_sha256": TRAINER["MANIFEST_SHA256"],
+        "reward": "native_sparse_v1", "resource_sha256": TRAINER["resource_hashes"](resource_dir),
+    }.items():
+        if prior[key] != expected:
+            raise ValueError(f"native landing provenance mismatch: {key}")
+
+
+def plan_digests():
+    return {name: digest(PLAN / name) for name in ("config.json", "selection.json")}
+
+
+def train(output, before, config, resources, resource_dir, exporter):
+    check_provenance(SOURCE, config, resource_dir)
+    source = TRAINER["checkpoint"](SOURCE, START)
+    baseline = read_json(before / "protocol.json")
+    if (baseline["step"], baseline["checkpoint_sha256"], baseline["plan_sha256"]) != (
+        START, digest(source), plan_digests(),
+    ) or any(digest(before / name) != checksum for name, checksum in baseline["evidence_sha256"].items()):
+        raise ValueError("the pretraining evaluation must match the frozen plan and source checkpoint")
+
+    ids = config["training_ids"]
+    courses = load_courses(config, exporter)
+    rollout = len(ids) * config["ppo"]["n_steps"]
+    if BUDGET % WINDOW or WINDOW % rollout or rollout % config["ppo"]["batch_size"]:
+        raise ValueError("training must align to complete PPO rollouts and minibatches")
+    seed = (config["seed"] + START) % (2**32)
+    metadata = {
+        **TRAINER["source_metadata"](resource_dir), "action_version": config["action_version"],
+        "start_step": START, "stop_at": STOP, "rollout_ticks": rollout, "metrics_window_ticks": WINDOW,
+        "segment_seed": seed, "source_checkpoint_sha256": digest(source), "plan_sha256": plan_digests(),
+        "before_protocol_sha256": digest(before / "protocol.json"),
+    }
+    if metadata["working_tree_dirty"]:
+        raise ValueError("commit the experiment implementation and plan before training")
+    output.mkdir(parents=True)
+    (output / "checkpoints").mkdir()
+    write_json(output / "config.json", config)
+    write_json(output / "provenance.json", metadata)
+    start = perf_counter()
+    windows = []
+    with closing(CourseTrainingEnv(make_batch(ids, courses, config, resources), ids)) as env:
+        model = restore(source, env, seed, config)
+        initial_updates = model._n_updates
+        for expected in range(START + WINDOW, STOP + 1, WINDOW):
+            training = model.learn_window(WINDOW, env)
+            per_course = env.course_report()
+            course_outcomes = Counter()
+            for row in per_course.values():
+                course_outcomes.update(row["outcomes"])
+            if (model.num_timesteps != expected
+                    or any(row["ticks"] != WINDOW // len(ids) for row in per_course.values())
+                    or any(sum(counts) != WINDOW for counts in training["action_counts"])
+                    or course_outcomes != training["outcomes"]
+                    or training["outcomes"].get("invalid_player_state")
+                    or any(not torch.isfinite(p).all() for p in model.policy.parameters())):
+                raise RuntimeError("training failed native state or tick accounting checks")
+            windows.append({"step": expected, **training, "per_course": per_course})
+            write_json(output / "windows.json", windows)
+            print(f"{expected - START}/{BUDGET} ticks: {training['outcomes']}", flush=True)
+        path = output / "checkpoints" / f"{STOP:09d}.zip"
+        model.save(path)
+        write_json(output / "training.json", {
+            "step": STOP, "additional_ticks": sum(w["timesteps"] for w in windows),
+            "checkpoint_sha256": digest(path), "seconds": perf_counter() - start,
+            "initial_ppo_epoch_updates": initial_updates, "final_ppo_epoch_updates": model._n_updates,
+        })
+
+
+def original_assessment(model, resources, config, course_id, definition, output):
+    prior = read_json(SOURCE / "config.json")
+    ids = [course_id] * prior["eval_episodes_per_course"]["training"]
+    results, traces = {}, {}
+    with closing(ParkourBatch([definition] * len(ids), resources=resources, track_position=True,
+                             track_movement=True, **config["episode"])) as batch:
+        for mode in ("greedy", "sampled"):
+            rows = []
+            metrics = evaluate_policy(model, batch, ids, config["eval_seed"], mode == "greedy", trace_rows=rows)
+            traces[mode] = LANDING["describe"](rows, definition)
+            results[mode] = LANDING["summarize"](traces[mode], metrics, batch.single_action_space.nvec)
+    write_json(output / "original-64.json", results)
+    with (output / "original-64-traces.json.gz").open("xb") as stream, \
+            gzip.GzipFile(filename="", fileobj=stream, mode="wb", mtime=0) as traces_file:
+        traces_file.write((json.dumps(traces, allow_nan=False, separators=(",", ":"), sort_keys=True) + "\n").encode())
+
+
+def evaluate(run, output, config, resources, resource_dir, exporter):
+    check_provenance(run, config, resource_dir)
+    original, = read_json(SOURCE / "config.json")["training_ids"]
+    validation = GENERAL["validation_cases"](FROZEN)
+    validation_ids = [c["id"] for c in validation]
+    ids = config["training_ids"]
+    courses = load_courses({**config, "training_ids": [*ids, original], "validation_ids": validation_ids}, exporter)
+    if run == SOURCE:
+        step, source = START, TRAINER["checkpoint"](SOURCE, START)
+    else:
+        record = read_json(run / "training.json")
+        step, source = STOP, run / "checkpoints" / f"{STOP:09d}.zip"
+        if (record["step"] != STOP or record["additional_ticks"] != BUDGET
+                or record["checkpoint_sha256"] != digest(source)
+                or read_json(run / "provenance.json")["plan_sha256"] != plan_digests()):
+            raise ValueError("expected the fixed end checkpoint of the predeclared run")
+    model = TRAINER["TimedPPO"].load(source, device="cpu")
+    if (model.get_env() is not None or model.num_timesteps != step
+            or model.observation_space.shape != (OBSERVATION_WIDTH,)
+            or tuple(model.action_space.nvec) != ACTION_SIZES):
+        raise ValueError("evaluation checkpoint has incompatible spaces or state")
+    state = GENERAL["policy_state_digest"](model)
+    rng = torch.random.get_rng_state()
+    output.mkdir(parents=True)
+    with torch.inference_mode(), (output / "episodes.jsonl").open("x") as summaries, \
+            (output / "trajectories.jsonl.gz").open("xb") as stream, \
+            gzip.GzipFile(filename="", fileobj=stream, mode="wb", mtime=0) as traces:
+        for suite, course_ids in (("training", ids), ("original", [original]), ("validation", validation_ids)):
+            for cid in course_ids:
+                definition = courses[cid]
+                for identity, trace_sha, frames in GENERAL["evaluate_course"](
+                    model, resources, config["episode"], cid, definition, suite, "original",
+                ):
+                    record = {**identity, "trace_sha256": trace_sha, **GENERAL["diagnostics"](frames, definition)}
+                    record["failure"] = GENERAL["classify_failure"](record)
+                    record["displacement_xz"] = [frames[-1]["position"][i] - frames[0]["position"][i] for i in (0, 2)]
+                    summaries.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n")
+                    traces.write((json.dumps({**identity, "frames": frames}, separators=(",", ":"),
+                                             allow_nan=False) + "\n").encode())
+        original_assessment(model, resources, config, original, courses[original], output)
+    if GENERAL["policy_state_digest"](model) != state or model.num_timesteps != step:
+        raise RuntimeError("evaluation changed policy state")
+    if not torch.equal(torch.random.get_rng_state(), rng):
+        raise RuntimeError("evaluation changed the caller's Torch RNG")
+    write_json(output / "protocol.json", {
+        "schema": 1, "step": step, "checkpoint_sha256": digest(source), "policy_state_sha256": state,
+        "plan_sha256": plan_digests(), "training_ids": ids, "original_id": original,
+        "validation_ids": validation_ids, "validation_sha256": GENERAL["VALIDATION_SHA256"],
+        "world_seed": GENERAL["WORLD_SEED"], "action_seeds": GENERAL["ACTION_SEEDS"],
+        "original_64_seed": config["eval_seed"],
+        "evidence_sha256": {file.name: digest(file) for file in sorted(output.iterdir())},
+    })
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exporter", type=Path, default=ROOT / "target/release/parkour-benchmark")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("select", "train", "evaluate"):
+        command = commands.add_parser(name)
+        command.add_argument("output", type=Path)
+        if name == "train":
+            command.add_argument("before", type=Path)
+        if name == "evaluate":
+            command.add_argument("--run", type=Path, default=SOURCE)
+    args = parser.parse_args()
+    TRAINER["configure_runtime"]()
+    resource_dir = Path(os.environ["HORIZON_RESOURCES"])
+    resources = Resources(resource_dir)
+    if args.command == "select":
+        select(args.output, resources, args.exporter)
+    elif args.command == "train":
+        train(args.output, args.before, configuration(), resources, resource_dir, args.exporter)
+    else:
+        evaluate(args.run.resolve(), args.output, configuration(), resources, resource_dir, args.exporter)
+
+
+if __name__ == "__main__":
+    main()

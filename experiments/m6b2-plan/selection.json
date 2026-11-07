@@ -1,0 +1,275 @@
+{
+  "excluded_original_course": "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5",
+  "manifest_sha256": "98b96ca0a644becd5dc168f5dab323abcf2c78824ed0966a6c63be2c7436350c",
+  "rule": "Use strata in order; choose the required runway extreme, then ascending course ID. Exclude the original course and already assigned geometry. Require a stored witness using v1 inputs at fixed yaw within 40 ticks, and verify its native landing.",
+  "schema": 1,
+  "slots": [
+    {
+      "attempts": 16,
+      "category": "basic_straight",
+      "course": {
+        "gap": 1,
+        "seed": 25,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "0f309ddf53155b2e28d4e1d94c5ef7eedab8eda98e121d95045b5debeeef3550",
+      "goal_size_xz": [
+        5,
+        1
+      ],
+      "id": "m5a-straight-0000000000000019-n2-g1-1-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.40199999663233754,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.09800000336766246,
+        "ticks": 15,
+        "trace_sha256": "4b97000590e0d76c0d39d9a4409620782bace5245ceefff0b5bd675f32e8e4c2"
+      },
+      "runway_priority": "shortest",
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        4,
+        1
+      ],
+      "v1_replay": {
+        "ticks": 15,
+        "trace_sha256": "2709cf77939c150926814d0f3a74b560cbbdd0d20533898f86f9c85e52cd951d"
+      }
+    },
+    {
+      "attempts": 1,
+      "category": "basic_straight",
+      "course": {
+        "gap": 1,
+        "seed": 8,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "60b4a3e1998a5debdad79c5b8e000d0ac48bc64af236d8824a286f83893d7fd3",
+      "goal_size_xz": [
+        3,
+        5
+      ],
+      "id": "m5a-straight-0000000000000008-n2-g1-1-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 1.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "3285b9d5f15c097965b88a9d71774fba0529890e791915e4a8ee588631d72424"
+      },
+      "runway_priority": "longest",
+      "spawn_to_edge_z": 2.5,
+      "start_size_xz": [
+        3,
+        3
+      ],
+      "v1_replay": {
+        "ticks": 20,
+        "trace_sha256": "0eefeebfbf0d2decefeb09dccb4b1853e9e8d318b351351d7f16da9b218b2831"
+      }
+    },
+    {
+      "attempts": 7,
+      "category": "basic_straight",
+      "course": {
+        "gap": 2,
+        "seed": 31,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "2c75308189413e63159a37cfaa10fad02795f7be9c4033e0f3ed45c49303d6e8",
+      "goal_size_xz": [
+        3,
+        5
+      ],
+      "id": "m5a-straight-000000000000001f-n2-g2-2-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.37259998759031276,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.12740001240968724,
+        "ticks": 15,
+        "trace_sha256": "22c33ef96a2470dff5dac4ee7d364c6e0cde7c8d1d10716e576ab3f36adbdde4"
+      },
+      "runway_priority": "shortest",
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        1,
+        1
+      ],
+      "v1_replay": {
+        "ticks": 15,
+        "trace_sha256": "086e5188f3f12247e79ceff2605879b985583e6344951734882055126a1536e8"
+      }
+    },
+    {
+      "attempts": 1,
+      "category": "long_straight",
+      "course": {
+        "gap": 3,
+        "seed": 2,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "80765a5ca7d516a5f05a863d419902727ebf7bd2da807f18e2078c497c15c194",
+      "goal_size_xz": [
+        5,
+        3
+      ],
+      "id": "m5a-straight-0000000000000002-n2-g3-3-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "10b641a38052e07c048c5245690086fb93a01dd5777b5c6acfaf8a6434835e88"
+      },
+      "runway_priority": "longest",
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ],
+      "v1_replay": {
+        "ticks": 20,
+        "trace_sha256": "7413fd8867a39c7e1e5753c22ae0c8eb75acc310385f1da58d98c6f83b32734c"
+      }
+    },
+    {
+      "attempts": 1,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 1,
+        "seed": 29,
+        "shift_x": -1,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "0a2c3769702880720e4c6dc490c75cd26eba35805604026239c7fd1b8410ca0b",
+      "goal_size_xz": [
+        3,
+        5
+      ],
+      "id": "m5a-diagonal-000000000000001d-n2-g1-1-l1-1-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "38a2a033ab6bfc3659e2f8de02442779dd1eaa353ed248c3d2d0987f8a375c80"
+      },
+      "runway_priority": "shortest",
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ],
+      "v1_replay": {
+        "ticks": 20,
+        "trace_sha256": "b61a3240f38013303791c1418320e3d233fe10d08a912410d943e8e6bada20e6"
+      }
+    },
+    {
+      "attempts": 1,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 2,
+        "seed": 2,
+        "shift_x": -3,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "388b5d3644ea60da9b13cd4919e54adf57d2227aa3693dbafee150153c11f75e",
+      "goal_size_xz": [
+        5,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000002-n2-g2-2-l3-3-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "3870dda66c19d881e5ab820e9d193d6c3b9d8d92a068582d8507b8abad0eddf9"
+      },
+      "runway_priority": "shortest",
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ],
+      "v1_replay": {
+        "ticks": 20,
+        "trace_sha256": "4d220609d5f135b25fba4eafa2448a9654f8cb843a546f070cd89ec64f2fb696"
+      }
+    },
+    {
+      "attempts": 1,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 3,
+        "seed": 2,
+        "shift_x": -1,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "34bff02af36e76f0a606b65e8a658047ff822e9feb4639fed4a4a9fcbc3fa7f6",
+      "goal_size_xz": [
+        5,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000002-n2-g3-3-l1-1-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "3285b9d5f15c097965b88a9d71774fba0529890e791915e4a8ee588631d72424"
+      },
+      "runway_priority": "shortest",
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ],
+      "v1_replay": {
+        "ticks": 20,
+        "trace_sha256": "f83b6002ab9e007dc6805b8815084663e741d652ce6dc8f6f152c4086d53b3a9"
+      }
+    },
+    {
+      "attempts": 122,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 4,
+        "seed": 29,
+        "shift_x": -2,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "5216e2592e978eac0599fbdd7b0065555d93efc36035d83b10996300db10e25b",
+      "goal_size_xz": [
+        3,
+        5
+      ],
+      "id": "m5a-diagonal-000000000000001d-n2-g4-4-l2-2-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.4969790231352027,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.9969790231352027,
+        "ticks": 23,
+        "trace_sha256": "7440d196a959d13c57021060312af81133fd86a15eac62b2e8c3516444726ea5"
+      },
+      "runway_priority": "shortest",
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ],
+      "v1_replay": {
+        "ticks": 23,
+        "trace_sha256": "17ffc8b5ab181edb041d1a64ca327d9f6af9940a6478e0c5df7d453c887b2c9a"
+      }
+    }
+  ],
+  "split": "training",
+  "witness_world_seed": 20261107,
+  "witnesses_sha256": "41351ffcf1412c498f2eadb826b90a5370303e04fa89c2012bd2c4566a7b3f43"
+}
