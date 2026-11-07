@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is ready for review. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -128,8 +128,14 @@ policies against seeded random and scripted controllers. Verify a grounded
 approach task on the original training course, then train one fresh PPO
 policy for 131,072 ticks with the original seed and settings. Assess 64
 greedy and 64 sampled episodes under each of the approach and native
-landing criteria. Use the training course for all policy assessment.
-[Protocol and reproducibility](M6A4_APPROACH.md).
+landing criteria. All policy assessments used the training course. The final checkpoint
+completed 64/64 approach episodes in each mode, compared with 3/64 for
+uniform random and 64/64 for the hold-W script. It landed 0/64 in each
+mode under the original criterion. The learned approach uses an early
+hop followed by grounded arrival. Setup, the base and Horizon suites,
+the PPO and approach tests, and independent evaluation replay passed.
+M6a4 awaits user acceptance.
+[Results, artifacts and verification](M6A4_APPROACH.md).
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.

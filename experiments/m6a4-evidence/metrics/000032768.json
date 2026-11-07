@@ -1,0 +1,188 @@
+{
+  "checkpoint_sha256": "ec57406b849eb65240a60697af359105fbe124ba12ee1c24cb17d00a28715090",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            0,
+            768,
+            0
+          ],
+          [
+            768,
+            0,
+            0
+          ],
+          [
+            640,
+            128
+          ],
+          [
+            256,
+            512
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 12.0,
+        "mean_return": 1.3,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                768,
+                0
+              ],
+              [
+                768,
+                0,
+                0
+              ],
+              [
+                640,
+                128
+              ],
+              [
+                256,
+                512
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 12.0,
+            "mean_return": 1.3,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "2a8abe7500cf1c2019a46a080771113fc4ae4db530c71cfb2f007b1e7874c373"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            330,
+            902,
+            206
+          ],
+          [
+            634,
+            546,
+            258
+          ],
+          [
+            857,
+            581
+          ],
+          [
+            770,
+            668
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 22.46875,
+        "mean_return": 1.0374999999999999,
+        "outcomes": {
+          "fell": 2,
+          "missed_approach": 4,
+          "success": 49,
+          "truncated": 9
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                330,
+                902,
+                206
+              ],
+              [
+                634,
+                546,
+                258
+              ],
+              [
+                857,
+                581
+              ],
+              [
+                770,
+                668
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 22.46875,
+            "mean_return": 1.0374999999999999,
+            "outcomes": {
+              "fell": 2,
+              "missed_approach": 4,
+              "success": 49,
+              "truncated": 9
+            },
+            "success_rate": 0.765625
+          }
+        },
+        "success_rate": 0.765625,
+        "trace_sha256": "ee994a920a187c6a7e245905c21b0cea00925c799693a8e6480ce762249e201c"
+      }
+    }
+  },
+  "step": 32768,
+  "training": {
+    "action_counts": [
+      [
+        3961,
+        9646,
+        2777
+      ],
+      [
+        7085,
+        6391,
+        2908
+      ],
+      [
+        9672,
+        6712
+      ],
+      [
+        8987,
+        7397
+      ]
+    ],
+    "environment_reset_seconds": 0.05061970007955097,
+    "environment_step_seconds": 0.7048288492369466,
+    "environment_ticks_per_second": 23245.359519176112,
+    "episodes": 600,
+    "last_update": {
+      "approx_kl": 0.005813265219330788,
+      "clip_fraction": 0.028076171875,
+      "clip_range": 0.2,
+      "entropy_loss": -3.1924656704068184,
+      "explained_variance": 0.5399734377861023,
+      "learning_rate": 0.0003,
+      "loss": -0.007909484207630157,
+      "n_updates": 64.0,
+      "policy_gradient_loss": -0.004918742233712692,
+      "value_loss": 0.06796298478730023
+    },
+    "mean_length": 27.528333333333332,
+    "mean_return": 0.8850000000000019,
+    "optimization_seconds": 2.2486507129942765,
+    "outcomes": {
+      "fell": 45,
+      "missed_approach": 52,
+      "success": 381,
+      "truncated": 122
+    },
+    "policy_forward_seconds": 1.3994725882948842,
+    "seconds": 4.805015079007717,
+    "success_rate": 0.635,
+    "timesteps": 16384,
+    "training_ticks_per_second": 3409.7707771155337
+  }
+}
