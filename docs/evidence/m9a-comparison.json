@@ -1,0 +1,1178 @@
+{
+  "course": "docs/evidence/m8c3/custom-course.json",
+  "training_ticks_per_run": 65536,
+  "training_seeds": [
+    20261107,
+    20261108,
+    20261109
+  ],
+  "profiles": {
+    "legacy": {
+      "runs": [
+        {
+          "seed": 20261107,
+          "run": "run-20261107T204857.981002Z-84zcfz6x",
+          "training": {
+            "episodes": 647,
+            "ticks": 65042,
+            "outcomes": {
+              "fell": 559,
+              "success": 88
+            },
+            "mean_reward": 1.1833113986331034,
+            "max_progress": 1.0,
+            "mean_progress": 0.43170070843109243,
+            "controls": {
+              "jump_presses": 16272,
+              "native_jumps": 4651,
+              "jump_held_ticks": 34972,
+              "sprint_on_ticks": 26618,
+              "sprint_off_ticks": 38424,
+              "sprint_active_ticks": 15443,
+              "sprint_transitions": 29420,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 1.3601236476043277,
+              "progress": 0.042316566513731474,
+              "fell": -0.17279752704791346,
+              "timeout": 0.0,
+              "tick": -0.010052859350850063,
+              "away": -0.0362784290861922
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 6173,
+            "outcomes": {
+              "fell": 37,
+              "success": 27
+            },
+            "mean_reward": 4.1239279200847765,
+            "max_progress": 1.0,
+            "mean_progress": 0.6852530096411071,
+            "controls": {
+              "jump_presses": 1474,
+              "native_jumps": 464,
+              "jump_held_ticks": 3728,
+              "sprint_on_ticks": 2418,
+              "sprint_off_ticks": 3755,
+              "sprint_active_ticks": 1869,
+              "sprint_transitions": 2825,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 4.21875,
+              "progress": 0.06614449774988773,
+              "fell": -0.115625,
+              "timeout": 0.0,
+              "tick": -0.009645312499999985,
+              "away": -0.035696265165110895
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 86,
+            "outcomes": {
+              "success": 1
+            },
+            "mean_reward": 10.061490454706291,
+            "max_progress": 1.0,
+            "mean_progress": 1.0,
+            "controls": {
+              "jump_presses": 6,
+              "native_jumps": 7,
+              "jump_held_ticks": 69,
+              "sprint_on_ticks": 15,
+              "sprint_off_ticks": 71,
+              "sprint_active_ticks": 35,
+              "sprint_transitions": 6,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 10.0,
+              "progress": 0.09833264573627329,
+              "fell": 0.0,
+              "timeout": 0.0,
+              "tick": -0.008600000000000003,
+              "away": -0.02824219102998256
+            }
+          }
+        },
+        {
+          "seed": 20261108,
+          "run": "run-20261107T204927.497106Z-6mkb3__l",
+          "training": {
+            "episodes": 720,
+            "ticks": 65239,
+            "outcomes": {
+              "fell": 611,
+              "success": 109
+            },
+            "mean_reward": 1.345494936578277,
+            "max_progress": 1.0,
+            "mean_progress": 0.4788534007213354,
+            "controls": {
+              "jump_presses": 15986,
+              "native_jumps": 4683,
+              "jump_held_ticks": 34627,
+              "sprint_on_ticks": 31073,
+              "sprint_off_ticks": 34166,
+              "sprint_active_ticks": 18044,
+              "sprint_transitions": 32083,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 1.5138888888888888,
+              "progress": 0.04664791046373088,
+              "fell": -0.16972222222222222,
+              "timeout": 0.0,
+              "tick": -0.009060972222222213,
+              "away": -0.0362586683298984
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 6611,
+            "outcomes": {
+              "fell": 29,
+              "success": 35
+            },
+            "mean_reward": 5.404805661568628,
+            "max_progress": 1.0,
+            "mean_progress": 0.7404807915783803,
+            "controls": {
+              "jump_presses": 1593,
+              "native_jumps": 504,
+              "jump_held_ticks": 3824,
+              "sprint_on_ticks": 3635,
+              "sprint_off_ticks": 2976,
+              "sprint_active_ticks": 1973,
+              "sprint_transitions": 3229,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 5.46875,
+              "progress": 0.07144847809490291,
+              "fell": -0.09062500000000001,
+              "timeout": 0.0,
+              "tick": -0.010329687499999985,
+              "away": -0.03443812902627511
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 134,
+            "outcomes": {
+              "success": 1
+            },
+            "mean_reward": 9.998919399668376,
+            "max_progress": 1.0,
+            "mean_progress": 1.0,
+            "controls": {
+              "jump_presses": 12,
+              "native_jumps": 11,
+              "jump_held_ticks": 71,
+              "sprint_on_ticks": 41,
+              "sprint_off_ticks": 93,
+              "sprint_active_ticks": 21,
+              "sprint_transitions": 24,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 10.0,
+              "progress": 0.09899999999999999,
+              "fell": 0.0,
+              "timeout": 0.0,
+              "tick": -0.013399999999999974,
+              "away": -0.0866806003316247
+            }
+          }
+        },
+        {
+          "seed": 20261109,
+          "run": "run-20261107T205003.838498Z-89rcove8",
+          "training": {
+            "episodes": 670,
+            "ticks": 65251,
+            "outcomes": {
+              "fell": 527,
+              "success": 143
+            },
+            "mean_reward": 1.9830787017368219,
+            "max_progress": 1.0,
+            "mean_progress": 0.5413484248759686,
+            "controls": {
+              "jump_presses": 16296,
+              "native_jumps": 4697,
+              "jump_held_ticks": 32458,
+              "sprint_on_ticks": 31616,
+              "sprint_off_ticks": 33635,
+              "sprint_active_ticks": 16742,
+              "sprint_transitions": 32427,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 2.1343283582089554,
+              "progress": 0.05238290705068636,
+              "fell": -0.15731343283582092,
+              "timeout": 0.0,
+              "tick": -0.009738955223880585,
+              "away": -0.03658017546311827
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 5416,
+            "outcomes": {
+              "fell": 23,
+              "success": 41
+            },
+            "mean_reward": 6.372548581894834,
+            "max_progress": 1.0,
+            "mean_progress": 0.8394562486863069,
+            "controls": {
+              "jump_presses": 1343,
+              "native_jumps": 409,
+              "jump_held_ticks": 2914,
+              "sprint_on_ticks": 2749,
+              "sprint_off_ticks": 2667,
+              "sprint_active_ticks": 1972,
+              "sprint_transitions": 2717,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 6.40625,
+              "progress": 0.07936436040416821,
+              "fell": -0.07187500000000001,
+              "timeout": 0.0,
+              "tick": -0.008462499999999994,
+              "away": -0.03272827850933424
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 62,
+            "outcomes": {
+              "success": 1
+            },
+            "mean_reward": 10.076500232660088,
+            "max_progress": 1.0,
+            "mean_progress": 1.0,
+            "controls": {
+              "jump_presses": 6,
+              "native_jumps": 5,
+              "jump_held_ticks": 32,
+              "sprint_on_ticks": 51,
+              "sprint_off_ticks": 11,
+              "sprint_active_ticks": 33,
+              "sprint_transitions": 6,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 10.0,
+              "progress": 0.0962851675484491,
+              "fell": 0.0,
+              "timeout": 0.0,
+              "tick": -0.006200000000000003,
+              "away": -0.01358493488836042
+            }
+          }
+        }
+      ],
+      "combined": {
+        "training": {
+          "episodes": 2037,
+          "ticks": 195532,
+          "outcomes": {
+            "fell": 1697,
+            "success": 340
+          },
+          "mean_reward": 1.503692469030755,
+          "max_progress": 1.0,
+          "mean_progress": 0.4844321313407841,
+          "controls": {
+            "jump_presses": 48554,
+            "native_jumps": 14031,
+            "jump_held_ticks": 102057,
+            "sprint_on_ticks": 89307,
+            "sprint_off_ticks": 106225,
+            "sprint_active_ticks": 50229,
+            "sprint_transitions": 93930,
+            "crouch_held_ticks": 0,
+            "crouch_transitions": 0
+          },
+          "mean_reward_components": {
+            "finish": 1.6691212567501228,
+            "progress": 0.0471584986707071,
+            "fell": -0.16661757486499756,
+            "timeout": 0.0,
+            "tick": -0.009599018163966605,
+            "away": -0.03637069336111068
+          }
+        },
+        "final_sampled": {
+          "episodes": 192,
+          "ticks": 18200,
+          "outcomes": {
+            "fell": 89,
+            "success": 103
+          },
+          "mean_reward": 5.300427387849413,
+          "max_progress": 1.0,
+          "mean_progress": 0.755063349968598,
+          "controls": {
+            "jump_presses": 4410,
+            "native_jumps": 1377,
+            "jump_held_ticks": 10466,
+            "sprint_on_ticks": 8802,
+            "sprint_off_ticks": 9398,
+            "sprint_active_ticks": 5814,
+            "sprint_transitions": 8771,
+            "crouch_held_ticks": 0,
+            "crouch_transitions": 0
+          },
+          "mean_reward_components": {
+            "finish": 5.364583333333333,
+            "progress": 0.07231911208298629,
+            "fell": -0.09270833333333334,
+            "timeout": 0.0,
+            "tick": -0.009479166666666655,
+            "away": -0.03428755756690675
+          }
+        },
+        "final_greedy": {
+          "episodes": 3,
+          "ticks": 282,
+          "outcomes": {
+            "success": 3
+          },
+          "mean_reward": 10.045636695678253,
+          "max_progress": 1.0,
+          "mean_progress": 1.0,
+          "controls": {
+            "jump_presses": 24,
+            "native_jumps": 23,
+            "jump_held_ticks": 172,
+            "sprint_on_ticks": 107,
+            "sprint_off_ticks": 175,
+            "sprint_active_ticks": 89,
+            "sprint_transitions": 36,
+            "crouch_held_ticks": 0,
+            "crouch_transitions": 0
+          },
+          "mean_reward_components": {
+            "finish": 10.0,
+            "progress": 0.09787260442824079,
+            "fell": 0.0,
+            "timeout": 0.0,
+            "tick": -0.009399999999999993,
+            "away": -0.04283590874998922
+          }
+        }
+      }
+    },
+    "reward-only": {
+      "runs": [
+        {
+          "seed": 20261107,
+          "run": "run-20261107T204857.970001Z-egsiwazp",
+          "training": {
+            "episodes": 691,
+            "ticks": 65340,
+            "outcomes": {
+              "fell": 533,
+              "success": 158
+            },
+            "mean_reward": 2.1733541676061785,
+            "max_progress": 1.0,
+            "mean_progress": 0.5190323240208699,
+            "controls": {
+              "jump_presses": 16371,
+              "native_jumps": 4673,
+              "jump_held_ticks": 33786,
+              "sprint_on_ticks": 30660,
+              "sprint_off_ticks": 34680,
+              "sprint_active_ticks": 18670,
+              "sprint_transitions": 31882,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 2.2865412445730824,
+              "progress": 0.05053795921254612,
+              "fell": -0.15426917510853835,
+              "timeout": 0.0,
+              "tick": -0.00945586107091171,
+              "away": 0.0
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 4809,
+            "outcomes": {
+              "fell": 18,
+              "success": 46
+            },
+            "mean_reward": 7.198604430396509,
+            "max_progress": 1.0,
+            "mean_progress": 0.800678823231163,
+            "controls": {
+              "jump_presses": 1167,
+              "native_jumps": 354,
+              "jump_held_ticks": 2326,
+              "sprint_on_ticks": 2378,
+              "sprint_off_ticks": 2431,
+              "sprint_active_ticks": 1966,
+              "sprint_transitions": 2431,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 7.1875,
+              "progress": 0.07486849289650896,
+              "fell": -0.05625,
+              "timeout": 0.0,
+              "tick": -0.007514062499999995,
+              "away": 0.0
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 38,
+            "outcomes": {
+              "success": 1
+            },
+            "mean_reward": 10.0733532897125,
+            "max_progress": 1.0,
+            "mean_progress": 1.0,
+            "controls": {
+              "jump_presses": 4,
+              "native_jumps": 3,
+              "jump_held_ticks": 20,
+              "sprint_on_ticks": 23,
+              "sprint_off_ticks": 15,
+              "sprint_active_ticks": 31,
+              "sprint_transitions": 6,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 10.0,
+              "progress": 0.07715328971250024,
+              "fell": 0.0,
+              "timeout": 0.0,
+              "tick": -0.0037999999999999974,
+              "away": 0.0
+            }
+          }
+        },
+        {
+          "seed": 20261108,
+          "run": "run-20261107T204927.461100Z-emtgnchj",
+          "training": {
+            "episodes": 653,
+            "ticks": 65069,
+            "outcomes": {
+              "fell": 479,
+              "success": 174
+            },
+            "mean_reward": 2.5604390481918835,
+            "max_progress": 1.0,
+            "mean_progress": 0.5388205926447824,
+            "controls": {
+              "jump_presses": 16261,
+              "native_jumps": 4626,
+              "jump_held_ticks": 31336,
+              "sprint_on_ticks": 31864,
+              "sprint_off_ticks": 33205,
+              "sprint_active_ticks": 18679,
+              "sprint_transitions": 32215,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 2.664624808575804,
+              "progress": 0.05248636825313931,
+              "fell": -0.14670750382848394,
+              "timeout": 0.0,
+              "tick": -0.00996462480857579,
+              "away": 0.0
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 6282,
+            "outcomes": {
+              "fell": 23,
+              "success": 41
+            },
+            "mean_reward": 6.400080904915418,
+            "max_progress": 1.0,
+            "mean_progress": 0.7834149789324497,
+            "controls": {
+              "jump_presses": 1571,
+              "native_jumps": 467,
+              "jump_held_ticks": 3496,
+              "sprint_on_ticks": 3108,
+              "sprint_off_ticks": 3174,
+              "sprint_active_ticks": 1651,
+              "sprint_transitions": 3071,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 6.40625,
+              "progress": 0.07552152991541818,
+              "fell": -0.07187500000000001,
+              "timeout": 0.0,
+              "tick": -0.009815624999999988,
+              "away": 0.0
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 58,
+            "outcomes": {
+              "success": 1
+            },
+            "mean_reward": 10.090908608713752,
+            "max_progress": 1.0,
+            "mean_progress": 1.0,
+            "controls": {
+              "jump_presses": 4,
+              "native_jumps": 4,
+              "jump_held_ticks": 41,
+              "sprint_on_ticks": 31,
+              "sprint_off_ticks": 27,
+              "sprint_active_ticks": 14,
+              "sprint_transitions": 12,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 10.0,
+              "progress": 0.09670860871375245,
+              "fell": 0.0,
+              "timeout": 0.0,
+              "tick": -0.005800000000000002,
+              "away": 0.0
+            }
+          }
+        },
+        {
+          "seed": 20261109,
+          "run": "run-20261107T205003.848486Z-eoj2v6a2",
+          "training": {
+            "episodes": 684,
+            "ticks": 64982,
+            "outcomes": {
+              "fell": 452,
+              "success": 232
+            },
+            "mean_reward": 3.3085630671443447,
+            "max_progress": 1.0,
+            "mean_progress": 0.6056274042851076,
+            "controls": {
+              "jump_presses": 16202,
+              "native_jumps": 4732,
+              "jump_held_ticks": 33686,
+              "sprint_on_ticks": 33519,
+              "sprint_off_ticks": 31463,
+              "sprint_active_ticks": 18780,
+              "sprint_transitions": 31496,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 3.391812865497076,
+              "progress": 0.05841423673498802,
+              "fell": -0.13216374269005848,
+              "timeout": 0.0,
+              "tick": -0.009500292397660808,
+              "away": 0.0
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 5275,
+            "outcomes": {
+              "fell": 15,
+              "success": 49
+            },
+            "mean_reward": 7.6799492203468605,
+            "max_progress": 1.0,
+            "mean_progress": 0.8331270017053479,
+            "controls": {
+              "jump_presses": 1343,
+              "native_jumps": 398,
+              "jump_held_ticks": 2874,
+              "sprint_on_ticks": 2865,
+              "sprint_off_ticks": 2410,
+              "sprint_active_ticks": 1771,
+              "sprint_transitions": 2404,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 7.65625,
+              "progress": 0.07881640784686036,
+              "fell": -0.046875,
+              "timeout": 0.0,
+              "tick": -0.008242187499999994,
+              "away": 0.0
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 47,
+            "outcomes": {
+              "fell": 1
+            },
+            "mean_reward": -0.17849486581067514,
+            "max_progress": 0.26205134189324875,
+            "mean_progress": 0.26205134189324875,
+            "controls": {
+              "jump_presses": 5,
+              "native_jumps": 3,
+              "jump_held_ticks": 36,
+              "sprint_on_ticks": 25,
+              "sprint_off_ticks": 22,
+              "sprint_active_ticks": 10,
+              "sprint_transitions": 7,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 0.0,
+              "progress": 0.026205134189324877,
+              "fell": -0.2,
+              "timeout": 0.0,
+              "tick": -0.004699999999999999,
+              "away": 0.0
+            }
+          }
+        }
+      ],
+      "combined": {
+        "training": {
+          "episodes": 2028,
+          "ticks": 195391,
+          "outcomes": {
+            "fell": 1464,
+            "success": 564
+          },
+          "mean_reward": 2.6808735533589254,
+          "max_progress": 1.0,
+          "mean_progress": 0.5546106151018133,
+          "controls": {
+            "jump_presses": 48834,
+            "native_jumps": 14031,
+            "jump_held_ticks": 98808,
+            "sprint_on_ticks": 96043,
+            "sprint_off_ticks": 99348,
+            "sprint_active_ticks": 56129,
+            "sprint_transitions": 95593,
+            "crouch_held_ticks": 0,
+            "crouch_transitions": 0
+          },
+          "mean_reward_components": {
+            "finish": 2.7810650887573964,
+            "progress": 0.053821827520661315,
+            "fell": -0.14437869822485208,
+            "timeout": 0.0,
+            "tick": -0.009634664694280067,
+            "away": 0.0
+          }
+        },
+        "final_sampled": {
+          "episodes": 192,
+          "ticks": 16366,
+          "outcomes": {
+            "fell": 56,
+            "success": 136
+          },
+          "mean_reward": 7.092878185219596,
+          "max_progress": 1.0,
+          "mean_progress": 0.8057402679563203,
+          "controls": {
+            "jump_presses": 4081,
+            "native_jumps": 1219,
+            "jump_held_ticks": 8696,
+            "sprint_on_ticks": 8351,
+            "sprint_off_ticks": 8015,
+            "sprint_active_ticks": 5388,
+            "sprint_transitions": 7906,
+            "crouch_held_ticks": 0,
+            "crouch_transitions": 0
+          },
+          "mean_reward_components": {
+            "finish": 7.083333333333333,
+            "progress": 0.07640214355292917,
+            "fell": -0.05833333333333334,
+            "timeout": 0.0,
+            "tick": -0.008523958333333326,
+            "away": 0.0
+          }
+        },
+        "final_greedy": {
+          "episodes": 3,
+          "ticks": 143,
+          "outcomes": {
+            "success": 2,
+            "fell": 1
+          },
+          "mean_reward": 6.661922344205192,
+          "max_progress": 1.0,
+          "mean_progress": 0.7540171139644163,
+          "controls": {
+            "jump_presses": 13,
+            "native_jumps": 10,
+            "jump_held_ticks": 97,
+            "sprint_on_ticks": 79,
+            "sprint_off_ticks": 64,
+            "sprint_active_ticks": 55,
+            "sprint_transitions": 25,
+            "crouch_held_ticks": 0,
+            "crouch_transitions": 0
+          },
+          "mean_reward_components": {
+            "finish": 6.666666666666667,
+            "progress": 0.06668901087185919,
+            "fell": -0.06666666666666667,
+            "timeout": 0.0,
+            "tick": -0.0047666666666666664,
+            "away": 0.0
+          }
+        }
+      }
+    },
+    "m9a": {
+      "runs": [
+        {
+          "seed": 20261107,
+          "run": "run-20261107T204857.994009Z-ht9qtlzk",
+          "training": {
+            "episodes": 837,
+            "ticks": 65317,
+            "outcomes": {
+              "fell": 820,
+              "success": 17
+            },
+            "mean_reward": -0.09458308543428062,
+            "max_progress": 1.0,
+            "mean_progress": 0.3547005727099923,
+            "controls": {
+              "jump_presses": 15894,
+              "native_jumps": 3988,
+              "jump_held_ticks": 29165,
+              "sprint_on_ticks": 31691,
+              "sprint_off_ticks": 33626,
+              "sprint_active_ticks": 11432,
+              "sprint_transitions": 28071,
+              "crouch_held_ticks": 25647,
+              "crouch_transitions": 25999
+            },
+            "mean_reward_components": {
+              "finish": 0.2031063321385902,
+              "progress": 0.03525168159080908,
+              "fell": -0.1959378733572282,
+              "timeout": 0.0,
+              "tick": -0.007803703703703697,
+              "away": 0.0,
+              "sprint_transition": -0.06707526881720435,
+              "crouch_transition": -0.06212425328554365,
+              "jump": 0.0
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 4375,
+            "outcomes": {
+              "fell": 60,
+              "success": 4
+            },
+            "mean_reward": 0.38622220622792647,
+            "max_progress": 1.0,
+            "mean_progress": 0.5141637458081821,
+            "controls": {
+              "jump_presses": 1023,
+              "native_jumps": 254,
+              "jump_held_ticks": 1836,
+              "sprint_on_ticks": 1968,
+              "sprint_off_ticks": 2407,
+              "sprint_active_ticks": 1011,
+              "sprint_transitions": 1640,
+              "crouch_held_ticks": 1422,
+              "crouch_transitions": 1420
+            },
+            "mean_reward_components": {
+              "finish": 0.625,
+              "progress": 0.05118314372792652,
+              "fell": -0.1875,
+              "timeout": 0.0,
+              "tick": -0.006835937499999994,
+              "away": 0.0,
+              "sprint_transition": -0.05125000000000003,
+              "crouch_transition": -0.044375000000000026,
+              "jump": 0.0
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 63,
+            "outcomes": {
+              "fell": 1
+            },
+            "mean_reward": -0.1253,
+            "max_progress": 0.99,
+            "mean_progress": 0.99,
+            "controls": {
+              "jump_presses": 2,
+              "native_jumps": 0,
+              "jump_held_ticks": 2,
+              "sprint_on_ticks": 37,
+              "sprint_off_ticks": 26,
+              "sprint_active_ticks": 37,
+              "sprint_transitions": 9,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 0.0,
+              "progress": 0.09900000000000002,
+              "fell": -0.2,
+              "timeout": 0.0,
+              "tick": -0.0063000000000000035,
+              "away": 0.0,
+              "sprint_transition": -0.018000000000000002,
+              "crouch_transition": 0.0,
+              "jump": 0.0
+            }
+          }
+        },
+        {
+          "seed": 20261108,
+          "run": "run-20261107T204927.501143Z-q4rk8lpf",
+          "training": {
+            "episodes": 749,
+            "ticks": 65243,
+            "outcomes": {
+              "fell": 747,
+              "truncated": 2
+            },
+            "mean_reward": -0.32006916753450665,
+            "max_progress": 0.9594026988083758,
+            "mean_progress": 0.13378496016895317,
+            "controls": {
+              "jump_presses": 16230,
+              "native_jumps": 4092,
+              "jump_held_ticks": 30377,
+              "sprint_on_ticks": 24425,
+              "sprint_off_ticks": 40818,
+              "sprint_active_ticks": 4272,
+              "sprint_transitions": 25176,
+              "crouch_held_ticks": 21029,
+              "crouch_transitions": 21538
+            },
+            "mean_reward_components": {
+              "finish": 0.0,
+              "progress": 0.013378496016895317,
+              "fell": -0.19946595460614153,
+              "timeout": -0.000534045393858478,
+              "tick": -0.008710680907877164,
+              "away": 0.0,
+              "sprint_transition": -0.06722563417890524,
+              "crouch_transition": -0.057511348464619534,
+              "jump": 0.0
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 5258,
+            "outcomes": {
+              "fell": 62,
+              "success": 2
+            },
+            "mean_reward": 0.10240577743050046,
+            "max_progress": 1.0,
+            "mean_progress": 0.32257160147475955,
+            "controls": {
+              "jump_presses": 1249,
+              "native_jumps": 314,
+              "jump_held_ticks": 2405,
+              "sprint_on_ticks": 1034,
+              "sprint_off_ticks": 4224,
+              "sprint_active_ticks": 182,
+              "sprint_transitions": 883,
+              "crouch_held_ticks": 695,
+              "crouch_transitions": 403
+            },
+            "mean_reward_components": {
+              "finish": 0.3125,
+              "progress": 0.03205890243050048,
+              "fell": -0.19375,
+              "timeout": 0.0,
+              "tick": -0.008215624999999994,
+              "away": 0.0,
+              "sprint_transition": -0.02759375000000001,
+              "crouch_transition": -0.012593750000000003,
+              "jump": 0.0
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 28,
+            "outcomes": {
+              "fell": 1
+            },
+            "mean_reward": -0.1709318340318096,
+            "max_progress": 0.33868165968190433,
+            "mean_progress": 0.33868165968190433,
+            "controls": {
+              "jump_presses": 1,
+              "native_jumps": 0,
+              "jump_held_ticks": 7,
+              "sprint_on_ticks": 0,
+              "sprint_off_ticks": 28,
+              "sprint_active_ticks": 0,
+              "sprint_transitions": 1,
+              "crouch_held_ticks": 0,
+              "crouch_transitions": 0
+            },
+            "mean_reward_components": {
+              "finish": 0.0,
+              "progress": 0.033868165968190436,
+              "fell": -0.2,
+              "timeout": 0.0,
+              "tick": -0.002799999999999999,
+              "away": 0.0,
+              "sprint_transition": -0.002,
+              "crouch_transition": 0.0,
+              "jump": 0.0
+            }
+          }
+        },
+        {
+          "seed": 20261109,
+          "run": "run-20261107T205003.851869Z-pmzxql6j",
+          "training": {
+            "episodes": 537,
+            "ticks": 64996,
+            "outcomes": {
+              "fell": 499,
+              "truncated": 2,
+              "success": 36
+            },
+            "mean_reward": 0.287330223960731,
+            "max_progress": 1.0,
+            "mean_progress": 0.34111612683740583,
+            "controls": {
+              "jump_presses": 15667,
+              "native_jumps": 4238,
+              "jump_held_ticks": 30887,
+              "sprint_on_ticks": 34838,
+              "sprint_off_ticks": 30158,
+              "sprint_active_ticks": 7587,
+              "sprint_transitions": 29627,
+              "crouch_held_ticks": 32943,
+              "crouch_transitions": 28938
+            },
+            "mean_reward_components": {
+              "finish": 0.6703910614525139,
+              "progress": 0.03375406008736057,
+              "fell": -0.1858472998137803,
+              "timeout": -0.00074487895716946,
+              "tick": -0.012103538175046545,
+              "away": 0.0,
+              "sprint_transition": -0.11034264432029803,
+              "crouch_transition": -0.10777653631284924,
+              "jump": 0.0
+            }
+          },
+          "final_sampled": {
+            "episodes": 64,
+            "ticks": 6581,
+            "outcomes": {
+              "fell": 47,
+              "success": 17
+            },
+            "mean_reward": 2.3843162660911155,
+            "max_progress": 1.0,
+            "mean_progress": 0.6122761967854223,
+            "controls": {
+              "jump_presses": 1511,
+              "native_jumps": 427,
+              "jump_held_ticks": 3237,
+              "sprint_on_ticks": 3071,
+              "sprint_off_ticks": 3510,
+              "sprint_active_ticks": 1006,
+              "sprint_transitions": 2810,
+              "crouch_held_ticks": 3068,
+              "crouch_transitions": 2783
+            },
+            "mean_reward_components": {
+              "finish": 2.65625,
+              "progress": 0.06000532859111572,
+              "fell": -0.146875,
+              "timeout": 0.0,
+              "tick": -0.010282812499999983,
+              "away": 0.0,
+              "sprint_transition": -0.08781250000000006,
+              "crouch_transition": -0.08696875000000007,
+              "jump": 0.0
+            }
+          },
+          "final_greedy": {
+            "episodes": 1,
+            "ticks": 600,
+            "outcomes": {
+              "truncated": 1
+            },
+            "mean_reward": -0.7710000000000011,
+            "max_progress": 0.99,
+            "mean_progress": 0.99,
+            "controls": {
+              "jump_presses": 2,
+              "native_jumps": 1,
+              "jump_held_ticks": 6,
+              "sprint_on_ticks": 346,
+              "sprint_off_ticks": 254,
+              "sprint_active_ticks": 6,
+              "sprint_transitions": 302,
+              "crouch_held_ticks": 581,
+              "crouch_transitions": 3
+            },
+            "mean_reward_components": {
+              "finish": 0.0,
+              "progress": 0.099,
+              "fell": 0.0,
+              "timeout": -0.2,
+              "tick": -0.06000000000000069,
+              "away": 0.0,
+              "sprint_transition": -0.6040000000000004,
+              "crouch_transition": -0.006,
+              "jump": 0.0
+            }
+          }
+        }
+      ],
+      "combined": {
+        "training": {
+          "episodes": 2123,
+          "ticks": 195556,
+          "outcomes": {
+            "fell": 2066,
+            "success": 53,
+            "truncated": 4
+          },
+          "mean_reward": -0.07753250999760988,
+          "max_progress": 1.0,
+          "mean_progress": 0.2733248585193106,
+          "controls": {
+            "jump_presses": 47791,
+            "native_jumps": 12318,
+            "jump_held_ticks": 90429,
+            "sprint_on_ticks": 90954,
+            "sprint_off_ticks": 104602,
+            "sprint_active_ticks": 23291,
+            "sprint_transitions": 82874,
+            "crouch_held_ticks": 79619,
+            "crouch_transitions": 76475
+          },
+          "mean_reward_components": {
+            "finish": 0.24964672633066415,
+            "progress": 0.02715594972919191,
+            "fell": -0.19463024022609518,
+            "timeout": -0.0003768252472915686,
+            "tick": -0.009211304757418739,
+            "away": 0.0,
+            "sprint_transition": -0.07807253886010368,
+            "crouch_transition": -0.07204427696655681,
+            "jump": 0.0
+          }
+        },
+        "final_sampled": {
+          "episodes": 192,
+          "ticks": 16214,
+          "outcomes": {
+            "fell": 169,
+            "success": 23
+          },
+          "mean_reward": 0.9576480832498474,
+          "max_progress": 1.0,
+          "mean_progress": 0.48300384802278806,
+          "controls": {
+            "jump_presses": 3783,
+            "native_jumps": 995,
+            "jump_held_ticks": 7478,
+            "sprint_on_ticks": 6073,
+            "sprint_off_ticks": 10141,
+            "sprint_active_ticks": 2199,
+            "sprint_transitions": 5333,
+            "crouch_held_ticks": 5185,
+            "crouch_transitions": 4606
+          },
+          "mean_reward_components": {
+            "finish": 1.1979166666666667,
+            "progress": 0.047749124916514236,
+            "fell": -0.17604166666666668,
+            "timeout": 0.0,
+            "tick": -0.008444791666666658,
+            "away": 0.0,
+            "sprint_transition": -0.05555208333333337,
+            "crouch_transition": -0.04797916666666669,
+            "jump": 0.0
+          }
+        },
+        "final_greedy": {
+          "episodes": 3,
+          "ticks": 691,
+          "outcomes": {
+            "fell": 2,
+            "truncated": 1
+          },
+          "mean_reward": -0.3557439446772703,
+          "max_progress": 0.99,
+          "mean_progress": 0.7728938865606348,
+          "controls": {
+            "jump_presses": 5,
+            "native_jumps": 1,
+            "jump_held_ticks": 15,
+            "sprint_on_ticks": 383,
+            "sprint_off_ticks": 308,
+            "sprint_active_ticks": 43,
+            "sprint_transitions": 312,
+            "crouch_held_ticks": 581,
+            "crouch_transitions": 3
+          },
+          "mean_reward_components": {
+            "finish": 0.0,
+            "progress": 0.07728938865606348,
+            "fell": -0.13333333333333333,
+            "timeout": -0.06666666666666667,
+            "tick": -0.02303333333333356,
+            "away": 0.0,
+            "sprint_transition": -0.20800000000000016,
+            "crouch_transition": -0.002,
+            "jump": 0.0
+          }
+        }
+      }
+    }
+  },
+  "course_sha256": "a54cc9dce46a7eb91e8a64ea3c75477d4fae8e1065c46e0c4051ac4a5c2809a8",
+  "geometry_sha256": "f1b6d8d3e4569083151c3862d936476918d4d76cf892be4ac55c6cb4f36772a4",
+  "project_commit": "a0b385b58e8960efa82bdb7ece6dc56d8419f88f",
+  "eval_policy_seed": 61337,
+  "eval_world_seed": 92611
+}

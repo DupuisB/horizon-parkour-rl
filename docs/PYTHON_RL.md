@@ -125,3 +125,15 @@ and outcomes at every step. The straight fixture replays in v1 because its
 explicit yaw inputs equal spawn yaw. The diagonal cases change yaw and replay
 in v2. The existing native parity test also exercises simultaneous forward or
 backward, lateral, sprint and held jump inputs. [M5b1 witness protocol](REACHABILITY.md).
+
+## Policy action v5
+
+Pass `action_version=5` to `ParkourEnv` or `ParkourBatch` for requested
+sprint and crouch modes, edge-triggered jump and the seven relative turns.
+Use `env.neutral_action` or `batch.neutral_action` for one row with sprint
+requested, movement, crouch and jump released, and yaw held. The underlying
+native observation adds three control channels, for 424 floats. Reset and step
+info expose `sprint_requested`, `crouch_requested` and `jump_held`.
+The custom-course scorer adds three relative goal channels and supplies its
+own rewards. The generic Python constructors still default to action v1.
+[M9a action and reward details](M9A_CONTROLS_REWARDS.md).

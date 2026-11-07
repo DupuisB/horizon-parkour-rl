@@ -430,3 +430,10 @@ Verify native turns, masks/resets, reward accounting, PPO and ghost publication.
 
 New custom runs add a distance-increase penalty. Keep legacy rewards and all
 physics/archives unchanged. Verify displacement accounting, PPO and reports.
+
+## M9a - Improve parkour RL controls and rewards
+
+Use sprint-on and crouch-off requests at reset, charge requested sprint and
+crouch transitions, and require a fresh jump press. Default new custom runs to
+zero away and jump costs. Preserve versioned legacy controls and replay playback.
+[Implementation and bounded PPO evidence](M9A_CONTROLS_REWARDS.md).

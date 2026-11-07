@@ -26,6 +26,7 @@ archived ghost playback, training history, and live best-run replay to Horizon C
 [browse experiments and play saved snapshots](docs/M8C1_TRAINING_HISTORY.md),
 [manage PPO training](docs/M8C2_TRAINING_CONTROLS.md), and
 [train on a Creative export with a live best-run ghost](docs/M8C3_CUSTOM_COURSE_TRAINING.md).
+Fresh custom-course runs use the [M9a controls and rewards](docs/M9A_CONTROLS_REWARDS.md).
 
 The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
 

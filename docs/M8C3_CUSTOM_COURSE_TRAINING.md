@@ -1,5 +1,9 @@
 # M8c3 — Train a Creative course and loop the best recorded attempt
 
+The workflow below still applies. See [M9a](M9A_CONTROLS_REWARDS.md) for the
+current default controls, observation and rewards. This page records the
+original M8c3 training contract and evidence.
+
 ## Launch and use
 
 Prepare the full Minecraft 26.3 resources and install Rust 1.99.1.

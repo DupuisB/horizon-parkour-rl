@@ -62,3 +62,12 @@ an acknowledged detached-child handoff. A Windows archive reader rejects
 reparse points and hard links while allowing atomic manifest replacement.
 Historical path adaptation is read-only. See [Windows use](WINDOWS.md) and the
 [migration report](WINDOWS_MIGRATION_REPORT.md).
+
+## M9a custom-course training
+
+The Rust environment keeps requested keys per slot for action v5 and applies
+them through the pinned Horizon tick. The Python custom-course batch scores
+requested transitions and records actual native jump and sprint observations.
+The detached worker records the action, observation and reward versions with
+checkpoints and sends complete versioned traces through the existing publisher.
+[Control contract, compatibility and comparison](M9A_CONTROLS_REWARDS.md).

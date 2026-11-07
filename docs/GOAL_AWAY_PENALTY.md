@@ -1,5 +1,8 @@
 # M10b - Movement away from the goal
 
+This page records the v3 reward experiment. [M9a](M9A_CONTROLS_REWARDS.md)
+defaults to zero away cost and exposes v3 through `--custom-profile legacy`.
+
 New custom-course launches use `m1_goal_distance_v3`. They retain relative
 action version 4 and the time cost, and add:
 

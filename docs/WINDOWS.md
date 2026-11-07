@@ -47,9 +47,9 @@ with explicit coordinates, stand at the start facing the course, then use:
 ```
 
 Exports appear in `horizon-parkour-rl/artifacts/courses`. The normal managed
-custom trainer now uses [relative steering and a small per-tick cost](RELATIVE_STEERING.md).
-New custom runs also [penalize movement away from the goal](GOAL_AWAY_PENALTY.md).
-Start a fresh experiment after updating; old recordings retain their old controls.
+custom trainer uses the [M9a control and reward schemas](M9A_CONTROLS_REWARDS.md).
+Run `./scripts/build-windows.ps1` after updating, then start a fresh experiment.
+Old recordings retain their original controls.
 The normal managed
 custom-course launch is capped at 600 seconds or 1,048,576 environment ticks.
 The trainer runs independently of the game. Reopen the same world to recover

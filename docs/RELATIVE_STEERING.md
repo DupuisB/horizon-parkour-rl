@@ -1,5 +1,8 @@
 # M10a - Relative steering and a small time cost
 
+This page records the v4 action experiment. [M9a](M9A_CONTROLS_REWARDS.md)
+retains the relative turns and time cost with its v5 action schema.
+
 New custom-course launches use action version 4. The five action dimensions
 remain forward/backward, strafe, jump, sprint, and heading. Heading indices
 0 through 6 now mean relative turns of `-15, -6, -2, 0, +2, +6, +15` degrees
