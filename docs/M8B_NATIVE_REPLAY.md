@@ -1,5 +1,20 @@
 # M8b — Watch archived attempts in Horizon Creative
 
+The user accepted M8b against `b35d720eaf9b8f0d318032667abcd2cee47c8cd5`
+on the [graphical evidence](#graphical-evidence) and [verification](#verification)
+below. The M6b4 T31 ghost landed successfully at tick 26 and the T08
+ghost fell at tick 32. Both matched the stored poses and exact live
+course blocks and air. The player retained Creative movement, and a
+fresh M8a export succeeded in the same client.
+
+The verified path used an integrated Creative world and saved M1/M7
+pairs at their original coordinates. Legacy traces can lack velocity,
+ground contact or checkpoint metadata. The ghost uses the archived yaw
+when present and the course's initial yaw and pitch as the legacy
+orientation. Replay availability depends on loaded and matching geometry.
+The checks used the original Horizon pin
+`41f822b659789780f58d32c63ddfb6887ea1b8bf`.
+
 The Parkour AI native mod draws a cyan-tinted Steve model labeled **REPLAY
 GHOST** in the local Creative Overworld. The live player keeps the normal
 camera, movement and controls. The same HUD shows the live player's XYZ

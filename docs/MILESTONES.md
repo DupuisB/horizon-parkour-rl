@@ -377,5 +377,6 @@ based on the verified graphical and headless round trip.
 Select a complete M7 episode and its M1 course in the native client.
 Validate the exact live geometry, then draw the recorded player poses
 with pause, step, reset, restart and a compact HUD. A successful and
-failed PPO attempt were observed in the graphical client. M8b awaits
-user review. [Workflow and verification](M8B_NATIVE_REPLAY.md).
+failed PPO attempt were observed in the graphical client. The user
+accepted the reported evidence at `b35d720eaf9b8f0d318032667abcd2cee47c8cd5`.
+[Workflow and verification](M8B_NATIVE_REPLAY.md).
