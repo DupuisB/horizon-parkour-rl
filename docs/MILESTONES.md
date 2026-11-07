@@ -315,6 +315,14 @@ protocol. Compare exposure, landings and movement failures with the
 archived M6b3 and M6b4 results. Reserve the final held-out split.
 [Frozen continuation protocol](../experiments/m6b5-plan/README.md).
 
+One continuation completed the full budget. Training landings rose to
+30/32 greedy and 234/256 sampled. Validation stayed at 6/20 greedy and
+rose by one to 55/160 sampled. Forward reach remained the most frequent
+validation failure. The original course retained 64/64 in each mode.
+Independent final-checkpoint evaluation matched all five inference files
+byte for byte. The result is ready for review and awaits acceptance.
+[Results and verification](M6B5_TRAINING_EXPOSURE.md).
+
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
 
