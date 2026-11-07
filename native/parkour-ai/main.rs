@@ -1,6 +1,8 @@
 //! Development client entry point for the Parkour AI native mod.
 #![forbid(unsafe_code)]
 
+mod authoring;
+mod commands;
 mod parkour_ai;
 
 #[global_allocator]

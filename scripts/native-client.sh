@@ -8,6 +8,7 @@ work="$PWD/.local/m8a0"
 source="$work/horizon-$revision"
 target="$work/target"
 binary="$target/fast/horizon-client"
+exporter="$work/tools/debug/parkour-export"
 
 case "${1:-}" in
   build)
@@ -30,13 +31,14 @@ case "${1:-}" in
         git -C "$horizon" archive "$revision" | tar -x -C "$staging"
         mv -T "$staging" "$source"
       fi
-      for file in main.rs parkour_ai.rs; do
-        dest="$source/crates/horizon-client/src/$file"
-        if ! cmp -s "native/parkour-ai/$file" "$dest"; then
-          cp "native/parkour-ai/$file" "$dest"
+      for file in native/parkour-ai/*.rs src/authoring.rs; do
+        dest="$source/crates/horizon-client/src/${file##*/}"
+        if ! cmp -s "$file" "$dest"; then
+          cp "$file" "$dest"
         fi
       done
 
+      cargo build --locked --bin parkour-export --target-dir "$work/tools"
       echo "Building Horizon $revision with the Parkour AI native mod"
       HORIZON_COMMIT="$revision" cargo build --locked --profile fast \
         --manifest-path "$source/Cargo.toml" --target-dir "$target" \
@@ -46,7 +48,7 @@ case "${1:-}" in
     ;;
   launch)
     shift
-    if [[ ! -x "$binary" ]]; then
+    if [[ ! -x "$binary" || ! -x "$exporter" ]]; then
       echo "Native client is missing. Run $0 build first." >&2
       exit 1
     fi
@@ -56,6 +58,8 @@ case "${1:-}" in
     fi
 
     game="$work/game"
+    export PARKOUR_EXPORTER="$exporter"
+    export PARKOUR_EXPORT_DIR="${PARKOUR_EXPORT_DIR:-$PWD/artifacts/courses}"
     mkdir -p "$game"
     printf 'Launching Parkour AI client. Horizon log: %s\n' "$game/logs/latest.log"
     exec "$binary" --resources "$HORIZON_RESOURCES" --game-dir "$game" --home "$game" "$@"

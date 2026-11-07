@@ -1,0 +1,73 @@
+//! Course-only backend invoked by the native client's background export worker.
+
+use horizon_parkour_rl::{
+    authoring::{Cell, Snapshot, validate_name},
+    course::{
+        Block, BlockId, BlockPos, Course, CourseError, CourseId, FORMAT_VERSION, Goal, Spawn,
+    },
+};
+use std::{env, error::Error, fs, io, path::PathBuf, process::ExitCode};
+
+fn block_pos([x, y, z]: Cell) -> BlockPos {
+    BlockPos { x, y, z }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let [directory, name]: [_; 2] = env::args_os()
+        .skip(1)
+        .collect::<Vec<_>>()
+        .try_into()
+        .map_err(
+            |_| "Usage: parkour-export <directory> <name> (reads a native snapshot from stdin)",
+        )?;
+    let name = name.to_str().ok_or("Course name must be UTF-8.")?;
+    validate_name(name)?;
+    let snapshot: Snapshot = serde_json::from_reader(io::stdin().lock())?;
+    let mut blocks = Vec::with_capacity(snapshot.blocks.len());
+    for (cell, state) in snapshot.blocks {
+        blocks.push(Block {
+            position: block_pos(cell),
+            id: BlockId::try_from(state).map_err(|error| format!("{error} at {cell:?}"))?,
+        });
+    }
+    let target = block_pos(snapshot.goal);
+    let course = Course {
+        format_version: FORMAT_VERSION,
+        id: CourseId(name.into()),
+        blocks,
+        spawn: Spawn {
+            position: snapshot.spawn.position,
+            yaw: snapshot.spawn.yaw,
+            pitch: snapshot.spawn.pitch,
+        },
+        goal: Goal {
+            min: target,
+            max: target,
+        },
+    };
+    let directory = PathBuf::from(directory);
+    fs::create_dir_all(&directory)?;
+    let path = directory.canonicalize()?.join(format!("{name}.json"));
+    match course.save_new(&path) {
+        Err(CourseError::Io(error)) if error.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(format!(
+                "{} already exists. Choose a different name.",
+                path.display()
+            )
+            .into());
+        }
+        result => result?,
+    }
+    println!("Saved {} blocks to {}", course.blocks.len(), path.display());
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
