@@ -3,14 +3,26 @@ use crate::{
     course::Course,
     replay::{Episode, Replay},
 };
+#[cfg(unix)]
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, open, openat, statat};
 use serde::Deserialize;
-use std::{env, fs::File, io::Read, os::fd::OwnedFd, path::Path};
+#[cfg(unix)]
+use std::os::fd::OwnedFd;
+use std::{env, fs::File, io::Read, path::Path};
+#[cfg(windows)]
+#[path = "replay_files_windows.rs"]
+mod windows;
 
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DIRECTORY_ENTRIES: usize = 256;
 
+#[cfg(unix)]
 pub struct ReplayDirectory(OwnedFd);
+#[cfg(windows)]
+pub struct ReplayDirectory {
+    path: std::path::PathBuf,
+    _root: File,
+}
 
 #[derive(Default, Deserialize)]
 pub struct Metadata {
@@ -59,6 +71,7 @@ impl ReplayDirectory {
         Self::open(Path::new(&path))
     }
 
+    #[cfg(unix)]
     pub fn open(path: &Path) -> Result<Self, String> {
         open(
             path,
@@ -69,6 +82,7 @@ impl ReplayDirectory {
         .map_err(|error| format!("Could not open the archive directory: {error}"))
     }
 
+    #[cfg(unix)]
     pub fn list(&self) -> Result<Vec<String>, String> {
         let mut names = Vec::new();
         for (index, entry) in Dir::read_from(&self.0)
@@ -98,6 +112,7 @@ impl ReplayDirectory {
         Ok(names)
     }
 
+    #[cfg(unix)]
     fn is_replay_file(&self, filename: &str) -> bool {
         statat(&self.0, filename, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
             FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile
@@ -106,6 +121,7 @@ impl ReplayDirectory {
         })
     }
 
+    #[cfg(unix)]
     pub fn open_file(&self, filename: &str) -> Result<File, String> {
         validate_path(filename)?;
         let error = |message: &dyn std::fmt::Display| format!("{filename}: {message}");
@@ -221,7 +237,11 @@ pub fn parse_recording(course: &Course, data: &str) -> Result<(Replay, Metadata)
 mod m8b_tests {
     use super::*;
     use crate::m8b_tests::{COURSE, TRACE};
-    use std::{fs, os::unix::fs::symlink, path::PathBuf, time::SystemTime};
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+    use std::{fs, path::PathBuf, time::SystemTime};
 
     struct Temp(PathBuf);
 
@@ -309,6 +329,7 @@ mod m8b_tests {
         }
         symlink("/etc/passwd", temp.0.join("link.json")).unwrap();
         fs::hard_link(temp.0.join("orphan.json"), temp.0.join("hard.json")).unwrap();
+        #[cfg(unix)]
         rustix::fs::mkfifoat(rustix::fs::CWD, temp.0.join("fifo.json"), Mode::RUSR).unwrap();
         fs::File::create(temp.0.join("big.json"))
             .unwrap()

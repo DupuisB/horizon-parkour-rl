@@ -7,10 +7,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    os::unix::fs::symlink,
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as symlink;
 
 struct Archive(PathBuf);
 
@@ -193,7 +197,10 @@ fn traversal_absolute_links_and_nonregular_files_are_rejected() {
         assert!(Index::parse(&manifest.to_string()).is_err());
     }
     manifest["runs"][0]["snapshots"][0]["trajectory"]["path"] = json!("link/trace.json");
+    #[cfg(unix)]
     symlink(other.path().join("run"), archive.0.join("link")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(other.path().join("run"), archive.0.join("link")).unwrap();
     archive.write_index(&manifest);
     assert!(select(&archive, "best").is_err());
     assert!(select(&archive, "../trace").is_err());
