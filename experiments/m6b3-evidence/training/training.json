@@ -1,0 +1,8 @@
+{
+  "additional_ticks": 131072,
+  "checkpoint_sha256": "92f10f035b11069cd3c0755cfb614f7c8837c3a87f52ca529aef8dc43189a9ab",
+  "final_ppo_epoch_updates": 768,
+  "initial_ppo_epoch_updates": 512,
+  "seconds": 21.89887879998423,
+  "step": 393216
+}
