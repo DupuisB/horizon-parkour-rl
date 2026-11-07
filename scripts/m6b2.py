@@ -203,30 +203,35 @@ def check_provenance(run, config, resource_dir):
             raise ValueError(f"native landing provenance mismatch: {key}")
 
 
-def plan_digests():
-    return {name: digest(PLAN / name) for name in ("config.json", "selection.json")}
+def plan_digests(plan=PLAN):
+    return {name: digest(plan / name) for name in ("config.json", "selection.json")}
 
 
-def train(output, before, config, resources, resource_dir, exporter):
+def train(output, before, config, resources, resource_dir, exporter, *, plan=PLAN, slots=None, make_env=None):
     check_provenance(SOURCE, config, resource_dir)
     source = TRAINER["checkpoint"](SOURCE, START)
-    baseline = read_json(before / "protocol.json")
-    if (baseline["step"], baseline["checkpoint_sha256"], baseline["plan_sha256"]) != (
-        START, digest(source), plan_digests(),
-    ) or any(digest(before / name) != checksum for name, checksum in baseline["evidence_sha256"].items()):
-        raise ValueError("the pretraining evaluation must match the frozen plan and source checkpoint")
+    plan_hashes = plan_digests(plan)
+    baseline_metadata = {}
+    if before is not None:
+        baseline = read_json(before / "protocol.json")
+        if (baseline["step"], baseline["checkpoint_sha256"], baseline["plan_sha256"]) != (
+            START, digest(source), plan_hashes,
+        ) or any(digest(before / name) != checksum for name, checksum in baseline["evidence_sha256"].items()):
+            raise ValueError("the pretraining evaluation must match the frozen plan and source checkpoint")
+        baseline_metadata["before_protocol_sha256"] = digest(before / "protocol.json")
 
     ids = config["training_ids"]
     courses = load_courses(config, exporter)
-    rollout = len(ids) * config["ppo"]["n_steps"]
+    slots = len(ids) if slots is None else slots
+    rollout = slots * config["ppo"]["n_steps"]
     if BUDGET % WINDOW or WINDOW % rollout or rollout % config["ppo"]["batch_size"]:
         raise ValueError("training must align to complete PPO rollouts and minibatches")
     seed = (config["seed"] + START) % (2**32)
     metadata = {
         **TRAINER["source_metadata"](resource_dir), "action_version": config["action_version"],
         "start_step": START, "stop_at": STOP, "rollout_ticks": rollout, "metrics_window_ticks": WINDOW,
-        "segment_seed": seed, "source_checkpoint_sha256": digest(source), "plan_sha256": plan_digests(),
-        "before_protocol_sha256": digest(before / "protocol.json"),
+        "segment_seed": seed, "source_checkpoint_sha256": digest(source), "plan_sha256": plan_hashes,
+        **baseline_metadata,
     }
     if metadata["working_tree_dirty"]:
         raise ValueError("commit the experiment implementation and plan before training")
@@ -236,18 +241,26 @@ def train(output, before, config, resources, resource_dir, exporter):
     write_json(output / "provenance.json", metadata)
     start = perf_counter()
     windows = []
-    with closing(CourseTrainingEnv(make_batch(ids, courses, config, resources), ids)) as env:
+    batch = make_batch(ids, courses, config, resources)
+    with closing(make_env(batch) if make_env else CourseTrainingEnv(batch, ids)) as env:
+        if env.num_envs != slots:
+            raise ValueError("training environment slot count differs from the rollout configuration")
         model = restore(source, env, seed, config)
         initial_updates = model._n_updates
+        course_ticks = Counter()
         for expected in range(START + WINDOW, STOP + 1, WINDOW):
             training = model.learn_window(WINDOW, env)
             per_course = env.course_report()
             course_outcomes = Counter()
-            for row in per_course.values():
+            slot_ticks = Counter()
+            for cid, row in per_course.items():
                 course_outcomes.update(row["outcomes"])
+                slot_ticks[row["slot"]] += row["ticks"]
+                course_ticks[cid] += row["ticks"]
             expected_epochs = initial_updates + (expected - START) // rollout * model.n_epochs
             if (model.num_timesteps != expected or model._n_updates != expected_epochs
-                    or any(row["ticks"] != WINDOW // len(ids) for row in per_course.values())
+                    or set(per_course) != set(ids)
+                    or slot_ticks != {slot: WINDOW // slots for slot in range(slots)}
                     or any(sum(counts) != WINDOW for counts in training["action_counts"])
                     or course_outcomes != training["outcomes"]
                     or training["outcomes"].get("invalid_player_state")
@@ -256,6 +269,8 @@ def train(output, before, config, resources, resource_dir, exporter):
             windows.append({"step": expected, **training, "per_course": per_course})
             write_json(output / "windows.json", windows)
             print(f"{expected - START}/{BUDGET} ticks: {training['outcomes']}", flush=True)
+        if any(course_ticks[cid] == 0 for cid in ids):
+            raise RuntimeError("training did not visit every declared course")
         path = output / "checkpoints" / f"{STOP:09d}.zip"
         model.save(path)
         write_json(output / "training.json", {
@@ -282,12 +297,14 @@ def original_assessment(model, resources, config, course_id, definition, output)
         traces_file.write((json.dumps(traces, allow_nan=False, separators=(",", ":"), sort_keys=True) + "\n").encode())
 
 
-def evaluate(run, output, config, resources, resource_dir, exporter):
+def evaluate(run, output, config, resources, resource_dir, exporter, *, plan=PLAN, slots=None):
     check_provenance(run, config, resource_dir)
     original, = read_json(SOURCE / "config.json")["training_ids"]
     validation = GENERAL["validation_cases"](FROZEN)
     validation_ids = [c["id"] for c in validation]
     ids = config["training_ids"]
+    slots = len(ids) if slots is None else slots
+    plan_hashes = plan_digests(plan)
     courses = load_courses({**config, "training_ids": [*ids, original], "validation_ids": validation_ids}, exporter)
     if run == SOURCE:
         step, source = START, TRAINER["checkpoint"](SOURCE, START)
@@ -297,11 +314,11 @@ def evaluate(run, output, config, resources, resource_dir, exporter):
         if (record["step"] != STOP or record["additional_ticks"] != BUDGET
                 or record["checkpoint_sha256"] != digest(source)
                 or read_json(run / "config.json") != config
-                or read_json(run / "provenance.json")["plan_sha256"] != plan_digests()):
+                or read_json(run / "provenance.json")["plan_sha256"] != plan_hashes):
             raise ValueError("expected the fixed end checkpoint of the predeclared run")
     model = TRAINER["TimedPPO"].load(source, device="cpu")
     if (model.get_env() is not None or model.num_timesteps != step
-            or (run != SOURCE and (model.n_steps != config["ppo"]["n_steps"] or model.n_envs != len(ids)))
+            or (run != SOURCE and (model.n_steps != config["ppo"]["n_steps"] or model.n_envs != slots))
             or model.observation_space.shape != (OBSERVATION_WIDTH,)
             or tuple(model.action_space.nvec) != ACTION_SIZES):
         raise ValueError("evaluation checkpoint has incompatible spaces or state")
@@ -330,7 +347,7 @@ def evaluate(run, output, config, resources, resource_dir, exporter):
         raise RuntimeError("evaluation changed the caller's Torch RNG")
     write_json(output / "protocol.json", {
         "schema": 1, "step": step, "checkpoint_sha256": digest(source), "policy_state_sha256": state,
-        "plan_sha256": plan_digests(), "training_ids": ids, "original_id": original,
+        "plan_sha256": plan_hashes, "training_ids": ids, "original_id": original,
         "validation_ids": validation_ids, "validation_sha256": GENERAL["VALIDATION_SHA256"],
         "world_seed": GENERAL["WORLD_SEED"], "action_seeds": GENERAL["ACTION_SEEDS"],
         "original_64_seed": config["eval_seed"],

@@ -279,6 +279,20 @@ number of rollout updates. T08 remains unsolved and the final held-out
 split remains reserved.
 [Results, artifacts and exact commands](M6B3_ROLLOUT_SIZE.md).
 
+
+### M6b4 — Broader multi-course PPO training
+
+Continue once from the original M6a6 policy and Adam state, with the
+same seed, eight slots, 256 steps per slot and 131,072 applied ticks
+as M6b3. Use 32 witnessed training layouts, retaining all eight M6b3
+courses. Keep the v1 interfaces and native sparse landing reward.
+Reassign courses only at explicit episode resets and measure applied
+ticks by course. Use the M6b3 evaluation protocol on the training
+courses, original course and frozen validation courses. Reserve the
+final held-out split. Inspect representative endpoint traces with
+the M7a offline viewer.
+[Predeclared course selection and schedule](../experiments/m6b4-plan/README.md).
+
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
 

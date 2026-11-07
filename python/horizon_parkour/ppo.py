@@ -62,9 +62,10 @@ class ParkourVecEnv(VecEnv):
 
     render_mode = None
 
-    def __init__(self, batch):
+    def __init__(self, batch, *, num_envs=None):
         self.batch = batch
-        super().__init__(batch.num_envs, batch.single_observation_space, batch.single_action_space)
+        super().__init__(batch.num_envs if num_envs is None else num_envs,
+                         batch.single_observation_space, batch.single_action_space)
         self.actions = None
         self.returns = np.zeros(self.num_envs)
         self.shaped = isinstance(batch, ApproachRewardBatch)
@@ -81,7 +82,7 @@ class ParkourVecEnv(VecEnv):
             raise ValueError("Horizon does not accept reset options")
         self.actions = None
         start = perf_counter()
-        observations, info = self.batch.reset(seed=self._seeds[0])
+        observations, info = self._reset_batch(seed=self._seeds[0])
         self.reset_seconds += perf_counter() - start
         self.reset_infos = [{"status": str(status), "tick": 0} for status in info["status"]]
         self.returns.fill(0)
@@ -93,12 +94,18 @@ class ParkourVecEnv(VecEnv):
     def step_async(self, actions):
         self.actions = actions
 
+    def _reset_batch(self, **kwargs):
+        return self.batch.reset(**kwargs)
+
+    def _step_batch(self, actions):
+        return self.batch.step(actions)
+
     def step_wait(self):
         if self.actions is None:
             raise RuntimeError("call step_async before step_wait")
         actions, self.actions = self.actions, None
         start = perf_counter()
-        obs, rewards, terminated, truncated, info = self.batch.step(actions)
+        obs, rewards, terminated, truncated, info = self._step_batch(actions)
         self.step_seconds += perf_counter() - start
         done = terminated | truncated
         self.metrics.record_actions(actions)
@@ -118,7 +125,7 @@ class ParkourVecEnv(VecEnv):
                     infos[i]["episode"]["original_r"] = float(self.returns[i])
                 self.reset_infos[i] = {"status": "running", "tick": 0}
             start = perf_counter()
-            obs, _ = self.batch.reset(mask=done)
+            obs, _ = self._reset_batch(mask=done)
             self.reset_seconds += perf_counter() - start
             self.returns[done] = 0
             self.shaped_returns[done] = 0

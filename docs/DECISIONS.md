@@ -168,3 +168,18 @@ epochs, and 131,072 applied ticks. This changes the number of collection
 and optimization cycles from 128 to 64, with eight minibatches per
 epoch instead of four. Each course contributes exactly 256 transitions
 to each rollout and 16,384 to the continuation.
+
+## M6b4 balance applied ticks at episode boundaries
+
+Keep eight stable PPO slots. Give each slot four disjoint, resident native
+worlds and step one world per slot through the existing masked batch API.
+Start with the M6b3 assignment. A seeded shuffle assigns the added worlds
+so each slot has two straight and two diagonal courses. On each terminal
+reset, choose the course in that slot with the fewest applied ticks over
+the whole continuation. Break ties by the frozen pool order. This limits
+exposure differences from variable episode lengths to at most one episode
+within a slot. The pool restriction keeps slot ordering and RNG seed offsets
+stable without changing Horizon or the native batch API. Training windows
+count actual steps and completions and preserve the active episodes and
+cumulative scheduling counters.
+[Selection and verification plan](../experiments/m6b4-plan/README.md).
