@@ -3,11 +3,13 @@
 
 import argparse
 from datetime import datetime, timezone
+from hashlib import sha256
 import fcntl
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -67,7 +69,7 @@ def find_run(path, root):
     return path.resolve()
 
 
-def launch(args, parent=None):
+def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha256=None):
     if parent:
         status = run_status(parent)
         if status["active"]:
@@ -84,6 +86,9 @@ def launch(args, parent=None):
         course = ROOT / "fixtures/courses" / f"{args.course}.json"
         source = None
 
+    definition = course.read_bytes()
+    if course_sha256 is not None and sha256(definition).hexdigest() != course_sha256:
+        raise ValueError(f"course differs from the verified preset: {course}")
     config.update(seconds=args.seconds, steps=args.steps, resume=source)
     resource_dir = Path(os.environ.get("HORIZON_RESOURCES") or
                         config.get("resources", DEFAULT_RESOURCES)).resolve()
@@ -98,24 +103,48 @@ def launch(args, parent=None):
     with (run / "worker.lock").open("wb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            shutil.copyfile(course, run / "course.json")
+            (run / "course.json").write_bytes(definition)
             write_json(run / "state.json", {"status": "starting", "ticks": 0, "seconds": 0})
             write_json(run / "config.json", config)
+            if on_create is not None:
+                on_create(run)
+            fds = (lock.fileno(),)
+            if lifetime_lock is not None:
+                fds += (lifetime_lock.fileno(),)
             with (run / "train.log").open("ab", buffering=0) as log:
                 subprocess.Popen(
-                    [sys.executable, "-u", __file__, "_worker", str(run), str(lock.fileno())],
+                    [sys.executable, "-u", __file__, "_worker", str(run), *map(str, fds)],
                     cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                    start_new_session=True, pass_fds=(lock.fileno(),),
+                    start_new_session=True, pass_fds=fds,
                 )
         except Exception as error:
             write_json(run / "state.json", {"status": "failed", "error": str(error)})
             raise
-    print(run)
+    return run
 
 
-def worker(run, lock_fd):
-    # The detached worker owns the inherited flock for its entire lifetime.
-    os.set_inheritable(lock_fd, False)
+def request_stop(run):
+    with (run / "worker.lock").open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            flag = run / "stop.requested"
+            try:
+                fd = os.open(flag, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            except FileExistsError:
+                metadata = flag.lstat()
+                if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+                    raise ValueError("unsafe stop.requested file")
+            else:
+                os.close(fd)
+            return True
+        return False
+
+
+def worker(run, *lock_fds):
+    # The detached worker owns the inherited flocks for its entire lifetime.
+    for fd in lock_fds:
+        os.set_inheritable(fd, False)
     state_path = run / "state.json"
     try:
         for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
@@ -133,7 +162,8 @@ def worker(run, lock_fd):
             traceback.print_exc()
         return 1
     finally:
-        os.close(lock_fd)
+        for fd in lock_fds:
+            os.close(fd)
     return 0
 
 
@@ -159,9 +189,7 @@ def watch(args, run):
     return subprocess.call(command, env=env)
 
 
-def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "_worker":
-        return worker(Path(sys.argv[2]), int(sys.argv[3]))
+def parser_for_commands():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     start = sub.add_parser("start", help="start a randomly initialized policy")
@@ -192,29 +220,31 @@ def main():
     for command in sub.choices.values():
         command.add_argument("--root", type=Path, default=DEFAULT_ROOT,
                              help="experiment directory (default artifacts/six-jump)")
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "_worker":
+        return worker(Path(sys.argv[2]), *map(int, sys.argv[3:]))
+    args = parser_for_commands().parse_args()
     try:
         if args.command == "start":
-            launch(args)
+            print(launch(args))
             return 0
         run = find_run(args.run, args.root)
         match args.command:
             case "resume":
-                launch(args, run)
+                print(launch(args, run))
             case "status":
                 status = run_status(run)
                 print(run)
                 print(json.dumps(status, indent=2, sort_keys=True))
                 return int(status["status"] in {"failed", "interrupted"})
             case "stop":
-                with (run / "worker.lock").open("rb") as lock:
-                    try:
-                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    except BlockingIOError:
-                        (run / "stop.requested").touch()
-                        print(f"Stop requested for {run}. Check status for finalization.")
-                    else:
-                        print(f"Run is inactive: {run}")
+                if request_stop(run):
+                    print(f"Stop requested for {run}. Check status for finalization.")
+                else:
+                    print(f"Run is inactive: {run}")
             case "report":
                 print(write_report(run, ROOT))
             case "open":

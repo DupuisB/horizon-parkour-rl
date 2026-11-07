@@ -1,6 +1,5 @@
 import fcntl
 from hashlib import sha256
-import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -10,9 +9,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-spec = importlib.util.spec_from_file_location("index_runs", SCRIPTS / "index-runs.py")
-index_runs = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(index_runs)
+import index_runs
 
 
 class IndexRunsTest(unittest.TestCase):
