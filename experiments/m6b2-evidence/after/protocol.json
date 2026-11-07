@@ -1,0 +1,62 @@
+{
+  "action_seeds": [
+    20261107,
+    20261108,
+    20261109,
+    20261110,
+    20261111,
+    20261112,
+    20261113,
+    20261114
+  ],
+  "checkpoint_sha256": "6660cb342f0e5f165624ae3d067983c11b708a9c57a24f355104c3d168ec5697",
+  "evidence_sha256": {
+    "episodes.jsonl": "65f91c27379cec9e6abd578e3ad99037bd31e72f9d62cb695de7285899c2895d",
+    "original-64-traces.json.gz": "ede0618641a825a636575a1beb1a2cf39500b2c6b1c1b658668f0c018e219689",
+    "original-64.json": "ca78446162cf6e44142034d4692867fe82b96f4a490233d1740dcae731dbd5ee",
+    "trajectories.jsonl.gz": "104462c6cbf761c24d21d5fc53c9b144e408169f2e5b31ec8017661f1a5e5476"
+  },
+  "original_64_seed": 20261107,
+  "original_id": "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5",
+  "plan_sha256": {
+    "config.json": "bfb91023546fee3c762ec75b23e9b69e73bcb4a30efb4b84e6b357ce2d3f6712",
+    "selection.json": "7a49cd0aff92fc5c7c14a5c45492f42ad4cc20fa7abf8196f9ebcb70ef3eff1e"
+  },
+  "policy_state_sha256": "9e9c73d5578a9a68501c857f55999444968984301646d0cc7e9670d3209f6c18",
+  "schema": 1,
+  "step": 393216,
+  "training_ids": [
+    "m5a-straight-0000000000000019-n2-g1-1-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000008-n2-g1-1-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000001f-n2-g2-2-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000002-n2-g3-3-l0-0-w1-5-d1-5",
+    "m5a-diagonal-000000000000001d-n2-g1-1-l1-1-w1-5-d1-5",
+    "m5a-diagonal-0000000000000002-n2-g2-2-l3-3-w1-5-d1-5",
+    "m5a-diagonal-0000000000000002-n2-g3-3-l1-1-w1-5-d1-5",
+    "m5a-diagonal-000000000000001d-n2-g4-4-l2-2-w1-5-d1-5"
+  ],
+  "validation_ids": [
+    "m5a-straight-0000000000000015-n2-g2-2-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000013-n2-g1-1-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000012-n2-g1-1-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000000b-n2-g2-2-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000000a-n2-g3-3-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000004-n2-g3-3-l0-0-w1-5-d1-5",
+    "m5a-diagonal-0000000000000007-n2-g1-1-l2-2-w1-5-d1-5",
+    "m5a-diagonal-0000000000000013-n2-g1-1-l1-1-w1-5-d1-5",
+    "m5a-diagonal-0000000000000002-n2-g1-1-l2-2-w1-5-d1-5",
+    "m5a-diagonal-0000000000000007-n2-g2-2-l1-1-w1-5-d1-5",
+    "m5a-diagonal-0000000000000013-n2-g2-2-l2-2-w1-5-d1-5",
+    "m5a-diagonal-0000000000000013-n2-g1-1-l2-2-w1-5-d1-5",
+    "m5a-diagonal-000000000000000d-n2-g3-3-l1-1-w1-5-d1-5",
+    "m5a-diagonal-000000000000000b-n2-g3-3-l3-3-w1-5-d1-5",
+    "m5a-diagonal-0000000000000014-n2-g3-3-l3-3-w1-5-d1-5",
+    "m5a-diagonal-000000000000001a-n2-g4-4-l1-1-w1-5-d1-5",
+    "m5a-diagonal-0000000000000018-n2-g2-2-l3-3-w1-5-d1-5",
+    "m5a-diagonal-0000000000000013-n2-g2-2-l3-3-w1-5-d1-5",
+    "m5a-diagonal-0000000000000013-n2-g3-3-l2-2-w1-5-d1-5"
+  ],
+  "validation_sha256": "f808f0173e670b948d23c78fb12ce46d3c2da0a695a6a2698a35e8cb60bf8c1b",
+  "world_seed": 20261107
+}

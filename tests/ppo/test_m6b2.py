@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -115,3 +116,22 @@ class MultiCoursePPOTest(TestCase):
         self.assertEqual(list(per_course), self.ids)
         self.assertEqual([row["ticks"] for row in per_course.values()], [128] * 8)
         self.assertEqual(sum(row["episodes"] for row in per_course.values()), stats["episodes"])
+
+
+    def test_fixed_final_checkpoint_reproduces_archived_evaluation(self):
+        archive = ROOT / "experiments/m6b2-evidence"
+        training = archive / "training"
+        windows = M6B2["read_json"](training / "windows.json")
+        self.assertEqual(sum(w["timesteps"] for w in windows), 131_072)
+        for cid in self.ids:
+            self.assertEqual(sum(w["per_course"][cid]["ticks"] for w in windows), 16_384)
+        with TemporaryDirectory() as work:
+            output = Path(work) / "replay"
+            subprocess.run([
+                sys.executable, str(ROOT / "scripts/m6b2.py"), "--exporter", str(EXPORTER),
+                "evaluate", str(output), "--run", str(training),
+            ], check=True, cwd=ROOT)
+            expected = archive / "after"
+            self.assertEqual({p.name for p in output.iterdir()}, {p.name for p in expected.iterdir()})
+            for path in sorted(output.iterdir()):
+                self.assertEqual(M6B2["digest"](path), M6B2["digest"](expected / path.name), path.name)
