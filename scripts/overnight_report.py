@@ -9,6 +9,7 @@ import shlex
 import tempfile
 from time import monotonic, sleep
 from safe_files import open_shared_read
+from migration_paths import historical_path
 
 
 def atomic_replace(source, destination):
@@ -282,6 +283,14 @@ def report_contents(run, root):
             str(root / "target/release/replay-viewer"), "--course", str(run / "course.json"),
             "--trace", str(run / row["trace"]), "--camera", "fixed",
         ]))
+        if os.name == "nt":
+            def quote(value):
+                return "'" + str(value).replace("'", "''") + "'"
+            resources = historical_path(config["resources"])
+            cmd = (f"$env:HORIZON_RESOURCES = {quote(resources)}; & "
+                   f"{quote(root / 'target/release/replay-viewer.exe')} "
+                   f"--course {quote(run / 'course.json')} "
+                   f"--trace {quote(run / row['trace'])} --camera fixed")
         replay_rows.append((seconds(row["seconds"]), row["env_ticks"], row["id"],
                             ", ".join(row["roles"]), row["status"], label(row["highest_landed"]),
                             percent(row["route_progress"]), cmd))
