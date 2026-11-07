@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Predeclare, evaluate and run the single M6b2 native landing experiment."""
+"""Run and evaluate the predeclared M6b2 and M6b3 native landing continuations."""
 
 import argparse
 from collections import Counter
@@ -25,6 +25,7 @@ from horizon_parkour.ppo import ParkourVecEnv, evaluate as evaluate_batch, evalu
 ROOT, FROZEN = TRAINER["ROOT"], TRAINER["FROZEN"]
 SOURCE = ROOT / "experiments/m6a6-evidence"
 PLAN = ROOT / "experiments/m6b2-plan"
+COMPARISON = ROOT / "experiments/m6b3.json"
 START, BUDGET, WINDOW = 262_144, 131_072, 16_384
 STOP = START + BUDGET
 WITNESSES_SHA256 = "41351ffcf1412c498f2eadb826b90a5370303e04fa89c2012bd2c4566a7b3f43"
@@ -112,7 +113,7 @@ def select(output, resources, exporter):
     })
 
 
-def configuration():
+def configuration(rollout_comparison=False):
     config = read_json(PLAN / "config.json")
     selection = read_json(PLAN / "selection.json")
     prior = read_json(SOURCE / "config.json")
@@ -121,7 +122,14 @@ def configuration():
     if (len(set(ids)) != 8 or len({c["geometry_sha256"] for c in selection["slots"]}) != 8
             or config != {**prior, "training_ids": ids, "slots_per_course": 1, "total_timesteps": BUDGET}):
         raise ValueError("expected the predeclared eight-course continuation with unchanged PPO settings")
-    return config
+    if not rollout_comparison:
+        return config
+    source_rollout = len(prior["training_ids"]) * prior["slots_per_course"] * prior["ppo"]["n_steps"]
+    n_steps, remainder = divmod(source_rollout, len(ids))
+    comparison = read_json(COMPARISON)
+    if remainder or comparison != {**config, "ppo": {**config["ppo"], "n_steps": n_steps}}:
+        raise ValueError("the comparison must restore the source rollout size by changing only n_steps")
+    return comparison
 
 
 class CourseTrainingEnv(ParkourVecEnv):
@@ -164,12 +172,14 @@ class CourseTrainingEnv(ParkourVecEnv):
 
 
 def restore(source, env, seed, config):
-    model = TRAINER["load_landing_checkpoint"](source, env, START, seed)
+    model = TRAINER["load_landing_checkpoint"](source, env, START, seed, n_steps=config["ppo"]["n_steps"])
     data, parameters, _ = load_from_zip_file(source, device="cpu")
     torch.testing.assert_close(model.policy.state_dict(), parameters["policy"], rtol=0, atol=0)
     torch.testing.assert_close(model.policy.optimizer.state_dict(), parameters["policy.optimizer"], rtol=0, atol=0)
     layers = config["hidden_layers"]
     if (model._n_updates != data["_n_updates"] or model._last_obs is not None
+            or model.rollout_buffer.buffer_size != model.n_steps
+            or model.rollout_buffer.n_envs != env.num_envs
             or model.policy.net_arch != {"pi": layers, "vf": layers}
             or model.policy.activation_fn is not torch.nn.Tanh
             or model.observation_space.shape != (OBSERVATION_WIDTH,)
@@ -235,7 +245,8 @@ def train(output, before, config, resources, resource_dir, exporter):
             course_outcomes = Counter()
             for row in per_course.values():
                 course_outcomes.update(row["outcomes"])
-            if (model.num_timesteps != expected
+            expected_epochs = initial_updates + (expected - START) // rollout * model.n_epochs
+            if (model.num_timesteps != expected or model._n_updates != expected_epochs
                     or any(row["ticks"] != WINDOW // len(ids) for row in per_course.values())
                     or any(sum(counts) != WINDOW for counts in training["action_counts"])
                     or course_outcomes != training["outcomes"]
@@ -285,10 +296,12 @@ def evaluate(run, output, config, resources, resource_dir, exporter):
         step, source = STOP, run / "checkpoints" / f"{STOP:09d}.zip"
         if (record["step"] != STOP or record["additional_ticks"] != BUDGET
                 or record["checkpoint_sha256"] != digest(source)
+                or read_json(run / "config.json") != config
                 or read_json(run / "provenance.json")["plan_sha256"] != plan_digests()):
             raise ValueError("expected the fixed end checkpoint of the predeclared run")
     model = TRAINER["TimedPPO"].load(source, device="cpu")
     if (model.get_env() is not None or model.num_timesteps != step
+            or (run != SOURCE and (model.n_steps != config["ppo"]["n_steps"] or model.n_envs != len(ids)))
             or model.observation_space.shape != (OBSERVATION_WIDTH,)
             or tuple(model.action_space.nvec) != ACTION_SIZES):
         raise ValueError("evaluation checkpoint has incompatible spaces or state")
@@ -332,6 +345,8 @@ def main():
     for name in ("select", "train", "evaluate"):
         command = commands.add_parser(name)
         command.add_argument("output", type=Path)
+        if name != "select":
+            command.add_argument("--rollout-comparison", action="store_true", help="use the M6b3 rollout size")
         if name == "train":
             command.add_argument("before", type=Path)
         if name == "evaluate":
@@ -343,9 +358,10 @@ def main():
     if args.command == "select":
         select(args.output, resources, args.exporter)
     elif args.command == "train":
-        train(args.output, args.before, configuration(), resources, resource_dir, args.exporter)
+        train(args.output, args.before, configuration(args.rollout_comparison), resources, resource_dir, args.exporter)
     else:
-        evaluate(args.run.resolve(), args.output, configuration(), resources, resource_dir, args.exporter)
+        evaluate(args.run.resolve(), args.output, configuration(args.rollout_comparison),
+                 resources, resource_dir, args.exporter)
 
 
 if __name__ == "__main__":

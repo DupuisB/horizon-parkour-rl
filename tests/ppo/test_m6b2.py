@@ -1,4 +1,4 @@
-"""M6b2 course selection, native ordering and PPO continuation contracts."""
+"""Course selection, native ordering and PPO continuation contracts."""
 
 import json
 import os
@@ -98,25 +98,50 @@ class MultiCoursePPOTest(TestCase):
             self.assertEqual((row["slot"], row["ticks"], row["episodes"]), (i, 70, completed[i]))
             self.assertEqual(row["outcomes"], {"success": completed[i]})
 
-    def test_restored_checkpoint_accounts_for_each_native_tick_in_a_full_rollout(self):
+    def assert_full_rollout(self, config, n_steps):
         env = self.env()
         step = M6B2["START"]
         source = M6B2["TRAINER"]["checkpoint"](M6B2["SOURCE"], step)
         seed = self.config["seed"] + step
         # restore compares the source ZIP tensors, Adam state and hyperparameters exactly.
-        model = M6B2["restore"](source, env, seed, self.config)
+        model = M6B2["restore"](source, env, seed, config)
         self.assertEqual(model.n_envs, 8)
+        self.assertEqual(model.n_steps, n_steps)
+        self.assertIsNone(model.target_kl)
         rollout = model.n_steps * env.num_envs
         with patch.object(model, "train") as optimize:
             stats = model.learn_window(rollout, env)
         optimize.assert_called_once()
         self.assertEqual(model.num_timesteps, step + rollout)
         self.assertEqual([sum(counts) for counts in stats["action_counts"]], [rollout] * 4)
+        buffer = model.rollout_buffer
+        self.assertTrue(buffer.full)
+        self.assertEqual(buffer.observations.shape, (n_steps, 8, 421))
+        self.assertEqual(buffer.actions.shape, (n_steps, 8, 4))
+        env.seed(seed)
+        initial = env.reset()
+        np.testing.assert_array_equal(initial, buffer.observations[0])
+        env.seed(seed)
+        np.testing.assert_array_equal(env.reset(), initial)
+        minibatches = list(buffer.get(model.batch_size))
+        self.assertEqual(len(minibatches), rollout // 256)
+        for batch in minibatches:
+            self.assertEqual(batch.observations.shape, (256, 421))
+            self.assertEqual(batch.actions.shape, (256, 4))
         per_course = env.course_report()
         self.assertEqual(list(per_course), self.ids)
-        self.assertEqual([row["ticks"] for row in per_course.values()], [128] * 8)
+        self.assertEqual([row["ticks"] for row in per_course.values()], [n_steps] * 8)
         self.assertEqual(sum(row["episodes"] for row in per_course.values()), stats["episodes"])
 
+    def test_restored_checkpoint_accounts_for_each_native_tick_in_a_full_rollout(self):
+        self.assert_full_rollout(self.config, 128)
+
+    def test_comparison_restores_source_rollout_and_preserves_other_settings(self):
+        config = M6B2["configuration"](True)
+        self.assertEqual(config, {**self.config, "ppo": {**self.config["ppo"], "n_steps": 256}})
+        self.assertEqual(M6B2["BUDGET"], 64 * 8 * 256)
+        self.assertEqual(M6B2["WINDOW"], 8 * 8 * 256)
+        self.assert_full_rollout(config, 256)
 
     def test_fixed_final_checkpoint_reproduces_archived_evaluation(self):
         archive = ROOT / "experiments/m6b2-evidence"

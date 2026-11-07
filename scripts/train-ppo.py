@@ -156,10 +156,11 @@ def landing_finetune_source(run, config, metadata):
     return checkpoint(run, step), step
 
 
-def load_landing_checkpoint(source, env, step, seed):
+def load_landing_checkpoint(source, env, step, seed, *, n_steps=None):
     if type(env.batch) is not ParkourBatch:
         raise ValueError("landing fine-tuning requires the unwrapped native batch")
-    model = TimedPPO.load(source, env=env, device="cpu", seed=seed, force_reset=True)
+    overrides = {} if n_steps is None else {"n_steps": n_steps}
+    model = TimedPPO.load(source, env=env, device="cpu", seed=seed, force_reset=True, **overrides)
     if (model.num_timesteps != step or model.get_env() is not env
             or model.get_vec_normalize_env() is not None or not model.policy.optimizer.state):
         raise ValueError("landing checkpoint did not restore the expected PPO state and native environment")

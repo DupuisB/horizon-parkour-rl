@@ -156,3 +156,15 @@ M6a6 Adam state and the cumulative counters, and derive the seed
 using the prior continuation rule. Evaluate the fixed final
 checkpoint with the M6b1 seeds and repeat the original M6a6
 retention protocol. [Protocol and results](M6B2_MULTI_COURSE_PPO.md).
+
+## M6b3 restore rollout size with steps per slot
+
+Keep the ordered eight-course M6b2 batch and set `n_steps` to 256
+when loading the original M6a6 checkpoint. This restores the 2,048
+transitions per rollout of M6a6's 16 slots at 128 steps each. The
+checkpoint loader builds the buffer at the requested size and restores
+the policy and Adam state. Keep the 256-transition minibatch, four
+epochs, and 131,072 applied ticks. This changes the number of collection
+and optimization cycles from 128 to 64, with eight minibatches per
+epoch instead of four. Each course contributes exactly 256 transitions
+to each rollout and 16,384 to the continuation.
