@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is in progress. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is ready for review. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -202,6 +202,15 @@ spawn perturbations of its original training course. Use movement traces
 and stored validation witnesses to distinguish launch, flight, landing
 and control-interface limitations. Keep the final evaluation split
 reserved. This milestone runs inference only.
+
+M6a6 landed 7/20 greedy and 53/160 sampled validation episodes, up from
+4/20 and 33/160 for M6a5. Greedy straight-course performance improved,
+while greedy diagonal performance stayed at 3/13 with three gains and
+three regressions. M6a6 landed all 54 perturbed training-course episodes.
+Both policies kept the tick-3 first hop and tick-15 second jump on
+validation. All applicable suites passed, and two independent runs
+reproduced the 423 episode records and traces byte for byte. M6b1 awaits
+user acceptance. [Results, artifacts and exact commands](M6B1_GENERALIZATION.md).
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.

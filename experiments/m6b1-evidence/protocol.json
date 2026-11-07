@@ -1,0 +1,991 @@
+{
+  "action_seeds": [
+    20261107,
+    20261108,
+    20261109,
+    20261110,
+    20261111,
+    20261112,
+    20261113,
+    20261114
+  ],
+  "action_version": 1,
+  "benchmark": "m5b2-v1",
+  "checkpoints": {
+    "m6a5": {
+      "file_sha256": "a9287354b0f96728ea70eba636bf39d5c6a3658c7aa5f8c8e38861de015fd9f5",
+      "policy_state_sha256": "b5c6e6357fa0cf128899536550a46d573188c114eed56b7b5bcbbf74067c3bf1",
+      "project_commit": "3ce4d05aa22e522b7d3aed3f2a4b4aac8fca21c2",
+      "step": 131072
+    },
+    "m6a6": {
+      "file_sha256": "e40d15b901c5c2c25beb238528b90b44f96a26b7a126d7fb07f4f93dc445bb37",
+      "policy_state_sha256": "7da2780b46d5be9f05c7c279682242a3df58fcac189bfd959b061fdc3c8fdeb1",
+      "project_commit": "c7b2d44621372ae017fcbff31ef5fc9dc0e94730",
+      "step": 262144
+    }
+  },
+  "episode": {
+    "fall_below_y": 60.0,
+    "max_ticks": 40
+  },
+  "forward_axis": "+Z",
+  "horizon_revision": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
+  "lateral_axis": "+X",
+  "manifest_sha256": "98b96ca0a644becd5dc168f5dab323abcf2c78824ed0966a6c63be2c7436350c",
+  "observation_version": 1,
+  "resource_sha256": {
+    "attributes.json": "d1e488e4f432888beb9f643904c8bca242d1e2093f53e23e07da305d70cf7106",
+    "block-tags.json": "54213f0039ba8ece55d3c76b6f7a287c50ce52ff8cef2b72122a5fb2a1b22763",
+    "cached-collision.nbt": "4a274cd720a1bda585b02f50f16e90246576679e1e173c214548c5cbf607ab2d",
+    "gameplay-facts.json": "dc5b038007a46acbed8d93dbb8578a67d67a9bad56376af997d5d315076285cd",
+    "horizon-resources.json": "029a07033256f9213d8481e6b5d7a9d674a3dcbd181bf215991bd34db039ca3e",
+    "movement-properties.nbt": "4b5646cbb675025efc9ac6e24b024ac2edddfa6725eb8e158357beda622a3888"
+  },
+  "schema": 1,
+  "task": "parkour_landing_v1",
+  "training_course": "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5",
+  "training_spawn_offsets_x_z_yaw": {
+    "control": [
+      0,
+      0,
+      0
+    ],
+    "x+0.2": [
+      0.2,
+      0,
+      0
+    ],
+    "x-0.2": [
+      -0.2,
+      0,
+      0
+    ],
+    "yaw+10": [
+      0,
+      0,
+      10
+    ],
+    "yaw-10": [
+      0,
+      0,
+      -10
+    ],
+    "z+0.2": [
+      0,
+      0.2,
+      0
+    ],
+    "z-0.2": [
+      0,
+      -0.2,
+      0
+    ]
+  },
+  "validation_cases": [
+    {
+      "attempts": 13,
+      "category": "basic_straight",
+      "course": {
+        "gap": 2,
+        "seed": 21,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "6184d220ecd267a82cae1aff1ee839a228e4684d0bfcb24a32863ebcee2eea02",
+      "goal_size_xz": [
+        2,
+        1
+      ],
+      "id": "m5a-straight-0000000000000015-n2-g2-2-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.6281913130446126,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.8718086869553874,
+        "ticks": 29,
+        "trace_sha256": "c5d34d958d816a4319a106a1e85572a2cfd67a75d7bb7a48301d95419f7bc653"
+      },
+      "spawn_to_edge_z": 4.5,
+      "start_size_xz": [
+        4,
+        5
+      ]
+    },
+    {
+      "attempts": 7,
+      "category": "basic_straight",
+      "course": {
+        "gap": 1,
+        "seed": 19,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "61b7e2e15860daf3707b1bdce5d2c3ad9a54360a64cc06bc6dd506a54027fdc3",
+      "goal_size_xz": [
+        2,
+        3
+      ],
+      "id": "m5a-straight-0000000000000013-n2-g1-1-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.37259998759031276,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.12740001240968724,
+        "ticks": 15,
+        "trace_sha256": "f3705cdcb06871b43ab93fa0f9ca95a94efbba69fbba456b34fb44ed3c7e62bd"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        2,
+        1
+      ]
+    },
+    {
+      "attempts": 1,
+      "category": "basic_straight",
+      "course": {
+        "gap": 1,
+        "seed": 18,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "7b62e5290544e1debe8e1df44b60975885986747a1b22f145d73384a3d616749",
+      "goal_size_xz": [
+        2,
+        4
+      ],
+      "id": "m5a-straight-0000000000000012-n2-g1-1-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 2.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "3dc59e416857ff9d9009a28c82a34ffa388d9dcf689f1a10ae692318226c1766"
+      },
+      "spawn_to_edge_z": 3.5,
+      "start_size_xz": [
+        1,
+        4
+      ]
+    },
+    {
+      "attempts": 7,
+      "category": "basic_straight",
+      "course": {
+        "gap": 2,
+        "seed": 11,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "80d61e7d4ad14590d18c4a03e9f9be43c63b49fa76bf15bb3736212ccf93cda5",
+      "goal_size_xz": [
+        3,
+        2
+      ],
+      "id": "m5a-straight-000000000000000b-n2-g2-2-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.37259998759031276,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.12740001240968724,
+        "ticks": 15,
+        "trace_sha256": "b78243c2eccc3d438b50ca2c4771453964752aec6ace32eaf1aff1db09634e25"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        4,
+        1
+      ]
+    },
+    {
+      "attempts": 14,
+      "category": "long_straight",
+      "course": {
+        "gap": 3,
+        "seed": 10,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8504bae6d3ad41811d1a280e7422f4f8dda517d88e20422003f02aaeed01c3ff",
+      "goal_size_xz": [
+        5,
+        5
+      ],
+      "id": "m5a-straight-000000000000000a-n2-g3-3-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.541840236805001,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.958159763194999,
+        "ticks": 30,
+        "trace_sha256": "e3064147b634e57eb2961dde42b06d385a218b9536070720e3a1155cc37320ef"
+      },
+      "spawn_to_edge_z": 4.5,
+      "start_size_xz": [
+        2,
+        5
+      ]
+    },
+    {
+      "attempts": 10,
+      "category": "long_straight",
+      "course": {
+        "gap": 4,
+        "seed": 26,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "854bd7847c4bac2b0efd993a90145bc1ff983786882a117ed386312bebfc266b",
+      "goal_size_xz": [
+        1,
+        1
+      ],
+      "id": "m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.5301566055593403,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.0301566055593403,
+        "ticks": 26,
+        "trace_sha256": "4edd9f0d4ca2d8518b5fd3a6c4d7479f63ac68e8f69c57d3a4c864adc82219fc"
+      },
+      "spawn_to_edge_z": 2.5,
+      "start_size_xz": [
+        5,
+        3
+      ]
+    },
+    {
+      "attempts": 64,
+      "category": "long_straight",
+      "course": {
+        "gap": 3,
+        "seed": 4,
+        "shift_x": 0,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8b1476be5511461e302c7d0705758048c0b09b8bece060b99d99964a9fd34729",
+      "goal_size_xz": [
+        1,
+        5
+      ],
+      "id": "m5a-straight-0000000000000004-n2-g3-3-l0-0-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.541840236805001,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.958159763194999,
+        "ticks": 30,
+        "trace_sha256": "766d9f5ff4462e7d78771f98c6982b369121dea3ae8c491d2e01769d8b21e8cb"
+      },
+      "spawn_to_edge_z": 4.5,
+      "start_size_xz": [
+        4,
+        5
+      ]
+    },
+    {
+      "attempts": 35,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 1,
+        "seed": 7,
+        "shift_x": 2,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "623fb145ac8d3ac24a92839bd9299697183ef56a71d9880f20081921629855c2",
+      "goal_size_xz": [
+        1,
+        4
+      ],
+      "id": "m5a-diagonal-0000000000000007-n2-g1-1-l2-2-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.4878822941464209,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 4.012117705853579,
+        "ticks": 30,
+        "trace_sha256": "e1ff5225e8912db29860f1f33b012d033a198cd9bbef0aafc7b1b8308792a4b5"
+      },
+      "spawn_to_edge_z": 4.5,
+      "start_size_xz": [
+        3,
+        5
+      ]
+    },
+    {
+      "attempts": 3,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 1,
+        "seed": 19,
+        "shift_x": 1,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "633cc61142454352b89f80f98cfc4eecbc50de894661cceab352708a81ba1976",
+      "goal_size_xz": [
+        2,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000013-n2-g1-1-l1-1-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.43233475142173905,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.932334751421739,
+        "ticks": 20,
+        "trace_sha256": "ce06a64e1e1630c92c5c64def51fad5f6b7de10d3ab7ffb17fce5b2a8bb9ac00"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        2,
+        1
+      ]
+    },
+    {
+      "attempts": 1,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 1,
+        "seed": 2,
+        "shift_x": -2,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "64e2f207c3fae59f82ae3f0cc5ff999b288c9e53f56dbe8bcee2390eb7d0b5e0",
+      "goal_size_xz": [
+        5,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000002-n2-g1-1-l2-2-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.3284996160055904,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1715003839944096,
+        "ticks": 20,
+        "trace_sha256": "e11297de57e99de7d467186d1b71db66c9a09d4781c5163a846d30d967a7d333"
+      },
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ]
+    },
+    {
+      "attempts": 14,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 2,
+        "seed": 7,
+        "shift_x": 1,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "65a6852662120a6b6be5553065f652398a35b9e2103eeee5cdcdea9f15d8c537",
+      "goal_size_xz": [
+        1,
+        4
+      ],
+      "id": "m5a-diagonal-0000000000000007-n2-g2-2-l1-1-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.541840236805001,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.958159763194999,
+        "ticks": 30,
+        "trace_sha256": "d0d485e86ab3f775c97ba2629654c97e7e61e94d40b45700d9e5f81bd02f6b8a"
+      },
+      "spawn_to_edge_z": 4.5,
+      "start_size_xz": [
+        3,
+        5
+      ]
+    },
+    {
+      "attempts": 3,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 2,
+        "seed": 19,
+        "shift_x": 2,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "669c5cae22c38d6c8f150657c4f98a560292a7fa2b05addfc2b04ccc29dcd636",
+      "goal_size_xz": [
+        2,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000013-n2-g2-2-l2-2-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.38394798867480806,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.8839479886748081,
+        "ticks": 20,
+        "trace_sha256": "51384a176076a2ab216f998c99716501b0c0d6b90a2cad50423c727ee4f4478a"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        2,
+        1
+      ]
+    },
+    {
+      "attempts": 1,
+      "category": "basic_diagonal",
+      "course": {
+        "gap": 1,
+        "seed": 19,
+        "shift_x": 2,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "6b18fea3cc331159e5be1bdaaa509498b01493aa6bffa4041bba800d67d02250",
+      "goal_size_xz": [
+        2,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000013-n2-g1-1-l2-2-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.474690504226277,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.974690504226277,
+        "ticks": 20,
+        "trace_sha256": "d230dde3fdc0a9b63c7638625e1555be6c7807fe902588e23370ad533f6a3a7f"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        2,
+        1
+      ]
+    },
+    {
+      "attempts": 1,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 3,
+        "seed": 13,
+        "shift_x": 1,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8564199e1cd319295b80b497f16e1743b92321f08296c06993d4ba8a7e174195",
+      "goal_size_xz": [
+        4,
+        4
+      ],
+      "id": "m5a-diagonal-000000000000000d-n2-g3-3-l1-1-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": 0.3421360344965896,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 1.1578639655034104,
+        "ticks": 20,
+        "trace_sha256": "c159425eece9105648bdd3153e5e50ba312b4983c50bab5d511d49d4087785c1"
+      },
+      "spawn_to_edge_z": 1.5,
+      "start_size_xz": [
+        1,
+        2
+      ]
+    },
+    {
+      "attempts": 18,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 3,
+        "seed": 11,
+        "shift_x": -3,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "89878c02c43f3dcc25c660dac568185992db6126ac9207968eb8032f1e323fc2",
+      "goal_size_xz": [
+        3,
+        2
+      ],
+      "id": "m5a-diagonal-000000000000000b-n2-g3-3-l3-3-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.05930085786216743,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.5593008578621674,
+        "ticks": 17,
+        "trace_sha256": "0eb97afdf8c555dc1789942a4a717aa40a1303f844fa7c1a86f9e9a79374646a"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        4,
+        1
+      ]
+    },
+    {
+      "attempts": 2,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 3,
+        "seed": 20,
+        "shift_x": -3,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8a0dcd913d2c8dcab6d0256dfd91c00cf7550e971c9f4d9d0ba1ccbbecf9a15b",
+      "goal_size_xz": [
+        5,
+        2
+      ],
+      "id": "m5a-diagonal-0000000000000014-n2-g3-3-l3-3-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.5692219859331775,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.0692219859331775,
+        "ticks": 27,
+        "trace_sha256": "dead29ef045fe94754c6f47b953f52cc16236f19bff3cf41b0d465d5e4de5842"
+      },
+      "spawn_to_edge_z": 2.5,
+      "start_size_xz": [
+        5,
+        3
+      ]
+    },
+    {
+      "attempts": 19,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 4,
+        "seed": 26,
+        "shift_x": -1,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8a809d4c4b19798ad1bf82a5656be2a8daaa8ec521468c0939688059064cdeb5",
+      "goal_size_xz": [
+        1,
+        1
+      ],
+      "id": "m5a-diagonal-000000000000001a-n2-g4-4-l1-1-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.5301566055593403,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 3.0301566055593403,
+        "ticks": 26,
+        "trace_sha256": "db3560c75e83899964cfe9ed14a8ba00874b79edf5ac4e18b37c8b878751cb4a"
+      },
+      "spawn_to_edge_z": 2.5,
+      "start_size_xz": [
+        5,
+        3
+      ]
+    },
+    {
+      "attempts": 1,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 2,
+        "seed": 24,
+        "shift_x": 3,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8aee3b0635c9484b09216b7bdb509265c8193a305d4ec1975ac71f968415169d",
+      "goal_size_xz": [
+        5,
+        4
+      ],
+      "id": "m5a-diagonal-0000000000000018-n2-g2-2-l3-3-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.474690504226277,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.974690504226277,
+        "ticks": 20,
+        "trace_sha256": "c0d73134a1ef2297ec340f679db13ebe3b4d16f7db238231309def05ddc16eee"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        4,
+        1
+      ]
+    },
+    {
+      "attempts": 1,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 2,
+        "seed": 19,
+        "shift_x": 3,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8b74a437a53b2be65ee687a079bb86ffd177227caad5f6f22671a456d98f4a94",
+      "goal_size_xz": [
+        2,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000013-n2-g2-2-l3-3-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.437197597913195,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.937197597913195,
+        "ticks": 20,
+        "trace_sha256": "e4e4477cc9b51fc75f1cf67bb630cd53b5037d58f9883f78a8b12f62ee73101e"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        2,
+        1
+      ]
+    },
+    {
+      "attempts": 3,
+      "category": "extended_diagonal",
+      "course": {
+        "gap": 3,
+        "seed": 19,
+        "shift_x": 2,
+        "spawn": "generated"
+      },
+      "geometry_sha256": "8ecb9df98fd6135c95c208190a8b10c4d63177c2a72f6a1e5bb981c333c48930",
+      "goal_size_xz": [
+        2,
+        3
+      ],
+      "id": "m5a-diagonal-0000000000000013-n2-g3-3-l2-2-w1-5-d1-5",
+      "landing": {
+        "press_to_edge_z": -0.43233475142173905,
+        "rose_on_press_from_ground": true,
+        "run_up_z": 0.932334751421739,
+        "ticks": 20,
+        "trace_sha256": "25a8dda6cb44e6e98262975eadb8703a0655a3ed5b838d6b5e6f58bb9726e844"
+      },
+      "spawn_to_edge_z": 0.5,
+      "start_size_xz": [
+        2,
+        1
+      ]
+    }
+  ],
+  "validation_sha256": "f808f0173e670b948d23c78fb12ce46d3c2da0a695a6a2698a35e8cb60bf8c1b",
+  "validation_witness_audit": {
+    "m5a-diagonal-0000000000000002-n2-g1-1-l2-2-w1-5-d1-5": {
+      "heading_changes": [],
+      "jump_inputs": [
+        9
+      ],
+      "representable": true,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000007-n2-g1-1-l2-2-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -14.931417
+        ]
+      ],
+      "jump_inputs": [
+        19
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        19
+      ],
+      "ticks": 30,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000007-n2-g2-2-l1-1-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          19,
+          -16.709837
+        ]
+      ],
+      "jump_inputs": [
+        19
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        19
+      ],
+      "ticks": 30,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-000000000000000b-n2-g3-3-l3-3-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          6,
+          23.962488
+        ]
+      ],
+      "jump_inputs": [
+        6
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        6
+      ],
+      "ticks": 17,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-000000000000000d-n2-g3-3-l1-1-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -8.746162
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000013-n2-g1-1-l1-1-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -26.565052
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000013-n2-g1-1-l2-2-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -33.690067
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000013-n2-g2-2-l2-2-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -32.005383
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000013-n2-g2-2-l3-3-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -36.869896
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000013-n2-g3-3-l2-2-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -26.565052
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000014-n2-g3-3-l3-3-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          10.0
+        ]
+      ],
+      "jump_inputs": [
+        16
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        16
+      ],
+      "ticks": 27,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-0000000000000018-n2-g2-2-l3-3-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          3,
+          -33.690067
+        ]
+      ],
+      "jump_inputs": [
+        9
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-diagonal-000000000000001a-n2-g4-4-l1-1-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          15,
+          18.130102
+        ]
+      ],
+      "jump_inputs": [
+        15
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        15
+      ],
+      "ticks": 26,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-0000000000000004-n2-g3-3-l0-0-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          19,
+          -10.0
+        ]
+      ],
+      "jump_inputs": [
+        19
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        19
+      ],
+      "ticks": 30,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-000000000000000a-n2-g3-3-l0-0-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          19,
+          -11.309933
+        ]
+      ],
+      "jump_inputs": [
+        19
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        19
+      ],
+      "ticks": 30,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-000000000000000b-n2-g2-2-l0-0-w1-5-d1-5": {
+      "heading_changes": [],
+      "jump_inputs": [
+        4
+      ],
+      "representable": true,
+      "sprint_jump_inputs": [
+        4
+      ],
+      "ticks": 15,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-0000000000000012-n2-g1-1-l0-0-w1-5-d1-5": {
+      "heading_changes": [],
+      "jump_inputs": [
+        9
+      ],
+      "representable": true,
+      "sprint_jump_inputs": [
+        9
+      ],
+      "ticks": 20,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-0000000000000013-n2-g1-1-l0-0-w1-5-d1-5": {
+      "heading_changes": [],
+      "jump_inputs": [
+        4
+      ],
+      "representable": true,
+      "sprint_jump_inputs": [
+        4
+      ],
+      "ticks": 15,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-0000000000000015-n2-g2-2-l0-0-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          18,
+          10.0
+        ]
+      ],
+      "jump_inputs": [
+        18
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        18
+      ],
+      "ticks": 29,
+      "uses_sneak": false,
+      "uses_strafe": false
+    },
+    "m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5": {
+      "heading_changes": [
+        [
+          15,
+          -10.0
+        ]
+      ],
+      "jump_inputs": [
+        15
+      ],
+      "representable": false,
+      "sprint_jump_inputs": [
+        15
+      ],
+      "ticks": 26,
+      "uses_sneak": false,
+      "uses_strafe": false
+    }
+  },
+  "world_seed": 20261107
+}
