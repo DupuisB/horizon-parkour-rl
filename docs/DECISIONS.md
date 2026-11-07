@@ -255,3 +255,14 @@ unloads. Client ticks select immutable replay rows. Use the original M1
 file beside the M7 trace to preserve the course's coordinates and let
 existing archives keep their format.
 [API, file conventions and evidence](M8B_NATIVE_REPLAY.md).
+
+## M8c1 publish saved evaluation history outside the client
+
+Publish a versioned index of archived evaluation representatives using
+relative file references. Read completed journal rows within the captured
+heartbeat's tick counts. Use the archived completion denominators and
+route progress. Bind the index to the exact M1 and M7 files with SHA-256
+and leave reports and checkpoints in place. The native mod reads only
+the index and selected trace contents, then uses the existing
+integrated-server geometry check and recorded-pose cursor.
+[Archive formats and browser workflow](M8C1_TRAINING_HISTORY.md).

@@ -44,3 +44,11 @@ load an archived attempt. The integrated server verifies its bounded
 world volume, and the window's client ticks advance a cursor over the
 stored frames. A render hook submits the tinted native player model at
 the selected pose. [Ghost workflow and API](M8B_NATIVE_REPLAY.md).
+
+**Implemented in M8c1.** A read-only Python indexer joins the overnight
+heartbeat, checkpoint and evaluation records into a compact v1 catalog.
+The native mod refreshes the catalog and reads selected traces on a
+worker. The integrated server validates live geometry and passes the
+recording to the existing ghost session. Training statistics stay in
+chat and the selected attempt and playback cursor appear in the HUD.
+[Browser workflow and archive formats](M8C1_TRAINING_HISTORY.md).

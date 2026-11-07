@@ -386,3 +386,6 @@ accepted the reported evidence at `b35d720eaf9b8f0d318032667abcd2cee47c8cd5`.
 Index durable training summaries and saved evaluation traces offline.
 Browse experiments and select recordings inside the native mod. Reuse
 M8b's live geometry validation and recorded-pose playback.
+The six-jump archive was browsed in Horizon and its early, intermediate
+and best/final attempts were verified graphically. M8c1 is ready for user
+review. [Workflow and verification](M8C1_TRAINING_HISTORY.md).

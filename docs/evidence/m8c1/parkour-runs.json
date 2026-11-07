@@ -1,0 +1,1056 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "id": "ceiling-two-jump",
+      "archive_id": "run-20261107T055440.256349Z-uivkcwf3",
+      "course_id": "ceiling-two-jump",
+      "course": {
+        "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/course.json",
+        "sha256": "fffd9cf64bc0030f30587a1d7d68f2bb0fd26b4672a9b49138df6264b68bc7c7"
+      },
+      "status": "stopped",
+      "env_ticks": 1634304,
+      "elapsed_seconds": 389.80690185399726,
+      "best_progress": 0.22892598562390934,
+      "seed": 20261107,
+      "started_utc": "2026-11-07T05:54:40.256349Z",
+      "config": "six-jump/run-20261107T055440.256349Z-uivkcwf3/config.json",
+      "report": "six-jump/run-20261107T055440.256349Z-uivkcwf3/report.html",
+      "metrics": [
+        "six-jump/run-20261107T055440.256349Z-uivkcwf3/training-updates.jsonl",
+        "six-jump/run-20261107T055440.256349Z-uivkcwf3/training-episodes.jsonl",
+        "six-jump/run-20261107T055440.256349Z-uivkcwf3/evaluations.jsonl",
+        "six-jump/run-20261107T055440.256349Z-uivkcwf3/evaluation-episodes.jsonl",
+        "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints.jsonl",
+        "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays.jsonl"
+      ],
+      "best_checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000917504.zip",
+      "latest_checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001634304.zip",
+      "latest_evaluation": {
+        "training_ticks": 1634304,
+        "sampled": {
+          "episodes": 15,
+          "successes": 0
+        },
+        "greedy": {
+          "episodes": 1,
+          "successes": 0
+        }
+      },
+      "snapshots": [
+        {
+          "id": "eval-000000000000-sampled-08",
+          "training_ticks": 0,
+          "outcome": "fell",
+          "progress": 0.1677971003712354,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000000000-sampled-08.json",
+            "sha256": "895789556bf75c0cf6a8ebc2a17d1035eff78b55d0052245cc53facd8ef08374"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000000000.zip",
+          "tags": [
+            "early"
+          ]
+        },
+        {
+          "id": "eval-000000131072-sampled-08",
+          "training_ticks": 131072,
+          "outcome": "fell",
+          "progress": 0.09571490739350576,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000131072-sampled-08.json",
+            "sha256": "71ff373dc527d4a36cf5803d1a9618b3f1f83b9adeadfd12d8a24ac5f9ece9b0"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000131072.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000262144-sampled-05",
+          "training_ticks": 262144,
+          "outcome": "fell",
+          "progress": 0.10202970736787727,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000262144-sampled-05.json",
+            "sha256": "a2b80f7fa2a9a39368a7ffba52c7881e690a8e5ab8281519a846020749d9b6a8"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000262144.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000393216-sampled-08",
+          "training_ticks": 393216,
+          "outcome": "fell",
+          "progress": 0.1600523820562639,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000393216-sampled-08.json",
+            "sha256": "5cefc6bc16af1396313a3133183e3bd5c0e1792b2b0ef069af57bd43d62338d1"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000393216.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000524288-sampled-03",
+          "training_ticks": 524288,
+          "outcome": "fell",
+          "progress": 0.16915506938886718,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000524288-sampled-03.json",
+            "sha256": "a959383a16deec584805996f36971c2bd3c795747cfc94413ea88472ea57b357"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000524288.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000655360-sampled-04",
+          "training_ticks": 655360,
+          "outcome": "fell",
+          "progress": 0.16911987049857138,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000655360-sampled-04.json",
+            "sha256": "2dae37b72644f0c99323f6629d10a37b22b5ee153adf4d9cb9fb234e889cbf8d"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000655360.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000786432-sampled-01",
+          "training_ticks": 786432,
+          "outcome": "fell",
+          "progress": 0.1750532030663937,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000786432-sampled-01.json",
+            "sha256": "15ad86028fff232d522f99f5022e39c10d355e663af75ac84540db28a7173a0b"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000786432.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000917504-sampled-10",
+          "training_ticks": 917504,
+          "outcome": "fell",
+          "progress": 0.18230704063357822,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000000917504-sampled-10.json",
+            "sha256": "f2c85974637c06292ee0b901c0fcd97d7a08d7010eadb03dc274f9b7c615dd6a"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000000917504.zip",
+          "tags": [
+            "best"
+          ]
+        },
+        {
+          "id": "eval-000001048576-sampled-03",
+          "training_ticks": 1048576,
+          "outcome": "fell",
+          "progress": 0.1666767885145775,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000001048576-sampled-03.json",
+            "sha256": "a802cca462c3bd030057e61ed588f778d8a24e7fbf2c45ae2abe7c569a214cf3"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001048576.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001179648-sampled-04",
+          "training_ticks": 1179648,
+          "outcome": "fell",
+          "progress": 0.15835887250097058,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000001179648-sampled-04.json",
+            "sha256": "54832c051513bd56259096a0dc0018263331d02dda540c8c649e71bff829da80"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001179648.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001310720-sampled-14",
+          "training_ticks": 1310720,
+          "outcome": "fell",
+          "progress": 0.1515465400508514,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000001310720-sampled-14.json",
+            "sha256": "9f57fcb6417d4442d8b6d0a33b7a8e46228a3ecc561a68a09cbb5d30658d3d45"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001310720.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001441792-sampled-02",
+          "training_ticks": 1441792,
+          "outcome": "fell",
+          "progress": 0.15022765776252625,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000001441792-sampled-02.json",
+            "sha256": "82cd90fad8999b41921fee0c6aed6fd720f6826d01796c1b7fb90cda88874bee"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001441792.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001572864-sampled-03",
+          "training_ticks": 1572864,
+          "outcome": "fell",
+          "progress": 0.1757935105469231,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000001572864-sampled-03.json",
+            "sha256": "f2636cd6c37683073dfd77d38fcd1a118a4b827be1daef67958ec1f1a6f27e08"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001572864.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001634304-sampled-05",
+          "training_ticks": 1634304,
+          "outcome": "fell",
+          "progress": 0.1779412054619424,
+          "trajectory": {
+            "path": "six-jump/run-20261107T055440.256349Z-uivkcwf3/replays/eval-000001634304-sampled-05.json",
+            "sha256": "de968e9eb4e0dbbe046ea4fa926823652bc2bc1fb3cb2026b1fe75ca2397738f"
+          },
+          "checkpoint": "six-jump/run-20261107T055440.256349Z-uivkcwf3/checkpoints/ticks-000001634304.zip",
+          "tags": [
+            "latest",
+            "final"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "six-jump-long",
+      "archive_id": "run-20261107T053814.055286Z-fikxmlb3",
+      "course_id": "six-jump",
+      "course": {
+        "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/course.json",
+        "sha256": "3d2df22d3b217e8a2e7ab37034f6461d761b40063d2b09e4c3d2c612f4b106f1"
+      },
+      "status": "interrupted",
+      "env_ticks": 6213632,
+      "elapsed_seconds": 1388.951340152009,
+      "best_progress": 1.0,
+      "seed": 20261107,
+      "started_utc": "2026-11-07T05:38:14.055286Z",
+      "config": "six-jump/run-20261107T053814.055286Z-fikxmlb3/config.json",
+      "report": null,
+      "metrics": [
+        "six-jump/run-20261107T053814.055286Z-fikxmlb3/training-updates.jsonl",
+        "six-jump/run-20261107T053814.055286Z-fikxmlb3/training-episodes.jsonl",
+        "six-jump/run-20261107T053814.055286Z-fikxmlb3/evaluations.jsonl",
+        "six-jump/run-20261107T053814.055286Z-fikxmlb3/evaluation-episodes.jsonl",
+        "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints.jsonl",
+        "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays.jsonl"
+      ],
+      "best_checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001703936.zip",
+      "latest_checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000006160384.zip",
+      "latest_evaluation": {
+        "training_ticks": 6160384,
+        "sampled": {
+          "episodes": 15,
+          "successes": 15
+        },
+        "greedy": {
+          "episodes": 1,
+          "successes": 1
+        }
+      },
+      "snapshots": [
+        {
+          "id": "eval-000000000000-sampled-10",
+          "training_ticks": 0,
+          "outcome": "fell",
+          "progress": 0.17168387323536682,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000000000-sampled-10.json",
+            "sha256": "b0b93fcedbff57167219336045880c6e3bd2ee9a0a40fc65f4fddef8c6362472"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000000000.zip",
+          "tags": [
+            "early"
+          ]
+        },
+        {
+          "id": "eval-000000131072-sampled-11",
+          "training_ticks": 131072,
+          "outcome": "fell",
+          "progress": 0.5497668241464017,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000131072-sampled-11.json",
+            "sha256": "bed7eb181b94e3dad330e408bd04f26c1a739fb901b36f82595ff74d31ecc019"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000131072.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000262144-sampled-01",
+          "training_ticks": 262144,
+          "outcome": "fell",
+          "progress": 0.5664170576549823,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000262144-sampled-01.json",
+            "sha256": "78a4cd78d58a48233114312fed9d559343b0adfd9e71fe9b75f9baacbfbb1d8b"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000262144.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000393216-sampled-14",
+          "training_ticks": 393216,
+          "outcome": "fell",
+          "progress": 0.9652738788217285,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000393216-sampled-14.json",
+            "sha256": "895fc3cf63287006e10b01095da640dacc04a747c635ade096b4f1d01664b2e8"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000393216.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000524288-greedy-00",
+          "training_ticks": 524288,
+          "outcome": "fell",
+          "progress": 0.9659708860770095,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000524288-greedy-00.json",
+            "sha256": "bd482d9747d547f4ae6d61357a9740accd2be2cd088bceb00f2ff632499e3e43"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000524288.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000655360-sampled-02",
+          "training_ticks": 655360,
+          "outcome": "fell",
+          "progress": 0.9657009141270119,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000655360-sampled-02.json",
+            "sha256": "d6fc551f35575e512ca783b20ecd378be5f96e6cff25f833383c9ff40fa63ffd"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000655360.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000786432-sampled-14",
+          "training_ticks": 786432,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000786432-sampled-14.json",
+            "sha256": "c51eada4cebc05cbca7eb841e60b7d029b397eee4707d3c2598beef890de18e7"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000786432.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000917504-sampled-00",
+          "training_ticks": 917504,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000000917504-sampled-00.json",
+            "sha256": "eff64345ddb69e2b2594f43c0628ef31498b382d8ffdc153bd4d8ae04cbbaf21"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000000917504.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001048576-greedy-00",
+          "training_ticks": 1048576,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001048576-greedy-00.json",
+            "sha256": "af2b5e0ffba2749dfd0598ae1b7c281422d5df0a5f924b1997d2c3ee6d346a84"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001048576.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001179648-sampled-10",
+          "training_ticks": 1179648,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001179648-sampled-10.json",
+            "sha256": "278b82a80ef43c8450de1bd163d31387e125c4d9171f9a94471f9eb8366a28b7"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001179648.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001310720-greedy-00",
+          "training_ticks": 1310720,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001310720-greedy-00.json",
+            "sha256": "51584b974650a1751ec4a1572d03a3476c2816495e9ea97c81ebee690801560a"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001310720.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001441792-sampled-00",
+          "training_ticks": 1441792,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001441792-sampled-00.json",
+            "sha256": "5c224c2f212cd6f04c1e099b67f33cdfc7dbb839782069ef0f2c281ddc3e336c"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001441792.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001572864-greedy-00",
+          "training_ticks": 1572864,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001572864-greedy-00.json",
+            "sha256": "decddbc39e13f4eb27ddf2640e9e2e4426228e371645b90ff89697c48d11f976"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001572864.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001703936-greedy-00",
+          "training_ticks": 1703936,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001703936-greedy-00.json",
+            "sha256": "5c08d76d7d95d860832b4d1e6668db4e56f52f7227fd340bf0b9f168abe31b09"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001703936.zip",
+          "tags": [
+            "best"
+          ]
+        },
+        {
+          "id": "eval-000001835008-greedy-00",
+          "training_ticks": 1835008,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001835008-greedy-00.json",
+            "sha256": "afd935ad587f0a38caf05a0b337f418a005d9ce3a11ef36087cd6f8d1e37c18f"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001835008.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001966080-greedy-00",
+          "training_ticks": 1966080,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000001966080-greedy-00.json",
+            "sha256": "522ee28791467e8c318be56b32125a36a289cb55fdbb938cc2fc3305ea0a0477"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000001966080.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002097152-greedy-00",
+          "training_ticks": 2097152,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002097152-greedy-00.json",
+            "sha256": "345f6a0a759d0d626b51b825749dafa140458c0657be6775da2369ca0b4739b8"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002097152.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002228224-greedy-00",
+          "training_ticks": 2228224,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002228224-greedy-00.json",
+            "sha256": "f7b6ec59676f62064c6403721fa69d24c6c4ca5f87d8c704b58aa47a1420efb6"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002228224.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002359296-greedy-00",
+          "training_ticks": 2359296,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002359296-greedy-00.json",
+            "sha256": "a86c59166c82cc687d1ada439b21a75847ca1d3b5a5243dcbd0ef203b983280a"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002359296.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002490368-greedy-00",
+          "training_ticks": 2490368,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002490368-greedy-00.json",
+            "sha256": "d5a2871d0e2a09d62f55172aa60a97c6f4ca54d0ce22c17a583f8fc5d4960b79"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002490368.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002621440-greedy-00",
+          "training_ticks": 2621440,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002621440-greedy-00.json",
+            "sha256": "e35f0fa83577810aba5189b87feea34f139f384ccfdd1b7bcf87e439c692cf76"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002621440.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002752512-greedy-00",
+          "training_ticks": 2752512,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002752512-greedy-00.json",
+            "sha256": "f3b42cb0138cb723ecc6a2a24f687c1840980af5e25ffc1a42c145643cd82d85"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002752512.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000002883584-greedy-00",
+          "training_ticks": 2883584,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000002883584-greedy-00.json",
+            "sha256": "611f18ed82ed478bb3b1a21fd016ecc8ef6248b72984ce5d543b40d936b698e2"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000002883584.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003014656-greedy-00",
+          "training_ticks": 3014656,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003014656-greedy-00.json",
+            "sha256": "2f2171d1b7af4e9de817d3e1f6fa74de9cf8a2fca71018b23e2321d70ae44136"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003014656.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003145728-greedy-00",
+          "training_ticks": 3145728,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003145728-greedy-00.json",
+            "sha256": "de7c7e026d4b1909251300f368b12d9182be404ae00c18f87a10278495cd03a9"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003145728.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003276800-greedy-00",
+          "training_ticks": 3276800,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003276800-greedy-00.json",
+            "sha256": "0600b2bd95959180a7e7b5b51ac0c7207716a373bbe4fd21a4cf56592e388cb3"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003276800.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003407872-greedy-00",
+          "training_ticks": 3407872,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003407872-greedy-00.json",
+            "sha256": "4959e5a523b8cf1ea417c3cf5db213e13f002f9e0f298356637cd3299579ded0"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003407872.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003538944-greedy-00",
+          "training_ticks": 3538944,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003538944-greedy-00.json",
+            "sha256": "b3cbff0b8d496ba3c256fd9e5f6f5514c40edcad49d3d4372496c497acf8e0c8"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003538944.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003670016-greedy-00",
+          "training_ticks": 3670016,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003670016-greedy-00.json",
+            "sha256": "afa747148999aff03ac87c0c9c6e8235ca1014fe78c141e70d92f64f944de24f"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003670016.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003801088-greedy-00",
+          "training_ticks": 3801088,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003801088-greedy-00.json",
+            "sha256": "1952b883866c33aec5c8a7d9669f3107b432db46d37b13bed142ee73daeb8d4d"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003801088.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000003932160-greedy-00",
+          "training_ticks": 3932160,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000003932160-greedy-00.json",
+            "sha256": "af5f80eb8cb9cec249e24a1905410daf958b355330af8b41b2446ae335ca71fd"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000003932160.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004063232-greedy-00",
+          "training_ticks": 4063232,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004063232-greedy-00.json",
+            "sha256": "18c355743be1a7787d9173bddfb30b2da7f47da24662b3b1cb43fa72ff501415"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004063232.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004194304-greedy-00",
+          "training_ticks": 4194304,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004194304-greedy-00.json",
+            "sha256": "d65cefb6311aad03b4f68ac3f154ac12cc35afec4413dbc0db7930f61c2fb332"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004194304.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004325376-greedy-00",
+          "training_ticks": 4325376,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004325376-greedy-00.json",
+            "sha256": "6e72bda705abd6402db080aabc0d9a879db4334474f8c1502c358bec8d9b3871"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004325376.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004456448-greedy-00",
+          "training_ticks": 4456448,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004456448-greedy-00.json",
+            "sha256": "e2d1be0fbb7f70872932f2d224ea5303b3a0c91ee8490b9d5a9bd3942ef5ab5e"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004456448.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004587520-greedy-00",
+          "training_ticks": 4587520,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004587520-greedy-00.json",
+            "sha256": "4a7c060a00e72b4de1e9b1cd53cdafb075b05f2e2613cfb0ee735b599ae5f4ed"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004587520.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004718592-greedy-00",
+          "training_ticks": 4718592,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004718592-greedy-00.json",
+            "sha256": "88e1fa95e878058f4ad64109240760e606b7fc347c5b28bf3db0cbbb41db857a"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004718592.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004849664-greedy-00",
+          "training_ticks": 4849664,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004849664-greedy-00.json",
+            "sha256": "b73442c2c27b9c3d2a97d235454302b47c1b1d3aa76a943baba04041a622bfd6"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004849664.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000004980736-greedy-00",
+          "training_ticks": 4980736,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000004980736-greedy-00.json",
+            "sha256": "1da3f6adff2d5024993c3821b704bd481598f4e82c8d82097f04c59c559636f7"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000004980736.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005111808-greedy-00",
+          "training_ticks": 5111808,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005111808-greedy-00.json",
+            "sha256": "a787dae9686f2c649ef2d263726a14c3f5e099f44f754c6922101d527ee5fb3d"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005111808.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005242880-greedy-00",
+          "training_ticks": 5242880,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005242880-greedy-00.json",
+            "sha256": "5c618044fe4388b9f4f1142b5a0ea9b0eb46af7c81cae3ccc2818a4914e841d3"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005242880.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005373952-greedy-00",
+          "training_ticks": 5373952,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005373952-greedy-00.json",
+            "sha256": "b7921916daecc5a875495df21c8eb67387c5fc71469eeb8e956c1c83af4724fa"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005373952.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005505024-greedy-00",
+          "training_ticks": 5505024,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005505024-greedy-00.json",
+            "sha256": "7cb512fe06f1e02680aa135b7cc371fa297113919ccda5e90438ad9a3d1b09fe"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005505024.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005636096-greedy-00",
+          "training_ticks": 5636096,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005636096-greedy-00.json",
+            "sha256": "5886aaa670bd46df5dabefd94cc66046edb21ce5057f632afe9bfec5954bdfbd"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005636096.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005767168-greedy-00",
+          "training_ticks": 5767168,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005767168-greedy-00.json",
+            "sha256": "00b26e54a61aa47d1a340e8f2405b403fcc37728578295ea81422282afa8d418"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005767168.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000005898240-greedy-00",
+          "training_ticks": 5898240,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000005898240-greedy-00.json",
+            "sha256": "ba096e14b4145398f2c0e9e583b1420b6c74e4f2b475e65bdf6bf447ed13153d"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000005898240.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000006029312-greedy-00",
+          "training_ticks": 6029312,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000006029312-greedy-00.json",
+            "sha256": "0570a9d60291cf66023df7baa71be64e7c7a790c1778fb88c1771aff36744000"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000006029312.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000006160384-greedy-00",
+          "training_ticks": 6160384,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053814.055286Z-fikxmlb3/replays/eval-000006160384-greedy-00.json",
+            "sha256": "4538eb512bdbb472d8409ceb98bf9af1c61a9f4d8c559aaee272744c8fc0f0a2"
+          },
+          "checkpoint": "six-jump/run-20261107T053814.055286Z-fikxmlb3/checkpoints/ticks-000006160384.zip",
+          "tags": [
+            "latest"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "six-jump-stopped",
+      "archive_id": "run-20261107T053840.721748Z-oj27eiqq",
+      "course_id": "six-jump",
+      "course": {
+        "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/course.json",
+        "sha256": "3d2df22d3b217e8a2e7ab37034f6461d761b40063d2b09e4c3d2c612f4b106f1"
+      },
+      "status": "stopped",
+      "env_ticks": 1690504,
+      "elapsed_seconds": 352.2674999139854,
+      "best_progress": 1.0,
+      "seed": 20261107,
+      "started_utc": "2026-11-07T05:38:40.721748Z",
+      "config": "six-jump/run-20261107T053840.721748Z-oj27eiqq/config.json",
+      "report": "six-jump/run-20261107T053840.721748Z-oj27eiqq/report.html",
+      "metrics": [
+        "six-jump/run-20261107T053840.721748Z-oj27eiqq/training-updates.jsonl",
+        "six-jump/run-20261107T053840.721748Z-oj27eiqq/training-episodes.jsonl",
+        "six-jump/run-20261107T053840.721748Z-oj27eiqq/evaluations.jsonl",
+        "six-jump/run-20261107T053840.721748Z-oj27eiqq/evaluation-episodes.jsonl",
+        "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints.jsonl",
+        "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays.jsonl"
+      ],
+      "best_checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001689600.zip",
+      "latest_checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001689600.zip",
+      "latest_evaluation": {
+        "training_ticks": 1689600,
+        "sampled": {
+          "episodes": 15,
+          "successes": 15
+        },
+        "greedy": {
+          "episodes": 1,
+          "successes": 1
+        }
+      },
+      "snapshots": [
+        {
+          "id": "eval-000000000000-sampled-10",
+          "training_ticks": 0,
+          "outcome": "fell",
+          "progress": 0.17168387323536682,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000000000-sampled-10.json",
+            "sha256": "b0b93fcedbff57167219336045880c6e3bd2ee9a0a40fc65f4fddef8c6362472"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000000000.zip",
+          "tags": [
+            "early"
+          ]
+        },
+        {
+          "id": "eval-000000131072-sampled-11",
+          "training_ticks": 131072,
+          "outcome": "fell",
+          "progress": 0.5497668241464017,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000131072-sampled-11.json",
+            "sha256": "bed7eb181b94e3dad330e408bd04f26c1a739fb901b36f82595ff74d31ecc019"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000131072.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000262144-sampled-01",
+          "training_ticks": 262144,
+          "outcome": "fell",
+          "progress": 0.5664170576549823,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000262144-sampled-01.json",
+            "sha256": "78a4cd78d58a48233114312fed9d559343b0adfd9e71fe9b75f9baacbfbb1d8b"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000262144.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000393216-sampled-14",
+          "training_ticks": 393216,
+          "outcome": "fell",
+          "progress": 0.9652738788217285,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000393216-sampled-14.json",
+            "sha256": "895fc3cf63287006e10b01095da640dacc04a747c635ade096b4f1d01664b2e8"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000393216.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000524288-greedy-00",
+          "training_ticks": 524288,
+          "outcome": "fell",
+          "progress": 0.9659708860770095,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000524288-greedy-00.json",
+            "sha256": "bd482d9747d547f4ae6d61357a9740accd2be2cd088bceb00f2ff632499e3e43"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000524288.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000655360-sampled-02",
+          "training_ticks": 655360,
+          "outcome": "fell",
+          "progress": 0.9657009141270119,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000655360-sampled-02.json",
+            "sha256": "d6fc551f35575e512ca783b20ecd378be5f96e6cff25f833383c9ff40fa63ffd"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000655360.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000786432-sampled-14",
+          "training_ticks": 786432,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000786432-sampled-14.json",
+            "sha256": "c51eada4cebc05cbca7eb841e60b7d029b397eee4707d3c2598beef890de18e7"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000786432.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000000917504-sampled-00",
+          "training_ticks": 917504,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000000917504-sampled-00.json",
+            "sha256": "eff64345ddb69e2b2594f43c0628ef31498b382d8ffdc153bd4d8ae04cbbaf21"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000000917504.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001048576-greedy-00",
+          "training_ticks": 1048576,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000001048576-greedy-00.json",
+            "sha256": "af2b5e0ffba2749dfd0598ae1b7c281422d5df0a5f924b1997d2c3ee6d346a84"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001048576.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001179648-sampled-10",
+          "training_ticks": 1179648,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000001179648-sampled-10.json",
+            "sha256": "278b82a80ef43c8450de1bd163d31387e125c4d9171f9a94471f9eb8366a28b7"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001179648.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001310720-greedy-00",
+          "training_ticks": 1310720,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000001310720-greedy-00.json",
+            "sha256": "51584b974650a1751ec4a1572d03a3476c2816495e9ea97c81ebee690801560a"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001310720.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001441792-sampled-00",
+          "training_ticks": 1441792,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000001441792-sampled-00.json",
+            "sha256": "5c224c2f212cd6f04c1e099b67f33cdfc7dbb839782069ef0f2c281ddc3e336c"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001441792.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001572864-greedy-00",
+          "training_ticks": 1572864,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000001572864-greedy-00.json",
+            "sha256": "decddbc39e13f4eb27ddf2640e9e2e4426228e371645b90ff89697c48d11f976"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001572864.zip",
+          "tags": []
+        },
+        {
+          "id": "eval-000001689600-greedy-00",
+          "training_ticks": 1689600,
+          "outcome": "success",
+          "progress": 1.0,
+          "trajectory": {
+            "path": "six-jump/run-20261107T053840.721748Z-oj27eiqq/replays/eval-000001689600-greedy-00.json",
+            "sha256": "c8daf7284924749642d2b991e67a276d3deb7205ee90672ed38880476b966cd3"
+          },
+          "checkpoint": "six-jump/run-20261107T053840.721748Z-oj27eiqq/checkpoints/ticks-000001689600.zip",
+          "tags": [
+            "best",
+            "latest",
+            "final"
+          ]
+        }
+      ]
+    }
+  ]
+}
