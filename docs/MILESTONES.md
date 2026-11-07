@@ -387,5 +387,8 @@ Index durable training summaries and saved evaluation traces offline.
 Browse experiments and select recordings inside the native mod. Reuse
 M8b's live geometry validation and recorded-pose playback.
 The six-jump archive was browsed in Horizon and its early, intermediate
-and best/final attempts were verified graphically. M8c1 is ready for user
-review. [Workflow and verification](M8C1_TRAINING_HISTORY.md).
+and best/final attempts were verified graphically. The user accepted M8c1
+against `6729540e7c2e9eb6ae0177f1019e967acbf0f4ac` on the reported
+verification of three indexed experiments and 76 snapshots, six-jump
+training metrics, early through completed ghost playback and independent
+player movement. [Workflow and verification](M8C1_TRAINING_HISTORY.md).

@@ -1,5 +1,11 @@
 # M8c1 — Browse saved training snapshots in Horizon
 
+The user accepted M8c1 against `6729540e7c2e9eb6ae0177f1019e967acbf0f4ac`
+on the verification below. The graphical client indexed three experiments
+and 76 snapshots, matched the six-jump training metrics to the durable
+records, and replayed early, intermediate and completed attempts while
+the player retained independent Creative movement.
+
 The native Parkour AI mod browses saved runs in an integrated Creative
 Overworld. Select an evaluation snapshot to play it with the M8b ghost
 renderer. The browser reads a local index and the recorded M1 course and M7
@@ -252,5 +258,4 @@ done
 The first native test build caught a worker result type mismatch.
 The first graphical harness run matched live playback and exposed a
 signed-zero formatting assumption in its spawn assertion. The corrected
-native build and graphical harness passed, including re-export. M8c1 is
-ready for user review.
+native build and graphical harness passed, including re-export.
