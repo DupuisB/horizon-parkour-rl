@@ -18,7 +18,7 @@ import torch
 from horizon_parkour import Resources, _native
 from horizon_parkour.custom_course import (
     GoalBatch, GoalRewards, OBSERVATION_VERSION as GOAL_OBSERVATION_VERSION,
-    REWARD_VERSION as GOAL_REWARD_VERSION,
+    REWARD_VERSION as GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION,
 )
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.six_jump import (
@@ -56,8 +56,8 @@ def provenance(config, run):
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],
-        "action_version": ACTION_VERSION,
-        "observation_version": GOAL_OBSERVATION_VERSION if config.get("reward_version") == GOAL_REWARD_VERSION
+        "action_version": config.get("action_version", ACTION_VERSION),
+        "observation_version": GOAL_OBSERVATION_VERSION if config.get("reward_version") in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION}
         else OBSERVATION_VERSION,
         "reward_version": config.get("reward_version", REWARD_VERSION), "python": platform.python_version(),
         "platform": platform.platform(),
@@ -93,7 +93,8 @@ def statistics(episodes, platform_count=FINISH):
 
 
 class History:
-    def __init__(self, run, stack, start, publisher):
+    def __init__(self, run, stack, start, publisher, action_version=ACTION_VERSION):
+        self.action_version = action_version
         self.run = run
         self.start = start
         self.ticks = 0
@@ -181,7 +182,7 @@ class History:
             if self.best_complete is None or rank(row) > rank(self.best_complete):
                 self.best_complete = row
                 roles.append("best_complete")
-        trace = {"course": course, "action_version": ACTION_VERSION, "frames": frames}
+        trace = {"course": course, "action_version": self.action_version, "frames": frames}
         self.log(f"{stream}-episodes", **row)
         if stream == "training":
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
@@ -342,9 +343,9 @@ def train(run):
     configure_runtime()
     definition = (run / "course.json").read_text()
     reward_version = config.get("reward_version", REWARD_VERSION)
-    if reward_version not in {REWARD_VERSION, GOAL_REWARD_VERSION}:
+    if reward_version not in {REWARD_VERSION, GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION}:
         raise ValueError(f"unsupported reward version {reward_version}")
-    custom = reward_version == GOAL_REWARD_VERSION
+    custom = reward_version in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION}
     batch_type = GoalBatch if custom else SixJumpBatch
     rewards = (GoalRewards if custom else Rewards)(**config["reward"])
     metadata = provenance(config, run)
@@ -354,11 +355,13 @@ def train(run):
         raise ValueError("frozen course differs from its launch hashes")
     write_json(run / "provenance.json", metadata)
     with ExitStack() as stack:
-        history = History(run, stack, start, publisher)
+        history = History(run, stack, start, publisher, config.get("action_version", ACTION_VERSION))
         history.state("starting")
         resources = Resources(config["resources"])
         settings = config["evaluation"]
         kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
+        if custom:
+            kwargs["action_version"] = config.get("action_version", 3)
         if not custom:
             kwargs["course_id"] = config.get("course_id", "six-jump")
         env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])

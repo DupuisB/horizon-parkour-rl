@@ -47,6 +47,9 @@ with explicit coordinates, stand at the start facing the course, then use:
 ```
 
 Exports appear in `horizon-parkour-rl/artifacts/courses`. The normal managed
+custom trainer now uses [relative steering and a small per-tick cost](RELATIVE_STEERING.md).
+Start a fresh experiment after updating; old recordings retain their old controls.
+The normal managed
 custom-course launch is capped at 600 seconds or 1,048,576 environment ticks.
 The trainer runs independently of the game. Reopen the same world to recover
 the latest experiment, then run `/parkour best loop` to recover its ghost.

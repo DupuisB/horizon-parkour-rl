@@ -8,7 +8,8 @@ import numpy as np
 
 from .six_jump import RecordedBatch
 
-REWARD_VERSION = "m1_goal_distance_v1"
+REWARD_VERSION = "m1_goal_distance_v2"
+LEGACY_REWARD_VERSION = "m1_goal_distance_v1"
 OBSERVATION_VERSION = 3
 
 
@@ -24,13 +25,14 @@ class GoalRewards:
     progress: float = 0.1
     fell: float = -0.2
     timeout: float = -0.2
+    tick: float = 0.0  # Legacy default; new managed runs explicitly use -0.0001.
 
     def __post_init__(self):
         if not all(isfinite(value) for value in vars(self).values()):
             raise ValueError("rewards must be finite")
         if self.finish <= 0 or not 0 <= self.progress <= self.finish / 10:
             raise ValueError("require a positive finish reward and progress in [0, 10% of finish]")
-        if self.fell > 0 or self.timeout > 0:
+        if self.fell > 0 or self.timeout > 0 or self.tick > 0:
             raise ValueError("fall and timeout rewards must be nonpositive")
 
 
@@ -53,6 +55,7 @@ class GoalAttempt:
         if status in {"invalid_player_state", "physics_error"}:
             raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
         parts = dict.fromkeys(self.components, 0.0)
+        parts["tick"] = self.rewards.tick
         if status == "success":
             self.progress = 1.0
             self.closest = 0.0

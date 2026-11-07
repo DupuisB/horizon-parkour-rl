@@ -160,7 +160,7 @@ class RecordedBatch(ParkourBatch):
 
     def __init__(self, definition, slots, *, rewards, record, course_id, **kwargs):
         self.course_id = course_id
-        super().__init__([definition] * slots, action_version=ACTION_VERSION,
+        super().__init__([definition] * slots, action_version=kwargs.pop("action_version", ACTION_VERSION),
                          track_position=True, track_movement=True, **kwargs)
         self.single_observation_space = gym.spaces.Box(
             -1.0, 1.0, (OBSERVATION_WIDTH + 3,), np.float32,

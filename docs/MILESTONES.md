@@ -419,3 +419,9 @@ research data with hashes, build pinned Horizon and Python/Rust on Windows MSVC,
 port detached process and guarded archive access, and verify bounded PPO plus the
 Creative/HUD/ghost workflow. No physics, algorithm, frozen evidence or historical
 provenance changes. Acceptance requires user approval and observed Windows input.
+
+## M10a - Relative steering and time cost
+
+User-authorized: new custom-course runs use seven relative yaw actions and a small
+per-tick penalty. Preserve old action/reward semantics, archives and physics.
+Verify native turns, masks/resets, reward accounting, PPO and ghost publication.

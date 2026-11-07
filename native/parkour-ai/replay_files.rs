@@ -215,10 +215,13 @@ pub fn parse_recording(course: &Course, data: &str) -> Result<(Replay, Metadata)
     let replay = Replay::new(course, recording.episode).map_err(|error| error.to_string())?;
     match recording.action_version {
         None | Some(1) => {}
-        Some(version @ (2 | 3)) => {
+        Some(version @ (2 | 3 | 4)) => {
             for frame in replay.frames() {
                 if frame.yaw.is_none()
-                    || (version == 3 && frame.tick != 0 && frame.heading.is_none())
+                    || (version >= 3 && frame.tick != 0 && frame.heading.is_none())
+                    || frame
+                        .heading
+                        .is_some_and(|h| h > if version == 4 { 6 } else { 5 })
                 {
                     return Err(format!(
                         "Replay tick {} lacks look data for action version {version}.",
@@ -296,6 +299,13 @@ mod m8b_tests {
         replay.seek(2);
         assert_eq!(replay.current_orientation(), [90.0, -15.0]);
         assert_eq!(metadata.label(), "Checkpoint unavailable");
+        let relative = TRACE
+            .replace("action_version\":3", "action_version\":4")
+            .replace("heading\":2", "heading\":6");
+        temp.put("run.json", &relative);
+        assert!(directory.load("run").is_ok());
+        temp.put("run.json", &TRACE.replace("heading\":2", "heading\":6"));
+        assert!(directory.load("run").is_err());
     }
 
     #[test]

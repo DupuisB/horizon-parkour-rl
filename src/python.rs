@@ -51,6 +51,7 @@ self_cell!(
 
 type Action = (u8, u8, u8, u8, u8);
 const YAW_CHOICES: usize = 7;
+const TURNS_V4: [f32; 7] = [-15.0, -6.0, -2.0, 0.0, 2.0, 6.0, 15.0];
 const HEADINGS_V3: [f32; 5] = [0.0, -22.5, -45.0, 22.5, 45.0];
 type Movement = (
     Py<PyBytes>,
@@ -73,6 +74,8 @@ struct NativeBatch {
     courses: Vec<Course>,
     max_ticks: u32,
     headings: Vec<Vec<f32>>,
+    relative: bool,
+    current_yaws: Vec<f32>,
     track_position: bool,
     track_movement: bool,
 }
@@ -115,7 +118,7 @@ fn status_code(status: EpisodeStatus) -> u8 {
 
 impl NativeBatch {
     fn frames(
-        &self,
+        &mut self,
         py: Python<'_>,
         ids: impl Iterator<Item = usize>,
         results: Vec<StepResult>,
@@ -133,6 +136,7 @@ impl NativeBatch {
         let mut yaws = Vec::new();
         let mut landings = Vec::new();
         for (id, result) in ids.zip(results) {
+            self.current_yaws[id] = result.observation.yaw;
             observation::encode(
                 result.observation,
                 &self.courses[id],
@@ -237,10 +241,16 @@ impl NativeBatch {
                 })
                 .collect(),
             3 => vec![HEADINGS_V3.to_vec(); courses.len()],
+            4 => vec![TURNS_V4.to_vec(); courses.len()],
             _ => return Err(PyValueError::new_err("unsupported action version")),
         };
         Ok(Self {
             set,
+            relative: action_version == 4,
+            current_yaws: courses
+                .iter()
+                .map(|course| course.spawn.yaw as f32)
+                .collect(),
             headings,
             courses,
             max_ticks,
@@ -282,7 +292,26 @@ impl NativeBatch {
         let actions = actions
             .into_iter()
             .zip(&self.headings)
-            .map(|(keys, headings)| keys.map(|keys| action(keys, headings)).transpose())
+            .enumerate()
+            .map(|(id, (keys, headings))| {
+                if self.relative {
+                    keys.map(|keys| {
+                        if usize::from(keys.4) >= TURNS_V4.len() {
+                            return Err(PyValueError::new_err("action out of range"));
+                        }
+                        let mut result = action((keys.0, keys.1, keys.2, keys.3, 0), headings)?;
+                        result.yaw = Some(
+                            (self.current_yaws[id] + TURNS_V4[usize::from(keys.4)] + 180.0)
+                                .rem_euclid(360.0)
+                                - 180.0,
+                        );
+                        Ok(result)
+                    })
+                    .transpose()
+                } else {
+                    keys.map(|keys| action(keys, headings)).transpose()
+                }
+            })
             .collect::<PyResult<Vec<_>>>()?;
         let active = actions
             .iter()
@@ -321,6 +350,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("OBSERVATION_WIDTH", observation::WIDTH)?;
     module.add("YAW_CHOICES", YAW_CHOICES)?;
     module.add("YAW_CHOICES_V3", HEADINGS_V3.len() + 1)?;
+    module.add("YAW_CHOICES_V4", TURNS_V4.len())?;
     Ok(())
 }
 

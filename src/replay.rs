@@ -72,7 +72,7 @@ impl Replay {
                 || frame.yaw.is_some_and(|yaw| !(-180.0..180.0).contains(&yaw))
                 || frame
                     .heading
-                    .is_some_and(|heading| index == 0 || heading > 5 || frame.yaw.is_none())
+                    .is_some_and(|heading| index == 0 || heading > 6 || frame.yaw.is_none())
                 || (frame.status == Status::Running) != (index + 1 < frames.len())
                 || match frame.action {
                     None => index != 0,

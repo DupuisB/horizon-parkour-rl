@@ -24,3 +24,17 @@ class GoalRewardTest(unittest.TestCase):
         success = attempt.summary("success", 2)
         self.assertGreater(rank(success), rank({**fell, "reward": 100}))
         self.assertEqual(success["first_landed_ticks"], [])
+
+
+class TimeCostTest(unittest.TestCase):
+    def test_waiting_and_terminal_tick_are_charged_and_legacy_is_unchanged(self):
+        attempt=GoalAttempt(GoalRewards(tick=-0.0001), (0,64,0), ((10,64,0),(11,64,1)))
+        for tick in range(1,21):
+            self.assertEqual(attempt.step(tick,(0,64,0),True,"running")["tick"],-0.0001)
+        self.assertAlmostEqual(attempt.summary("running",20)["reward"],-0.002)
+        parts=attempt.step(21,(10,64,0),True,"success")
+        self.assertEqual(parts["tick"],-0.0001)
+        self.assertEqual(parts["finish"],10)
+        legacy=GoalAttempt(GoalRewards(),(0,64,0),((10,64,0),(11,64,1)))
+        self.assertEqual(sum(legacy.step(1,(0,64,0),True,"running").values()),0)
+        with self.assertRaises(ValueError): GoalRewards(tick=0.01)

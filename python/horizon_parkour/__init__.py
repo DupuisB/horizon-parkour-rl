@@ -13,7 +13,8 @@ OBSERVATION_WIDTH = _native.OBSERVATION_WIDTH
 ACTION_SIZES = (3, 3, 2, 2)
 ACTION_SIZES_V2 = (*ACTION_SIZES, _native.YAW_CHOICES)
 ACTION_SIZES_V3 = (*ACTION_SIZES, _native.YAW_CHOICES_V3)
-_ACTION_VERSIONS = {1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3}
+ACTION_SIZES_V4 = (*ACTION_SIZES, _native.YAW_CHOICES_V4)
+_ACTION_VERSIONS = {1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3, 4: ACTION_SIZES_V4}
 OBSERVATION_VERSION = 1
 _STATUS = np.array(
     ["running", "success", "fell", "invalid_player_state", "truncated", "physics_error", "needs_reset"]
@@ -68,7 +69,7 @@ class ParkourBatch:
         self.num_envs = len(definitions)
         self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
         if action_version not in _ACTION_VERSIONS:
-            raise ValueError("action_version must be 1, 2 or 3")
+            raise ValueError("action_version must be 1, 2, 3 or 4")
         self.action_version = action_version
         self.single_action_space = gym.spaces.MultiDiscrete(_ACTION_VERSIONS[action_version])
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
