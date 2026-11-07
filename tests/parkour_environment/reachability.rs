@@ -138,3 +138,64 @@ fn replay_rejects_incomplete_false_or_post_terminal_traces() {
         ))
     ));
 }
+
+#[test]
+fn creative_export_replays_on_its_original_geometry() {
+    use horizon_parkour_rl::course::{BlockPos, Course};
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/evidence/m8a");
+    let course = Course::load(path.join("sky-gap.json")).unwrap();
+    let witness: Witness =
+        serde_json::from_reader(File::open(path.join("sky-gap-witness.json")).unwrap()).unwrap();
+    assert_eq!(course, witness.course);
+    assert_eq!(course.blocks.len(), 19);
+    assert!(
+        course
+            .blocks
+            .iter()
+            .all(|block| !matches!(block.position.z, 16 | 17))
+    );
+    assert_eq!(course.spawn.position, [-26.5, 101.0, 12.5]);
+    assert_eq!((course.spawn.yaw, course.spawn.pitch), (5.0, 8.0));
+    let target = BlockPos {
+        x: -27,
+        y: 101,
+        z: 18,
+    };
+    assert_eq!((course.goal.min, course.goal.max), (target, target));
+
+    let mut environment = ParkourEnvironment::with_seed(
+        &course,
+        resources(),
+        witness.search.episode,
+        witness.search.world_seed,
+    )
+    .unwrap();
+    let reset = environment.reset();
+    assert_eq!(reset, witness.initial);
+    assert_eq!(reset.position, course.spawn.position);
+    assert_eq!(reset.yaw, 5.0);
+    assert_eq!(reset.goal_offset, [0.0, 1.0, 6.0]);
+    for frame in &witness.frames {
+        assert_eq!(environment.step(frame.action).unwrap(), frame.result);
+    }
+    assert_eq!(
+        witness.frames[1].result.observation.supporting_block,
+        Some(BlockPos {
+            x: -27,
+            y: 100,
+            z: 12
+        })
+    );
+    let crossing = witness.frames[18].result.observation;
+    assert!((16.0..18.0).contains(&crossing.position[2]));
+    assert!(crossing.supporting_block.is_none());
+
+    let landing = witness.frames.last().unwrap().result;
+    assert_eq!(landing.status, EpisodeStatus::Success);
+    assert_eq!(landing.observation.tick, 24);
+    assert_eq!(landing.observation.supporting_block, Some(target));
+    let [x, y, z] = landing.observation.position;
+    assert!((-27.0..-26.0).contains(&x) && (18.0..19.0).contains(&z));
+    assert_eq!(y, 102.0);
+}

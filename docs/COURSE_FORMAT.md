@@ -28,7 +28,9 @@ The goal corners must have the same Y and be ordered along X and Z. Every cell i
 
 Use `Course::load` and `Course::save` for files, `Course::from_json` and `Course::to_json` for strings, and `Course::validate` for courses built or edited in Rust. These APIs reject malformed data and return typed validation, JSON or I/O errors. The raw Serde traits provide field encoding and decoding, so use the course APIs to enforce semantic validation at I/O boundaries.
 
-The validated reader orders blocks lexicographically by `(x, y, z)`. The writer sorts a copy of the blocks, emits fields in schema order as shown above, and uses two-space indentation with a final newline. Input whitespace, object field order and block order can vary. Load and save preserve numeric values at the stored double precision. Repeated round trips of the same values produce the same bytes with the locked writer. `save` validates before writing a temporary file beside the destination and replaces the destination after writing succeeds.
+The validated reader orders blocks lexicographically by `(x, y, z)`. The writer sorts a copy of the blocks, emits fields in schema order as shown above, and uses two-space indentation with a final newline. Input whitespace, object field order and block order can vary. Load and save preserve numeric values at the stored double precision. Repeated round trips of the same values produce the same bytes with the locked writer. `save` validates before writing a temporary file beside the destination and replaces the destination after writing succeeds. Use
+`Course::save_new` to publish with the same serialization and fail
+if the destination already exists.
 
 ## Fixtures
 

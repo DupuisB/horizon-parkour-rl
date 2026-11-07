@@ -36,6 +36,9 @@ player reads.
 
 ## Implementation and launch
 
+This section records the HUD-only build at the accepted revision.
+For the current client, see [Creative course authoring](M8A_COURSE_AUTHORING.md).
+
 [`native/parkour-ai/parkour_ai.rs`](../native/parkour-ai/parkour_ai.rs)
 implements the native HUD trait.
 [`main.rs`](../native/parkour-ai/main.rs) registers its instance by ID
@@ -197,7 +200,10 @@ detached smoke then used that existing release extension. Its initial status par
 only JSON. The command prints the run path first, and the run's
 `state.json` and checkpoint were checked directly.
 
-## Proposed M8a — In-game course selection and export
+## M8a design notes at M8a0
+
+The subsequent implementation and its verification are in
+[Creative course authoring](M8A_COURSE_AUTHORING.md).
 
 1. Use a local Creative world and one server-side command family.
    Register two corner markers with explicit block coordinates, a spawn

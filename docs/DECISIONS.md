@@ -231,8 +231,16 @@ uses the HUD hook and retains the same integrated-server lifecycle.
 
 Keep the simulator, PPO runner and standalone viewer as separate
 processes. Course v1, recorded trajectories and experiment metadata are
-the boundaries for sharing data. The proposed export command passes an
-owned block snapshot to a backend Rust adapter that uses the existing
-course writer. Later training control belongs at a local process
-boundary, with Python continuing to own PPO.
-[Native API assessment and proposed export slice](M8A0_NATIVE_MOD.md).
+the boundaries for sharing data.
+[Native API assessment](M8A0_NATIVE_MOD.md).
+
+## M8a read on the integrated server and publish through the M1 writer
+
+Use explicit integer marker commands and a spawn marker from the
+authoritative player pose. Read the bounded cuboid during the command,
+after checking resident chunks. This preserves the exact selected
+geometry and keeps the world read coherent within a server turn.
+Send the snapshot to a course-only process off the server thread so
+the staged client can keep Horizon's lockfile. Reuse the M1 writer
+and publish atomically with an exclusive destination.
+[Workflow and evidence](M8A_COURSE_AUTHORING.md).

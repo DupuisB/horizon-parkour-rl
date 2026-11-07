@@ -30,6 +30,11 @@ Horizon currently binds the tick to a concrete mutable world and resource tables
 with the Parkour AI native trait mod registered in its process-wide
 hook list. Its HUD reads the window's local player from the typed host.
 This client and the existing headless and replay programs build
-independently. Course v1 JSON, replay data and experiment metadata are
-the proposed handoff to the backend.
-[Native mod workflow and proposed export slice](M8A0_NATIVE_MOD.md).
+independently. [Native mod assessment and verification](M8A0_NATIVE_MOD.md).
+
+**Implemented in M8a.** Integrated-server Creative commands mark an
+inclusive cuboid, a spawn pose and a one-block goal. A bounded read of
+resident authoritative chunks produces an owned snapshot for a
+course-only process. The process uses the existing M1 writer, and
+the resulting JSON is the input to the existing simulator and viewer.
+[Course authoring workflow](M8A_COURSE_AUTHORING.md).

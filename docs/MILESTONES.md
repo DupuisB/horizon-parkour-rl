@@ -361,3 +361,12 @@ The native HUD, live position and F1 toggle were observed on Xvfb with
 Lavapipe. Regression and integrity checks passed. The user accepted M8a0
 at `18a00f51ac24c8a5c11e4a8fe20df9b633845e40`.
 [API assessment, workflow and verification](M8A0_NATIVE_MOD.md).
+
+
+## M8a — Course authoring in Horizon Creative
+
+Select a bounded region, record a spawn pose and mark one landing block
+using integrated-server commands. Export the live stone and cobblestone
+geometry through the M1 writer and replay it through headless Horizon.
+The graphical and headless round trip is verified. M8a awaits user review.
+[Workflow and verification](M8A_COURSE_AUTHORING.md).
