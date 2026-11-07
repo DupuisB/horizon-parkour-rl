@@ -57,27 +57,40 @@ def valid_crouch(frame, index):
 
 
 class BestRecording:
-    def __init__(self, run, course, course_sha256):
+    def __init__(self, run, course, course_sha256, *, record_attempts=False):
         self.run = run
         self.course = course
         self.course_sha256 = course_sha256
         self.geometry_sha256 = geometry_hash(course)
         self.episode = 0
+        self.record_attempts = record_attempts
+        if record_attempts:
+            (run / "attempts").mkdir()
 
-    def publish(self, episode, row, trace):
+    def publish(self, episode, row, trace, *, best=True):
         if (episode <= self.episode or row["stream"] != "training"
+                or (self.record_attempts and episode != self.episode + 1)
                 or row["id"] != f"train-{episode:08}"):
             raise ValueError("expected a newer native training episode")
+        if not (best or self.record_attempts):
+            return
         validate_recording(self.course, row, trace)
         relative = f"replays/{row['id']}.json"
         write_json(self.run / relative, trace, pretty=False, replace=False)
         replay_sha256 = sha256((self.run / relative).read_bytes()).hexdigest()
-        write_json(self.run / "latest-best.json", {
+        manifest = {
             "version": 1, "stream": "training", "episode": episode, "id": row["id"],
             "env_ticks": row["env_ticks"], "reward": row["reward"], "ticks": row["ticks"],
             "outcome": row["status"], "success": row["status"] == "success",
             "progress": row["route_progress"], "course_id": self.course["id"],
             "course_sha256": self.course_sha256, "geometry_sha256": self.geometry_sha256,
             "trace": relative, "trace_sha256": replay_sha256,
-        }, pretty=False)
+        }
+        if self.record_attempts:
+            # Readers can follow this cursor only after the trace and its
+            # sequential manifest have both been committed.
+            write_json(self.run / f"attempts/{row['id']}.json", manifest, pretty=False, replace=False)
+            write_json(self.run / "latest-attempt.json", manifest, pretty=False)
+        if best:
+            write_json(self.run / "latest-best.json", manifest, pretty=False)
         self.episode = episode

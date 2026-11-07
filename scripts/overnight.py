@@ -107,6 +107,7 @@ def config_for(args):
         raise ValueError("envs Ã— rollout must be divisible by the minibatch size (up to 256)")
     return {
         "schema": 1, "course_id": args.course or "six-jump",
+        "record_attempts": args.record_attempts,
         "seed": args.seed, "envs": args.envs,
         "episode": {"max_ticks": 200, "fall_below_y": 60.0},
         "ppo": {
@@ -293,6 +294,7 @@ def parser_for_commands():
     course.add_argument("--course", choices=COURSES, help="named fixture (default six-jump)")
     course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
     start.add_argument("--episode-ticks", type=positive, default=600, help="custom course timeout")
+    start.add_argument("--record-attempts", action="store_true", help="save every training episode for live replay")
     start.add_argument("--custom-profile", choices=("m9a", "legacy", "reward-only"), default="m9a",
                        help="custom course controls and rewards (default m9a)")
     start.add_argument("--envs", type=positive, default=8)

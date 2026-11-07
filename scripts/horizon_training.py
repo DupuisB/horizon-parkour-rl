@@ -88,6 +88,7 @@ class Controller:
             raise ValueError("Unknown or incompatible preset. Rebuild the client and use /parkour train presets.")
         args = parser_for_commands().parse_args([
             "start", "--root", str(self.root), "--course", preset["course"],
+            "--record-attempts",
             "--seconds", str(preset["seconds"]), "--steps", str(preset["steps"]),
             "--eval-every", str(preset["eval_every"]), "--eval-samples", str(preset["eval_samples"]),
         ])
@@ -101,6 +102,7 @@ class Controller:
             raise ValueError("PARKOUR_EXPORT_DIR is unavailable.")
         args = parser_for_commands().parse_args([
             "start", "--root", str(self.root), "--course-file", str(Path(directory) / f"{name}.json"),
+            "--record-attempts",
             "--seconds", "600", "--steps", "1048576", "--eval-samples", "3",
         ])
         return self.launch(args, expected_hash, name)

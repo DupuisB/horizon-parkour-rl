@@ -197,8 +197,9 @@ class History:
         if stream == "training":
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
                 self.best_training_reward = row["reward"]
-            if self.best_training is None or rank(row) > rank(self.best_training):
-                self.publisher.publish(self.training_episodes, row, trace)
+            best = self.best_training is None or rank(row) > rank(self.best_training)
+            self.publisher.publish(self.training_episodes, row, trace, best=best)
+            if best:
                 self.best_training = row
                 roles.append("live_best")
         self.replay(row, trace, roles)
@@ -360,7 +361,8 @@ def train(run):
     reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards if custom else Rewards
     rewards = reward_type(**config["reward"])
     metadata = provenance(config, run)
-    publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"])
+    publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"],
+                              record_attempts=config.get("record_attempts", False))
     if (publisher.course_sha256 != config["course_sha256"]
             or publisher.geometry_sha256 != config["geometry_sha256"]):
         raise ValueError("frozen course differs from its launch hashes")

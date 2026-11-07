@@ -26,7 +26,7 @@ class BestRecordingTest(unittest.TestCase):
         self.publisher = BestRecording(self.run, self.course, "test-course-fingerprint")
         self.manifest = self.run / "latest-best.json"
 
-    def publish(self, n, *, terminal="fell"):
+    def publish(self, n, *, terminal="fell", best=True):
         row = {"id": f"train-{n:08}", "stream": "training", "ticks": 1, "status": "fell",
                "route_progress": 0.25, "reward": -0.175, "env_ticks": n * 8}
         spawn = self.course["spawn"]
@@ -37,7 +37,7 @@ class BestRecordingTest(unittest.TestCase):
              "heading": 0, "action": [0, 0, 0, 0]},
         ]}
 
-        self.publisher.publish(n, row, trace)
+        self.publisher.publish(n, row, trace, best=best)
 
     def check_manifest(self):
         manifest = json.loads(self.manifest.read_text())
@@ -112,3 +112,28 @@ class BestRecordingTest(unittest.TestCase):
         self.assertEqual(geometry_hash(self.course), expected)
         self.course["blocks"][0]["id"] = "minecraft:stone"
         self.assertNotEqual(geometry_hash(self.course), expected)
+
+    def test_attempt_feed_keeps_every_episode_and_only_promotes_best(self):
+        self.publisher = BestRecording(self.run, self.course, "test-course-fingerprint", record_attempts=True)
+        self.publish(1)
+        with self.assertRaisesRegex(ValueError, "expected a newer"):
+            self.publish(3, best=False)
+        self.publish(2, best=False)
+        self.publish(3, best=False)
+        head = self.run / "latest-attempt.json"
+        self.assertEqual(json.loads(head.read_bytes())["episode"], 3)
+        self.assertEqual(self.check_manifest()["episode"], 1)
+        for episode in range(1, 4):
+            row = json.loads((self.run / f"attempts/train-{episode:08}.json").read_bytes())
+            self.assertEqual(row["episode"], episode)
+            self.assertEqual(row["trace_sha256"], sha256((self.run / row["trace"]).read_bytes()).hexdigest())
+
+        def fail_sidecar(path, data, **kwargs):
+            if path.parent.name == "attempts":
+                raise OSError("cannot publish attempt metadata")
+            write_json(path, data, **kwargs)
+
+        with patch("best_recording.write_json", side_effect=fail_sidecar):
+            with self.assertRaisesRegex(OSError, "attempt metadata"):
+                self.publish(4, best=False)
+        self.assertEqual(json.loads(head.read_bytes())["episode"], 3)
