@@ -17,7 +17,7 @@ import numpy as np
 
 from horizon_parkour import ParkourBatch
 from horizon_parkour.approach import GroundedRunway
-from horizon_parkour.ppo import evaluate, evaluate_policy
+from horizon_parkour.ppo import LANDING_TASK, evaluate, evaluate_policy
 from horizon_parkour.takeoff import LAUNCH_DEPTH, in_launch_region
 
 
@@ -151,7 +151,7 @@ def main():
             raise ValueError(f"evaluation environment mismatch: {key}")
     course_id = config["training_ids"][0]
     # Export training geometry only, even for checkpoints with validation suites.
-    course_config = {**config, "validation_ids": [], "task": TRAINER["TAKEOFF_TASK"]}
+    course_config = {**config, "validation_ids": [], "task": LANDING_TASK}
     definition = TRAINER["load_courses"](course_config, TRAINER["ROOT"] / "target/release/parkour-benchmark")[course_id]
     ids = [course_id] * config["eval_episodes_per_course"]["training"]
     source = TRAINER["checkpoint"](args.run, args.step)
@@ -180,7 +180,7 @@ def main():
 
     args.output.mkdir(parents=True)
     TRAINER["write_json"](args.output / "evaluation.json", {
-        "schema": 1, "task": "parkour_landing_v1", "course": course_id, "seed": seed,
+        "schema": 1, "task": LANDING_TASK, "course": course_id, "seed": seed,
         "step": args.step, "checkpoint_sha256": TRAINER["digest"](source), "controllers": results,
     })
     with (args.output / "movement-traces.json.gz").open("xb") as stream:

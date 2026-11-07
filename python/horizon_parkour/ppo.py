@@ -14,6 +14,8 @@ from .approach import TASK, ApproachTaskBatch
 from .reward import ApproachRewardBatch
 from .takeoff import TASK as TAKEOFF_TASK, TakeoffTaskBatch
 
+LANDING_TASK = "parkour_landing_v1"
+
 
 def configure_runtime():
     torch.set_num_threads(1)
@@ -191,7 +193,7 @@ def make_batch(ids, courses, config, resources, *, track_position=False):
     definitions = [courses[course_id] for course_id in ids]
     kwargs = dict(resources=resources, action_version=config["action_version"], **config["episode"])
     scale = config.get("approach_reward_scale", 0.0)
-    task = config.get("task", "parkour_landing_v1")
+    task = config.get("task", LANDING_TASK)
     if task == TASK:
         if scale != 0 or kwargs["action_version"] != 1:
             raise ValueError("grounded approach requires v1 actions and its own reward")
@@ -200,7 +202,7 @@ def make_batch(ids, courses, config, resources, *, track_position=False):
         if scale != 0 or kwargs["action_version"] != 1:
             raise ValueError("forward takeoff requires v1 actions and its own reward")
         return TakeoffTaskBatch(definitions, **kwargs)
-    if task != "parkour_landing_v1":
+    if task != LANDING_TASK:
         raise ValueError(f"unknown PPO task: {task}")
     if scale != 0:
         return ApproachRewardBatch(definitions, scale=scale, gamma=config["ppo"]["gamma"], **kwargs)

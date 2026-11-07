@@ -16,11 +16,11 @@ import tempfile
 for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ[variable] = "1"
 
-from torch import nn
+from torch import isfinite, nn
 
-from horizon_parkour import OBSERVATION_VERSION, Resources
+from horizon_parkour import OBSERVATION_VERSION, ParkourBatch, Resources
 from horizon_parkour.approach import TASK
-from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, evaluate_policy, make_batch
+from horizon_parkour.ppo import LANDING_TASK, ParkourVecEnv, TimedPPO, configure_runtime, evaluate_policy, make_batch
 from horizon_parkour.takeoff import TASK as TAKEOFF_TASK
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,7 +97,7 @@ def load_courses(config, exporter):
     splits = {entry["case"]["id"]: entry["split"] for entry in map(json.loads, manifest.splitlines())}
     train, validation = config["training_ids"], config["validation_ids"]
     for ids, split in ((train, "training"), (validation, "validation")):
-        if split == "validation" and not ids and config.get("task") in (TASK, TAKEOFF_TASK):
+        if split == "validation" and not ids and config.get("task") in (TASK, TAKEOFF_TASK, LANDING_TASK):
             continue
         if not ids or len(set(ids)) != len(ids) or any(splits.get(course_id) != split for course_id in ids):
             raise ValueError(f"expected distinct, nonempty course IDs from the frozen {split} split")
@@ -141,6 +141,31 @@ def checkpoint(run, step):
     return path
 
 
+def landing_finetune_source(run, config, metadata):
+    prior = read_json(run / "config.json")
+    if (prior.get("task") != TAKEOFF_TASK or config.get("task") != LANDING_TASK
+            or config != {**prior, "task": LANDING_TASK}):
+        raise ValueError("landing fine-tuning must change only the task from forward takeoff to native landing")
+    original = read_json(run / "provenance.json")
+    for key in ("horizon_revision", "manifest_sha256", "observation_version", "action_version", "resource_sha256"):
+        if original[key] != metadata[key]:
+            raise ValueError(f"fine-tuning provenance mismatch: {key}")
+    if original["reward"] != TAKEOFF_TASK or original["working_tree_dirty"]:
+        raise ValueError("fine-tuning requires a takeoff checkpoint trained from a clean source tree")
+    step = prior["total_timesteps"]
+    return checkpoint(run, step), step
+
+
+def load_landing_checkpoint(source, env, step, seed):
+    if type(env.batch) is not ParkourBatch:
+        raise ValueError("landing fine-tuning requires the unwrapped native batch")
+    model = TimedPPO.load(source, env=env, device="cpu", seed=seed, force_reset=True)
+    if (model.num_timesteps != step or model.get_env() is not env
+            or model.get_vec_normalize_env() is not None or not model.policy.optimizer.state):
+        raise ValueError("landing checkpoint did not restore the expected PPO state and native environment")
+    return model
+
+
 def record(run, model, suites, config, training):
     step = model.num_timesteps
     evaluation = assess(model, suites, config)
@@ -164,18 +189,26 @@ def train(args, config, courses, resource_dir, resources):
     batch_steps = len(config["training_ids"]) * config["slots_per_course"] * config["ppo"]["n_steps"]
     target = config["total_timesteps"] if args.stop_at is None else args.stop_at
     start = args.resume_step if args.resume else 0
-    sizes = (config["total_timesteps"], config["eval_interval"], target, start)
+    limit = config["total_timesteps"]
+    metadata = source_metadata(resource_dir)
+    metadata["action_version"] = config["action_version"]
+    if args.fine_tune_from:
+        source, start = landing_finetune_source(args.fine_tune_from, config, metadata)
+        target = limit = start + limit
+        metadata["fine_tune"] = {
+            "run": str(args.fine_tune_from), "source_step": start,
+            "checkpoint_sha256": digest(source), "additional_timesteps": config["total_timesteps"],
+        }
+    sizes = (limit, config["eval_interval"], target, start)
     if (any(value % batch_steps for value in sizes) or config["eval_interval"] <= 0
-            or not 0 <= start < target <= config["total_timesteps"]):
+            or not 0 <= start < target <= limit):
         raise ValueError("budget, evaluation interval, and stop/resume steps must align to full rollouts")
     if batch_steps % config["ppo"]["batch_size"]:
         raise ValueError("the PPO minibatch size must divide the rollout size")
 
-    metadata = source_metadata(resource_dir)
     seed = (config["seed"] + start) % (2**32)
     metadata.update({
-        "action_version": config["action_version"], "segment_seed": seed,
-        "start_step": start, "stop_at": target,
+        "segment_seed": seed, "start_step": start, "stop_at": target,
     })
     if config.get("task") in (TASK, TAKEOFF_TASK):
         metadata["reward"] = config["task"]
@@ -207,7 +240,9 @@ def train(args, config, courses, resource_dir, resources):
         env = ParkourVecEnv(make_batch(ids, courses, config, resources))
         stack.callback(env.close)
         suites = evaluation_suites(stack, courses, config, resources)
-        if args.resume:
+        if args.fine_tune_from:
+            model = load_landing_checkpoint(source, env, start, seed)
+        elif args.resume:
             model = TimedPPO.load(source, env=env, device="cpu", seed=seed)
             if model.num_timesteps != start:
                 raise ValueError("checkpoint timestep does not match the requested resume step")
@@ -219,8 +254,17 @@ def train(args, config, courses, resource_dir, resources):
             )
         record(args.output, model, suites, config, None)
         while model.num_timesteps < target:
-            steps = min(config["eval_interval"], target - model.num_timesteps)
+            before = model.num_timesteps
+            steps = min(config["eval_interval"], target - before)
             training = model.learn_window(steps, env)
+            if args.fine_tune_from:
+                if (model.num_timesteps - before != steps
+                        or any(sum(counts) != steps for counts in training["action_counts"])):
+                    raise RuntimeError("landing fine-tuning applied a different number of ticks than requested")
+                if training["outcomes"].get("invalid_player_state", 0):
+                    raise RuntimeError("landing fine-tuning encountered an invalid native player state")
+                if any(not isfinite(param).all() for param in model.policy.parameters()):
+                    raise RuntimeError("landing fine-tuning produced nonfinite policy parameters")
             record(args.output, model, suites, config, training)
 
 
@@ -234,6 +278,7 @@ def main():
     training.add_argument("--stop-at", type=int)
     training.add_argument("--resume", type=Path)
     training.add_argument("--resume-step", type=int, default=0)
+    training.add_argument("--fine-tune-from", type=Path, help="initialize native landing from a final takeoff checkpoint")
     evaluation = commands.add_parser("evaluate")
     evaluation.add_argument("run", type=Path)
     evaluation.add_argument("step", type=int)
@@ -243,6 +288,8 @@ def main():
 
     if args.command == "train" and (args.resume is None) != (args.resume_step == 0):
         parser.error("--resume and a positive --resume-step must be supplied together")
+    if args.command == "train" and args.fine_tune_from and (args.resume or args.stop_at is not None):
+        parser.error("--fine-tune-from runs one new budget and cannot be combined with --resume or --stop-at")
     config_path = args.config if args.command == "train" else args.run / "config.json"
     config = read_json(config_path)
     for key in ("seed", "eval_seed"):
