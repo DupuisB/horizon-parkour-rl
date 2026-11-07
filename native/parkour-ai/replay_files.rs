@@ -59,14 +59,14 @@ impl ReplayDirectory {
         Self::open(Path::new(&path))
     }
 
-    fn open(path: &Path) -> Result<Self, String> {
+    pub fn open(path: &Path) -> Result<Self, String> {
         open(
             path,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
             Mode::empty(),
         )
         .map(Self)
-        .map_err(|error| format!("Could not open the replay directory: {error}"))
+        .map_err(|error| format!("Could not open the archive directory: {error}"))
     }
 
     pub fn list(&self) -> Result<Vec<String>, String> {
@@ -106,12 +106,29 @@ impl ReplayDirectory {
         })
     }
 
-    fn read(&self, filename: &str) -> Result<String, String> {
+    fn open_file(&self, filename: &str) -> Result<File, String> {
+        validate_path(filename)?;
         let error = |message: &dyn std::fmt::Display| format!("{filename}: {message}");
-        // Use the same directory handle and reject a symlink at open time.
+        let mut components = filename.rsplitn(2, '/');
+        let leaf = components.next().unwrap();
+        let mut directory = None;
+        if let Some(parent) = components.next() {
+            for part in parent.split('/') {
+                let base = directory.as_ref().unwrap_or(&self.0);
+                directory = Some(
+                    openat(
+                        base,
+                        part,
+                        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                        Mode::empty(),
+                    )
+                    .map_err(|e| error(&e))?,
+                );
+            }
+        }
         let fd = openat(
-            &self.0,
-            filename,
+            directory.as_ref().unwrap_or(&self.0),
+            leaf,
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
         )
@@ -124,12 +141,21 @@ impl ReplayDirectory {
         if !(1..=MAX_BYTES as i64).contains(&stat.st_size) {
             return Err(error(&"file is empty or exceeds 4 MiB"));
         }
+        Ok(file)
+    }
+
+    pub fn available(&self, filename: &str) -> bool {
+        self.open_file(filename).is_ok()
+    }
+
+    pub fn read(&self, filename: &str) -> Result<String, String> {
+        let file = self.open_file(filename)?;
         let mut data = String::new();
         file.take(MAX_BYTES + 1)
             .read_to_string(&mut data)
-            .map_err(|e| error(&e))?;
+            .map_err(|e| format!("{filename}: {e}"))?;
         if data.len() as u64 > MAX_BYTES {
-            return Err(error(&"file exceeds 4 MiB"));
+            return Err(format!("{filename}: file exceeds 4 MiB"));
         }
         Ok(data)
     }
@@ -138,28 +164,50 @@ impl ReplayDirectory {
         validate_name(name)?;
         let course = Course::from_json(&self.read(&format!("{name}.course.json"))?)
             .map_err(|error| format!("Invalid M1 course for {name}: {error}"))?;
-        let recording: Recording = serde_json::from_str(&self.read(&format!("{name}.json"))?)
+        let (replay, metadata) = parse_recording(&course, &self.read(&format!("{name}.json"))?)
             .map_err(|error| format!("Invalid M7 replay {name}: {error}"))?;
-        let replay = Replay::new(&course, recording.episode).map_err(|error| error.to_string())?;
-        match recording.action_version {
-            None | Some(1) => {}
-            Some(version @ (2 | 3)) => {
-                for frame in replay.frames() {
-                    if frame.yaw.is_none()
-                        || (version == 3 && frame.tick != 0 && frame.heading.is_none())
-                    {
-                        return Err(format!(
-                            "Replay tick {} lacks look data for action version {version}.",
-                            frame.tick
-                        ));
-                    }
+        Ok((course, replay, metadata))
+    }
+}
+
+pub fn validate_path(path: &str) -> Result<(), String> {
+    if path.len() > 512
+        || path.split('/').any(|part| {
+            !part
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+                || !part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        })
+    {
+        return Err(format!("Invalid relative archive path {path:?}."));
+    }
+    Ok(())
+}
+
+pub fn parse_recording(course: &Course, data: &str) -> Result<(Replay, Metadata), String> {
+    let recording: Recording = serde_json::from_str(data).map_err(|error| error.to_string())?;
+    let replay = Replay::new(course, recording.episode).map_err(|error| error.to_string())?;
+    match recording.action_version {
+        None | Some(1) => {}
+        Some(version @ (2 | 3)) => {
+            for frame in replay.frames() {
+                if frame.yaw.is_none()
+                    || (version == 3 && frame.tick != 0 && frame.heading.is_none())
+                {
+                    return Err(format!(
+                        "Replay tick {} lacks look data for action version {version}.",
+                        frame.tick
+                    ));
                 }
             }
-            Some(version) => return Err(format!("Unsupported replay action version {version}.")),
         }
-
-        Ok((course, replay, recording.metadata))
+        Some(version) => return Err(format!("Unsupported replay action version {version}.")),
     }
+
+    Ok((replay, recording.metadata))
 }
 
 #[cfg(test)]

@@ -44,7 +44,7 @@ case "${1:-}" in
         echo "Building Horizon $revision with the Parkour AI native mod"
         test_args=()
       else
-        test_args=(m8b_tests)
+        test_args=(m8)
       fi
       HORIZON_COMMIT="$revision" cargo "$action" --locked --profile fast \
         --manifest-path "$source/Cargo.toml" --target-dir "$target" \
@@ -70,6 +70,7 @@ case "${1:-}" in
     export PARKOUR_EXPORTER="$exporter"
     export PARKOUR_EXPORT_DIR="${PARKOUR_EXPORT_DIR:-$PWD/artifacts/courses}"
     export PARKOUR_REPLAY_DIR="${PARKOUR_REPLAY_DIR:-$PWD/artifacts/replays}"
+    export PARKOUR_EXPERIMENT_DIR="${PARKOUR_EXPERIMENT_DIR:-$PWD/artifacts}"
     mkdir -p "$game" "$PARKOUR_REPLAY_DIR"
     printf 'Launching Parkour AI client. Horizon log: %s\n' "$game/logs/latest.log"
     exec "$binary" --resources "$HORIZON_RESOURCES" --game-dir "$game" --home "$game" "$@"

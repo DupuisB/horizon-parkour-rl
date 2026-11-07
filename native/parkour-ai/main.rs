@@ -7,11 +7,15 @@ pub mod course;
 mod ghost;
 #[cfg(test)]
 mod m8b_tests;
+#[cfg(test)]
+mod m8c1_tests;
 mod parkour_ai;
 pub mod replay;
 mod replay_files;
 mod replay_geometry;
 mod replay_session;
+mod run_browser;
+mod run_index;
 
 #[global_allocator]
 static ALLOCATOR: horizon_threads::Allocator = horizon_threads::ALLOCATOR;

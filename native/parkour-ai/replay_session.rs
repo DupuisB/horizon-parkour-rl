@@ -1,8 +1,10 @@
 use crate::{
     commands::feedback,
+    course::Course,
     replay::{Frame, Replay},
     replay_files::{Metadata, ReplayDirectory},
     replay_geometry::ReplayGeometry,
+    run_browser::{Browser, Loaded, SnapshotLabel},
 };
 use horizon_client::{
     mod_api::{
@@ -14,13 +16,14 @@ use horizon_client::{
 
 pub const OVERWORLD: &str = "minecraft:overworld";
 
-const USAGES: [&str; 7] = [
+const USAGES: [&str; 8] = [
     "list",
     "load <name:word>",
     "play",
     "pause",
     "step",
     "reset",
+    "restart",
     "stop",
 ];
 
@@ -29,6 +32,7 @@ pub struct ReplaySession {
     epoch: Option<NativeWorldEpoch>,
     active: Option<Active>,
     invalidated: Option<u128>,
+    browser: Browser,
 }
 
 struct Active {
@@ -37,7 +41,12 @@ struct Active {
     level: LevelRef,
     geometry: ReplayGeometry,
     playback: Playback,
-    metadata: Metadata,
+    source: Source,
+}
+
+enum Source {
+    Standalone(Metadata),
+    Experiment(SnapshotLabel),
 }
 
 struct Playback {
@@ -63,6 +72,10 @@ impl Playback {
     fn control(&mut self, command: &str) -> Result<(), String> {
         match command {
             "play" => self.play(),
+            "restart" => {
+                self.replay.seek(0);
+                self.play();
+            }
             "pause" => self.playing = false,
             "step" => {
                 self.playing = false;
@@ -74,7 +87,7 @@ impl Playback {
             }
             _ => {
                 return Err(
-                    "Use /parkour replay list, load NAME, play, pause, step, reset or stop.".into(),
+                    "Use /parkour replay list, load NAME, play, pause, step, reset, restart or stop.".into(),
                 );
             }
         }
@@ -119,29 +132,44 @@ impl ReplaySession {
         }
     }
 
+    fn level_for(&self, host: &dyn Host, player: &NativeServerPlayer) -> Result<LevelRef, String> {
+        if player.permission < 2 || player.game_mode != 1 || player.address != "127.0.0.1" {
+            return Err(
+                "Parkour replay and runs require a local Creative player with commands enabled."
+                    .into(),
+            );
+        }
+        host.level(&player.dimension)
+            .filter(|level| self.epoch == Some(level.epoch()) && level.dimension() == OVERWORLD)
+            .ok_or("Parkour replay and runs require a local integrated Overworld.".into())
+    }
+
+    fn check_owner(&self, player: u128) -> Result<(), String> {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|active| active.owner != player)
+        {
+            return Err("The replay is controlled by the Creative player who loaded it.".into());
+        }
+        Ok(())
+    }
+
     pub fn command(
         &mut self,
         host: &dyn Host,
         player: &NativeServerPlayer,
+        group: &str,
         args: &[&str],
     ) -> Result<String, String> {
-        if player.permission < 2 || player.game_mode != 1 || player.address != "127.0.0.1" {
-            return Err(
-                "Parkour replay requires a local Creative player with commands enabled.".into(),
-            );
+        let level = self.level_for(host, player)?;
+        if group == "runs" {
+            if matches!(args, ["play", ..]) {
+                self.check_owner(player.uuid)?;
+            }
+            return self.browser.command(player.uuid, args);
         }
-        let level = host
-            .level(&player.dimension)
-            .filter(|level| self.epoch == Some(level.epoch()) && level.dimension() == OVERWORLD)
-            .ok_or("Parkour replay requires a local integrated Overworld.")?;
-
-        if self
-            .active
-            .as_ref()
-            .is_some_and(|active| active.owner != player.uuid)
-        {
-            return Err("The replay is controlled by the Creative player who loaded it.".into());
-        }
+        self.check_owner(player.uuid)?;
 
         match args {
             ["list"] => {
@@ -153,37 +181,22 @@ impl ReplaySession {
             }
             ["load", name] => {
                 let (course, replay, metadata) = ReplayDirectory::configured()?.load(name)?;
-                let height = level
-                    .height(host)
-                    .ok_or("The replay level is unavailable.")?;
-                let standing = Pose::Standing.dimensions(1.0);
-                let geometry = ReplayGeometry::new(
-                    &course,
-                    &replay,
-                    height,
-                    [f64::from(standing.width), f64::from(standing.height)],
-                )?;
-                geometry.validate(
-                    |cell| level.is_loaded(host, cell),
-                    |cell| level.block_state(host, cell),
-                )?;
-                self.active = Some(Active {
-                    name: (*name).into(),
-                    owner: player.uuid,
+                self.activate(
+                    host,
                     level,
-                    geometry,
-                    playback: Playback {
-                        replay,
-                        playing: false,
-                    },
-                    metadata,
-                });
+                    player.uuid,
+                    (course, replay),
+                    Source::Standalone(metadata),
+                    (*name).into(),
+                )?;
+                self.browser.cancel_selection();
             }
             ["stop"] => {
+                self.browser.cancel_selection();
                 self.active = None;
                 return Ok("Replay stopped and ghost cleared.".into());
             }
-            ["play"] => {
+            [command @ ("play" | "restart")] => {
                 let active = self.active.as_mut().ok_or("Load a replay first.")?;
                 if let Err(error) = active.geometry.validate(
                     |cell| level.is_loaded(host, cell),
@@ -192,7 +205,7 @@ impl ReplaySession {
                     self.active = None;
                     return Err(error);
                 }
-                active.playback.control("play")?;
+                active.playback.control(command)?;
             }
             [command] => {
                 let active = self.active.as_mut().ok_or("Load a replay first.")?;
@@ -200,22 +213,94 @@ impl ReplaySession {
             }
             _ => {
                 return Err(
-                    "Use /parkour replay list, load NAME, play, pause, step, reset or stop.".into(),
+                    "Use /parkour replay list, load NAME, play, pause, step, reset, restart or stop.".into(),
                 );
             }
         }
 
+        Ok(self.describe_pose())
+    }
+
+    fn activate(
+        &mut self,
+        host: &dyn Host,
+        level: LevelRef,
+        owner: u128,
+        (course, replay): (Course, Replay),
+        source: Source,
+        name: String,
+    ) -> Result<(), String> {
+        let height = level
+            .height(host)
+            .ok_or("The replay level is unavailable.")?;
+        let standing = Pose::Standing.dimensions(1.0);
+        let geometry = ReplayGeometry::new(
+            &course,
+            &replay,
+            height,
+            [f64::from(standing.width), f64::from(standing.height)],
+        )?;
+        geometry.validate(
+            |cell| level.is_loaded(host, cell),
+            |cell| level.block_state(host, cell),
+        )?;
+        self.active = Some(Active {
+            name,
+            owner,
+            level,
+            geometry,
+            playback: Playback {
+                replay,
+                playing: matches!(source, Source::Experiment(_)),
+            },
+            source,
+        });
+        Ok(())
+    }
+
+    fn finish_experiment(
+        &mut self,
+        host: &dyn Host,
+        owner: u128,
+        loaded: Loaded,
+    ) -> Result<String, String> {
+        let Loaded::Snapshot(selection) = loaded else {
+            return Ok(self.browser.refreshed());
+        };
+        let player = host
+            .server_players()
+            .into_iter()
+            .find(|player| player.uuid == owner)
+            .ok_or("The requesting Creative player left the world.")?;
+        let level = self.level_for(host, &player)?;
+        self.check_owner(owner)?;
+        let name = format!(
+            "{} | Step {} | {}",
+            selection.label.run, selection.label.training_ticks, selection.label.id
+        );
+        self.activate(
+            host,
+            level,
+            owner,
+            (selection.course, selection.replay),
+            Source::Experiment(selection.label),
+            name,
+        )?;
+        Ok(self.describe_pose())
+    }
+
+    fn describe_pose(&self) -> String {
         let active = self.active.as_ref().unwrap();
         let playback = &active.playback;
         let (frame, [yaw, pitch]) = playback.pose();
-        Ok(format!(
+        format!(
             "{} | {} tick {}/{} | XYZ {:?} yaw {yaw} pitch {pitch}",
             active.name,
             playback.state(),
             frame.tick,
             playback.replay.last_tick(),
             frame.position,
-        ))
+        )
     }
 
     pub fn block_changed(&mut self, cell: [i32; 3]) {
@@ -234,6 +319,10 @@ impl ReplaySession {
         }
         if let Some(owner) = self.invalidated.take() {
             host.tell(owner, feedback(Err("Replay cleared because the course geometry changed. Load it again to revalidate.".into())));
+        }
+        if let Some((owner, result)) = self.browser.finish() {
+            let result = result.and_then(|loaded| self.finish_experiment(host, owner, loaded));
+            host.tell(owner, feedback(result));
         }
         if let Some(active) = &self.active
             && let Err(error) = active
@@ -266,6 +355,24 @@ impl ReplaySession {
         let active = self.active.as_ref()?;
         let playback = &active.playback;
         let frame = playback.replay.current();
+        if let Source::Experiment(label) = &active.source {
+            return Some([
+                format!(
+                    "{} | Step {} | {:?}",
+                    label.run, label.training_ticks, label.outcome
+                ),
+                format!(
+                    "{} | {} tick {}/{}",
+                    label.id,
+                    playback.state(),
+                    frame.tick,
+                    playback.replay.last_tick()
+                ),
+            ]);
+        }
+        let Source::Standalone(metadata) = &active.source else {
+            unreachable!()
+        };
         Some([
             format!(
                 "Replay {} | {} {}/{} | Native {:?}",
@@ -277,7 +384,7 @@ impl ReplaySession {
             ),
             format!(
                 "{} | Ground {} | Velocity {}",
-                active.metadata.label(),
+                metadata.label(),
                 frame
                     .grounded
                     .map_or("unavailable", |grounded| if grounded {
@@ -329,6 +436,11 @@ mod m8b_tests {
         assert_eq!(playback.pose(), spawn);
         playback.advance();
         assert_eq!(playback.pose(), airborne);
+        playback.control("restart").unwrap();
+        assert_eq!(playback.pose(), spawn);
+        assert!(playback.playing);
+        playback.advance();
+        assert_eq!(playback.pose(), airborne);
         playback.advance();
         assert_eq!(playback.pose(), landed);
         playback.control("reset").unwrap();
@@ -350,7 +462,7 @@ mod m8b_tests {
                     replay,
                     playing: true,
                 },
-                metadata: Metadata::default(),
+                source: Source::Standalone(Metadata::default()),
             }),
             ..ReplaySession::default()
         };

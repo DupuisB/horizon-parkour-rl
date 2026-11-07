@@ -2,6 +2,7 @@ use crate::{
     commands::{Authoring, feedback},
     ghost::Ghost,
     replay_session::{OVERWORLD, ReplaySession},
+    run_browser::Browser,
 };
 use horizon_client::mod_api::{
     BlockChangedEvent, ClientTickPostEvent, Corner, Flow, Hooks, Host, HudEvent, LevelHost,
@@ -30,18 +31,28 @@ impl Hooks for ParkourAi {
     fn register_commands(&self, _: &mut dyn Host, event: &mut RegisterCommandsEvent<'_>) {
         Authoring::register(event);
         ReplaySession::register(event);
+        Browser::register(event);
     }
 
     fn perform_command(&self, host: &mut dyn Host, event: &mut PerformCommandEvent<'_>) -> Flow {
         let mut words = event.command.split_ascii_whitespace();
-        if words.next() == Some("parkour") && words.next() == Some("replay") {
+        if words.next() == Some("parkour")
+            && let Some(group @ ("replay" | "runs")) = words.next()
+        {
             let args = words.collect::<Vec<_>>();
             let result = self
                 .replay
                 .lock()
                 .unwrap()
-                .command(host, event.player, &args);
-            host.feedback(feedback(result));
+                .command(host, event.player, group, &args);
+            match result {
+                Ok(message) => {
+                    for line in message.lines() {
+                        host.feedback(feedback(Ok(line.into())));
+                    }
+                }
+                Err(error) => host.feedback(feedback(Err(error))),
+            }
             return Flow::Cancel;
         }
         self.authoring.lock().unwrap().command(host, event)

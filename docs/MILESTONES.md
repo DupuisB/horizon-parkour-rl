@@ -380,3 +380,9 @@ with pause, step, reset, restart and a compact HUD. A successful and
 failed PPO attempt were observed in the graphical client. The user
 accepted the reported evidence at `b35d720eaf9b8f0d318032667abcd2cee47c8cd5`.
 [Workflow and verification](M8B_NATIVE_REPLAY.md).
+
+## M8c1 — Training history and saved snapshots in Horizon Creative
+
+Index durable training summaries and saved evaluation traces offline.
+Browse experiments and select recordings inside the native mod. Reuse
+M8b's live geometry validation and recorded-pose playback.
