@@ -1,5 +1,9 @@
 # M8a — Course authoring in Horizon Creative
 
+The user accepted M8a against `bdf3badff8c668f5c04b6d618d0760e25666a019`
+based on the verification below. The recorded coverage and limitations
+apply to that revision.
+
 Build and launch from the repository root with Rust 1.99.1 and a full
 prepared Minecraft 26.3 resource bundle. The development build stages
 Horizon at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. The launch script
@@ -217,5 +221,3 @@ test now isolates missing support. The first graphical harness queried
 the wrong JSON field for the crosshair hit, which was corrected before
 the successful runs. The software adapter warning was expected on
 Lavapipe.
-
-M8a is ready for user review.

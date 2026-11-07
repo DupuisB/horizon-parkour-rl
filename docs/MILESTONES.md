@@ -368,5 +368,6 @@ at `18a00f51ac24c8a5c11e4a8fe20df9b633845e40`.
 Select a bounded region, record a spawn pose and mark one landing block
 using integrated-server commands. Export the live stone and cobblestone
 geometry through the M1 writer and replay it through headless Horizon.
-The graphical and headless round trip is verified. M8a awaits user review.
+The user accepted M8a at `bdf3badff8c668f5c04b6d618d0760e25666a019`
+based on the verified graphical and headless round trip.
 [Workflow and verification](M8A_COURSE_AUTHORING.md).
