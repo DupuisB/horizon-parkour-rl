@@ -285,4 +285,4 @@ results use one fixed random stream. The early hop remains, and the
 experiment does not establish continuous grounded running, other-seed
 performance, generalization or cross-host training reproducibility.
 The held-out split received no policy training, tuning or evaluation.
-M6a6 is ready for user review.
+The user accepted M6a6 based on this evidence. [Acceptance record](MILESTONES.md#m6a6--full-parkour-landing-through-ppo-fine-tuning).

@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is in progress. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -178,8 +178,30 @@ the frozen evaluation split untouched.
 The frozen policy landed 0/64 greedy and 60/64 sampled episodes. After
 fine-tuning, the final policy landed 64/64 in each mode, retained 128/128
 valid takeoffs, and still hopped at tick 3. Native verification and
-independent evaluation replay passed. M6a6 awaits user acceptance.
+independent evaluation replay passed. The user accepted M6a6 based on
+the evidence at `05d08b5285fe209e50b31c0e1fa0d4726790abe3`. The fine-tuning
+implementation and run provenance are at
+`c7b2d44621372ae017fcbff31ef5fc9dc0e94730`.
+
+Setup, the locked release builds, both Rust verification modes, Python and
+PPO verification, the focused landing tests, archive checksums and the
+reference movement smoke test passed. Independent checkpoint assessments
+reproduced the archived metrics and movement traces. The evidence covers
+one training course, one training seed and repeated deterministic initial
+conditions, with no unseen-course evaluation. The tick-3 hop and the
+unresolved vanilla local-player wall-contact and sprint parity issues
+remain limitations.
 [Results, artifacts and reproduction](M6A6_LANDING.md).
+
+### M6b1 — Evaluate parkour policy generalization
+
+Compare the frozen M6a5 and M6a6 checkpoints using native Horizon landing
+on all 20 frozen validation courses under matched greedy and sampled
+evaluation. Measure the frozen M6a6 policy on a small set of grounded
+spawn perturbations of its original training course. Use movement traces
+and stored validation witnesses to distinguish launch, flight, landing
+and control-interface limitations. Keep the final evaluation split
+reserved. This milestone runs inference only.
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
