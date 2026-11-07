@@ -1,0 +1,304 @@
+{
+  "checkpoint_sha256": "8fdb5360e85045dcba3a39931d52813f4d4f52132811a29ebf1da974551f0a3b",
+  "controllers": {
+    "greedy": {
+      "early_hop_episode_rate": 1.0,
+      "early_hop_tick_counts": {
+        "15": 64,
+        "28": 64,
+        "3": 64,
+        "40": 64
+      },
+      "fall_rate": 0.0,
+      "first_flight_actions": {
+        "component_counts": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "joint_counts": {},
+        "ticks": 0
+      },
+      "first_flight_mean_forward_velocity": null,
+      "gap_clearance_rate": 0.0,
+      "launch_region_rate": 0.0,
+      "mean_final_position": [
+        1.0168546025808065,
+        64.41999998688698,
+        0.9932685326756627
+      ],
+      "mean_first_flight_contact_position": null,
+      "mean_native_landing_position": null,
+      "mean_valid_takeoff": {
+        "distance_to_edge": null,
+        "forward_velocity": null,
+        "position": null,
+        "tick": null
+      },
+      "metrics": {
+        "action_counts": [
+          [
+            1536,
+            768,
+            256
+          ],
+          [
+            256,
+            1280,
+            1024
+          ],
+          [
+            256,
+            2304
+          ],
+          [
+            2304,
+            256
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 40.0,
+        "mean_return": 0.0,
+        "outcomes": {
+          "truncated": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                1536,
+                768,
+                256
+              ],
+              [
+                256,
+                1280,
+                1024
+              ],
+              [
+                256,
+                2304
+              ],
+              [
+                2304,
+                256
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 64
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "5abd7ab6d247d5d8962178132989a80391da22d13d26361cb717f4b28b8e0704"
+      },
+      "post_takeoff_actions": {
+        "component_counts": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "joint_counts": {},
+        "ticks": 0
+      },
+      "timeout_rate": 1.0,
+      "valid_takeoff_rate": 0.0,
+      "valid_takeoff_tick_counts": {}
+    },
+    "sampled": {
+      "early_hop_episode_rate": 1.0,
+      "early_hop_tick_counts": {
+        "10": 1,
+        "15": 11,
+        "16": 17,
+        "17": 17,
+        "18": 9,
+        "19": 8,
+        "22": 2,
+        "27": 6,
+        "28": 8,
+        "29": 19,
+        "3": 33,
+        "30": 10,
+        "31": 10,
+        "32": 5,
+        "33": 2,
+        "34": 2,
+        "35": 2,
+        "39": 2,
+        "4": 14,
+        "40": 6,
+        "5": 13,
+        "6": 3
+      },
+      "fall_rate": 0.0,
+      "first_flight_actions": {
+        "component_counts": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "joint_counts": {},
+        "ticks": 0
+      },
+      "first_flight_mean_forward_velocity": null,
+      "gap_clearance_rate": 0.0,
+      "launch_region_rate": 0.03125,
+      "mean_final_position": [
+        0.9581386053427486,
+        64.32940356981601,
+        0.9727138916684872
+      ],
+      "mean_first_flight_contact_position": null,
+      "mean_native_landing_position": null,
+      "mean_valid_takeoff": {
+        "distance_to_edge": null,
+        "forward_velocity": null,
+        "position": null,
+        "tick": null
+      },
+      "metrics": {
+        "action_counts": [
+          [
+            1269,
+            818,
+            473
+          ],
+          [
+            778,
+            954,
+            828
+          ],
+          [
+            1093,
+            1467
+          ],
+          [
+            1374,
+            1186
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 40.0,
+        "mean_return": 0.0,
+        "outcomes": {
+          "truncated": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                1269,
+                818,
+                473
+              ],
+              [
+                778,
+                954,
+                828
+              ],
+              [
+                1093,
+                1467
+              ],
+              [
+                1374,
+                1186
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 64
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "a41b1f0b537bf3b3735ad5d95c60fd5150e249c433fe5af9c7309d0035e1bf63"
+      },
+      "post_takeoff_actions": {
+        "component_counts": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "joint_counts": {},
+        "ticks": 0
+      },
+      "timeout_rate": 1.0,
+      "valid_takeoff_rate": 0.0,
+      "valid_takeoff_tick_counts": {}
+    }
+  },
+  "course": "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5",
+  "schema": 1,
+  "seed": 20261107,
+  "step": 131072,
+  "task": "parkour_landing_v1"
+}
