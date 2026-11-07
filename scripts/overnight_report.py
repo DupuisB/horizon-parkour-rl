@@ -3,24 +3,28 @@
 import fcntl
 from html import escape
 import json
+import os
 from pathlib import Path
 import shlex
 import tempfile
 
 
-def write_text(path, contents):
+def write_text(path, contents, *, replace=True):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
         temp = Path(file.name)
         try:
             file.write(contents)
             file.close()
-            temp.replace(path)
+            if replace:
+                temp.replace(path)
+            else:
+                os.link(temp, path)
         finally:
             temp.unlink(missing_ok=True)
 
 
-def write_json(path, data, *, pretty=True):
-    write_text(path, json.dumps(data, indent=2 if pretty else None, allow_nan=False) + "\n")
+def write_json(path, data, *, pretty=True, replace=True):
+    write_text(path, json.dumps(data, indent=2 if pretty else None, allow_nan=False) + "\n", replace=replace)
 
 
 def read_json(path):
@@ -111,10 +115,15 @@ def report_contents(run, root):
     config = read_json(run / "config.json")
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
+    custom = config.get("reward_version") == "m1_goal_distance_v1"
+    if custom:
+        platforms = ()
     title = "Ceiling two-jump PPO run" if ceiling else "Six-jump PPO run"
+    if custom:
+        title = f"{escape(config['course_id'])} PPO run"
 
     def label(index):
-        return "Start" if not index else platforms[index - 1]
+        return ("—" if custom else "Start") if not index else platforms[index - 1]
 
     updates = list(read_rows(run / "training-updates.jsonl"))
     evaluations = list(read_rows(run / "evaluations.jsonl"))
@@ -208,7 +217,7 @@ def report_contents(run, root):
         ("Completed training episodes", f"{counts['training']:,}"),
         ("Highest platform reached", label(highest_reached)),
         ("Highest platform landed on", label(highest_landed)),
-        ("Maximum route progress", percent(progress)),
+        ("Maximum goal progress" if custom else "Maximum route progress", percent(progress)),
         ("Training finishes", outcomes["training"]),
         ("Evaluation finishes (all checkpoints)", outcomes["evaluation"]),
         ("Final fixed-seed sampled success", percent(final_eval["summary"]["sampled"]["success_rate"])
@@ -257,7 +266,7 @@ def report_contents(run, root):
     ])
     sources = ["config.json", "provenance.json", "train.log", "state.json", "training-episodes.jsonl",
                "training-updates.jsonl", "evaluation-episodes.jsonl", "evaluations.jsonl",
-               "checkpoints.jsonl", "replays.jsonl", "course.json"]
+               "checkpoints.jsonl", "replays.jsonl", "course.json", "latest-best.json"]
     links = " · ".join(f'<a href="{name}">{name}</a>' for name in sources if (run / name).exists())
     return f"""<!doctype html>
 <html lang="en">

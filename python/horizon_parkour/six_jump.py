@@ -155,12 +155,11 @@ def rank(episode):
             -episode["closest_to_next"], -episode["ticks"] if success else 0)
 
 
-class SixJumpBatch(ParkourBatch):
-    """Synchronous slots running the same complete course from the original spawn."""
+class RecordedBatch(ParkourBatch):
+    """Native batches with per-slot scoring and complete M7 episode capture."""
 
-    def __init__(self, definition, slots, *, rewards, record=False, course_id="six-jump", **kwargs):
+    def __init__(self, definition, slots, *, rewards, record, course_id, **kwargs):
         self.course_id = course_id
-        self.route = validate_course(definition, course_id)
         super().__init__([definition] * slots, action_version=ACTION_VERSION,
                          track_position=True, track_movement=True, **kwargs)
         self.single_observation_space = gym.spaces.Box(
@@ -169,12 +168,10 @@ class SixJumpBatch(ParkourBatch):
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
         self.rewards = rewards
         self.record = record
-        self.attempts = [Attempt(rewards, self.route) for _ in range(slots)]
+        self.attempts = [self._attempt() for _ in range(slots)]
 
-    def _observe_route(self, obs, info):
-        targets = [min(attempt.anchor + 1, self.route.finish) for attempt in self.attempts]
-        offsets = np.clip((self.route.centers[targets] - info["position"]) / 8, -1, 1)
-        # As with the native batch, rows that have yet to reset start at zero.
+    def _with_target(self, obs, info, targets):
+        offsets = np.clip((targets - info["position"]) / 8, -1, 1)
         offsets = np.nan_to_num(offsets, nan=0.0).astype(np.float32)
         return np.concatenate((obs, offsets), axis=1)
 
@@ -197,7 +194,7 @@ class SixJumpBatch(ParkourBatch):
         mask = self._mask(mask)
         obs, info = super().reset(seed=seed, mask=mask)
         for slot in np.flatnonzero(mask):
-            self.attempts[slot] = Attempt(self.rewards, self.route)
+            self.attempts[slot] = self._attempt()
             if self.record:
                 self.attempts[slot].frames.append(self._frame(slot, obs, info))
         return self._observe_route(obs, info), info
@@ -210,7 +207,7 @@ class SixJumpBatch(ParkourBatch):
             attempt = self.attempts[slot]
             status = str(info["status"][slot])
             tick = int(info["tick"][slot])
-            parts = attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
+            parts = self._score(attempt, tick, info, obs, slot, status)
             components[slot] = parts
             rewards[slot] = sum(parts.values())
             if self.record:
@@ -220,3 +217,22 @@ class SixJumpBatch(ParkourBatch):
         info["reward_components"] = components
         info["finished"] = finished
         return self._observe_route(obs, info), rewards, terminated, truncated, info
+
+
+class SixJumpBatch(RecordedBatch):
+    """Synchronous slots running the same complete course from the original spawn."""
+
+    def __init__(self, definition, slots, *, rewards, record=False, course_id="six-jump", **kwargs):
+        self.route = validate_course(definition, course_id)
+        self.platform_count = self.route.finish
+        super().__init__(definition, slots, rewards=rewards, record=record, course_id=course_id, **kwargs)
+
+    def _attempt(self):
+        return Attempt(self.rewards, self.route)
+
+    def _score(self, attempt, tick, info, obs, slot, status):
+        return attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
+
+    def _observe_route(self, obs, info):
+        targets = [min(attempt.anchor + 1, self.route.finish) for attempt in self.attempts]
+        return self._with_target(obs, info, self.route.centers[targets])

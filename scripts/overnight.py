@@ -4,6 +4,7 @@
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
+from math import floor, prod
 import fcntl
 import json
 import os
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import traceback
 
+from best_recording import geometry_hash
 from overnight_report import read_json, read_rows, run_status, write_json, write_report
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +24,59 @@ DEFAULT_ROOT = ROOT / "artifacts/six-jump"
 COURSES = ("six-jump", "ceiling-two-jump")
 DEFAULT_RESOURCES = ROOT / ".local/m7a-graphics"
 VIEWER = ROOT / "target/release/replay-viewer"
+MAX_COURSE_BYTES = 4 * 1024 * 1024
+
+
+def read_course_file(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as file:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_COURSE_BYTES:
+            raise ValueError(f"expected a regular M1 course file of at most 4 MiB: {path}")
+        definition = file.read(MAX_COURSE_BYTES + 1)
+    if len(definition) > MAX_COURSE_BYTES:
+        raise ValueError(f"M1 course exceeds 4 MiB: {path}")
+    return definition
+
+
+def custom_config(args, definition, resources, expected_id):
+    from horizon_parkour import ParkourBatch
+    from horizon_parkour.custom_course import GoalRewards, REWARD_VERSION
+
+    course = json.loads(definition)
+    if not isinstance(course, dict):
+        raise ValueError("expected an M1 course object")
+    if expected_id is not None and course.get("id") != expected_id:
+        raise ValueError(f"export ID must match the selected course name {expected_id!r}")
+    rewards = GoalRewards(**{key: getattr(args, f"{key}_reward")
+                             for key in ("finish", "progress", "fell", "timeout")})
+    if args.landing_reward != 1.0:
+        raise ValueError("custom courses use only finish, progress, fall and timeout rewards")
+    if args.episode_ticks > 1200:
+        raise ValueError("custom episode ticks must be within 1..1200")
+    blocks = course.get("blocks")
+    if not isinstance(blocks, list) or not 1 <= len(blocks) <= 8192:
+        raise ValueError("custom courses require between 1 and 8192 blocks")
+    try:
+        axes = [[block["position"][axis] for block in blocks] for axis in "xyz"]
+    except (KeyError, TypeError):
+        raise ValueError("expected integer M1 block coordinates") from None
+    if not all(type(value) is int for axis in axes for value in axis):
+        raise ValueError("expected integer M1 block coordinates")
+    sides = [max(axis) - min(axis) + 1 for axis in axes]
+    if max(sides) > 64 or prod(sides) > 16384:
+        raise ValueError("custom course block box exceeds 64 blocks per axis or 16384 cells")
+    # Native M1 parsing, block registry and spawn-hitbox checks run before detaching.
+    try:
+        batch = ParkourBatch([definition.decode("utf-8")], resources=resources)
+    except (ValueError, RuntimeError) as error:
+        raise ValueError(f"cannot train on the selected M1 course: {error}") from error
+    batch.close()
+    lowest = min(floor(course["spawn"]["position"][1]), min(axes[1]))
+    return {
+        "course_id": course["id"], "reward_version": REWARD_VERSION, "reward": vars(rewards),
+        "episode": {"max_ticks": args.episode_ticks, "fall_below_y": float(lowest - 4)},
+    }
 
 
 def positive(text):
@@ -46,7 +101,7 @@ def config_for(args):
     if rollout_ticks % batch_size:
         raise ValueError("envs × rollout must be divisible by the minibatch size (up to 256)")
     return {
-        "schema": 1, "course_id": args.course,
+        "schema": 1, "course_id": args.course or "six-jump",
         "seed": args.seed, "envs": args.envs,
         "episode": {"max_ticks": 200, "fall_below_y": 60.0},
         "ppo": {
@@ -69,7 +124,7 @@ def find_run(path, root):
     return path.resolve()
 
 
-def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha256=None):
+def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha256=None, expected_course_id=None):
     if parent:
         status = run_status(parent)
         if status["active"]:
@@ -83,18 +138,27 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         course = parent / "course.json"
     else:
         config = config_for(args)
-        course = ROOT / "fixtures/courses" / f"{args.course}.json"
+        course = args.course_file or ROOT / "fixtures/courses" / f"{config['course_id']}.json"
         source = None
 
-    definition = course.read_bytes()
-    if course_sha256 is not None and sha256(definition).hexdigest() != course_sha256:
-        raise ValueError(f"course differs from the verified preset: {course}")
+    definition = read_course_file(course)
+    fingerprint = sha256(definition).hexdigest()
+    if course_sha256 is not None and fingerprint != course_sha256:
+        raise ValueError(f"course changed after verification: {course}")
     config.update(seconds=args.seconds, steps=args.steps, resume=source)
     resource_dir = Path(os.environ.get("HORIZON_RESOURCES") or
                         config.get("resources", DEFAULT_RESOURCES)).resolve()
     if not (resource_dir / "horizon-resources.json").is_file():
         raise ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")
     config["resources"] = str(resource_dir)
+    if not parent and args.course_file:
+        from horizon_parkour import Resources
+        config.update(custom_config(args, definition, Resources(resource_dir), expected_course_id))
+    geometry = geometry_hash(json.loads(definition))
+    if parent and (config.get("course_sha256", fingerprint) != fingerprint
+                   or config.get("geometry_sha256", geometry) != geometry):
+        raise ValueError("source course differs from its frozen hashes")
+    config.update(course_sha256=fingerprint, geometry_sha256=geometry)
     if args.steps is not None and args.steps < config["envs"]:
         raise ValueError("the step limit must allow at least one synchronous tick")
     args.root.mkdir(parents=True, exist_ok=True)
@@ -194,7 +258,10 @@ def parser_for_commands():
     sub = parser.add_subparsers(dest="command", required=True)
     start = sub.add_parser("start", help="start a randomly initialized policy")
     budget_flags(start)
-    start.add_argument("--course", choices=COURSES, default="six-jump")
+    course = start.add_mutually_exclusive_group()
+    course.add_argument("--course", choices=COURSES, help="named fixture (default six-jump)")
+    course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
+    start.add_argument("--episode-ticks", type=positive, default=600, help="custom course timeout")
     start.add_argument("--envs", type=positive, default=8)
     start.add_argument("--rollout", type=positive, default=256)
     start.add_argument("--seed", type=int, default=20261107)
@@ -251,7 +318,7 @@ def main():
                 return open_report(write_report(run, ROOT))
             case "watch":
                 return watch(args, run)
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"overnight: {error}", file=sys.stderr)
         return 1
     return 0

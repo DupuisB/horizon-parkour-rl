@@ -5,6 +5,7 @@ import fcntl
 from heapq import nlargest
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sys
@@ -18,6 +19,7 @@ PRESETS = ROOT / "native/parkour-ai/training-presets.json"
 RUNS = ROOT / "artifacts/horizon-training"
 CONTROL = ROOT / ".local/m8c2-training"
 RUN_NAME = re.compile(r"run-\d{8}T\d{6}\.\d{6}Z-[a-z0-9_]+")
+COURSE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 RECENT_RUNS = 8
 TAIL_BYTES = 64 * 1024
 
@@ -89,12 +91,28 @@ class Controller:
             "--seconds", str(preset["seconds"]), "--steps", str(preset["steps"]),
             "--eval-every", str(preset["eval_every"]), "--eval-samples", str(preset["eval_samples"]),
         ])
+        return self.launch(args, expected_hash)
+
+    def start_custom(self, name, expected_hash):
+        if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
+            raise ValueError("Invalid exported course name or fingerprint.")
+        directory = os.environ.get("PARKOUR_EXPORT_DIR")
+        if not directory:
+            raise ValueError("PARKOUR_EXPORT_DIR is unavailable.")
+        args = parser_for_commands().parse_args([
+            "start", "--root", str(self.root), "--course-file", str(Path(directory) / f"{name}.json"),
+            "--seconds", "600", "--steps", "1048576", "--eval-samples", "3",
+        ])
+        return self.launch(args, expected_hash, name)
+
+    def launch(self, args, expected_hash, expected_course_id=None):
         with self.transaction(), (self.control / "active.lock").open("ab") as active:
             try:
                 fcntl.flock(active, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("A Horizon training worker is already active. Check /parkour train status.") from None
             run = launch(args, lifetime_lock=active, course_sha256=expected_hash,
+                         expected_course_id=expected_course_id,
                          on_create=lambda run: write_json(self.control / "latest.json", run.name))
         return f"Training started: {experiment_id(run)}. Use /parkour train status."
 
@@ -154,6 +172,8 @@ def main(words):
         match words:
             case ["start", preset, sha256]:
                 result = controller.start(preset, sha256)
+            case ["start-custom", name, sha256]:
+                result = controller.start_custom(name, sha256)
             case ["stop"]:
                 result = controller.stop()
             case ["status"]:
@@ -169,7 +189,7 @@ def main(words):
             raise ValueError("Training response exceeds 4 MiB.")
         print(output)
         return 0
-    except (KeyError, OSError, TypeError, ValueError) as error:
+    except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
         print(f"Training: {error}", file=sys.stderr)
         return 1
 

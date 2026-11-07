@@ -116,6 +116,22 @@ if (run / "stop.requested").exists():
                 self.controller.start(name, digest)
         self.assertFalse(self.root.exists())
 
+    def test_custom_start_rejects_unsafe_paths_links_and_changed_bytes(self):
+        (self.base / "safe.json").write_text("{}")
+        (self.base / "link.json").symlink_to(self.base / "safe.json")
+        (self.base / "hard.json").hardlink_to(self.base / "safe.json")
+        with patch.dict(os.environ, PARKOUR_EXPORT_DIR=str(self.base)):
+            with self.assertRaisesRegex(ValueError, "Invalid exported"):
+                self.controller.start_custom("../safe", self.hash)
+            with self.assertRaises(OSError):
+                self.controller.start_custom("link", self.hash)
+            with self.assertRaisesRegex(ValueError, "regular M1 course"):
+                self.controller.start_custom("hard", self.hash)
+            (self.base / "hard.json").unlink()
+            with self.assertRaisesRegex(ValueError, "changed after verification"):
+                self.controller.start_custom("safe", self.hash)
+        self.assertFalse(self.root.exists())
+
     def test_reward_respects_heartbeat_and_ignores_partial_tail(self):
         path = self.base / "training-updates.jsonl"
         rows = [{"mean_reward": 2.0, "seconds": 2, "env_ticks": 8},

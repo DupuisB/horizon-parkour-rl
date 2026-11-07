@@ -16,16 +16,22 @@ from stable_baselines3.common.logger import configure
 import torch
 
 from horizon_parkour import Resources, _native
+from horizon_parkour.custom_course import (
+    GoalBatch, GoalRewards, OBSERVATION_VERSION as GOAL_OBSERVATION_VERSION,
+    REWARD_VERSION as GOAL_REWARD_VERSION,
+)
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
+from best_recording import BestRecording
 from overnight_report import read_json, write_json
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
 SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
                 "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
-                "python/horizon_parkour/six_jump.py")
+                "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
+                "scripts/best_recording.py")
 RESOURCE_FILES = ("horizon-resources.json", "attributes.json", "movement-properties.nbt",
                   "gameplay-facts.json", "cached-collision.nbt", "block-tags.json")
 
@@ -47,8 +53,11 @@ def provenance(config, run):
         "source_sha256": {name: digest(name) for name in SOURCE_FILES},
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
-        "action_version": ACTION_VERSION, "observation_version": OBSERVATION_VERSION,
-        "reward_version": REWARD_VERSION, "python": platform.python_version(),
+        "geometry_sha256": config["geometry_sha256"],
+        "action_version": ACTION_VERSION,
+        "observation_version": GOAL_OBSERVATION_VERSION if config.get("reward_version") == GOAL_REWARD_VERSION
+        else OBSERVATION_VERSION,
+        "reward_version": config.get("reward_version", REWARD_VERSION), "python": platform.python_version(),
         "platform": platform.platform(),
         "rust": subprocess.check_output(["rustc", "--version"], text=True).strip(),
         "packages": {name: version(name) for name in ("horizon-parkour", "numpy", "gymnasium",
@@ -82,7 +91,7 @@ def statistics(episodes, platform_count=FINISH):
 
 
 class History:
-    def __init__(self, run, stack, start):
+    def __init__(self, run, stack, start, publisher):
         self.run = run
         self.start = start
         self.ticks = 0
@@ -91,6 +100,9 @@ class History:
         self.training_successes = 0
         self.eval_successes = 0
         self.best = None
+        self.best_training = None
+        self.best_training_reward = None
+        self.publisher = publisher
         self.highest_reached = self.highest_landed = 0
         self.max_progress = 0.0
         self.best_complete = None
@@ -117,6 +129,8 @@ class History:
             "status": status, "ticks": self.ticks, "trained_ticks": self.trained_ticks,
             "seconds": self.heartbeat, "training_episodes": self.training_episodes,
             "training_successes": self.training_successes, "eval_successes": self.eval_successes,
+            "best_training_reward": self.best_training_reward,
+            "best_training_progress": self.best_training["route_progress"] if self.best_training else None,
             "highest_reached": self.highest_reached, "highest_landed": self.highest_landed,
             "max_progress": self.max_progress,
             "best_replay": self.best["id"] if self.best else None,
@@ -167,6 +181,13 @@ class History:
                 roles.append("best_complete")
         trace = {"course": course, "action_version": ACTION_VERSION, "frames": frames}
         self.log(f"{stream}-episodes", **row)
+        if stream == "training":
+            if self.best_training_reward is None or row["reward"] > self.best_training_reward:
+                self.best_training_reward = row["reward"]
+            if self.best_training is None or rank(row) > rank(self.best_training):
+                self.publisher.publish(self.training_episodes, row, trace)
+                self.best_training = row
+                roles.append("live_best")
         self.replay(row, trace, roles)
         return row, trace
 
@@ -236,7 +257,7 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
                     history.eval_successes += int(row["status"] == "success")
                     rows.append(row)
                 active &= ~(term | trunc)
-            episodes[mode] = statistics(rows, batch.route.finish)
+            episodes[mode] = statistics(rows, batch.platform_count)
 
     roles = ["evaluation"]
     if initial:
@@ -259,8 +280,9 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
         history.replay(row, trace, ["best_policy"])
     history.latest_evaluation = entry
     history.log("evaluations", **entry)
-    print(f"Evaluated {history.trained_ticks} optimized ticks. "
-          f"Best landing {row['highest_landed']}/{batch.route.finish}. "
+    progress = (f"Best landing {row['highest_landed']}/{batch.platform_count}."
+                if batch.platform_count else f"Best goal progress {row['route_progress']:.1%}.")
+    print(f"Evaluated {history.trained_ticks} optimized ticks. {progress} "
           f"Sampled success {episodes['sampled']['success_rate']:.1%}.", flush=True)
     return row, trace
 
@@ -317,18 +339,29 @@ def train(run):
     config = read_json(run / "config.json")
     configure_runtime()
     definition = (run / "course.json").read_text()
-    rewards = Rewards(**config["reward"])
+    reward_version = config.get("reward_version", REWARD_VERSION)
+    if reward_version not in {REWARD_VERSION, GOAL_REWARD_VERSION}:
+        raise ValueError(f"unsupported reward version {reward_version}")
+    custom = reward_version == GOAL_REWARD_VERSION
+    batch_type = GoalBatch if custom else SixJumpBatch
+    rewards = (GoalRewards if custom else Rewards)(**config["reward"])
     metadata = provenance(config, run)
+    publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"])
+    if (publisher.course_sha256 != config["course_sha256"]
+            or publisher.geometry_sha256 != config["geometry_sha256"]):
+        raise ValueError("frozen course differs from its launch hashes")
     write_json(run / "provenance.json", metadata)
     with ExitStack() as stack:
-        history = History(run, stack, start)
+        history = History(run, stack, start, publisher)
         history.state("starting")
         resources = Resources(config["resources"])
         settings = config["evaluation"]
-        kwargs = dict(resources=resources, rewards=rewards, record=True, course_id=config.get("course_id", "six-jump"), **config["episode"])
-        env = TrainingEnv(SixJumpBatch(definition, config["envs"], **kwargs), history, config["seed"])
+        kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
+        if not custom:
+            kwargs["course_id"] = config.get("course_id", "six-jump")
+        env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
-        evaluation = SixJumpBatch(definition, settings["sampled_episodes"], **kwargs)
+        evaluation = batch_type(definition, settings["sampled_episodes"], **kwargs)
         stack.callback(evaluation.close)
         model = restore(config, env, metadata)
         model.set_logger(configure(folder=str(run), format_strings=[]))
@@ -350,7 +383,7 @@ def train(run):
                 "policy_gradient_loss", "value_loss", "entropy_loss", "approx_kl",
             )):
                 raise RuntimeError("PPO produced missing or non-finite losses")
-            history.log("training-updates", **statistics(env.episodes, env.batch.route.finish), seconds=history.seconds,
+            history.log("training-updates", **statistics(env.episodes, env.batch.platform_count), seconds=history.seconds,
                         env_ticks=history.ticks, trained_ticks=history.trained_ticks,
                         total_episodes=history.training_episodes, optimized=optimized,
                         ticks_per_second=metrics["training_ticks_per_second"],
