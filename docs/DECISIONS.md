@@ -183,3 +183,16 @@ stable without changing Horizon or the native batch API. Training windows
 count actual steps and completions and preserve the active episodes and
 cumulative scheduling counters.
 [Selection and verification plan](../experiments/m6b4-plan/README.md).
+
+## M7b keep camera and diagnostics separate from replay state
+
+Use Horizon gizmos for the path and markers and the shared HUD atlas for
+the player skin and diagnostic text. Build the path from adjacent
+recorded feet positions and mark each native jump event at the preceding
+recorded feet position. This matches the headless takeoff summaries.
+Draw the path and markers over terrain so the final position stays
+visible during a fall. The goal outline uses the M1 block bounds with a
+small vertical display offset. Camera settings and the overlay toggle
+live beside the replay cursor. The renderer reads the selected sample
+and each arrow press or playback advance changes only the cursor.
+[Viewer design and verification](M7B_REPLAY_DEBUGGING.md).

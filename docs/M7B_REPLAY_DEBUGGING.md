@@ -85,6 +85,7 @@ maturin develop --release --locked
 ./scripts/verify-python.sh
 cargo build --locked --features horizon --bin parkour-benchmark
 target/release/parkour-benchmark check benchmark/m5b2-v1
+./scripts/benchmark.sh 1 1
 git diff --check
 ```
 
@@ -94,8 +95,9 @@ git diff --check
 | Rust and Horizon | 24 default tests and 59 Horizon-feature tests passed. Three opt-in throughput tests were skipped. |
 | Viewer | Eight tests passed. They compare all four traces against two passes of native controlled ticks, each starting from reset. They also verify the replay cursor, M1 blocks and goal bounds, marker placement, HUD data, the legacy M7a row and the archived T31 export. |
 | Python | One native fault test and seven Python interface tests passed. |
-| PPO verification | 30 tests passed, including offline reproduction of the saved M6b3 and M6b4 evaluations. The single optimizer smoke test was excluded because it starts a training run. |
+| PPO verification | 30 tests passed, including offline reproduction of the saved M6b2 and M6b4 evaluations. The single optimizer smoke test was excluded because it updates policy parameters. |
 | Benchmark and archives | 1,140 cases, 200 stored witnesses and their perturbation sample passed. All prior archive checksums and six prepared resource hashes matched. |
+| Baseline smoke | The existing baseline executable reproduced its 64-tick episode bit for bit and passed the two-player isolation check. Its build provenance was outside this check. |
 
 To run the same PPO subset, use the prepared Python environment and the debug benchmark binary from the commands above.
 
