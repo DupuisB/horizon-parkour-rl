@@ -1,0 +1,179 @@
+{
+  "checkpoint_sha256": "00829d7cd03725746a211767bd437b5756189efa7910f8a3cbc33de5e0878cd4",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            0,
+            1664,
+            0
+          ],
+          [
+            1344,
+            320,
+            0
+          ],
+          [
+            0,
+            1664
+          ],
+          [
+            704,
+            960
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                1664,
+                0
+              ],
+              [
+                1344,
+                320,
+                0
+              ],
+              [
+                0,
+                1664
+              ],
+              [
+                704,
+                960
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "74d631d3445f7eea50097785c080d3b92ca08c8b266ee950413aeea73c8d3a46"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            16,
+            1646,
+            2
+          ],
+          [
+            998,
+            660,
+            6
+          ],
+          [
+            401,
+            1263
+          ],
+          [
+            697,
+            967
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                16,
+                1646,
+                2
+              ],
+              [
+                998,
+                660,
+                6
+              ],
+              [
+                401,
+                1263
+              ],
+              [
+                697,
+                967
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "a7fb0d9a749ab13e6262f13dddfee9d2e5d4b1a18c16bbf8ecd80bc4664c9454"
+      }
+    }
+  },
+  "step": 245760,
+  "training": {
+    "action_counts": [
+      [
+        247,
+        16081,
+        56
+      ],
+      [
+        8954,
+        7330,
+        100
+      ],
+      [
+        4875,
+        11509
+      ],
+      [
+        7261,
+        9123
+      ]
+    ],
+    "environment_reset_seconds": 0.015096458984771743,
+    "environment_step_seconds": 0.24263471487211064,
+    "environment_ticks_per_second": 67525.37454764367,
+    "episodes": 632,
+    "last_update": {
+      "approx_kl": 0.008918356150388718,
+      "clip_fraction": 0.041015625,
+      "clip_range": 0.2,
+      "entropy_loss": -1.6322339437901974,
+      "explained_variance": 0.999098002910614,
+      "learning_rate": 0.0003,
+      "loss": -0.007492160890251398,
+      "n_updates": 480.0,
+      "policy_gradient_loss": -0.004501650430029258,
+      "value_loss": 4.025692028619687e-06
+    },
+    "mean_length": 26.007911392405063,
+    "mean_return": 1.0,
+    "optimization_seconds": 1.187497512990376,
+    "outcomes": {
+      "success": 632
+    },
+    "policy_forward_seconds": 0.6421679378981935,
+    "seconds": 2.256987348999246,
+    "success_rate": 1.0,
+    "timesteps": 16384,
+    "training_ticks_per_second": 7259.234309516492
+  }
+}

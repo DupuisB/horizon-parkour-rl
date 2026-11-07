@@ -1,0 +1,135 @@
+{
+  "checkpoint_sha256": "31c05f40c6b4bfa0588fc0e98e5731dfc5b67ddcca04cc2ca36ba70c7e9db02a",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            384,
+            2176,
+            0
+          ],
+          [
+            0,
+            2560,
+            0
+          ],
+          [
+            640,
+            1920
+          ],
+          [
+            2304,
+            256
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 40.0,
+        "mean_return": 0.0,
+        "outcomes": {
+          "truncated": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                384,
+                2176,
+                0
+              ],
+              [
+                0,
+                2560,
+                0
+              ],
+              [
+                640,
+                1920
+              ],
+              [
+                2304,
+                256
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 64
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "067a92480331828bb36f91027d0c6a18914be47edd59736b4718ca696831c752"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            215,
+            1483,
+            30
+          ],
+          [
+            610,
+            1094,
+            24
+          ],
+          [
+            461,
+            1267
+          ],
+          [
+            1224,
+            504
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 27.0,
+        "mean_return": 0.90625,
+        "outcomes": {
+          "fell": 2,
+          "success": 60,
+          "truncated": 2
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                215,
+                1483,
+                30
+              ],
+              [
+                610,
+                1094,
+                24
+              ],
+              [
+                461,
+                1267
+              ],
+              [
+                1224,
+                504
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 27.0,
+            "mean_return": 0.90625,
+            "outcomes": {
+              "fell": 2,
+              "success": 60,
+              "truncated": 2
+            },
+            "success_rate": 0.9375
+          }
+        },
+        "success_rate": 0.9375,
+        "trace_sha256": "68ef71f9645ba0af3a1e69bad1e1d8f852e088b59d91a30aad882d667314ff03"
+      }
+    }
+  },
+  "step": 131072,
+  "training": null
+}

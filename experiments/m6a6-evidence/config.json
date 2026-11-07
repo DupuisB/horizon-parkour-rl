@@ -1,0 +1,36 @@
+{
+  "action_version": 1,
+  "episode": {
+    "fall_below_y": 60.0,
+    "max_ticks": 40
+  },
+  "eval_episodes_per_course": {
+    "training": 64
+  },
+  "eval_interval": 16384,
+  "eval_seed": 20261107,
+  "hidden_layers": [
+    64,
+    64
+  ],
+  "ppo": {
+    "batch_size": 256,
+    "clip_range": 0.2,
+    "ent_coef": 0.01,
+    "gae_lambda": 0.95,
+    "gamma": 0.99,
+    "learning_rate": 0.0003,
+    "max_grad_norm": 0.5,
+    "n_epochs": 4,
+    "n_steps": 128,
+    "vf_coef": 0.5
+  },
+  "seed": 20261106,
+  "slots_per_course": 16,
+  "task": "parkour_landing_v1",
+  "total_timesteps": 131072,
+  "training_ids": [
+    "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5"
+  ],
+  "validation_ids": []
+}

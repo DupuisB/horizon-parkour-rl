@@ -130,3 +130,15 @@ the tick limit. All other transitions earn zero beyond the one-time
 arrival payment. A native landing without a qualifying departure ends as
 `missed_takeoff`. The task and its reward state reset per slot. The original
 approach and landing tasks retain their own rewards and outcomes.
+
+## M6a6 native landing fine-tuning
+
+Use the original sparse landing task as the sole training objective. Restore
+the M6a5 policy and Adam state into a new native environment with the same
+course, observation encoder, actions and PPO settings. Preserve the cumulative
+timestep counter and derive the new segment seed as for checkpoint resume.
+Measure valid launches and clearance from native movement telemetry outside
+the training objective. A takeoff payment could reward departures that miss the
+goal and, without a one-time guard, could favor repeated hops. Frozen sampled
+rollouts already produced native landings with the sparse reward, so M6a6 used
+that reward for its entire budget. [Protocol and results](M6A6_LANDING.md).

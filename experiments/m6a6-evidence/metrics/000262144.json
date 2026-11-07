@@ -1,0 +1,179 @@
+{
+  "checkpoint_sha256": "e40d15b901c5c2c25beb238528b90b44f96a26b7a126d7fb07f4f93dc445bb37",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            0,
+            1664,
+            0
+          ],
+          [
+            1408,
+            256,
+            0
+          ],
+          [
+            576,
+            1088
+          ],
+          [
+            384,
+            1280
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                1664,
+                0
+              ],
+              [
+                1408,
+                256,
+                0
+              ],
+              [
+                576,
+                1088
+              ],
+              [
+                384,
+                1280
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "36ac5c27265df16ed33a860b874bcca9d22f08961843fa03e21bb8c32018c441"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            10,
+            1654,
+            0
+          ],
+          [
+            1097,
+            562,
+            5
+          ],
+          [
+            518,
+            1146
+          ],
+          [
+            570,
+            1094
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                10,
+                1654,
+                0
+              ],
+              [
+                1097,
+                562,
+                5
+              ],
+              [
+                518,
+                1146
+              ],
+              [
+                570,
+                1094
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "0c8f4169d2e99bd281fb3484dda63d0e41458947aef10ad434f65101e6105ce8"
+      }
+    }
+  },
+  "step": 262144,
+  "training": {
+    "action_counts": [
+      [
+        86,
+        16280,
+        18
+      ],
+      [
+        10512,
+        5833,
+        39
+      ],
+      [
+        3759,
+        12625
+      ],
+      [
+        6209,
+        10175
+      ]
+    ],
+    "environment_reset_seconds": 0.014118973049335182,
+    "environment_step_seconds": 0.21367719014233444,
+    "environment_ticks_per_second": 76676.41075346558,
+    "episodes": 629,
+    "last_update": {
+      "approx_kl": 0.005602944642305374,
+      "clip_fraction": 0.0306396484375,
+      "clip_range": 0.2,
+      "entropy_loss": -1.5696329362690449,
+      "explained_variance": 0.9995105266571045,
+      "learning_rate": 0.0003,
+      "loss": -0.02311377041041851,
+      "n_updates": 512.0,
+      "policy_gradient_loss": -0.003565643128240481,
+      "value_loss": 2.1303118522553177e-06
+    },
+    "mean_length": 26.012718600953896,
+    "mean_return": 1.0,
+    "optimization_seconds": 1.0729022630257532,
+    "outcomes": {
+      "success": 629
+    },
+    "policy_forward_seconds": 0.5929782712337328,
+    "seconds": 2.047191378995194,
+    "success_rate": 1.0,
+    "timesteps": 16384,
+    "training_ticks_per_second": 8003.1599234467385
+  }
+}

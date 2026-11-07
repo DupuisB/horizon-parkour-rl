@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is in progress. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is ready for review. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -173,8 +173,13 @@ environment ticks with the original sparse landing reward. Keep the
 observation and action interfaces, architecture, and PPO settings.
 Compare 64 greedy and 64 sampled full episodes before and after training,
 including launch behavior, flight controls and native outcomes. Keep
-the frozen evaluation split untouched. User approval is required for
-acceptance.
+the frozen evaluation split untouched.
+
+The frozen policy landed 0/64 greedy and 60/64 sampled episodes. After
+fine-tuning, the final policy landed 64/64 in each mode, retained 128/128
+valid takeoffs, and still hopped at tick 3. Native verification and
+independent evaluation replay passed. M6a6 awaits user acceptance.
+[Results, artifacts and reproduction](M6A6_LANDING.md).
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.

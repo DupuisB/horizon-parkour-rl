@@ -1,0 +1,130 @@
+{
+  "checkpoint_sha256": "e40d15b901c5c2c25beb238528b90b44f96a26b7a126d7fb07f4f93dc445bb37",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            0,
+            1664,
+            0
+          ],
+          [
+            1408,
+            256,
+            0
+          ],
+          [
+            576,
+            1088
+          ],
+          [
+            384,
+            1280
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                1664,
+                0
+              ],
+              [
+                1408,
+                256,
+                0
+              ],
+              [
+                576,
+                1088
+              ],
+              [
+                384,
+                1280
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "36ac5c27265df16ed33a860b874bcca9d22f08961843fa03e21bb8c32018c441"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            10,
+            1654,
+            0
+          ],
+          [
+            1097,
+            562,
+            5
+          ],
+          [
+            518,
+            1146
+          ],
+          [
+            570,
+            1094
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                10,
+                1654,
+                0
+              ],
+              [
+                1097,
+                562,
+                5
+              ],
+              [
+                518,
+                1146
+              ],
+              [
+                570,
+                1094
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "0c8f4169d2e99bd281fb3484dda63d0e41458947aef10ad434f65101e6105ce8"
+      }
+    }
+  },
+  "step": 262144
+}

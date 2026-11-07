@@ -1,0 +1,179 @@
+{
+  "checkpoint_sha256": "a91fc13ee027feb6aa9fbd6e7a6727839760eb23c51e6287de87650aaad6de5c",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            0,
+            1664,
+            0
+          ],
+          [
+            1344,
+            320,
+            0
+          ],
+          [
+            576,
+            1088
+          ],
+          [
+            768,
+            896
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                1664,
+                0
+              ],
+              [
+                1344,
+                320,
+                0
+              ],
+              [
+                576,
+                1088
+              ],
+              [
+                768,
+                896
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "b3aaff8016940c1d570e2e70fdd3824d18bb85c562214350baa16e0f7e521932"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            44,
+            1619,
+            1
+          ],
+          [
+            874,
+            775,
+            15
+          ],
+          [
+            531,
+            1133
+          ],
+          [
+            863,
+            801
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                44,
+                1619,
+                1
+              ],
+              [
+                874,
+                775,
+                15
+              ],
+              [
+                531,
+                1133
+              ],
+              [
+                863,
+                801
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "cf0106fb5f12619eab27f4146548b8668b06bbfc33210024a0e7e2945ec3e6b6"
+      }
+    }
+  },
+  "step": 196608,
+  "training": {
+    "action_counts": [
+      [
+        442,
+        15902,
+        40
+      ],
+      [
+        8247,
+        7949,
+        188
+      ],
+      [
+        5366,
+        11018
+      ],
+      [
+        8032,
+        8352
+      ]
+    ],
+    "environment_reset_seconds": 0.013010253853281029,
+    "environment_step_seconds": 0.20975629285385367,
+    "environment_ticks_per_second": 78109.69471802902,
+    "episodes": 633,
+    "last_update": {
+      "approx_kl": 0.003524916712194681,
+      "clip_fraction": 0.0316162109375,
+      "clip_range": 0.2,
+      "entropy_loss": -1.7728162705898285,
+      "explained_variance": 0.9975617527961731,
+      "learning_rate": 0.0003,
+      "loss": -0.021208882331848145,
+      "n_updates": 384.0,
+      "policy_gradient_loss": -0.003055263528949581,
+      "value_loss": 1.0412870636855587e-05
+    },
+    "mean_length": 26.011058451816744,
+    "mean_return": 1.0,
+    "optimization_seconds": 1.096918557988829,
+    "outcomes": {
+      "success": 633
+    },
+    "policy_forward_seconds": 0.5756680050690193,
+    "seconds": 2.046955817990238,
+    "success_rate": 1.0,
+    "timesteps": 16384,
+    "training_ticks_per_second": 8004.080916649339
+  }
+}

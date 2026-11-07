@@ -1,0 +1,181 @@
+{
+  "checkpoint_sha256": "5821c38e7338e6f790ef959f262c6b044e89996243d90a1eedee51b6d5eb7129",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            0,
+            1664,
+            0
+          ],
+          [
+            704,
+            960,
+            0
+          ],
+          [
+            576,
+            1088
+          ],
+          [
+            960,
+            704
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                1664,
+                0
+              ],
+              [
+                704,
+                960,
+                0
+              ],
+              [
+                576,
+                1088
+              ],
+              [
+                960,
+                704
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "5bb5e63c1d643b7b5ef181be0443b7cc6ce09f434f98d676979bef4dcd5baf09"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            157,
+            1495,
+            12
+          ],
+          [
+            791,
+            850,
+            23
+          ],
+          [
+            465,
+            1199
+          ],
+          [
+            1015,
+            649
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 26.0,
+        "mean_return": 1.0,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                157,
+                1495,
+                12
+              ],
+              [
+                791,
+                850,
+                23
+              ],
+              [
+                465,
+                1199
+              ],
+              [
+                1015,
+                649
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 26.0,
+            "mean_return": 1.0,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "e4adadc187a27839f942b3c7a57ffd2aa7a2e280406dccd5072a8818a9d3d516"
+      }
+    }
+  },
+  "step": 147456,
+  "training": {
+    "action_counts": [
+      [
+        1588,
+        14655,
+        141
+      ],
+      [
+        7504,
+        8654,
+        226
+      ],
+      [
+        4026,
+        12358
+      ],
+      [
+        10766,
+        5618
+      ]
+    ],
+    "environment_reset_seconds": 0.009931678956490941,
+    "environment_step_seconds": 0.20137164618063252,
+    "environment_ticks_per_second": 81362.00061305243,
+    "episodes": 613,
+    "last_update": {
+      "approx_kl": 0.0062668947502970695,
+      "clip_fraction": 0.0465087890625,
+      "clip_range": 0.2,
+      "entropy_loss": -1.8707371838390827,
+      "explained_variance": 0.973716676235199,
+      "learning_rate": 0.0003,
+      "loss": -0.01434301771223545,
+      "n_updates": 288.0,
+      "policy_gradient_loss": -0.0046881694470357616,
+      "value_loss": 0.00010616851625400159
+    },
+    "mean_length": 26.34094616639478,
+    "mean_return": 0.9771615008156607,
+    "optimization_seconds": 0.9970092489820672,
+    "outcomes": {
+      "fell": 5,
+      "success": 604,
+      "truncated": 4
+    },
+    "policy_forward_seconds": 0.5556462240492692,
+    "seconds": 1.9062477929983288,
+    "success_rate": 0.9853181076672104,
+    "timesteps": 16384,
+    "training_ticks_per_second": 8594.895196825213
+  }
+}
