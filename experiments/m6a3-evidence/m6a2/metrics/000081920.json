@@ -1,0 +1,659 @@
+{
+  "checkpoint_sha256": "10d31797fafaef898971321e1bdba8059b2f4e812da05888305fcc588508e930",
+  "evaluation": {
+    "training": {
+      "greedy": {
+        "action_counts": [
+          [
+            1472,
+            704,
+            384
+          ],
+          [
+            1152,
+            832,
+            576
+          ],
+          [
+            0,
+            2560
+          ],
+          [
+            1664,
+            896
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 40.0,
+        "mean_return": 0.0,
+        "outcomes": {
+          "truncated": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                1472,
+                704,
+                384
+              ],
+              [
+                1152,
+                832,
+                576
+              ],
+              [
+                0,
+                2560
+              ],
+              [
+                1664,
+                896
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 64
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "cb484a3659ee9057eef160c2960afbadd44a42fc006bf2324200bbd29fb88205"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            1405,
+            641,
+            514
+          ],
+          [
+            969,
+            908,
+            683
+          ],
+          [
+            904,
+            1656
+          ],
+          [
+            1386,
+            1174
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 40.0,
+        "mean_return": 0.0,
+        "outcomes": {
+          "truncated": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                1405,
+                641,
+                514
+              ],
+              [
+                969,
+                908,
+                683
+              ],
+              [
+                904,
+                1656
+              ],
+              [
+                1386,
+                1174
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 64
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "2129023514497791dc60dcaa76297dc727ad862748bd4378a838812a50177171"
+      }
+    },
+    "validation": {
+      "greedy": {
+        "action_counts": [
+          [
+            3504,
+            800,
+            176
+          ],
+          [
+            2832,
+            736,
+            912
+          ],
+          [
+            0,
+            4480
+          ],
+          [
+            3248,
+            1232
+          ]
+        ],
+        "episodes": 112,
+        "mean_length": 40.0,
+        "mean_return": 0.0,
+        "outcomes": {
+          "truncated": 112
+        },
+        "per_course": {
+          "m5a-straight-0000000000000004-n2-g3-3-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                432,
+                176,
+                32
+              ],
+              [
+                304,
+                192,
+                144
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                400,
+                240
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-000000000000000a-n2-g3-3-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                464,
+                176,
+                0
+              ],
+              [
+                416,
+                64,
+                160
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                608,
+                32
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-000000000000000b-n2-g2-2-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                640,
+                0,
+                0
+              ],
+              [
+                320,
+                96,
+                224
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                512,
+                128
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-0000000000000012-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                528,
+                96,
+                16
+              ],
+              [
+                560,
+                0,
+                80
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                464,
+                176
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-0000000000000013-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                576,
+                64,
+                0
+              ],
+              [
+                640,
+                0,
+                0
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                400,
+                240
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-0000000000000015-n2-g2-2-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                432,
+                176,
+                32
+              ],
+              [
+                304,
+                192,
+                144
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                384,
+                256
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                432,
+                112,
+                96
+              ],
+              [
+                288,
+                192,
+                160
+              ],
+              [
+                0,
+                640
+              ],
+              [
+                480,
+                160
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "a986b4184a95e33a61d437bf9cd2050cb5e44d3b5a835d357b35096e064d4d6e"
+      },
+      "sampled": {
+        "action_counts": [
+          [
+            2091,
+            1145,
+            915
+          ],
+          [
+            1616,
+            1257,
+            1278
+          ],
+          [
+            1474,
+            2677
+          ],
+          [
+            2113,
+            2038
+          ]
+        ],
+        "episodes": 112,
+        "mean_length": 37.0625,
+        "mean_return": -0.13392857142857142,
+        "outcomes": {
+          "fell": 22,
+          "success": 7,
+          "truncated": 83
+        },
+        "per_course": {
+          "m5a-straight-0000000000000004-n2-g3-3-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                361,
+                158,
+                121
+              ],
+              [
+                245,
+                211,
+                184
+              ],
+              [
+                212,
+                428
+              ],
+              [
+                315,
+                325
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-000000000000000a-n2-g3-3-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                307,
+                179,
+                127
+              ],
+              [
+                244,
+                174,
+                195
+              ],
+              [
+                211,
+                402
+              ],
+              [
+                317,
+                296
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 38.3125,
+            "mean_return": -0.1875,
+            "outcomes": {
+              "fell": 3,
+              "truncated": 13
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-000000000000000b-n2-g2-2-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                227,
+                173,
+                179
+              ],
+              [
+                221,
+                172,
+                186
+              ],
+              [
+                227,
+                352
+              ],
+              [
+                303,
+                276
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 36.1875,
+            "mean_return": -0.5,
+            "outcomes": {
+              "fell": 8,
+              "truncated": 8
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-0000000000000012-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                240,
+                183,
+                151
+              ],
+              [
+                202,
+                158,
+                214
+              ],
+              [
+                231,
+                343
+              ],
+              [
+                272,
+                302
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 35.875,
+            "mean_return": -0.375,
+            "outcomes": {
+              "fell": 6,
+              "truncated": 10
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-0000000000000013-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                221,
+                161,
+                83
+              ],
+              [
+                176,
+                119,
+                170
+              ],
+              [
+                152,
+                313
+              ],
+              [
+                227,
+                238
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 29.0625,
+            "mean_return": 0.125,
+            "outcomes": {
+              "fell": 5,
+              "success": 7,
+              "truncated": 4
+            },
+            "success_rate": 0.4375
+          },
+          "m5a-straight-0000000000000015-n2-g2-2-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                361,
+                167,
+                112
+              ],
+              [
+                253,
+                219,
+                168
+              ],
+              [
+                202,
+                438
+              ],
+              [
+                351,
+                289
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          },
+          "m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                374,
+                124,
+                142
+              ],
+              [
+                275,
+                204,
+                161
+              ],
+              [
+                239,
+                401
+              ],
+              [
+                328,
+                312
+              ]
+            ],
+            "episodes": 16,
+            "mean_length": 40.0,
+            "mean_return": 0.0,
+            "outcomes": {
+              "truncated": 16
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0625,
+        "trace_sha256": "f0cef41074b82365861f2b740cce0f85eb0d13751a07b59d4c5ddb45026976ff"
+      }
+    }
+  },
+  "step": 81920,
+  "training": {
+    "action_counts": [
+      [
+        9743,
+        3734,
+        2907
+      ],
+      [
+        5473,
+        6136,
+        4775
+      ],
+      [
+        6973,
+        9411
+      ],
+      [
+        9590,
+        6794
+      ]
+    ],
+    "environment_reset_seconds": 0.009334838934591971,
+    "environment_step_seconds": 0.17637835678760894,
+    "environment_ticks_per_second": 92891.21578408434,
+    "episodes": 412,
+    "last_update": {
+      "approx_kl": 0.0070958007127046585,
+      "clip_fraction": 0.0308837890625,
+      "clip_range": 0.2,
+      "entropy_loss": -3.1033203303813934,
+      "explained_variance": -0.01824486255645752,
+      "learning_rate": 0.0003,
+      "loss": -0.0352674275636673,
+      "n_updates": 160.0,
+      "policy_gradient_loss": -0.0043911339598707855,
+      "value_loss": 0.0006472106379078468
+    },
+    "mean_length": 39.898058252427184,
+    "mean_return": -0.009708737864077669,
+    "optimization_seconds": 0.7624404339876492,
+    "outcomes": {
+      "fell": 4,
+      "truncated": 408
+    },
+    "policy_forward_seconds": 0.5198515579104424,
+    "seconds": 1.6293453320104163,
+    "success_rate": 0.0,
+    "timesteps": 16384,
+    "training_ticks_per_second": 10055.572430298807
+  }
+}

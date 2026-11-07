@@ -1,0 +1,45 @@
+{
+  "action_version": 1,
+  "approach_reward_scale": 0.1,
+  "episode": {
+    "fall_below_y": 60.0,
+    "max_ticks": 40
+  },
+  "eval_episodes_per_course": {
+    "training": 64,
+    "validation": 16
+  },
+  "eval_interval": 16384,
+  "eval_seed": 20261107,
+  "hidden_layers": [
+    64,
+    64
+  ],
+  "ppo": {
+    "batch_size": 256,
+    "clip_range": 0.2,
+    "ent_coef": 0.01,
+    "gae_lambda": 0.95,
+    "gamma": 0.99,
+    "learning_rate": 0.0003,
+    "max_grad_norm": 0.5,
+    "n_epochs": 4,
+    "n_steps": 128,
+    "vf_coef": 0.5
+  },
+  "seed": 20261106,
+  "slots_per_course": 16,
+  "total_timesteps": 131072,
+  "training_ids": [
+    "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5"
+  ],
+  "validation_ids": [
+    "m5a-straight-0000000000000015-n2-g2-2-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000013-n2-g1-1-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000012-n2-g1-1-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000000b-n2-g2-2-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000000a-n2-g3-3-l0-0-w1-5-d1-5",
+    "m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5",
+    "m5a-straight-0000000000000004-n2-g3-3-l0-0-w1-5-d1-5"
+  ]
+}
