@@ -11,3 +11,5 @@
 
 __pycache__/
 /python/horizon_parkour/*.so
+/python/horizon_parkour/*.pyd
+/python/horizon_parkour/*.pdb
