@@ -22,4 +22,6 @@
 
 **Implemented in M7a.** The opt-in offline viewer builds the M1 course with the shared Horizon world adapter. It feeds static chunks and a recorded player pose to Horizon's native mesher, player model and renderer through a separate window entry point. Its playback cursor only reads the archived samples. [Integration decision and launch instructions](M7A_REPLAY.md).
 
+**Implemented in M7b.** The viewer derives its path, launch markers and terminal marker from immutable replay samples. The current sample drives the model and diagnostic HUD. Camera mode, orbit, zoom and overlay visibility are presentation state. Horizon's gizmo passes and shared HUD atlas draw the guides and readout. [Replay diagnostics and verification](M7B_REPLAY_DEBUGGING.md).
+
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.

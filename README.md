@@ -17,7 +17,7 @@ Use the seeded course generator to export straight, diagonal, or sequence layout
 
 For the headless movement and environment tests, set `HORIZON_RESOURCES` to a prepared Minecraft 26.3 resource directory and run `./scripts/verify.sh --horizon`. See the [integration guide](docs/HORIZON_INTEGRATION.md) for resource preparation and expected results.
 
-The opt-in `replay-viewer` opens M1 courses and archived parkour episodes in Horizon's graphical client components. With prepared resources and a display, run `cargo run --release --locked --features viewer --bin replay-viewer -- --example m6a6`. [Setup, controls and both archived examples](docs/M7A_REPLAY.md).
+The opt-in `replay-viewer` opens M1 courses and archived parkour episodes with Horizon's renderer. With prepared resources and a display, run `cargo run --release --locked --features viewer --bin replay-viewer -- --example m6a6`. [Setup, camera controls and four debugging examples](docs/M7B_REPLAY_DEBUGGING.md).
 
 The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
 

@@ -315,3 +315,12 @@ M6b3 T08 failure offline. Reuse the pinned client rendering components
 and compare the displayed state samples against headless controlled
 ticks. The user accepted the reported evidence at `24f33f6`.
 [Integration decision, examples and verification](M7A_REPLAY.md).
+
+### M7b — Parkour replay debugging tools
+
+Inspect archived movement with a fixed or following camera, orbit and
+zoom, recorded path and launch markers, M1 goal bounds, and a tick-level
+HUD. Compare representative M6a6, M6b3 and M6b4 episodes with their native
+headless evidence. The viewer tests and graphical checks passed. M7b is
+ready for review and awaits user acceptance.
+[Controls, diagnoses, and verification](M7B_REPLAY_DEBUGGING.md).
