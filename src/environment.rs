@@ -10,7 +10,10 @@ use horizon_client_lib::{
     world::World,
 };
 use horizon_core::{geometry::Vec3, random::LegacyRandom};
-use horizon_world::{block_collision::BlockCollisionRegistry, registry::BlockStateId};
+use horizon_world::{
+    block_collision::BlockCollisionRegistry,
+    registry::{BlockRegistry, BlockStateId},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
@@ -49,13 +52,6 @@ impl HorizonResources {
             collisions,
             motion,
         })
-    }
-
-    fn state(&self, id: &str) -> Result<BlockStateId, EnvironmentError> {
-        self.assets
-            .registry
-            .default_state(id)
-            .ok_or_else(|| EnvironmentError::Horizon(format!("missing default state for {id}")))
     }
 }
 
@@ -432,7 +428,7 @@ impl<'a> ParkourEnvironment<'a> {
         if !config.fall_below_y.is_finite() || !(1..=i32::MAX as u32).contains(&config.max_ticks) {
             return Err(EnvironmentError::InvalidConfig);
         }
-        let world = course_world(course, resources, world_seed)?;
+        let world = course_world(course, resources.assets.registry, world_seed)?;
         let [x, y, z] = course.spawn.position;
         let mut player = PlayerMotion::new(&resources.motion, Vec3::new(x, y, z))
             .map_err(|error| EnvironmentError::Horizon(format!("initializing player: {error}")))?;
@@ -604,20 +600,26 @@ impl<'a> ParkourEnvironment<'a> {
     }
 }
 
-fn course_world(
+/// Places a validated v1 course into an empty Horizon world.
+pub fn course_world(
     course: &Course,
-    resources: &HorizonResources,
+    registry: &BlockRegistry,
     world_seed: i64,
 ) -> Result<World, EnvironmentError> {
-    let air = resources.state("minecraft:air")?;
+    let state = |id| {
+        registry
+            .default_state(id)
+            .ok_or_else(|| EnvironmentError::Horizon(format!("missing default state for {id}")))
+    };
+    let air = state("minecraft:air")?;
     // Horizon's empty sections use registry state zero.
     if air != BlockStateId(0) {
         return Err(EnvironmentError::Horizon(
             "empty chunks require air state zero".into(),
         ));
     }
-    let stone = resources.state("minecraft:stone")?;
-    let cobblestone = resources.state("minecraft:cobblestone")?;
+    let stone = state("minecraft:stone")?;
+    let cobblestone = state("minecraft:cobblestone")?;
     let mut world = World::new(air, world_seed);
     for block in &course.blocks {
         let BlockPos { x, y, z } = block.position;

@@ -576,6 +576,11 @@ pub fn check(dir: &Path, resources: &HorizonResources) -> Result<(), Box<dyn Err
 
 /// Reconstructs an ordinary v1 course without requiring Horizon resources.
 pub fn export_course(dir: &Path, id: &str, output: &Path) -> Result<(), Box<dyn Error>> {
+    Ok(load_course(dir, id)?.save(output)?)
+}
+
+/// Loads the benchmark's v1 definition and checks the frozen geometry digest.
+pub fn load_course(dir: &Path, id: &str) -> Result<Course, Box<dyn Error>> {
     let entries: Vec<Entry> = read_rows(&dir.join("manifest.jsonl"))?;
     let entry = entries
         .iter()
@@ -585,7 +590,7 @@ pub fn export_course(dir: &Path, id: &str, output: &Path) -> Result<(), Box<dyn 
     if course.id.0 != id || geometry_hash(&course)? != entry.case.geometry_sha256 {
         return Err("course reference does not match its recorded identity".into());
     }
-    Ok(course.save(output)?)
+    Ok(course)
 }
 
 #[cfg(test)]

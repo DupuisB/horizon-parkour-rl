@@ -82,7 +82,7 @@ fn compare_and_replay(
     let mut env = ParkourEnvironment::new(course, resources, config).unwrap();
     // Share the course loader, but bypass the adapter's player initialization,
     // key translation, observation and step logic in the reference path.
-    let mut world = course_world(course, resources, DEFAULT_WORLD_SEED).unwrap();
+    let mut world = course_world(course, resources.assets.registry, DEFAULT_WORLD_SEED).unwrap();
     let [x, y, z] = course.spawn.position;
     let mut player = PlayerMotion::new(&resources.motion, Vec3::new(x, y, z)).unwrap();
     player.yaw = course.spawn.yaw as f32;

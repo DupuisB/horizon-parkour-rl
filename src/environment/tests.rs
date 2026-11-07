@@ -26,9 +26,10 @@ fn gap_action(index: u32) -> PlayerAction {
 #[test]
 fn fixtures_place_exact_registry_states_at_world_coordinates() {
     let resources = resources();
-    let air = resources.state("minecraft:air").unwrap();
-    let stone = resources.state("minecraft:stone").unwrap();
-    let cobblestone = resources.state("minecraft:cobblestone").unwrap();
+    let registry = resources.assets.registry;
+    let air = registry.default_state("minecraft:air").unwrap();
+    let stone = registry.default_state("minecraft:stone").unwrap();
+    let cobblestone = registry.default_state("minecraft:cobblestone").unwrap();
     for fixture in [
         "flat-platform",
         "two-platform-gap",
