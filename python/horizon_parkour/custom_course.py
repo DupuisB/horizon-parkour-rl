@@ -8,7 +8,8 @@ import numpy as np
 
 from .six_jump import RecordedBatch
 
-REWARD_VERSION = "m1_goal_distance_v2"
+REWARD_VERSION = "m1_goal_distance_v3"
+TIME_REWARD_VERSION = "m1_goal_distance_v2"
 LEGACY_REWARD_VERSION = "m1_goal_distance_v1"
 OBSERVATION_VERSION = 3
 
@@ -27,13 +28,15 @@ class GoalRewards:
     timeout: float = -0.2
     tick: float = 0.0  # Legacy default; new managed runs explicitly use -0.0001.
 
+    away: float = 0.0  # Legacy default; new custom runs explicitly use -0.01/block.
+
     def __post_init__(self):
         if not all(isfinite(value) for value in vars(self).values()):
             raise ValueError("rewards must be finite")
         if self.finish <= 0 or not 0 <= self.progress <= self.finish / 10:
             raise ValueError("require a positive finish reward and progress in [0, 10% of finish]")
-        if self.fell > 0 or self.timeout > 0 or self.tick > 0:
-            raise ValueError("fall and timeout rewards must be nonpositive")
+        if self.fell > 0 or self.timeout > 0 or self.tick > 0 or self.away > 0:
+            raise ValueError("fall, timeout, tick and away rewards must be nonpositive")
 
 
 class GoalAttempt:
@@ -42,6 +45,7 @@ class GoalAttempt:
         self.bounds = bounds
         self.initial_distance = self.distance(spawn)
         self.closest = self.initial_distance
+        self.previous_distance = self.initial_distance
         self.progress = 0.0
         self.components = dict.fromkeys(vars(rewards), 0.0)
         self.frames = []
@@ -56,6 +60,9 @@ class GoalAttempt:
             raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
         parts = dict.fromkeys(self.components, 0.0)
         parts["tick"] = self.rewards.tick
+        distance = self.distance(position)
+        parts["away"] = self.rewards.away * max(0.0, distance - self.previous_distance)
+        self.previous_distance = distance
         if status == "success":
             self.progress = 1.0
             self.closest = 0.0

@@ -38,3 +38,30 @@ class TimeCostTest(unittest.TestCase):
         legacy=GoalAttempt(GoalRewards(),(0,64,0),((10,64,0),(11,64,1)))
         self.assertEqual(sum(legacy.step(1,(0,64,0),True,"running").values()),0)
         with self.assertRaises(ValueError): GoalRewards(tick=0.01)
+
+
+class AwayCostTest(unittest.TestCase):
+    def make(self):
+        return GoalAttempt(GoalRewards(away=-0.01), (0,64,0), ((10,64,0),(11,64,1)))
+
+    def test_only_positive_distance_changes_are_charged_each_time(self):
+        attempt = self.make()
+        self.assertEqual(attempt.step(1,(0,64,0),True,"running")["away"],0)
+        self.assertEqual(attempt.step(2,(2,64,0),True,"running")["away"],0)
+        self.assertAlmostEqual(attempt.step(3,(1,64,0),True,"running")["away"],-0.01)
+        self.assertEqual(attempt.step(4,(2,64,0),True,"running")["away"],0)
+        self.assertAlmostEqual(attempt.step(5,(1,64,0),True,"running")["away"],-0.01)
+        self.assertAlmostEqual(attempt.summary("running",5)["reward_components"]["away"],-0.02)
+
+    def test_airborne_and_terminal_motion_and_fresh_attempt(self):
+        attempt=self.make()
+        parts=attempt.step(1,(0,67,0),False,"running")
+        self.assertAlmostEqual(parts["away"],-0.01*((109**0.5)-10))
+        parts=attempt.step(2,(0,60,0),False,"fell")
+        self.assertLess(parts["away"],0)
+        self.assertEqual(parts["fell"],-0.2)
+        self.assertEqual(self.make().step(1,(0,64,0),True,"running")["away"],0)
+        legacy=GoalAttempt(GoalRewards(),(0,64,0),((10,64,0),(11,64,1)))
+        self.assertEqual(legacy.step(1,(-10,64,0),True,"running")["away"],0)
+        for value in (0.01,float("nan"),float("-inf")):
+            with self.assertRaises(ValueError): GoalRewards(away=value)

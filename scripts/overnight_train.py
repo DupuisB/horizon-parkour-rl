@@ -18,7 +18,7 @@ import torch
 from horizon_parkour import Resources, _native
 from horizon_parkour.custom_course import (
     GoalBatch, GoalRewards, OBSERVATION_VERSION as GOAL_OBSERVATION_VERSION,
-    REWARD_VERSION as GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION,
+    REWARD_VERSION as GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION,
 )
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.six_jump import (
@@ -57,7 +57,7 @@ def provenance(config, run):
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],
         "action_version": config.get("action_version", ACTION_VERSION),
-        "observation_version": GOAL_OBSERVATION_VERSION if config.get("reward_version") in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION}
+        "observation_version": GOAL_OBSERVATION_VERSION if config.get("reward_version") in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION}
         else OBSERVATION_VERSION,
         "reward_version": config.get("reward_version", REWARD_VERSION), "python": platform.python_version(),
         "platform": platform.platform(),
@@ -343,9 +343,9 @@ def train(run):
     configure_runtime()
     definition = (run / "course.json").read_text()
     reward_version = config.get("reward_version", REWARD_VERSION)
-    if reward_version not in {REWARD_VERSION, GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION}:
+    if reward_version not in {REWARD_VERSION, GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION}:
         raise ValueError(f"unsupported reward version {reward_version}")
-    custom = reward_version in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION}
+    custom = reward_version in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION}
     batch_type = GoalBatch if custom else SixJumpBatch
     rewards = (GoalRewards if custom else Rewards)(**config["reward"])
     metadata = provenance(config, run)

@@ -41,7 +41,7 @@ def custom_config(args, definition, resources, expected_id):
     if expected_id is not None and course.get("id") != expected_id:
         raise ValueError(f"export ID must match the selected course name {expected_id!r}")
     rewards = GoalRewards(**{key: getattr(args, f"{key}_reward")
-                             for key in ("finish", "progress", "fell", "timeout", "tick")})
+                             for key in ("finish", "progress", "fell", "timeout", "tick", "away")})
     if args.landing_reward != 1.0:
         raise ValueError("custom courses use only finish, progress, fall and timeout rewards")
     if args.episode_ticks > 1200:
@@ -287,7 +287,7 @@ def parser_for_commands():
     start.add_argument("--eval-seconds", type=positive, default=300)
     start.add_argument("--eval-samples", type=positive, default=15)
     for name, default in (("landing", 1.0), ("finish", 10.0), ("progress", 0.1),
-                          ("fell", -0.2), ("timeout", -0.2), ("tick", -0.0001)):
+                          ("fell", -0.2), ("timeout", -0.2), ("tick", -0.0001), ("away", -0.01)):
         start.add_argument(f"--{name}-reward", type=float, default=default)
     for name, help_text in (
         ("status", "show training progress"), ("stop", "request a safe stop"),

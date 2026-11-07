@@ -425,3 +425,8 @@ provenance changes. Acceptance requires user approval and observed Windows input
 User-authorized: new custom-course runs use seven relative yaw actions and a small
 per-tick penalty. Preserve old action/reward semantics, archives and physics.
 Verify native turns, masks/resets, reward accounting, PPO and ghost publication.
+
+## M10b - Penalize movement away from the goal
+
+New custom runs add a distance-increase penalty. Keep legacy rewards and all
+physics/archives unchanged. Verify displacement accounting, PPO and reports.
