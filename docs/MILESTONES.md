@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 and M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -243,8 +243,27 @@ from 7/20 and 53/160 to 8/20 and 52/160. The original course retained
 15 where they occurred. Second-jump frequency, launch positions and
 steering changed. Each slot applied exactly 16,384 ticks, and the
 independent evaluation matched the archived endpoint files byte for
-byte. The evidence is ready for user review.
+byte. The user accepted M6b2 at `b374ceb13b16394843370b9cd06aa0195aafb0a9`.
+Setup, locked builds, Rust, Horizon, Python and PPO suites, selection
+replay, archive and resource checksums, and the reference movement smoke
+test passed. T08, the four-block training course, missed all nine fixed
+endpoint evaluations. The experiment used one training seed and changed
+both course distribution and effective rollout size relative to M6a6.
+The evaluation replay establishes reproducibility on the prepared build.
+The frozen benchmark and prior evidence are retained.
 [Results, artifacts and exact commands](M6B2_MULTI_COURSE_PPO.md).
+
+### M6b3 — Controlled PPO rollout-size comparison
+
+Start one 131,072-tick continuation from the original M6a6 policy and
+Adam state. Keep M6b2's eight ordered slots, seed, interfaces, reward,
+and other PPO settings. Restore the M6a6 effective rollout size of
+2,048 transitions by doubling the steps per slot from 128 to 256.
+Verify the configuration before training and evaluate the fixed endpoint
+with the archived M6b2 protocol. Compare the saved M6b2 and M6b3 results,
+including per-course validation changes, four-block movement traces,
+and the difference in optimization scheduling. Reserve the held-out
+split. One seed supports a paired descriptive comparison.
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
