@@ -411,3 +411,11 @@ attempts, and loop their verified poses in Horizon with a live HUD.
 The bounded graphical smoke verified course authoring, live metrics,
 replay-boundary changes, recovery and safe stop. M8c3 is ready for
 user review. [Workflow and verification](M8C3_CUSTOM_COURSE_TRAINING.md).
+
+## M9w — Native Windows migration
+
+User-requested migration scope: preserve WSL references and histories, copy immutable
+research data with hashes, build pinned Horizon and Python/Rust on Windows MSVC,
+port detached process and guarded archive access, and verify bounded PPO plus the
+Creative/HUD/ghost workflow. No physics, algorithm, frozen evidence or historical
+provenance changes. Acceptance requires user approval and observed Windows input.
