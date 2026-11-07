@@ -257,11 +257,11 @@ def evaluate(batch, ids, predict, seed, *, trace_rows=None):
     }
 
 
-def evaluate_policy(model, batch, ids, seed, deterministic, *, trace_rows=None):
+def evaluate_policy(model, batch, ids, seed, deterministic, *, world_seed=None, trace_rows=None):
     # Periodic evaluation must leave PPO's training random stream intact.
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
         return evaluate(
             batch, ids, lambda obs: model.predict(obs, deterministic=deterministic)[0],
-            seed, trace_rows=trace_rows,
+            seed if world_seed is None else world_seed, trace_rows=trace_rows,
         )
