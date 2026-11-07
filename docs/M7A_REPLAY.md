@@ -1,5 +1,12 @@
 # M7a offline replay
 
+The user accepted M7a at implementation commit `24f33f6` based on the
+verification below. The accepted viewer plays offline recorded states at
+discrete 20 TPS samples with a standing player pose. For fixed-look
+actions, pitch comes from the course. Graphical verification passed on
+Xvfb with Mesa Lavapipe. The original Horizon checkout remained unchanged
+at the pinned revision. The viewer performs no live neural-network control.
+
 Horizon is pinned to `41f822b659789780f58d32c63ddfb6887ea1b8bf`.
 Its regular window starts in `entry::main_with` and `game::run_with`.
 The single-player window connects in memory to an integrated server
