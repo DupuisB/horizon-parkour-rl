@@ -32,6 +32,8 @@ pub struct Frame {
     pub jumped: Option<bool>,
     pub status: Status,
     pub action: Option<[u8; 4]>,
+    pub heading: Option<u8>,
+    pub yaw: Option<f32>,
 }
 
 #[derive(Deserialize)]
@@ -80,7 +82,11 @@ impl Replay {
         if episode.course != course.id.0 || frames.len() < 2 {
             return Err("expected a full episode for the supplied course ID".into());
         }
-        if frames[0].position != course.spawn.position {
+        if frames[0].position != course.spawn.position
+            || frames[0]
+                .yaw
+                .is_some_and(|yaw| yaw != orientation(course)[0])
+        {
             return Err("trace tick 0 differs from the supplied course spawn".into());
         }
         for (index, frame) in frames.iter().enumerate() {
@@ -89,6 +95,10 @@ impl Replay {
                 || frame
                     .velocity
                     .is_some_and(|velocity| velocity.iter().any(|value| !value.is_finite()))
+                || frame.yaw.is_some_and(|yaw| !(-180.0..180.0).contains(&yaw))
+                || frame
+                    .heading
+                    .is_some_and(|heading| index == 0 || heading > 5 || frame.yaw.is_none())
                 || (frame.status == Status::Running) != (index + 1 < frames.len())
                 || match frame.action {
                     None => index != 0,
@@ -97,7 +107,7 @@ impl Replay {
                     }
                 }
             {
-                return Err(format!("invalid fixed-view v1 frame at index {index}").into());
+                return Err(format!("invalid replay frame at index {index}").into());
             }
         }
         Ok(Self {
@@ -109,6 +119,13 @@ impl Replay {
 
     pub fn current(&self) -> Frame {
         self.frames[self.cursor]
+    }
+
+    pub fn current_orientation(&self) -> [f32; 2] {
+        [
+            self.current().yaw.unwrap_or(self.orientation[0]),
+            self.orientation[1],
+        ]
     }
 
     pub fn frames(&self) -> &[Frame] {

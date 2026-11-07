@@ -179,6 +179,8 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
                 jumped: None,
                 status: Status::Running,
                 action: None,
+                heading: None,
+                yaw: None,
             },
             Frame {
                 tick,
@@ -188,6 +190,8 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
                 jumped: None,
                 status: end,
                 action: Some([1, 0, 0, 0]),
+                heading: None,
+                yaw: None,
             },
         ],
     };
@@ -199,7 +203,7 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
       "course": "two-platform-gap",
       "frames": [
         {"tick":0, "position":[0.5,64,0.5], "status":"running"},
-        {"tick":1, "position":[0.5,64,4.5], "status":"success", "action":[1,0,0,0]}
+        {"tick":1, "position":[0.5,64,4.5], "status":"success", "action":[1,0,0,0], "heading":3, "yaw":-45}
       ]
     }"#,
     )
@@ -208,9 +212,12 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
     assert_eq!(replay.orientation, [90.0, -30.5]);
     let start = course.spawn.position;
     assert_eq!(replay.current().position, start);
+    assert_eq!(replay.current_orientation(), [90.0, -30.5]);
     replay.seek(1);
     assert_eq!(replay.current().position, [0.5, 64.0, 4.5]);
     assert_eq!(replay.current().status, Status::Success);
+    assert_eq!(replay.current_orientation(), [-45.0, -30.5]);
+    assert_eq!(replay.current().heading, Some(3));
     assert_eq!(replay.current().velocity, None);
     assert_eq!(replay.current().grounded, None);
     assert_eq!(replay.current().jumped, None);

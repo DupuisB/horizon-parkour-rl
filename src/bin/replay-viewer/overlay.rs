@@ -88,7 +88,7 @@ fn diagnostics(course: &Course, replay: Option<&Replay>) -> Vec<String> {
         return vec![
             "Course spawn".into(),
             format!("Feet XYZ  {}", vector(course.spawn.position)),
-            angles(orientation(course)),
+            angles(orientation(course), false),
         ];
     };
     let frame = replay.current();
@@ -99,7 +99,7 @@ fn diagnostics(course: &Course, replay: Option<&Replay>) -> Vec<String> {
             if grounded { "true" } else { "false" }
         },
     );
-    let action = frame.action.map_or_else(
+    let mut action = frame.action.map_or_else(
         || "none (reset)".into(),
         |[forward, lateral, jump, sprint]| {
             format!(
@@ -109,6 +109,9 @@ fn diagnostics(course: &Course, replay: Option<&Replay>) -> Vec<String> {
             )
         },
     );
+    if let Some(heading) = frame.heading {
+        action.push_str(&format!(" / heading {heading}"));
+    }
     vec![
         format!(
             "Tick {}/{}  {:?}  |  Outcome {:?}",
@@ -118,15 +121,20 @@ fn diagnostics(course: &Course, replay: Option<&Replay>) -> Vec<String> {
             replay.last().status
         ),
         format!("Feet XYZ  {}", vector(frame.position)),
-        angles(replay.orientation),
+        angles(replay.current_orientation(), frame.yaw.is_some()),
         format!("Velocity XYZ  {velocity}  (blocks/tick)"),
         format!("Grounded  {grounded}"),
         format!("Action  {action}"),
     ]
 }
 
-fn angles([yaw, pitch]: [f32; 2]) -> String {
-    format!("Yaw {yaw:.2}  Pitch {pitch:.2}  (fixed course look)")
+fn angles([yaw, pitch]: [f32; 2], recorded: bool) -> String {
+    let source = if recorded {
+        "recorded look"
+    } else {
+        "fixed course look"
+    };
+    format!("Yaw {yaw:.2}  Pitch {pitch:.2}  ({source})")
 }
 
 pub fn hud(

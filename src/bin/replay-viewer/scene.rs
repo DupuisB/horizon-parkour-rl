@@ -161,7 +161,7 @@ impl Scene {
             distance,
         } = view.camera(feet);
         let [player_yaw, player_pitch] =
-            replay.map_or_else(|| orientation(course), |replay| replay.orientation);
+            replay.map_or_else(|| orientation(course), Replay::current_orientation);
         // Horizon's standing LivingEntityRenderer transform. The native model's
         // root is in model pixels with its feet below the pivot.
         let base = Mat4::from_translation((feet - camera).as_vec3())
