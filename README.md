@@ -19,6 +19,9 @@ For the headless movement and environment tests, set `HORIZON_RESOURCES` to a pr
 
 The opt-in `replay-viewer` opens M1 courses and archived parkour episodes with Horizon's renderer. With prepared resources and a display, run `cargo run --release --locked --features viewer --bin replay-viewer -- --example m6a6`. [Setup, camera controls and four debugging examples](docs/M7B_REPLAY_DEBUGGING.md).
 
+The Parkour AI native mod adds a status and coordinates HUD to the full
+Horizon client. [Build and launch the pinned modded client](docs/M8A0_NATIVE_MOD.md).
+
 The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
 
 The `parkour-benchmark` CLI regenerates and checks the frozen M5b2 single-jump benchmark and exports its course references as v1 JSON. [Calibration results and reproduction commands](docs/CALIBRATION.md).

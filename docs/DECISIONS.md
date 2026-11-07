@@ -218,3 +218,21 @@ Use authored-course observation v2 and keyboard action v3 to expose
 direction and diagonal heading without altering archived policies. Resume
 creates an independent run using the selected checkpoint and fresh native
 episodes. [Reward, interfaces and lifecycle](SIX_JUMP_OVERNIGHT.md).
+
+## M8a0 link the Parkour AI trait mod into a staged client
+
+Use Horizon's generated `Hooks` and `Host` API and the same
+`entry::main_with` registration used by the native launcher. Stage the
+pinned commit in ignored local storage and overlay its small executable
+entry point with ours. This keeps Horizon's own workspace, lockfile,
+Cargo patches and game library in the build. It also avoids installing
+a native package into the user's launcher instance. The local build
+uses the HUD hook and retains the same integrated-server lifecycle.
+
+Keep the simulator, PPO runner and standalone viewer as separate
+processes. Course v1, recorded trajectories and experiment metadata are
+the boundaries for sharing data. The proposed export command passes an
+owned block snapshot to a backend Rust adapter that uses the existing
+course writer. Later training control belongs at a local process
+boundary, with Python continuing to own PPO.
+[Native API assessment and proposed export slice](M8A0_NATIVE_MOD.md).

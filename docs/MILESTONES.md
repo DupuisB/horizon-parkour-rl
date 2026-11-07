@@ -350,3 +350,14 @@ episode. Run the detached workflow with bounded smoke budgets and verify
 native landings, reward accounting, restart, fixed-seed evaluations, and
 standalone Horizon replays and reporting. The user launches the overnight run.
 [Workflow and verification](SIX_JUMP_OVERNIGHT.md).
+
+## M8a0 — Horizon native mod integration
+
+Build the pinned graphical client with a Parkour AI native trait mod.
+Observe its HUD and live player coordinates in a local Creative world.
+Recheck headless training, M7 replay and the frozen benchmark. The
+course-selection and export workflow is proposed separately for M8a
+and requires approval before implementation.
+The native HUD, live position and F1 toggle were observed on Xvfb with
+Lavapipe. Regression and integrity checks passed. M8a0 awaits review.
+[API assessment, workflow and verification](M8A0_NATIVE_MOD.md).

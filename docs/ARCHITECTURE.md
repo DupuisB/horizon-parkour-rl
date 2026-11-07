@@ -25,3 +25,11 @@
 **Implemented in M7b.** The viewer derives its path, launch markers and terminal marker from immutable replay samples. The current sample drives the model and diagnostic HUD. Camera mode, orbit, zoom and overlay visibility are presentation state. Horizon's gizmo passes and shared HUD atlas draw the guides and readout. [Replay diagnostics and verification](M7B_REPLAY_DEBUGGING.md).
 
 Horizon currently binds the tick to a concrete mutable world and resource tables. Its client library brings rendering and network dependencies at build time even when no renderer or server runs. No standalone physics crate is currently assumed. See [decisions](DECISIONS.md) for acquisition and pinning.
+
+**Implemented in M8a0.** The full Horizon graphical client can start
+with the Parkour AI native trait mod registered in its process-wide
+hook list. Its HUD reads the window's local player from the typed host.
+This client and the existing headless and replay programs build
+independently. Course v1 JSON, replay data and experiment metadata are
+the proposed handoff to the backend.
+[Native mod workflow and proposed export slice](M8A0_NATIVE_MOD.md).
