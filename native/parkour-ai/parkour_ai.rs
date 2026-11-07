@@ -3,6 +3,7 @@ use crate::{
     ghost::Ghost,
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
+    training::Training,
 };
 use horizon_client::mod_api::{
     BlockChangedEvent, ClientTickPostEvent, Corner, Flow, Hooks, Host, HudEvent, LevelHost,
@@ -20,6 +21,7 @@ struct ParkourAi {
     authoring: Mutex<Authoring>,
     replay: Mutex<ReplaySession>,
     ghost: Ghost,
+    training: Mutex<Training>,
 }
 
 fn in_overworld(host: &dyn Host) -> bool {
@@ -32,19 +34,39 @@ impl Hooks for ParkourAi {
         Authoring::register(event);
         ReplaySession::register(event);
         Browser::register(event);
+        Training::register(event);
     }
 
     fn perform_command(&self, host: &mut dyn Host, event: &mut PerformCommandEvent<'_>) -> Flow {
         let mut words = event.command.split_ascii_whitespace();
         if words.next() == Some("parkour")
-            && let Some(group @ ("replay" | "runs")) = words.next()
+            && let Some(group @ ("replay" | "runs" | "train")) = words.next()
         {
             let args = words.collect::<Vec<_>>();
-            let result = self
-                .replay
-                .lock()
-                .unwrap()
-                .command(host, event.player, group, &args);
+            let result = if group == "train" {
+                if !event.player.local_owner
+                    || event.player.permission < 4
+                    || event.player.game_mode != 1
+                {
+                    Err("Training requires the local Creative owner with commands enabled.".into())
+                } else {
+                    self.replay
+                        .lock()
+                        .unwrap()
+                        .level_for(host, event.player)
+                        .and_then(|level| {
+                            self.training
+                                .lock()
+                                .unwrap()
+                                .command(host, event.player, level, &args)
+                        })
+                }
+            } else {
+                self.replay
+                    .lock()
+                    .unwrap()
+                    .command(host, event.player, group, &args)
+            };
             match result {
                 Ok(message) => {
                     for line in message.lines() {
@@ -66,6 +88,7 @@ impl Hooks for ParkourAi {
     fn server_tick(&self, host: &mut dyn Host, event: &mut ServerTickEvent<'_>) {
         self.authoring.lock().unwrap().finish_export(host, event);
         self.replay.lock().unwrap().server_tick(host, event);
+        self.training.lock().unwrap().finish(host, event);
     }
 
     fn block_changed(&self, _: &dyn LevelHost, event: &mut BlockChangedEvent) {

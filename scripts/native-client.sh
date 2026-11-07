@@ -32,7 +32,14 @@ case "${1:-}" in
         git -C "$horizon" archive "$revision" | tar -x -C "$staging"
         mv -T "$staging" "$source"
       fi
-      for file in native/parkour-ai/*.rs src/{authoring,course,replay}.rs; do
+      owner_patch="$PWD/native/parkour-ai/local-owner.patch"
+      export GIT_CEILING_DIRECTORIES="$work"
+      if ! git -C "$source" apply --reverse --check "$owner_patch" 2>/dev/null; then
+        git -C "$source" apply "$owner_patch"
+      fi
+      unset GIT_CEILING_DIRECTORIES
+      for file in native/parkour-ai/{*.rs,training-presets.json} src/{authoring,course,replay}.rs \
+        fixtures/courses/{six-jump,ceiling-two-jump}.json; do
         dest="$source/crates/horizon-client/src/${file##*/}"
         if ! cmp -s "$file" "$dest"; then
           cp "$file" "$dest"
@@ -70,6 +77,9 @@ case "${1:-}" in
     export PARKOUR_EXPORTER="$exporter"
     export PARKOUR_EXPORT_DIR="${PARKOUR_EXPORT_DIR:-$PWD/artifacts/courses}"
     export PARKOUR_REPLAY_DIR="${PARKOUR_REPLAY_DIR:-$PWD/artifacts/replays}"
+    export PARKOUR_TRAIN_PYTHON="$PWD/.venv/bin/python"
+    export PARKOUR_TRAIN_HELPER="$PWD/scripts/horizon_training.py"
+    export PARKOUR_TRAIN_DIR="$PWD/artifacts/horizon-training"
     export PARKOUR_EXPERIMENT_DIR="${PARKOUR_EXPERIMENT_DIR:-$PWD/artifacts}"
     mkdir -p "$game" "$PARKOUR_REPLAY_DIR"
     printf 'Launching Parkour AI client. Horizon log: %s\n' "$game/logs/latest.log"

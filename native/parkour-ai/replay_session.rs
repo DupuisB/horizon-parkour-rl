@@ -132,7 +132,11 @@ impl ReplaySession {
         }
     }
 
-    fn level_for(&self, host: &dyn Host, player: &NativeServerPlayer) -> Result<LevelRef, String> {
+    pub(crate) fn level_for(
+        &self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+    ) -> Result<LevelRef, String> {
         if player.permission < 2 || player.game_mode != 1 || player.address != "127.0.0.1" {
             return Err(
                 "Parkour replay and runs require a local Creative player with commands enabled."
@@ -167,7 +171,11 @@ impl ReplaySession {
             if matches!(args, ["play", ..]) {
                 self.check_owner(player.uuid)?;
             }
-            return self.browser.command(player.uuid, args);
+            return self.browser.command(
+                player.uuid,
+                player.local_owner && player.permission >= 4,
+                args,
+            );
         }
         self.check_owner(player.uuid)?;
 
@@ -264,8 +272,9 @@ impl ReplaySession {
         owner: u128,
         loaded: Loaded,
     ) -> Result<String, String> {
-        let Loaded::Snapshot(selection) = loaded else {
-            return Ok(self.browser.refreshed());
+        let selection = match loaded {
+            Loaded::Refreshed(message) => return Ok(message),
+            Loaded::Snapshot(selection) => selection,
         };
         let player = host
             .server_players()

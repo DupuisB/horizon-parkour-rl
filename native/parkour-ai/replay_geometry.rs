@@ -17,14 +17,6 @@ impl ReplayGeometry {
         height: (i32, i32),
         standing: [f64; 2],
     ) -> Result<Self, String> {
-        let blocks: HashMap<_, _> = course
-            .blocks
-            .iter()
-            .map(|block| {
-                let p = block.position;
-                ([p.x, p.y, p.z], block.id)
-            })
-            .collect();
         let mut min = [i32::MAX; 3];
         let mut max = [i32::MIN; 3];
         let mut include = |low: Cell, high: Cell| {
@@ -33,8 +25,9 @@ impl ReplayGeometry {
                 max[axis] = max[axis].max(high[axis]);
             }
         };
-        for &cell in blocks.keys() {
-            include(cell, cell);
+        for block in &course.blocks {
+            let p = block.position;
+            include([p.x, p.y, p.z], [p.x, p.y, p.z]);
         }
         // The box also covers the air between samples, standing clearance and support.
         let [width, height_above_feet] = standing;
@@ -71,8 +64,25 @@ impl ReplayGeometry {
             let max = course.goal.max;
             include([min.x, min.y + 1, min.z], [max.x, max.y + 1, max.z]);
         }
-        let region =
-            Region::new(min, max, height).map_err(|error| format!("Replay volume: {error}"))?;
+        Self::for_course(course, height, min, max)
+            .map_err(|error| format!("Replay volume: {error}"))
+    }
+
+    pub fn for_course(
+        course: &Course,
+        height: (i32, i32),
+        min: Cell,
+        max: Cell,
+    ) -> Result<Self, String> {
+        let region = Region::new(min, max, height)?;
+        let blocks = course
+            .blocks
+            .iter()
+            .map(|block| {
+                let p = block.position;
+                ([p.x, p.y, p.z], block.id)
+            })
+            .collect();
         Ok(Self { region, blocks })
     }
 

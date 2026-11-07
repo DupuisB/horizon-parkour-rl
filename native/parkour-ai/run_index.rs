@@ -159,7 +159,12 @@ impl Index {
 
     pub fn open(root: &Path) -> Result<(Self, ReplayDirectory), String> {
         let directory = ReplayDirectory::open(root)?;
-        let mut index = Self::parse(&directory.read(INDEX_NAME)?)?;
+        let index = Self::from_archive(&directory, &directory.read(INDEX_NAME)?)?;
+        Ok((index, directory))
+    }
+
+    pub fn from_archive(directory: &ReplayDirectory, data: &str) -> Result<Self, String> {
+        let mut index = Self::parse(data)?;
         for run in &mut index.runs {
             let course_available = directory.available(&run.course.path);
             run.snapshots.retain(|snapshot| {
@@ -173,9 +178,10 @@ impl Index {
                 run.report = None;
             }
         }
-        Ok((index, directory))
+        Ok(index)
     }
 
+    #[cfg(test)]
     pub fn run(&self, id: &str) -> Result<&Run, String> {
         validate_name(id)?;
         self.runs

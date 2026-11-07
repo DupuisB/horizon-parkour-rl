@@ -1,0 +1,83 @@
+diff --git a/crates/horizon-client/src/game/native_server.rs b/crates/horizon-client/src/game/native_server.rs
+index 6b68d58..d128453 100644
+--- a/crates/horizon-client/src/game/native_server.rs
++++ b/crates/horizon-client/src/game/native_server.rs
+@@ -199,6 +199,11 @@ fn finish(children: &mut Value) {
+ // Native mods use these; nothing in Horizon does.
+ #[allow(dead_code)]
+ impl Game<'_> {
++    fn is_native_local_owner(&self, uuid: u128, address: std::net::SocketAddr) -> bool {
++        address == horizon_client::lan::conn::MEMORY_ADDRESS
++            && self.serving.as_ref().is_some_and(|server| server.owner == uuid)
++    }
++
+     /// The players on this server, in the order they joined. Empty on a
+     /// client and in a world nobody else can join.
+     pub(super) fn native_server_players(&self) -> Vec<NativeServerPlayer> {
+@@ -221,6 +226,7 @@ impl Game<'_> {
+                 pitch: g.pitch,
+                 entity_id: g.entity_id,
+                 address: g.address.ip().to_string(),
++                local_owner: self.is_native_local_owner(g.uuid, g.address),
+             })
+             .collect()
+     }
+@@ -445,6 +451,9 @@ impl Game<'_> {
+     /// hook. API 21.
+     pub(super) fn native_acting_player(&self) -> Option<NativeServerPlayer> {
+         let p = self.player.as_ref()?;
++        let guest = self.lan.as_ref().and_then(|host| {
++            host.hub.guests.iter().find(|g| Some(g.uuid) == self.lan_acting_uuid)
++        });
+         Some(NativeServerPlayer {
+             uuid: self.lan_acting_uuid?,
+             name: self.lan_acting_name.clone()?,
+@@ -456,17 +465,8 @@ impl Game<'_> {
+             yaw: p.yaw,
+             pitch: p.pitch,
+             entity_id: self.native_acting_entity() as i32,
+-            address: self
+-                .lan
+-                .as_ref()
+-                .and_then(|host| {
+-                    host.hub
+-                        .guests
+-                        .iter()
+-                        .find(|g| Some(g.uuid) == self.lan_acting_uuid)
+-                })
+-                .map(|g| g.address.ip().to_string())
+-                .unwrap_or_default(),
++            address: guest.map(|g| g.address.ip().to_string()).unwrap_or_default(),
++            local_owner: guest.is_some_and(|g| self.is_native_local_owner(g.uuid, g.address)),
+         })
+     }
+     /// Runs `line` (no slash) as the server's console does: permission
+@@ -1018,6 +1018,7 @@ impl Game<'_> {
+             pitch: g.pitch,
+             entity_id: g.entity_id,
+             address: g.address.ip().to_string(),
++            local_owner: self.is_native_local_owner(g.uuid, g.address),
+         };
+         let mut ran = false;
+         self.native_perform_command(&player, line, &mut ran);
+diff --git a/crates/horizon-client/src/mod_api.rs b/crates/horizon-client/src/mod_api.rs
+index 56b2f5f..127bee0 100644
+--- a/crates/horizon-client/src/mod_api.rs
++++ b/crates/horizon-client/src/mod_api.rs
+@@ -403,6 +403,8 @@ pub struct NativeServerPlayer {
+     /// The IP address the player connects from (behind a Velocity proxy: the address the proxy forwards);
+     /// empty when not known. API 407.
+     pub address: String,
++    /// Parkour staging extension: the integrated owner on the in-memory connection.
++    pub local_owner: bool,
+ }
+
+ /// A command a native mod adds, as one usage: words, then arguments
+@@ -875,6 +877,7 @@ mod tests {
+                 pitch: 0.0,
+                 entity_id: 0,
+                 address: String::new(),
++                local_owner: false,
+             })
+         }
+         fn action_bar(&mut self, _uuid: u128, line: Text) -> bool {

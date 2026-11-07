@@ -3,9 +3,11 @@ use crate::{
     course::Course,
     replay::{Replay, Status},
     replay_files::ReplayDirectory,
-    run_index::{Index, progress, ticks},
+    run_index::{INDEX_NAME, Index, progress, ticks},
+    training::{clean_line, helper, managed_root, validate_snapshots},
 };
 use horizon_client::mod_api::{NativeCommand, RegisterCommandsEvent};
+use serde::Deserialize;
 use std::{
     env,
     path::PathBuf,
@@ -25,6 +27,7 @@ const USAGES: [&str; 6] = [
 #[derive(Default)]
 pub struct Browser {
     catalog: Option<Catalog>,
+    managed: Option<Catalog>,
     pending: Option<Pending>,
 }
 
@@ -32,6 +35,7 @@ struct Catalog {
     index: Index,
     directory: Arc<ReplayDirectory>,
     root: PathBuf,
+    warning: Option<String>,
 }
 
 struct Pending {
@@ -42,7 +46,7 @@ struct Pending {
 }
 
 pub enum Loaded {
-    Refreshed,
+    Refreshed(String),
     Snapshot(Box<Selection>),
 }
 
@@ -60,7 +64,10 @@ pub struct SnapshotLabel {
 }
 
 enum Work {
-    Index(Catalog),
+    Index {
+        archive: Result<Option<Catalog>, String>,
+        managed: Option<Result<Option<Catalog>, String>>,
+    },
     Snapshot(Box<Selection>),
 }
 
@@ -73,26 +80,45 @@ impl Browser {
         );
     }
 
-    pub fn command(&mut self, player: u128, args: &[&str]) -> Result<String, String> {
-        match args {
-            ["refresh"] | ["list"] if self.catalog.is_none() => return self.refresh(player),
-            ["refresh"] => return self.refresh(player),
-            _ => {}
+    pub fn command(&mut self, player: u128, owner: bool, args: &[&str]) -> Result<String, String> {
+        let catalogs = [
+            self.catalog.as_ref(),
+            self.managed.as_ref().filter(|_| owner),
+        ];
+        if args == ["refresh"]
+            || (args.first() == Some(&"list") && catalogs.iter().all(Option::is_none))
+        {
+            return self.refresh(player, owner);
         }
-        let catalog = self
-            .catalog
-            .as_ref()
-            .ok_or("Use /parkour runs refresh to load the experiment index.")?;
+        let lookup = |id: &str| {
+            validate_name(id)?;
+            catalogs
+                .iter()
+                .flatten()
+                .find_map(|catalog| {
+                    catalog
+                        .index
+                        .runs
+                        .iter()
+                        .find(|run| run.id == id)
+                        .map(|run| (catalog, run))
+                })
+                .ok_or_else(|| format!("Experiment {id} is unavailable. Use /parkour runs list."))
+        };
 
         match args {
             ["list", page @ ..] => {
-                page_of("Experiments", page, &catalog.index.runs, |run| {
+                let mut runs = catalogs.iter().flatten()
+                    .flat_map(|catalog| &catalog.index.runs).collect::<Vec<_>>();
+                runs.sort_by(|a, b| a.id.cmp(&b.id));
+                runs.dedup_by(|a, b| a.id == b.id);
+                page_of("Experiments", page, &runs, |run| {
                     format!("{} | {} | {} | {} snapshots",
                         run.id, run.course_id, run.status.label(), run.snapshots.len())
                 })
             }
             ["show", id] => {
-                let run = catalog.index.run(id)?;
+                let (_, run) = lookup(id)?;
                 Ok(format!("{}\n{}\nArchive {} | Seed {} | Started {}\n{} snapshots | Report {}",
                     run.summary(), run.completion_summary(), run.archive_id, ticks(run.seed),
                     run.started_utc.as_deref().unwrap_or("unavailable"),
@@ -100,12 +126,12 @@ impl Browser {
                     run.report.as_ref().map_or("unavailable".into(), |_| format!("/parkour runs report {}", run.id))))
             }
             ["report", id] => {
-                let run = catalog.index.run(id)?;
+                let (catalog, run) = lookup(id)?;
                 let path = run.report.as_ref().ok_or("HTML report unavailable for this experiment.")?;
                 Ok(format!("Open the HTML report in a browser: {}", catalog.root.join(path).display()))
             }
             ["snapshots", id, page @ ..] => {
-                let run = catalog.index.run(id)?;
+                let (_, run) = lookup(id)?;
                 if run.snapshots.is_empty() {
                     return Ok(format!("{} has no available recorded evaluation traces.", run.id));
                 }
@@ -118,7 +144,7 @@ impl Browser {
             }
             ["play", id, snapshot_id] => {
                 validate_name(snapshot_id)?;
-                let run = catalog.index.run(id)?;
+                let (catalog, run) = lookup(id)?;
                 let snapshot = run.snapshot(snapshot_id)?.clone();
                 let directory = catalog.directory.clone();
                 let course = run.course.clone();
@@ -138,18 +164,12 @@ impl Browser {
         }
     }
 
-    fn refresh(&mut self, player: u128) -> Result<String, String> {
-        self.start(player, false, || {
-            let root = env::var_os("PARKOUR_EXPERIMENT_DIR")
-                .map(PathBuf::from)
-                .ok_or("Missing PARKOUR_EXPERIMENT_DIR. Launch via scripts/native-client.sh.")?;
-            let root = std::path::absolute(root).map_err(|error| error.to_string())?;
-            let (index, directory) = Index::open(&root)?;
-            Ok(Work::Index(Catalog {
-                index,
-                directory: Arc::new(directory),
-                root,
-            }))
+    fn refresh(&mut self, player: u128, owner: bool) -> Result<String, String> {
+        self.start(player, false, move || {
+            Ok(Work::Index {
+                archive: open_archive(),
+                managed: owner.then(open_managed),
+            })
         })?;
         Ok("Refreshing the experiment index…".into())
     }
@@ -201,19 +221,101 @@ impl Browser {
             return None;
         }
         let result = result.map(|work| match work {
-            Work::Index(catalog) => {
-                self.catalog = Some(catalog);
-                Loaded::Refreshed
+            Work::Index { archive, managed } => {
+                let mut warnings = Vec::new();
+                update_catalog(&mut self.catalog, archive, &mut warnings);
+                let owner = managed.is_some();
+                if let Some(managed) = managed {
+                    update_catalog(&mut self.managed, managed, &mut warnings);
+                }
+                let mut ids = [
+                    self.catalog.as_ref(),
+                    self.managed.as_ref().filter(|_| owner),
+                ]
+                .into_iter()
+                .flatten()
+                .flat_map(|catalog| &catalog.index.runs)
+                .map(|run| run.id.as_str())
+                .collect::<Vec<_>>();
+                ids.sort_unstable();
+                ids.dedup();
+                let count = ids.len();
+                let note = if warnings.is_empty() {
+                    String::new()
+                } else {
+                    format!(" Warning: {}", clean_line(&warnings.join(" | "), 280))
+                };
+                Loaded::Refreshed(format!(
+                    "Experiment index ready ({count} runs). Use /parkour runs list.{note}"
+                ))
             }
             Work::Snapshot(selection) => Loaded::Snapshot(selection),
         });
         Some((pending.player, result))
     }
+}
 
-    pub fn refreshed(&self) -> String {
-        let count = self.catalog.as_ref().unwrap().index.runs.len();
-        format!("Experiment index ready ({count} runs). Use /parkour runs list.")
+fn update_catalog(
+    current: &mut Option<Catalog>,
+    next: Result<Option<Catalog>, String>,
+    warnings: &mut Vec<String>,
+) {
+    match next {
+        Ok(mut next) => {
+            warnings.extend(next.as_mut().and_then(|catalog| catalog.warning.take()));
+            *current = next;
+        }
+        Err(error) => warnings.push(error),
     }
+}
+
+fn open_archive() -> Result<Option<Catalog>, String> {
+    let root = env::var_os("PARKOUR_EXPERIMENT_DIR")
+        .map(PathBuf::from)
+        .ok_or("Missing PARKOUR_EXPERIMENT_DIR. Launch via scripts/native-client.sh.")?;
+    let root = std::path::absolute(root).map_err(|error| error.to_string())?;
+    if !root
+        .join(INDEX_NAME)
+        .try_exists()
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(None);
+    }
+    let (index, directory) = Index::open(&root)?;
+    Ok(Some(Catalog {
+        index,
+        directory: Arc::new(directory),
+        root,
+        warning: None,
+    }))
+}
+
+fn open_managed() -> Result<Option<Catalog>, String> {
+    let Some(root) = managed_root().filter(|root| root.is_dir()) else {
+        return Ok(None);
+    };
+    #[derive(Deserialize)]
+    struct Manifest {
+        index: serde_json::Value,
+        warning: Option<String>,
+    }
+    let manifest: Manifest = serde_json::from_str(&helper(&["refresh"])?)
+        .map_err(|error| format!("Invalid training manifest: {error}"))?;
+    let directory = ReplayDirectory::open(&root)?;
+    let mut index = Index::from_archive(&directory, &manifest.index.to_string())?;
+    let mut skipped = 0;
+    for run in &mut index.runs {
+        skipped += validate_snapshots(&directory, run);
+    }
+    let warning = manifest.warning.or_else(|| {
+        (skipped > 0).then(|| format!("{skipped} invalid training snapshots skipped."))
+    });
+    Ok(Some(Catalog {
+        index,
+        directory: Arc::new(directory),
+        root,
+        warning,
+    }))
 }
 
 fn page_of<T>(
