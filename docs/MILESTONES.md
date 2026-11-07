@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 and M7 are planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -209,8 +209,32 @@ while greedy diagonal performance stayed at 3/13 with three gains and
 three regressions. M6a6 landed all 54 perturbed training-course episodes.
 Both policies kept the tick-3 first hop and tick-15 second jump on
 validation. All applicable suites passed, and two independent runs
-reproduced the 423 episode records and traces byte for byte. M6b1 awaits
-user acceptance. [Results, artifacts and exact commands](M6B1_GENERALIZATION.md).
+reproduced the 423 episode records and traces byte for byte. The user
+accepted M6b1 based on the evidence at
+`81ee6bb35b587ad7a2f8b37393f9429265a477c3`. The original-course JSON
+and traces also replayed exactly. Setup, locked builds, Rust and Python
+suites, the movement smoke test, and resource and archive hashes passed.
+The evidence covers two related checkpoints from one training seed,
+20 level two-platform layouts and one prepared build. Cross-build
+reproducibility, additional training seeds, multi-jump courses and
+fixed-yaw reachability on the nine candidate layouts remain open.
+The original archives and final evaluation split remain reserved.
+[Results, artifacts and exact commands](M6B1_GENERALIZATION.md).
+
+### M6b2 — First multi-course PPO fine-tuning experiment
+
+Predeclare eight distinct v1-witnessed courses from the frozen training
+split, four straight and four diagonal. Measure the frozen M6a6 checkpoint
+before training. Continue native landing PPO from its policy and optimizer
+state for exactly 131,072 additional applied ticks, one synchronous slot
+per course with equal allocation. Retain the observation, action, reward,
+PPO settings and training seed convention. Compare the fixed final
+checkpoint with M6a6 on the eight courses, original training course and
+20-course validation split using matched greedy and seeded sampled
+evaluation. Measure movement and failure patterns and verify course
+ordering, native resets, tick accounting, checkpoint restoration and
+benchmark integrity. Reserve the final evaluation split for future work.
+Review the controlled result regardless of the direction of change.
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
