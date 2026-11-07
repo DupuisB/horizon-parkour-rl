@@ -1,5 +1,10 @@
 # M6a3 controlled reward-shaping experiment
 
+The user accepted this reproducible negative experiment at
+`d71b97a599399a9dd67528a4d63bb89e8947ffab`. Both final policies failed to
+land, and neither reward configuration produced a meaningful approach.
+The archived evidence and verification below support that acceptance.
+
 ## Protocol
 
 M6a2 was accepted at `c45e5a00dad70fc4e9baa4518d279f816bfd841f` as a
@@ -197,4 +202,4 @@ cmp "$evidence/m6a3/approach-traces.json.gz" artifacts/ppo/m6a3-review-traces.js
 
 Checkpoint evaluation was reproduced in separate processes on this host and
 bundle. End-to-end training repetition and cross-host determinism remain
-unmeasured. M6a3 is ready for review.
+unmeasured.

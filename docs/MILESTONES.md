@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -106,13 +106,19 @@ evaluation courses were reserved for a future final assessment.
 
 ### M6a3 — Controlled reward-shaping experiment
 
-Ready for user review. One matched 131,072-tick PPO run added an optional
+The user accepted M6a3 as a reproducible negative experiment at
+`d71b97a599399a9dd67528a4d63bb89e8947ffab`. One matched 131,072-tick PPO run added an optional
 discounted runway progress potential to M6a2's native rewards. Both final
 policy modes landed 0/64 times and never reached the runway-edge region.
 Median sampled peak progress fell from 17.8% to 15.9% of the approach.
-The archived episode traces confirm that discounted shaping canceled
+Neither reward configuration produced a final landing or a meaningful
+improvement in the approach. The archived episode traces confirm that discounted shaping canceled
 over complete trajectories. The fixed script landed 64/64 times under
 the original success criterion.
+Setup, base and Horizon verification, and the PPO suite passed at acceptance.
+Saved-checkpoint evaluations matched all metrics and trace hashes, both
+movement archives reproduced byte for byte, and the archived SHA-256 manifest
+verified the original and shaped evidence.
 [Comparison, archived evidence and verification](M6A3_REWARD_SHAPING.md).
 
 ## M7 — Horizon visualization and replay
