@@ -392,3 +392,12 @@ against `6729540e7c2e9eb6ae0177f1019e967acbf0f4ac` on the reported
 verification of three indexed experiments and 76 snapshots, six-jump
 training metrics, early through completed ghost playback and independent
 player movement. [Workflow and verification](M8C1_TRAINING_HISTORY.md).
+
+## M8c2 — Launch and monitor external PPO in Horizon Creative
+
+Launch an allowlisted overnight trainer preset from the integrated
+Creative owner session. Read durable status, request a cooperative stop,
+and refresh the existing snapshot browser while training runs
+independently. The bounded six-jump smoke verified live progress, a new
+ghost, game exit, reconnection and safe stop. M8c2 is ready for user review.
+[Controls and verification](M8C2_TRAINING_CONTROLS.md).

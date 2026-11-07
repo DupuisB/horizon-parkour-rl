@@ -266,3 +266,15 @@ and leave reports and checkpoints in place. The native mod reads only
 the index and selected trace contents, then uses the existing
 integrated-server geometry check and recorded-pose cursor.
 [Archive formats and browser workflow](M8C1_TRAINING_HISTORY.md).
+
+## M8c2 hand off training to the existing detached worker
+
+Limit launch to the integrated Creative owner over the in-memory
+connection and validate allowlisted course fixtures before handoff.
+Use the overnight worker's durable heartbeat, journals and stop file.
+Hold a managed-worker lock in the detached process for its full
+lifetime so duplicate protection survives game exit and a missing
+experiment directory. Publish the latest run identity before spawning
+and refresh the bounded managed catalog on request. Keep the offline
+index and original Horizon checkout read-only.
+[Controls and verification](M8C2_TRAINING_CONTROLS.md).

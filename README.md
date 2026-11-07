@@ -22,8 +22,9 @@ The opt-in `replay-viewer` opens M1 courses and archived parkour episodes with H
 The Parkour AI native mod adds a coordinates HUD, course export and
 archived ghost playback and saved training history to Horizon Creative.
 [Build, mark and export a course](docs/M8A_COURSE_AUTHORING.md),
-[watch archived attempts in the game](docs/M8B_NATIVE_REPLAY.md), and
-[browse experiments and play saved snapshots](docs/M8C1_TRAINING_HISTORY.md).
+[watch archived attempts in the game](docs/M8B_NATIVE_REPLAY.md),
+[browse experiments and play saved snapshots](docs/M8C1_TRAINING_HISTORY.md), and
+[launch, monitor and stop PPO training](docs/M8C2_TRAINING_CONTROLS.md).
 
 The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
 
