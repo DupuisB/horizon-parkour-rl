@@ -27,7 +27,6 @@ SOURCE = ROOT / "experiments/m6a6-evidence"
 PLAN = ROOT / "experiments/m6b2-plan"
 COMPARISON = ROOT / "experiments/m6b3.json"
 START, BUDGET, WINDOW = 262_144, 131_072, 16_384
-STOP = START + BUDGET
 WITNESSES_SHA256 = "41351ffcf1412c498f2eadb826b90a5370303e04fa89c2012bd2c4566a7b3f43"
 # Strata give coverage of each reachable gap, both short and long runways,
 # and three lateral displacement magnitudes among the fixed-yaw witnesses.
@@ -171,13 +170,13 @@ class CourseTrainingEnv(ParkourVecEnv):
         return report
 
 
-def restore(source, env, seed, config):
-    model = TRAINER["load_landing_checkpoint"](source, env, START, seed, n_steps=config["ppo"]["n_steps"])
+def restore(source, env, seed, config, *, start_step=START):
+    model = TRAINER["load_landing_checkpoint"](source, env, start_step, seed, n_steps=config["ppo"]["n_steps"])
     data, parameters, _ = load_from_zip_file(source, device="cpu")
     torch.testing.assert_close(model.policy.state_dict(), parameters["policy"], rtol=0, atol=0)
     torch.testing.assert_close(model.policy.optimizer.state_dict(), parameters["policy.optimizer"], rtol=0, atol=0)
     layers = config["hidden_layers"]
-    if (model._n_updates != data["_n_updates"] or model._last_obs is not None
+    if (model._n_updates != data["_n_updates"] or model._last_obs is not None or model.target_kl is not None
             or model.rollout_buffer.buffer_size != model.n_steps
             or model.rollout_buffer.n_envs != env.num_envs
             or model.policy.net_arch != {"pi": layers, "vf": layers}
@@ -203,19 +202,25 @@ def check_provenance(run, config, resource_dir):
             raise ValueError(f"native landing provenance mismatch: {key}")
 
 
-def plan_digests(plan=PLAN):
-    return {name: digest(plan / name) for name in ("config.json", "selection.json")}
+def plan_digests(plan=PLAN, continuation=None):
+    hashes = {name: digest(plan / name) for name in ("config.json", "selection.json")}
+    if continuation is not None:
+        hashes[continuation.name] = digest(continuation)
+    return hashes
 
 
-def train(output, before, config, resources, resource_dir, exporter, *, plan=PLAN, slots=None, make_env=None):
-    check_provenance(SOURCE, config, resource_dir)
-    source = TRAINER["checkpoint"](SOURCE, START)
-    plan_hashes = plan_digests(plan)
+def train(output, before, config, resources, resource_dir, exporter, *, plan=PLAN, slots=None, make_env=None,
+          start_step=START, source=None, continuation=None, diagnostic_steps=()):
+    source = TRAINER["checkpoint"](SOURCE, START) if source is None else source
+    check_provenance(source.parent.parent, config, resource_dir)
+    plan_hashes = plan_digests(plan, continuation)
+    budget = config["total_timesteps"]
+    stop = start_step + budget
     baseline_metadata = {}
     if before is not None:
         baseline = read_json(before / "protocol.json")
         if (baseline["step"], baseline["checkpoint_sha256"], baseline["plan_sha256"]) != (
-            START, digest(source), plan_hashes,
+            start_step, digest(source), plan_hashes,
         ) or any(digest(before / name) != checksum for name, checksum in baseline["evidence_sha256"].items()):
             raise ValueError("the pretraining evaluation must match the frozen plan and source checkpoint")
         baseline_metadata["before_protocol_sha256"] = digest(before / "protocol.json")
@@ -224,12 +229,14 @@ def train(output, before, config, resources, resource_dir, exporter, *, plan=PLA
     courses = load_courses(config, exporter)
     slots = len(ids) if slots is None else slots
     rollout = slots * config["ppo"]["n_steps"]
-    if BUDGET % WINDOW or WINDOW % rollout or rollout % config["ppo"]["batch_size"]:
+    if budget % WINDOW or WINDOW % rollout or rollout % config["ppo"]["batch_size"]:
         raise ValueError("training must align to complete PPO rollouts and minibatches")
-    seed = (config["seed"] + START) % (2**32)
+    if set(diagnostic_steps) - set(range(start_step + WINDOW, stop, WINDOW)):
+        raise ValueError("diagnostic checkpoints must be at intermediate reporting boundaries")
+    seed = (config["seed"] + start_step) % (2**32)
     metadata = {
         **TRAINER["source_metadata"](resource_dir), "action_version": config["action_version"],
-        "start_step": START, "stop_at": STOP, "rollout_ticks": rollout, "metrics_window_ticks": WINDOW,
+        "start_step": start_step, "stop_at": stop, "rollout_ticks": rollout, "metrics_window_ticks": WINDOW,
         "segment_seed": seed, "source_checkpoint_sha256": digest(source), "plan_sha256": plan_hashes,
         **baseline_metadata,
     }
@@ -241,14 +248,15 @@ def train(output, before, config, resources, resource_dir, exporter, *, plan=PLA
     write_json(output / "provenance.json", metadata)
     start = perf_counter()
     windows = []
+    diagnostics = []
     batch = make_batch(ids, courses, config, resources)
     with closing(make_env(batch) if make_env else CourseTrainingEnv(batch, ids)) as env:
         if env.num_envs != slots:
             raise ValueError("training environment slot count differs from the rollout configuration")
-        model = restore(source, env, seed, config)
+        model = restore(source, env, seed, config, start_step=start_step)
         initial_updates = model._n_updates
         course_ticks = Counter()
-        for expected in range(START + WINDOW, STOP + 1, WINDOW):
+        for expected in range(start_step + WINDOW, stop + 1, WINDOW):
             training = model.learn_window(WINDOW, env)
             per_course = env.course_report()
             course_outcomes = Counter()
@@ -257,7 +265,7 @@ def train(output, before, config, resources, resource_dir, exporter, *, plan=PLA
                 course_outcomes.update(row["outcomes"])
                 slot_ticks[row["slot"]] += row["ticks"]
                 course_ticks[cid] += row["ticks"]
-            expected_epochs = initial_updates + (expected - START) // rollout * model.n_epochs
+            expected_epochs = initial_updates + (expected - start_step) // rollout * model.n_epochs
             if (model.num_timesteps != expected or model._n_updates != expected_epochs
                     or set(per_course) != set(ids)
                     or slot_ticks != {slot: WINDOW // slots for slot in range(slots)}
@@ -268,13 +276,21 @@ def train(output, before, config, resources, resource_dir, exporter, *, plan=PLA
                 raise RuntimeError("training failed native state or tick accounting checks")
             windows.append({"step": expected, **training, "per_course": per_course})
             write_json(output / "windows.json", windows)
-            print(f"{expected - START}/{BUDGET} ticks: {training['outcomes']}", flush=True)
+            if expected in diagnostic_steps:
+                path = output / "checkpoints" / f"{expected:09d}.zip"
+                model.save(path)
+                diagnostics.append({
+                    "step": expected, "additional_ticks": expected - start_step, "ppo_epoch_updates": model._n_updates,
+                    "checkpoint_sha256": digest(path), "policy_state_sha256": GENERAL["policy_state_digest"](model),
+                })
+                write_json(output / "diagnostic-checkpoints.json", diagnostics)
+            print(f"{expected - start_step}/{budget} ticks: {training['outcomes']}", flush=True)
         if any(course_ticks[cid] == 0 for cid in ids):
             raise RuntimeError("training did not visit every declared course")
-        path = output / "checkpoints" / f"{STOP:09d}.zip"
+        path = output / "checkpoints" / f"{stop:09d}.zip"
         model.save(path)
         write_json(output / "training.json", {
-            "step": STOP, "additional_ticks": sum(w["timesteps"] for w in windows),
+            "step": stop, "additional_ticks": sum(w["timesteps"] for w in windows),
             "checkpoint_sha256": digest(path), "seconds": perf_counter() - start,
             "initial_ppo_epoch_updates": initial_updates, "final_ppo_epoch_updates": model._n_updates,
         })
@@ -297,21 +313,23 @@ def original_assessment(model, resources, config, course_id, definition, output)
         traces_file.write((json.dumps(traces, allow_nan=False, separators=(",", ":"), sort_keys=True) + "\n").encode())
 
 
-def evaluate(run, output, config, resources, resource_dir, exporter, *, plan=PLAN, slots=None):
+def evaluate(run, output, config, resources, resource_dir, exporter, *, plan=PLAN, slots=None,
+             start_step=START, continuation=None):
     check_provenance(run, config, resource_dir)
     original, = read_json(SOURCE / "config.json")["training_ids"]
     validation = GENERAL["validation_cases"](FROZEN)
     validation_ids = [c["id"] for c in validation]
     ids = config["training_ids"]
     slots = len(ids) if slots is None else slots
-    plan_hashes = plan_digests(plan)
+    plan_hashes = plan_digests(plan, continuation)
     courses = load_courses({**config, "training_ids": [*ids, original], "validation_ids": validation_ids}, exporter)
-    if run == SOURCE:
+    if run == SOURCE and start_step == START:
         step, source = START, TRAINER["checkpoint"](SOURCE, START)
     else:
         record = read_json(run / "training.json")
-        step, source = STOP, run / "checkpoints" / f"{STOP:09d}.zip"
-        if (record["step"] != STOP or record["additional_ticks"] != BUDGET
+        step = start_step + config["total_timesteps"]
+        source = run / "checkpoints" / f"{step:09d}.zip"
+        if (record["step"] != step or record["additional_ticks"] != config["total_timesteps"]
                 or record["checkpoint_sha256"] != digest(source)
                 or read_json(run / "config.json") != config
                 or read_json(run / "provenance.json")["plan_sha256"] != plan_hashes):

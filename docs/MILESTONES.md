@@ -305,6 +305,16 @@ establish the cause of the validation decline. The final held-out split
 remains reserved. The user accepted the reported evidence at `5909fa7`.
 [Results and verification](M6B4_BROADER_TRAINING.md).
 
+### M6b5 — Increased training exposure on 32 parkour courses
+
+Restore the final M6b4 policy and Adam state. Use the same 32 courses,
+eight slots, 2,048-transition rollouts and PPO settings. Apply one
+393,216-tick continuation for 524,288 ticks on the 32-course branch.
+Assess the fixed endpoint on the M6b4 training, original and validation
+protocol. Compare exposure, landings and movement failures with the
+archived M6b3 and M6b4 results. Reserve the final held-out split.
+[Frozen continuation protocol](../experiments/m6b5-plan/README.md).
+
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
 

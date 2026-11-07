@@ -1,0 +1,11 @@
+{
+  "additional_ticks": 393216,
+  "diagnostic_branch_ticks": [262144, 393216],
+  "final_branch_ticks": 524288,
+  "final_lifetime_ticks": 786432,
+  "prior_branch_ticks": 131072,
+  "segment_seed": 20654322,
+  "source_checkpoint_sha256": "fa31a5a33d617c7017340102bcae9ea8cced6d475c47f10ca7529325cf45e2ec",
+  "source_lifetime_ticks": 393216,
+  "source_window_sha256": "64a47db82a691af2eb0213924ef55f72ea958b2b90ab948403836a67034c0342"
+}

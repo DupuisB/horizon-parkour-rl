@@ -184,6 +184,17 @@ count actual steps and completions and preserve the active episodes and
 cumulative scheduling counters.
 [Selection and verification plan](../experiments/m6b4-plan/README.md).
 
+## M6b5 resume from an archived optimizer checkpoint
+
+Restore M6b4 policy, Adam and SB3 counters. The archive preserves course
+tick totals, so initialize each unchanged slot pool from those totals.
+Start fresh native episodes on the least-exposed course in each pool and
+seed the new segment with the same seed derivation used in M6b4. The old
+RNG streams and in-flight native episodes cannot be restored from this
+archive. Preserve the new episodes and exposure counters across reporting
+and PPO rollout boundaries.
+[Frozen continuation protocol](../experiments/m6b5-plan/README.md).
+
 ## M7b keep camera and diagnostics separate from replay state
 
 Use Horizon gizmos for the path and markers and the shared HUD atlas for

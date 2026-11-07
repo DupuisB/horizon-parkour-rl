@@ -128,7 +128,7 @@ def configuration():
 class RotatingCourseEnv(ParkourVecEnv):
     """Present eight ordered slots over a pool of resident, masked native worlds."""
 
-    def __init__(self, batch, ids, pools):
+    def __init__(self, batch, ids, pools, *, initial_ticks=None):
         self.course_ids = tuple(ids)
         indices = {cid: index for index, cid in enumerate(ids)}
         self.pools = [[indices[cid] for cid in pool] for pool in pools]
@@ -139,7 +139,10 @@ class RotatingCourseEnv(ParkourVecEnv):
         self.active = None
         self.done = np.zeros(len(pools), dtype=bool)
         self.world_seed = None
-        self.total_ticks = np.zeros(batch.num_envs, dtype=np.int64)
+        self.initial_ticks = np.zeros(batch.num_envs, dtype=np.int64)
+        if initial_ticks is not None:
+            self.initial_ticks[:] = [initial_ticks[cid] for cid in ids]
+        self.total_ticks = self.initial_ticks.copy()
         self.native_actions = np.zeros((batch.num_envs, len(batch.single_action_space.nvec)), dtype=np.int64)
         super().__init__(batch, num_envs=len(pools))
 
@@ -155,7 +158,7 @@ class RotatingCourseEnv(ParkourVecEnv):
             if seed is not None:
                 self.world_seed = seed
             self.active = np.array([pool[0] for pool in self.pools])
-            self.total_ticks.fill(0)
+            self.total_ticks[:] = self.initial_ticks
             self.start_window()
             mask = np.ones(self.num_envs, dtype=bool)
         elif not mask.any() or not np.array_equal(mask, self.done):
