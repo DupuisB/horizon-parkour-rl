@@ -51,13 +51,20 @@ self_cell!(
 
 type Action = (u8, u8, u8, u8, u8);
 const YAW_CHOICES: usize = 7;
+const HEADINGS_V3: [f32; 5] = [0.0, -22.5, -45.0, 22.5, 45.0];
+type Movement = (
+    Py<PyBytes>,
+    Vec<bool>,
+    Vec<f32>,
+    Vec<Option<(i32, i32, i32)>>,
+);
 type Frames = (
     Py<PyBytes>,
     Vec<f64>,
     Vec<u8>,
     Vec<u32>,
     Option<Py<PyBytes>>,
-    Option<(Py<PyBytes>, Vec<bool>)>,
+    Option<Movement>,
 );
 
 #[pyclass(unsendable, module = "horizon_parkour._native")]
@@ -65,18 +72,18 @@ struct NativeBatch {
     set: OwnedSet,
     courses: Vec<Course>,
     max_ticks: u32,
-    headings: Vec<[f32; 5]>,
+    headings: Vec<Vec<f32>>,
     track_position: bool,
     track_movement: bool,
 }
 
-fn action(keys: Action, headings: &[f32; 5]) -> PyResult<PlayerAction> {
+fn action(keys: Action, headings: &[f32]) -> PyResult<PlayerAction> {
     let (longitudinal, lateral, jump, sprint, heading) = keys;
     if longitudinal > 2
         || lateral > 2
         || jump > 1
         || sprint > 1
-        || usize::from(heading) >= YAW_CHOICES
+        || usize::from(heading) > headings.len()
     {
         return Err(PyValueError::new_err("action out of range"));
     }
@@ -89,8 +96,7 @@ fn action(keys: Action, headings: &[f32; 5]) -> PyResult<PlayerAction> {
         sprint: sprint == 1,
         yaw: match heading {
             0 => None,
-            1 => Some(0.0),
-            _ => Some(headings[usize::from(heading) - 2]),
+            _ => Some(headings[usize::from(heading) - 1]),
         },
         ..PlayerAction::default()
     })
@@ -122,12 +128,10 @@ impl NativeBatch {
         let mut positions = self
             .track_position
             .then(|| Vec::with_capacity(count * size_of::<[f64; 3]>()));
-        let mut movement = self.track_movement.then(|| {
-            (
-                Vec::with_capacity(count * size_of::<[f64; 3]>()),
-                Vec::with_capacity(count),
-            )
-        });
+        let mut velocities = Vec::new();
+        let mut jumped = Vec::new();
+        let mut yaws = Vec::new();
+        let mut landings = Vec::new();
         for (id, result) in ids.zip(results) {
             observation::encode(
                 result.observation,
@@ -138,7 +142,7 @@ impl NativeBatch {
             rewards.push(result.reward);
             statuses.push(status_code(result.status));
             ticks.push(result.observation.tick);
-            if let Some((velocities, jumped)) = &mut movement {
+            if self.track_movement {
                 velocities.extend(
                     result
                         .observation
@@ -148,6 +152,13 @@ impl NativeBatch {
                 );
                 jumped.push(
                     result.observation.tick != 0 && self.set.borrow_dependent().emitted_jump(id),
+                );
+                yaws.push(result.observation.yaw);
+                landings.push(
+                    self.set
+                        .borrow_dependent()
+                        .landed_on(id)
+                        .map(|b| (b.x, b.y, b.z)),
                 );
             }
             if let Some(positions) = &mut positions {
@@ -166,7 +177,14 @@ impl NativeBatch {
             statuses,
             ticks,
             positions.map(|bytes| PyBytes::new(py, &bytes).unbind()),
-            movement.map(|(bytes, jumped)| (PyBytes::new(py, &bytes).unbind(), jumped)),
+            self.track_movement.then(|| {
+                (
+                    PyBytes::new(py, &velocities).unbind(),
+                    jumped,
+                    yaws,
+                    landings,
+                )
+            }),
         )
     }
 }
@@ -174,6 +192,7 @@ impl NativeBatch {
 #[pymethods]
 impl NativeBatch {
     #[new]
+    #[pyo3(signature = (resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version=2))]
     fn new(
         resources: PyRef<'_, Resources>,
         definitions: Vec<String>,
@@ -181,6 +200,7 @@ impl NativeBatch {
         fall_below_y: f64,
         track_position: bool,
         track_movement: bool,
+        action_version: u8,
     ) -> PyResult<Self> {
         let config = EpisodeConfig {
             max_ticks,
@@ -206,7 +226,19 @@ impl NativeBatch {
             ParkourEnvironmentSet::new(resources, &specs)
         })
         .map_err(environment_error)?;
-        let headings = courses.iter().map(candidate_headings).collect();
+        let headings = match action_version {
+            1 => vec![Vec::new(); courses.len()],
+            2 => courses
+                .iter()
+                .map(|course| {
+                    std::iter::once(0.0)
+                        .chain(candidate_headings(course))
+                        .collect()
+                })
+                .collect(),
+            3 => vec![HEADINGS_V3.to_vec(); courses.len()],
+            _ => return Err(PyValueError::new_err("unsupported action version")),
+        };
         Ok(Self {
             set,
             headings,
@@ -288,6 +320,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     module.add("OBSERVATION_WIDTH", observation::WIDTH)?;
     module.add("YAW_CHOICES", YAW_CHOICES)?;
+    module.add("YAW_CHOICES_V3", HEADINGS_V3.len() + 1)?;
     Ok(())
 }
 
@@ -310,6 +343,7 @@ mod tests {
                 60.0,
                 true,
                 true,
+                2,
             )
             .unwrap();
             batch

@@ -276,6 +276,11 @@ impl<'a> ParkourEnvironmentSet<'a> {
         })
     }
 
+    #[cfg(feature = "python")]
+    pub(crate) fn landed_on(&self, env_id: usize) -> Option<BlockPos> {
+        self.environments[env_id].landed_on
+    }
+
     /// Builds each world independently using one prepared resource bundle.
     pub fn new(
         resources: &'a HorizonResources,
@@ -406,6 +411,7 @@ pub struct ParkourEnvironment<'a> {
     config: EpisodeConfig,
     tick: u32,
     status: EpisodeStatus,
+    landed_on: Option<BlockPos>,
 }
 
 impl<'a> ParkourEnvironment<'a> {
@@ -449,6 +455,7 @@ impl<'a> ParkourEnvironment<'a> {
             config,
             tick: 0,
             status: EpisodeStatus::Running,
+            landed_on: None,
         };
         let bounds = environment.player.bounds();
         if !environment
@@ -467,6 +474,7 @@ impl<'a> ParkourEnvironment<'a> {
         self.world.random = self.initial_random.clone();
         self.tick = 0;
         self.status = EpisodeStatus::Running;
+        self.landed_on = None;
         self.observe()
     }
 
@@ -494,8 +502,10 @@ impl<'a> ParkourEnvironment<'a> {
             self.player.yaw = yaw;
         }
 
-        let approaching_goal_from_air = !self.player.ground.on_ground
-            && (self.player.position.y > self.goal_y() || self.player.fall_distance > 0.0);
+        let previous_y = self.player.position.y;
+        let was_airborne = !self.player.ground.on_ground;
+        let was_falling = self.player.fall_distance > 0.0;
+        self.landed_on = None;
         // Horizon emits presentation events. This headless host drops the prior tick's queue.
         self.player.events.clear();
         if let Err(error) = self.motion().controlled_simulation_tick(action.keys()) {
@@ -506,6 +516,11 @@ impl<'a> ParkourEnvironment<'a> {
             )));
         }
         self.tick += 1;
+        if was_airborne {
+            self.landed_on = self
+                .landing_contact()
+                .filter(|block| previous_y > f64::from(block.y + 1) || was_falling);
+        }
         self.status = if !self.player.position.is_finite()
             || !self.player.velocity.is_finite()
             || self.player.health.dead_or_dying()
@@ -513,7 +528,7 @@ impl<'a> ParkourEnvironment<'a> {
             EpisodeStatus::Failure(Failure::InvalidPlayerState)
         } else if self.player.position.y < self.config.fall_below_y {
             EpisodeStatus::Failure(Failure::Fell)
-        } else if approaching_goal_from_air && self.on_goal() {
+        } else if self.landed_on.is_some_and(|support| self.on_goal(support)) {
             EpisodeStatus::Success
         } else if self.tick == self.config.max_ticks {
             EpisodeStatus::Truncated
@@ -548,31 +563,35 @@ impl<'a> ParkourEnvironment<'a> {
         f64::from(self.goal.min.y + 1)
     }
 
-    fn on_goal(&self) -> bool {
+    fn landing_contact(&self) -> Option<BlockPos> {
         let player = &self.player;
-        let Goal { min, max } = self.goal;
-        let Vec3 { x, y, z } = player.position;
-        if !player.ground.on_ground
-            || !player.collision.below
-            || (y - self.goal_y()).abs() > CONTACT_EPSILON
-            || !(f64::from(min.x)..f64::from(max.x + 1)).contains(&x)
-            || !(f64::from(min.z)..f64::from(max.z + 1)).contains(&z)
-        {
-            return false;
+        if !player.ground.on_ground || !player.collision.below {
+            return None;
         }
-        let Some(support) = player.ground.supporting_block else {
-            return false;
-        };
+        let support = player.ground.supporting_block?;
         let bounds = player.bounds();
         let foot_min = bounds.min_position();
         let foot_max = bounds.max_position();
-        support.y == min.y
-            && (min.x..=max.x).contains(&support.x)
-            && (min.z..=max.z).contains(&support.z)
+        ((player.position.y - f64::from(support.y + 1)).abs() <= CONTACT_EPSILON
             && foot_min.x < f64::from(support.x + 1)
             && foot_max.x > f64::from(support.x)
             && foot_min.z < f64::from(support.z + 1)
-            && foot_max.z > f64::from(support.z)
+            && foot_max.z > f64::from(support.z))
+        .then_some(BlockPos {
+            x: support.x,
+            y: support.y,
+            z: support.z,
+        })
+    }
+
+    fn on_goal(&self, support: BlockPos) -> bool {
+        let Goal { min, max } = self.goal;
+        let Vec3 { x, z, .. } = self.player.position;
+        support.y == min.y
+            && (min.x..=max.x).contains(&support.x)
+            && (min.z..=max.z).contains(&support.z)
+            && (f64::from(min.x)..f64::from(max.x + 1)).contains(&x)
+            && (f64::from(min.z)..f64::from(max.z + 1)).contains(&z)
     }
 
     fn observe(&self) -> Observation {

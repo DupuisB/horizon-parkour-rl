@@ -12,6 +12,8 @@ Resources = _native.Resources
 OBSERVATION_WIDTH = _native.OBSERVATION_WIDTH
 ACTION_SIZES = (3, 3, 2, 2)
 ACTION_SIZES_V2 = (*ACTION_SIZES, _native.YAW_CHOICES)
+ACTION_SIZES_V3 = (*ACTION_SIZES, _native.YAW_CHOICES_V3)
+_ACTION_VERSIONS = {1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3}
 OBSERVATION_VERSION = 1
 _STATUS = np.array(
     ["running", "success", "fell", "invalid_player_state", "truncated", "physics_error", "needs_reset"]
@@ -65,21 +67,21 @@ class ParkourBatch:
             resources = Resources(root)
         self.num_envs = len(definitions)
         self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
-        if action_version not in (1, 2):
-            raise ValueError("action_version must be 1 or 2")
+        if action_version not in _ACTION_VERSIONS:
+            raise ValueError("action_version must be 1, 2 or 3")
         self.action_version = action_version
-        self.single_action_space = gym.spaces.MultiDiscrete(
-            ACTION_SIZES if action_version == 1 else ACTION_SIZES_V2
-        )
+        self.single_action_space = gym.spaces.MultiDiscrete(_ACTION_VERSIONS[action_version])
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
         self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
         self._native = _native.NativeBatch(
-            resources, definitions, max_ticks, fall_below_y, track_position, track_movement,
+            resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version,
         )
         self._observations = np.zeros((self.num_envs, OBSERVATION_WIDTH), np.float32)
         self._positions = np.full((self.num_envs, 3), np.nan) if track_position else None
         self._velocities = np.full((self.num_envs, 3), np.nan) if track_movement else None
         self._jumped = np.zeros(self.num_envs, dtype=bool) if track_movement else None
+        self._yaw = np.zeros(self.num_envs, dtype=np.float32) if track_movement else None
+        self._landed_on = [None] * self.num_envs if track_movement else None
         self._status = np.full(self.num_envs, 6, np.uint8)
         self._ticks = np.zeros(self.num_envs, np.uint32)
 
@@ -99,9 +101,12 @@ class ParkourBatch:
         if self._positions is not None:
             self._positions[ids] = np.frombuffer(positions, dtype="<f8").reshape(-1, 3)
         if movement is not None:
-            velocities, jumped = movement
+            velocities, jumped, yaw, landings = movement
             self._velocities[ids] = np.frombuffer(velocities, dtype="<f8").reshape(-1, 3)
             self._jumped[ids] = jumped
+            self._yaw[ids] = yaw
+            for slot, landing in zip(ids, landings):
+                self._landed_on[slot] = landing
         self._status[ids] = np.frombuffer(statuses, dtype=np.uint8)
         self._ticks[ids] = ticks
         return rewards
@@ -113,6 +118,8 @@ class ParkourBatch:
         if self._velocities is not None:
             info["velocity"] = self._velocities.copy()
             info["jumped"] = self._jumped.copy()
+            info["yaw"] = self._yaw.copy()
+            info["landed_on"] = self._landed_on.copy()
         return info
 
     def reset(self, *, seed=None, mask=None):

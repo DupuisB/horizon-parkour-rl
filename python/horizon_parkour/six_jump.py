@@ -1,0 +1,204 @@
+"""Full-course rewards and route observations for the authored six-jump fixture."""
+
+from dataclasses import dataclass
+import json
+from math import isfinite
+
+import gymnasium as gym
+import numpy as np
+
+from . import OBSERVATION_WIDTH, ParkourBatch
+
+BLOCKS = ((0, 63, 0), (0, 63, 1), (0, 63, 4), (0, 63, 8),
+          (0, 64, 11), (3, 64, 14), (3, 64, 18), (3, 64, 23))
+SPAWN = (0.5, 64.0, 0.5)
+PLATFORMS = {block: index for index, block in enumerate(BLOCKS[2:], 1)}
+FINISH = len(PLATFORMS)
+ROUTE = np.array([SPAWN, *((x + 0.5, y + 1, z + 0.5) for x, y, z in PLATFORMS)])
+HORIZONTAL = ROUTE[:, [0, 2]]
+SEGMENTS = np.diff(HORIZONTAL, axis=0)
+LENGTH_SQUARED = np.sum(SEGMENTS ** 2, axis=1)
+ACTION_VERSION = 3
+OBSERVATION_VERSION = 2
+REWARD_VERSION = "six_jump_route_v1"
+
+
+@dataclass(frozen=True)
+class Rewards:
+    landing: float = 1.0
+    finish: float = 10.0
+    progress: float = 0.1
+    fell: float = -0.2
+    timeout: float = -0.2
+
+    def __post_init__(self):
+        if not all(isfinite(value) for value in vars(self).values()):
+            raise ValueError("rewards must be finite")
+        if not 0 <= self.progress <= 0.1 * self.landing or not self.landing < self.finish:
+            raise ValueError("require 0 <= progress <= 10% of landing, and finish > landing")
+        if self.fell > 0 or self.timeout > 0:
+            raise ValueError("fall and timeout rewards must be nonpositive")
+
+
+def validate_course(definition):
+    course = json.loads(definition)
+    blocks = [(tuple(block["position"][axis] for axis in "xyz"), block["id"])
+              for block in course["blocks"]]
+    goal = {axis: value for axis, value in zip("xyz", BLOCKS[-1])}
+    if (sorted(blocks) != [(block, "minecraft:stone") for block in BLOCKS]
+            or tuple(course["spawn"]["position"]) != SPAWN
+            or course["spawn"]["yaw"] != 0 or course["spawn"]["pitch"] != 0
+            or course["goal"] != {"min": goal, "max": goal}):
+        raise ValueError("expected the exact six-jump course, original spawn and single-block finish")
+    return course["id"]
+
+
+class Attempt:
+    def __init__(self, rewards):
+        self.rewards = rewards
+        self.landed = [None] * FINISH
+        self.reached = [None] * FINISH
+        self.anchor = 0
+        self.fraction = 0.0
+        self.closest = float(np.linalg.norm(ROUTE[1] - ROUTE[0]))
+        self.components = dict.fromkeys(vars(rewards), 0.0)
+        self.frames = []
+
+    def step(self, tick, position, contact, status):
+        """Score one native transition. Contact is the native airborne landing block."""
+        parts = dict.fromkeys(self.components, 0.0)
+        if status in ("invalid_player_state", "physics_error"):
+            raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
+        index = PLATFORMS.get(contact, 0)
+        if status == "success":
+            if index != FINISH:
+                raise RuntimeError("native goal success without finish contact")
+        elif index == FINISH:
+            index = 0  # A fringe contact can be outside the native goal rectangle.
+
+        x, y, z = position
+        for (bx, by, bz), platform in PLATFORMS.items():
+            if (self.reached[platform - 1] is None and
+                    (index == platform or (bx <= x < bx + 1 and bz <= z < bz + 1
+                                           and by + 1 <= y <= by + 2.5))):
+                self.reached[platform - 1] = tick
+
+        segment = self.anchor
+        start, target = ROUTE[segment:segment + 2]
+        horizontal = np.array([x, z]) - HORIZONTAL[segment]
+        direction = SEGMENTS[segment]
+        fraction = float(np.clip(horizontal @ direction / LENGTH_SQUARED[segment], 0, 0.99))
+        path_y = start[1] + fraction * (target[1] - start[1])
+        if (status != "fell" and path_y - 0.05 <= y <= path_y + 1.5
+                and np.linalg.norm(horizontal - fraction * direction) <= 0.7):
+            self.closest = min(self.closest, float(np.linalg.norm(position - target)))
+        else:
+            fraction = 0.0
+        if index == segment + 1:
+            fraction = 1.0
+        if fraction > self.fraction:
+            parts["progress"] = (fraction - self.fraction) * self.rewards.progress
+            self.fraction = fraction
+
+        if index and self.landed[index - 1] is None:
+            self.landed[index - 1] = tick
+            component = "finish" if index == FINISH else "landing"
+            parts[component] = getattr(self.rewards, component)
+        if index > segment:
+            self.anchor = index
+            self.fraction = 0.0
+            self.closest = 0.0 if index == FINISH else float(np.linalg.norm(ROUTE[index + 1] - position))
+        if status == "fell":
+            parts["fell"] = self.rewards.fell
+        elif status == "truncated":
+            parts["timeout"] = self.rewards.timeout
+        for component, value in parts.items():
+            self.components[component] += value
+        return parts
+
+    def summary(self, status, ticks):
+        return {
+            "status": status,
+            "ticks": ticks,
+            "reward": sum(self.components.values()),
+            "reward_components": self.components.copy(),
+            "first_reached_ticks": self.reached.copy(),
+            "first_landed_ticks": self.landed.copy(),
+            "highest_reached": max((i for i, tick in enumerate(self.reached, 1) if tick is not None), default=0),
+            "highest_landed": self.anchor,
+            "route_progress": (self.anchor + self.fraction) / FINISH,
+            "closest_to_next": self.closest,
+        }
+
+
+def rank(episode):
+    """Rank native completions first, followed by valid landings and approach."""
+    return (episode["status"] == "success", episode["highest_landed"],
+            episode["route_progress"], episode["highest_reached"],
+            -episode["closest_to_next"], -episode["ticks"])
+
+
+class SixJumpBatch(ParkourBatch):
+    """Synchronous slots running the same complete course from the original spawn."""
+
+    def __init__(self, definition, slots, *, rewards, record=False, **kwargs):
+        self.course_id = validate_course(definition)
+        super().__init__([definition] * slots, action_version=ACTION_VERSION,
+                         track_position=True, track_movement=True, **kwargs)
+        self.single_observation_space = gym.spaces.Box(
+            -1.0, 1.0, (OBSERVATION_WIDTH + 3,), np.float32,
+        )
+        self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
+        self.rewards = rewards
+        self.record = record
+        self.attempts = [Attempt(rewards) for _ in range(slots)]
+
+    def _observe_route(self, obs, info):
+        targets = [min(attempt.anchor + 1, FINISH) for attempt in self.attempts]
+        offsets = np.clip((ROUTE[targets] - info["position"]) / 8, -1, 1)
+        # As with the native batch, rows that have yet to reset start at zero.
+        offsets = np.nan_to_num(offsets, nan=0.0).astype(np.float32)
+        return np.concatenate((obs, offsets), axis=1)
+
+    def _frame(self, slot, obs, info, action=None, parts=None):
+        return {
+            "tick": int(info["tick"][slot]),
+            "status": str(info["status"][slot]),
+            "position": info["position"][slot].tolist(),
+            "velocity": info["velocity"][slot].tolist(),
+            "yaw": float(info["yaw"][slot]),
+            "grounded": bool(obs[slot, 3]),
+            "jumped": bool(info["jumped"][slot]),
+            "action": None if action is None else action[:4],
+            "heading": None if action is None else action[4],
+            "landed_on": info["landed_on"][slot],
+            "reward_components": parts,
+        }
+
+    def reset(self, *, seed=None, mask=None):
+        mask = self._mask(mask)
+        obs, info = super().reset(seed=seed, mask=mask)
+        for slot in np.flatnonzero(mask):
+            self.attempts[slot] = Attempt(self.rewards)
+            if self.record:
+                self.attempts[slot].frames.append(self._frame(slot, obs, info))
+        return self._observe_route(obs, info), info
+
+    def step(self, actions, *, active=None):
+        obs, rewards, terminated, truncated, info = super().step(actions, active=active)
+        finished = {}
+        components = {}
+        for slot in np.flatnonzero(info["stepped"]):
+            attempt = self.attempts[slot]
+            status = str(info["status"][slot])
+            tick = int(info["tick"][slot])
+            parts = attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
+            components[slot] = parts
+            rewards[slot] = sum(parts.values())
+            if self.record:
+                attempt.frames.append(self._frame(slot, obs, info, list(map(int, actions[slot])), parts))
+            if terminated[slot] or truncated[slot]:
+                finished[slot] = (attempt.summary(status, tick), attempt.frames)
+        info["reward_components"] = components
+        info["finished"] = finished
+        return self._observe_route(obs, info), rewards, terminated, truncated, info
