@@ -91,8 +91,8 @@ class ApproachTest(unittest.TestCase):
             if (term | trunc)[0]:
                 break
         self.assertTrue(airborne_edge)
-        self.assertNotEqual(info["status"][0], "success")
-        self.assertNotEqual(reward[0], -1)
+        self.assertEqual(info["status"][0], "fell")
+        self.assertEqual(reward[0], 0.0)
         geometry = batch.runways[0]
         self.assertTrue(geometry.contains([0.5, 64, 1.7], True))
         self.assertFalse(geometry.contains([0.5, 63.99, 1.7], True))
