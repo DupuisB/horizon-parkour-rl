@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is in progress. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -134,8 +134,23 @@ uniform random and 64/64 for the hold-W script. It landed 0/64 in each
 mode under the original criterion. The learned approach uses an early
 hop followed by grounded arrival. Setup, the base and Horizon suites,
 the PPO and approach tests, and independent evaluation replay passed.
-M6a4 awaits user acceptance.
+The user accepted M6a4 based on the evidence at
+`a3491188828fcafd09864661b00e1e7f141c096f`. The approach implementation
+is at `6b7ec5179f2505e1a7b885668d4720a1e843350e` with an additional
+fall-reward assertion at `46f6823d18676f543b5a645010b6d2b853197b7c`.
+The accepted experiment used 131,072 training ticks and reached the target
+in a mean of 14 greedy ticks. Continuous grounded running and unseen-course
+generalization remain untested. The original experiment archive is preserved.
 [Results, artifacts and verification](M6A4_APPROACH.md).
+
+### M6a5 — Learn a correct parkour takeoff
+
+Validate a course-relative launch region and use Horizon's grounded jump
+transition and forward movement as the success criterion. Replay the known
+scripted jump and reject incorrect departures before training. Run one fresh
+131,072-tick PPO experiment with the M6a4 course and settings, then evaluate
+64 greedy and 64 sampled episodes against matched controllers. Measure any
+clearance and native landing separately under fixed post-takeoff controls.
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.

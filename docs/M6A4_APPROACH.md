@@ -261,4 +261,6 @@ and all replays passed. An additional byte comparison between the input
 and saved config also exposed the trainer's JSON key sorting. Comparing
 the parsed settings confirmed equality.
 
-M6a4 is ready for review. The acceptance decision remains with the user.
+The user accepted M6a4 based on this report at
+`a3491188828fcafd09864661b00e1e7f141c096f`. Continuous grounded running
+and unseen-course generalization remain untested.
