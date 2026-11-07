@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 and M7 are planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 is ready for review. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -264,6 +264,16 @@ with the archived M6b2 protocol. Compare the saved M6b2 and M6b3 results,
 including per-course validation changes, four-block movement traces,
 and the difference in optimization scheduling. Reserve the held-out
 split. One seed supports a paired descriptive comparison.
+
+The fixed endpoint landed 6/8 greedy and 48/64 sampled on the training
+courses, compared with M6b2's 7/8 and 55/64. Validation rose from 8/20
+and 52/160 to 9/20 and 66/160. The original course kept 64/64 in each
+mode. T08 still failed all nine endpoint attempts on forward reach.
+The single run applied exactly 131,072 ticks and used 64 rollout
+updates, compared with 128 in M6b2. All correctness suites passed,
+and independent final-checkpoint inference matched the archived
+evaluation byte for byte.
+[Results, artifacts and exact commands](M6B3_ROLLOUT_SIZE.md).
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
