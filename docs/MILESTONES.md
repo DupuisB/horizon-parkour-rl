@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is in progress. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -158,8 +158,23 @@ jump script. Each final PPO episode still used an early hop, followed by
 a qualifying launch at tick 15. All 128 PPO launches led to native goal
 landings under fixed post-takeoff controls. The setup, correctness and PPO
 suites passed, and independent checkpoint evaluations reproduced the
-saved metrics and traces. M6a5 awaits user acceptance.
+saved metrics and traces. The user accepted M6a5 at
+`866ca3743be372779099586514cba56995c890ce`. This accepts the learned
+takeoff result and the fixed-control continuation evidence. The M6a5
+experiment did not measure policy-controlled landings.
 [Results, artifacts and reproduction](M6A5_TAKEOFF.md).
+
+### M6a6 — Full parkour landing through PPO fine-tuning
+
+First evaluate the frozen M6a5 checkpoint on native landing, using policy
+actions from spawn through landing, falling or timeout. On the same seed-17
+training course, continue from that checkpoint for 131,072 additional
+environment ticks with the original sparse landing reward. Keep the
+observation and action interfaces, architecture, and PPO settings.
+Compare 64 greedy and 64 sampled full episodes before and after training,
+including launch behavior, flight controls and native outcomes. Keep
+the frozen evaluation split untouched. User approval is required for
+acceptance.
 
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.
