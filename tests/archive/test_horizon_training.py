@@ -34,6 +34,13 @@ class TrainingControllerTest(unittest.TestCase):
             self.assertLess(monotonic(), deadline, "detached worker did not respond")
             sleep(0.025)
 
+    def test_helper_uses_the_same_configured_roots_as_the_native_mod(self):
+        with patch.dict(os.environ, PARKOUR_TRAIN_DIR=str(self.root), PARKOUR_TRAIN_CONTROL=str(self.control)):
+            with patch.object(training, "Controller", return_value=self.controller) as controller:
+                with patch("builtins.print"):
+                    self.assertEqual(training.main(["refresh"]), 0)
+                controller.assert_called_once_with(self.root.resolve(), self.control.resolve())
+
     def start_worker(self):
         # Real overnight launcher and lock handoff, with a bounded stand-in worker.
         worker = self.base / "worker.py"

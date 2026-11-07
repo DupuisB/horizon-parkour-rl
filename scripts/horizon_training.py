@@ -167,7 +167,10 @@ class Controller:
 
 
 def main(words):
-    controller = Controller(RUNS, CONTROL)
+    controller = Controller(
+        Path(os.environ.get("PARKOUR_TRAIN_DIR", RUNS)).resolve(),
+        Path(os.environ.get("PARKOUR_TRAIN_CONTROL", CONTROL)).resolve(),
+    )
     try:
         match words:
             case ["start", preset, sha256]:

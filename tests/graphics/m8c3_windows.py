@@ -18,21 +18,26 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNS = ROOT / "artifacts/horizon-training"
-CONTROL = ROOT / ".local/m8c2-training"
 sys.path.insert(0, str(ROOT / "scripts"))
 import process_lock as fcntl
 from best_recording import BestRecording
-from overnight_report import write_json, write_text
+from horizon_training import experiment_id
+from overnight_report import read_rows, write_json, write_text
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("socket", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--legacy-run", type=Path, help="archived M8c3 run on the same test course")
     args = parser.parse_args()
     control, output = args.socket.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    runs, controller = output / "runs", output / "control"
+    legacy = None
+    if args.legacy_run:
+        legacy = runs / args.legacy_run.name
+        shutil.copytree(args.legacy_run, legacy)
     transcript = []
     world = f"Parkour-M8c3-{time.time_ns()}"
     name = f"m8c3-gap-{time.time_ns()}"
@@ -77,23 +82,20 @@ def main():
         nonlocal client, log
         assert not control.exists(), control
         log = (output / f"horizon-{label}.log").open("wb")
-        home = ROOT / ".local/windows/game"
+        home = output / "game"
         command = [str(ROOT / ".local/windows/target/fast/horizon-client.exe"),
                    "--resources", os.environ["HORIZON_RESOURCES"], "--game-dir", str(home), "--home", str(home)]
         env = {**os.environ,
                "PARKOUR_EXPORTER": str(ROOT / "target/debug/parkour-export.exe"),
-               "PARKOUR_EXPORT_DIR": str(ROOT / "artifacts/courses"),
+               "PARKOUR_EXPORT_DIR": str(output / "courses"),
                "PARKOUR_REPLAY_DIR": str(ROOT / "artifacts/replays"),
                "PARKOUR_TRAIN_PYTHON": sys.executable,
                "PARKOUR_TRAIN_HELPER": str(ROOT / "scripts/horizon_training.py"),
-               "PARKOUR_TRAIN_DIR": str(RUNS), "PARKOUR_TRAIN_CONTROL": str(CONTROL),
+               "PARKOUR_TRAIN_DIR": str(runs), "PARKOUR_TRAIN_CONTROL": str(controller),
                "PARKOUR_EXPERIMENT_DIR": str(ROOT / "artifacts")}
         os.environ["PARKOUR_EXPORT_DIR"] = env["PARKOUR_EXPORT_DIR"]
         Path(env["PARKOUR_EXPORT_DIR"]).mkdir(parents=True, exist_ok=True)
         if fixture:
-            home = ROOT / ".local/windows/game"
-            command = [str(ROOT / ".local/windows/target/fast/horizon-client.exe"),
-                       "--resources", env["HORIZON_RESOURCES"], "--game-dir", str(home), "--home", str(home)]
             env.update(PARKOUR_TRAIN_DIR=str(fixture / "runs"), PARKOUR_TRAIN_CONTROL=str(fixture / "control"),
                        PARKOUR_BEST_HOLD_TICKS="36")
         client = subprocess.Popen([
@@ -177,7 +179,10 @@ def main():
         assert manifest["course_sha256"] == sha256(frozen).hexdigest()
         trace = (run / manifest["trace"]).read_bytes()
         assert manifest["trace_sha256"] == sha256(trace).hexdigest()
-        frames = json.loads(trace)["frames"]
+        recording = json.loads(trace)
+        assert recording["action_version"] == 5
+        frames = recording["frames"]
+        assert all(type(frame["crouch"]) is bool for frame in frames[1:])
         assert manifest["stream"] == "training"
         assert len(frames) == manifest["ticks"] + 1
         assert frames[0]["position"] == [33.5, 111.0, 32.5] and frames[0]["yaw"] == 22.5
@@ -225,16 +230,21 @@ def main():
         reply = chat(f"/parkour train start {name}", "Training started: horizon-", typed=True)
         experiment = next(re.search(r"Training started: (horizon-[a-z0-9_-]+)", line)[1]
                           for line in reply if "Training started:" in line)
-        run = RUNS / json.loads((CONTROL / "latest.json").read_text())
+        run = runs / json.loads((controller / "latest.json").read_text())
+        config = json.loads((run / "config.json").read_text())
+        assert (config["action_version"], config["observation_version"], config["reward_version"]) == (
+            5, 4, "m1_goal_distance_v4",
+        )
+        assert config["reward"]["away"] == 0
         assert (run / "course.json").read_bytes() == definition
         record("Frozen export", {"experiment": experiment, "course": course["id"],
                                 "sha256": sha256(definition).hexdigest(), "spawn": course["spawn"],
                                 "goal": course["goal"], "blocks": len(course["blocks"])})
         command("tp @s 25.5 111 36.5 -90 6")
         chat("/parkour best loop", "Best replay loop enabled", typed=True)
-        before = {path.name for path in RUNS.glob("run-*")}
+        before = {path.name for path in runs.glob("run-*")}
         chat(f"/parkour train start {name}", "worker is already active", typed=True)
-        assert before == {path.name for path in RUNS.glob("run-*")}
+        assert before == {path.name for path in runs.glob("run-*")}
         wait(lambda: (run / "latest-best.json").exists(), 20)
         record("First observed published training best", check_files())
         best_status(r"PPO .*running.*[1-9][0-9]+ ticks", r"Best reward -?[0-9]",
@@ -272,6 +282,17 @@ def main():
         record("Final best and checkpoint validated", {"best": final, "checkpoint": latest})
         chat("/parkour best stop", "ghost cleared", typed=True)
         best_status("loop is off")
+        chat("/parkour runs refresh", "Experiment index ready")
+        for archived in (run, legacy):
+            if archived is None:
+                continue
+            run_id = experiment_id(archived)
+            snapshot = list(read_rows(archived / "evaluations.jsonl"))[-1]["summary"]["best_attempt"]
+            chat(f"/parkour runs show {run_id}", r"[1-9][0-9]* snapshots")
+            chat(f"/parkour runs play {run_id} {snapshot}", rf"{snapshot} \| Playing tick 0/")
+            chat("/parkour replay reset", rf"{snapshot} \| Paused tick 0/")
+            chat("/parkour replay step", rf"{snapshot} \| Paused tick 1/")
+            chat("/parkour replay stop", "cleared")
         quit_client()
 
         # Isolated deterministic publisher. Copy real episode frames from this run;
