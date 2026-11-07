@@ -95,9 +95,16 @@ class IndexRunsTest(unittest.TestCase):
 
     def test_action_version_requires_compatible_recorded_look_data(self):
         trace = json.loads((self.run / self.trace).read_text())
-        for version in (3, 99):
+        for version in (3, 5, 99):
             self.put(self.trace, {**trace, "action_version": version})
             self.assertEqual(self.index()[0]["snapshots"], [])
+        frames = [{**frame, "yaw": 0.0} for frame in trace["frames"]]
+        frames[1].update(heading=6, crouch=True)
+        self.put(self.trace, {**trace, "frames": frames, "action_version": 5})
+        self.assertEqual(len(self.index()[0]["snapshots"]), 1)
+        frames[1].pop("crouch")
+        self.put(self.trace, {**trace, "frames": frames, "action_version": 5})
+        self.assertEqual(self.index()[0]["snapshots"], [])
 
     def test_truncated_checkpoint_is_excluded_without_reinterpreting_evaluation(self):
         (self.run / self.checkpoint).write_bytes(b"partial")

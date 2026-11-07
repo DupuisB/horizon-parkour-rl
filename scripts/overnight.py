@@ -33,17 +33,29 @@ MAX_COURSE_BYTES = 4 * 1024 * 1024
 
 def custom_config(args, definition, resources, expected_id):
     from horizon_parkour import ParkourBatch
-    from horizon_parkour.custom_course import GoalRewards, REWARD_VERSION
+    from horizon_parkour.custom_course import (
+        ACTION_VERSION, AWAY_REWARD_VERSION, REWARD_VERSION, ControlRewards, GoalRewards, schemas,
+    )
 
     course = json.loads(definition)
     if not isinstance(course, dict):
         raise ValueError("expected an M1 course object")
     if expected_id is not None and course.get("id") != expected_id:
         raise ValueError(f"export ID must match the selected course name {expected_id!r}")
-    rewards = GoalRewards(**{key: getattr(args, f"{key}_reward")
-                             for key in ("finish", "progress", "fell", "timeout", "tick", "away")})
+    requested = args.custom_profile == "m9a"
+    away = args.away_reward
+    if away is None:
+        away = -0.01 if args.custom_profile == "legacy" else 0.0
+    if away != 0 and args.custom_profile != "legacy":
+        raise ValueError("a nonzero --away-reward requires --custom-profile legacy")
+    reward_type = ControlRewards if requested else GoalRewards
+    rewards = reward_type(away=away, **{key: getattr(args, f"{key}_reward")
+                                      for key in ("finish", "progress", "fell", "timeout", "tick")})
+    versions = {"reward_version": REWARD_VERSION if requested else AWAY_REWARD_VERSION,
+                "action_version": ACTION_VERSION if requested else 4}
+    _, versions["observation_version"] = schemas(versions)
     if args.landing_reward != 1.0:
-        raise ValueError("custom courses use only finish, progress, fall and timeout rewards")
+        raise ValueError("custom courses have no intermediate landing reward")
     if args.episode_ticks > 1200:
         raise ValueError("custom episode ticks must be within 1..1200")
     blocks = course.get("blocks")
@@ -60,13 +72,14 @@ def custom_config(args, definition, resources, expected_id):
         raise ValueError("custom course block box exceeds 64 blocks per axis or 16384 cells")
     # Native M1 parsing, block registry and spawn-hitbox checks run before detaching.
     try:
-        batch = ParkourBatch([definition.decode("utf-8")], resources=resources)
+        batch = ParkourBatch([definition.decode("utf-8")], resources=resources,
+                             action_version=versions["action_version"])
     except (ValueError, RuntimeError) as error:
         raise ValueError(f"cannot train on the selected M1 course: {error}") from error
     batch.close()
     lowest = min(floor(course["spawn"]["position"][1]), min(axes[1]))
     return {
-        "course_id": course["id"], "reward_version": REWARD_VERSION, "action_version": 4, "reward": vars(rewards),
+        "course_id": course["id"], **versions, "reward": vars(rewards),
         "episode": {"max_ticks": args.episode_ticks, "fall_below_y": float(lowest - 4)},
     }
 
@@ -280,6 +293,8 @@ def parser_for_commands():
     course.add_argument("--course", choices=COURSES, help="named fixture (default six-jump)")
     course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
     start.add_argument("--episode-ticks", type=positive, default=600, help="custom course timeout")
+    start.add_argument("--custom-profile", choices=("m9a", "legacy", "reward-only"), default="m9a",
+                       help="custom course controls and rewards (default m9a)")
     start.add_argument("--envs", type=positive, default=8)
     start.add_argument("--rollout", type=positive, default=256)
     start.add_argument("--seed", type=int, default=20261107)
@@ -287,7 +302,7 @@ def parser_for_commands():
     start.add_argument("--eval-seconds", type=positive, default=300)
     start.add_argument("--eval-samples", type=positive, default=15)
     for name, default in (("landing", 1.0), ("finish", 10.0), ("progress", 0.1),
-                          ("fell", -0.2), ("timeout", -0.2), ("tick", -0.0001), ("away", -0.01)):
+                          ("fell", -0.2), ("timeout", -0.2), ("tick", -0.0001), ("away", None)):
         start.add_argument(f"--{name}-reward", type=float, default=default)
     for name, help_text in (
         ("status", "show training progress"), ("stop", "request a safe stop"),

@@ -1,6 +1,7 @@
 """Generate a standalone report from the durable overnight run files."""
 
 import process_lock as fcntl
+from collections import Counter
 from html import escape
 import json
 import os
@@ -143,7 +144,7 @@ def report_contents(run, root):
     config = read_json(run / "config.json")
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
-    custom = config.get("reward_version") in {"m1_goal_distance_v1", "m1_goal_distance_v2", "m1_goal_distance_v3"}
+    custom = config.get("reward_version", "").startswith("m1_goal_distance_v")
     if custom:
         platforms = ()
     title = "Ceiling two-jump PPO run" if ceiling else "Six-jump PPO run"
@@ -176,6 +177,7 @@ def report_contents(run, root):
     outcomes = {"training": 0, "evaluation": 0}
     highest_reached = highest_landed = 0
     progress = 0
+    training_controls = Counter()
     ticks = max(state.get("ticks", 0), updates[-1]["env_ticks"] if updates else 0)
     for stream in counts:
         for row in read_rows(run / f"{stream}-episodes.jsonl"):
@@ -186,6 +188,8 @@ def report_contents(run, root):
             highest_reached = max(highest_reached, row["highest_reached"])
             highest_landed = max(highest_landed, row["highest_landed"])
             progress = max(progress, row["route_progress"])
+            if stream == "training":
+                training_controls.update(row.get("controls", {}))
 
     def training(key, transform=lambda x: x):
         return [(row["seconds"], None if row[key] is None else transform(row[key])) for row in updates]
@@ -269,6 +273,17 @@ def report_contents(run, root):
     comparison = table(("Policy", "Optimized ticks", "Checkpoint", "Greedy success", "Sampled success",
                         "Best landing", "Best progress", "Replay ID"), policies)
     coverage = table(("Policy", "Platform", "Sampled reach rate", "Sampled landing rate"), platform_results)
+    diagnostics = ""
+    if final_eval and "control_totals" in final_eval["summary"]["sampled"]:
+        sample = final_eval["summary"]["sampled"]
+        diagnostics = "<h2>Episode diagnostics</h2>" + table(
+            ("Control metric", "Completed training total", "Latest sampled evaluation total"),
+            [(key.replace("_", " "), training_controls[key], value)
+             for key, value in sample["control_totals"].items()],
+        ) + table(
+            ("Reward component", "Latest sampled evaluation mean per episode"),
+            [(key.replace("_", " "), f"{value:.6g}") for key, value in sample["mean_reward_components"].items()],
+        )
     # The full timeline keeps every evaluation. Mark representative elapsed-time
     # snapshots for a shorter morning viewing sequence.
     periodic = [row for row in timeline.values() if "evaluation" in row["roles"]
@@ -338,6 +353,7 @@ A reach records a native landing or a feet-center crossing above the block. Fini
 <p>The best policy is selected by sampled full-course success, then the depth of its best native attempt.
 A training replay may span multiple PPO updates. Episode timings in the source files include physics ticks
 and simulated seconds at 20 ticks per second.</p>
+{diagnostics}
 <h2>Replay timeline</h2>
 <p>Run a command below with Horizon's prepared graphics resources and a display. The viewer opens paused.
 Use Space to play and Left or Right to step through native frames.</p>

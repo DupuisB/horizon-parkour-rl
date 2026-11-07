@@ -208,7 +208,7 @@ class RecordedBatch(ParkourBatch):
             attempt = self.attempts[slot]
             status = str(info["status"][slot])
             tick = int(info["tick"][slot])
-            parts = self._score(attempt, tick, info, obs, slot, status)
+            parts = self._score(attempt, tick, info, obs, slot, status, actions[slot])
             components[slot] = parts
             rewards[slot] = sum(parts.values())
             if self.record:
@@ -231,7 +231,7 @@ class SixJumpBatch(RecordedBatch):
     def _attempt(self):
         return Attempt(self.rewards, self.route)
 
-    def _score(self, attempt, tick, info, obs, slot, status):
+    def _score(self, attempt, tick, info, obs, slot, status, action):
         return attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
 
     def _observe_route(self, obs, info):

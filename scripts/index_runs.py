@@ -70,7 +70,10 @@ def snapshot(root, run, course, checkpoint, evaluation, replay):
         action_version in (2, 3, 4, 5) and any(
             frame.get("yaw") is None
             or (action_version >= 3 and i > 0 and frame.get("heading") is None)
-            or (action_version == 5 and not valid_crouch(frame, i))
+            or (action_version == 5 and (
+                not valid_crouch(frame, i)
+                or (i > 0 and (type(frame["heading"]) is not int or not 0 <= frame["heading"] <= 6))
+            ))
             for i, frame in enumerate(frames)
         )
     ):

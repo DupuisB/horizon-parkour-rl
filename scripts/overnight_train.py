@@ -17,8 +17,8 @@ import torch
 
 from horizon_parkour import Resources, _native
 from horizon_parkour.custom_course import (
-    GoalBatch, GoalRewards, OBSERVATION_VERSION as GOAL_OBSERVATION_VERSION,
-    REWARD_VERSION as GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION,
+    ControlRewards, GoalBatch, GoalRewards, REWARD_VERSION as GOAL_REWARD_VERSION,
+    REWARD_VERSIONS as GOAL_REWARD_VERSIONS, schemas as goal_schemas,
 )
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.six_jump import (
@@ -45,6 +45,9 @@ def digest(path):
 
 def provenance(config, run):
     resources = Path(config["resources"])
+    reward_version = config.get("reward_version", REWARD_VERSION)
+    action_version, observation_version = (goal_schemas(config) if reward_version in GOAL_REWARD_VERSIONS
+                                           else (ACTION_VERSION, OBSERVATION_VERSION))
     return {
         "project_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
@@ -56,10 +59,8 @@ def provenance(config, run):
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],
-        "action_version": config.get("action_version", ACTION_VERSION),
-        "observation_version": GOAL_OBSERVATION_VERSION if config.get("reward_version") in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION}
-        else OBSERVATION_VERSION,
-        "reward_version": config.get("reward_version", REWARD_VERSION), "python": platform.python_version(),
+        "action_version": action_version, "observation_version": observation_version,
+        "reward_version": reward_version, "python": platform.python_version(),
         "platform": platform.platform(),
         "rust": subprocess.check_output(["rustc", "--version"], text=True).strip(),
         "packages": {name: version(name) for name in ("horizon-parkour", "numpy", "gymnasium",
@@ -73,6 +74,14 @@ def statistics(episodes, platform_count=FINISH):
     rewards = [row["reward"] for row in episodes]
     length = len(episodes)
     successes = sum(row["status"] == "success" for row in episodes)
+    diagnostics = {}
+    if length and "controls" in episodes[0]:
+        diagnostics = {
+            "control_totals": {key: sum(row["controls"][key] for row in episodes)
+                               for key in episodes[0]["controls"]},
+            "mean_reward_components": {key: fmean(row["reward_components"][key] for row in episodes)
+                                       for key in episodes[0]["reward_components"]},
+        }
     return {
         "episodes": length,
         "mean_reward": fmean(rewards) if length else None,
@@ -85,6 +94,7 @@ def statistics(episodes, platform_count=FINISH):
         "highest_reached": max((row["highest_reached"] for row in episodes), default=None),
         "highest_landed": max((row["highest_landed"] for row in episodes), default=None),
         "max_progress": max((row["route_progress"] for row in episodes), default=None),
+        **diagnostics,
         **{f"{key}_rates": [
             sum(row[f"first_{key}_ticks"][i] is not None for row in episodes) / length
             if length else None for i in range(platform_count)
@@ -242,7 +252,7 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
             seed = world_seed if mode == "greedy" else world_seed + 1
             active = np.arange(batch.num_envs) < count
             obs, _ = batch.reset(seed=seed, mask=active)
-            actions = np.zeros((batch.num_envs, batch.single_action_space.nvec.size), dtype=np.int64)
+            actions = np.tile(batch.neutral_action, (batch.num_envs, 1))
             rows = []
             while active.any():
                 # Keep the random draws at a fixed width as evaluation slots finish.
@@ -323,8 +333,8 @@ def restore(config, env, metadata):
         return TimedPPO("MlpPolicy", env, device="cpu", seed=config["seed"], **config["ppo"])
     parent = historical_path(source["run"])
     before = read_json(parent / "provenance.json")
-    for key in ("source_sha256", "native_sha256", "course_sha256", "resource_sha256",
-                "action_version", "observation_version", "reward_version", "packages", "training_settings"):
+    for key in ("action_version", "observation_version", "reward_version", "source_sha256",
+                "native_sha256", "course_sha256", "resource_sha256", "packages", "training_settings"):
         if before[key] != metadata[key]:
             raise ValueError(f"resume provenance mismatch: {key}")
     path = parent / source["checkpoint"]
@@ -343,11 +353,12 @@ def train(run):
     configure_runtime()
     definition = (run / "course.json").read_text()
     reward_version = config.get("reward_version", REWARD_VERSION)
-    if reward_version not in {REWARD_VERSION, GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION}:
+    if reward_version != REWARD_VERSION and reward_version not in GOAL_REWARD_VERSIONS:
         raise ValueError(f"unsupported reward version {reward_version}")
-    custom = reward_version in {GOAL_REWARD_VERSION, LEGACY_REWARD_VERSION, TIME_REWARD_VERSION}
+    custom = reward_version in GOAL_REWARD_VERSIONS
     batch_type = GoalBatch if custom else SixJumpBatch
-    rewards = (GoalRewards if custom else Rewards)(**config["reward"])
+    reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards if custom else Rewards
+    rewards = reward_type(**config["reward"])
     metadata = provenance(config, run)
     publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"])
     if (publisher.course_sha256 != config["course_sha256"]
@@ -355,13 +366,13 @@ def train(run):
         raise ValueError("frozen course differs from its launch hashes")
     write_json(run / "provenance.json", metadata)
     with ExitStack() as stack:
-        history = History(run, stack, start, publisher, config.get("action_version", ACTION_VERSION))
+        history = History(run, stack, start, publisher, metadata["action_version"])
         history.state("starting")
         resources = Resources(config["resources"])
         settings = config["evaluation"]
         kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
         if custom:
-            kwargs["action_version"] = config.get("action_version", 3)
+            kwargs["action_version"] = metadata["action_version"]
         if not custom:
             kwargs["course_id"] = config.get("course_id", "six-jump")
         env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
