@@ -677,13 +677,14 @@ mod tests {
             [160, 20, 20]
         );
 
-        let file = tempfile::NamedTempFile::new().unwrap();
+        // Close the handle before the atomic exporter replaces the file on NTFS.
+        let file = tempfile::NamedTempFile::new().unwrap().into_temp_path();
         let entry = entries
             .iter()
             .find(|entry| entry.split == Split::Evaluation)
             .unwrap();
-        export_course(frozen_dir(), &entry.case.id, file.path()).unwrap();
-        let course = Course::load(file.path()).unwrap();
+        export_course(frozen_dir(), &entry.case.id, &file).unwrap();
+        let course = Course::load(&file).unwrap();
         assert_eq!(course, entry.case.course.course().unwrap());
         assert_eq!(geometry_hash(&course).unwrap(), entry.case.geometry_sha256);
     }

@@ -1,4 +1,3 @@
-import process_lock as fcntl
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -9,6 +8,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+import process_lock as fcntl
 import index_runs
 
 
