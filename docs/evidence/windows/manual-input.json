@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-07",
+  "platform": "native Windows",
+  "method": "user hands-on confirmation",
+  "checks": [
+    "mouse capture",
+    "repeated full turns and relative first-person camera",
+    "WASD keyboard input",
+    "Escape and outside focus/return cursor release",
+    "F11 fullscreen",
+    "Creative flight",
+    "breaking and placing a spare block",
+    "chat and /parkour train status"
+  ],
+  "reply": "All listed controls work"
+}

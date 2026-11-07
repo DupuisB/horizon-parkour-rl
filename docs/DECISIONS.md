@@ -290,3 +290,27 @@ the live manifest to its geometry, course bytes and immutable trace.
 The native client reads durable metrics and stages newer recordings
 in the background, then validates and swaps poses at a replay boundary.
 [Course, reward and playback contract](M8C3_CUSTOM_COURSE_TRAINING.md).
+## Native Windows migration (M9w)
+
+Keep WSL repositories and all historical evidence unchanged. Clone real remotes,
+then import every source ref under `refs/migration/source`; retain bundles and
+original Git databases for local objects and reflogs. The baseline directory
+had no repository, so its first Windows commit records its original evidence.
+
+Use Windows MSVC Rust 1.99.1 and the existing pinned Python 3.12 PPO stack.
+Keep the SDK local through checksum-pinned Microsoft packages. Archive the exact
+Horizon pin into a disposable build stage, preserving the established native mod
+and local-owner patch. Add only the Windows guarded reader and its small handle
+query helper; retain the client's `forbid(unsafe_code)` policy.
+
+Windows byte-range lifetime locks cannot use Unix descriptor handoff. Hold the
+controller transaction until the detached Windows child acknowledges ownership
+of both lifetime locks. Continue using cooperative stop files and durable
+journals; never trust a reused PID for liveness. Publish with `ReplaceFileW` on
+Windows so a reader can retain the previous manifest handle. Keep exclusive
+immutable replay names, hashes, and replay-boundary adoption unchanged.
+
+New scientific text uses UTF-8 with LF on every platform. This reproduces frozen
+selection and checkpoint-evaluation evidence without editing historical files.
+Map only explicitly known historical Linux roots; preserve archive provenance
+and the strict resume compatibility gate. Record Windows runs separately.

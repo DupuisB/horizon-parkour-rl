@@ -52,3 +52,13 @@ worker. The integrated server validates live geometry and passes the
 recording to the existing ghost session. Training statistics stay in
 chat and the selected attempt and playback cursor appear in the HUD.
 [Browser workflow and archive formats](M8C1_TRAINING_HISTORY.md).
+## Native Windows implementation (M9w)
+
+The same controlled-tick Rust environment, Python PPO implementation, native mod,
+and immutable replay protocol run on Windows. PowerShell scripts provision the
+native toolchain, stage the pinned client, launch its existing executable, and
+verify the system. The process manager uses Windows-owned lifetime locks with
+an acknowledged detached-child handoff. A Windows archive reader rejects
+reparse points and hard links while allowing atomic manifest replacement.
+Historical path adaptation is read-only. See [Windows use](WINDOWS.md) and the
+[migration report](WINDOWS_MIGRATION_REPORT.md).

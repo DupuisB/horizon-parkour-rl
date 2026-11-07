@@ -40,3 +40,9 @@ The opt-in PPO runner trains and evaluates a single-threaded policy with reprodu
 The authored six-jump course has a detached overnight PPO workflow with
 fixed-seed evaluations, Horizon replays, and a standalone HTML report.
 [Launch and verification](docs/SIX_JUMP_OVERNIGHT.md).
+
+## Native Windows
+
+For the migrated Windows installation, see [Windows setup and use](docs/WINDOWS.md).
+Run `C:\Users\benyo\Documents\MinecraftAI\launch-minecraft.ps1` to launch the
+already-built client. The Windows workflow does not require WSL.
