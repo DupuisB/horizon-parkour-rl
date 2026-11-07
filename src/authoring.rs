@@ -93,8 +93,28 @@ impl Region {
         Ok(Self { min, max })
     }
 
-    fn contains(&self, cell: Cell) -> bool {
+    pub fn contains(&self, cell: Cell) -> bool {
         (0..3).all(|axis| (self.min[axis]..=self.max[axis]).contains(&cell[axis]))
+    }
+
+    pub fn check_loaded(&self, loaded: impl Fn(Cell) -> bool) -> Result<(), String> {
+        for cx in (self.min[0] >> 4)..=(self.max[0] >> 4) {
+            for cz in (self.min[2] >> 4)..=(self.max[2] >> 4) {
+                if !loaded([cx << 4, self.min[1], cz << 4]) {
+                    return Err(format!(
+                        "Chunk ({cx}, {cz}) is unloaded. Move closer and retry."
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn cells(&self) -> impl Iterator<Item = Cell> + '_ {
+        (self.min[0]..=self.max[0]).flat_map(move |x| {
+            (self.min[1]..=self.max[1])
+                .flat_map(move |y| (self.min[2]..=self.max[2]).map(move |z| [x, y, z]))
+        })
     }
 
     /// Takes one bounded server-side snapshot. The read callback returns None for unavailable cells.
@@ -115,37 +135,24 @@ impl Region {
         if !self.contains(goal) {
             return Err("The goal block must be inside the selection.".into());
         }
-        for cx in (self.min[0] >> 4)..=(self.max[0] >> 4) {
-            for cz in (self.min[2] >> 4)..=(self.max[2] >> 4) {
-                if !loaded([cx << 4, self.min[1], cz << 4]) {
-                    return Err(format!(
-                        "Chunk ({cx}, {cz}) is unloaded. Move closer and retry."
-                    ));
-                }
-            }
-        }
+        self.check_loaded(loaded)?;
 
         let read = |cell| {
             read(cell).ok_or_else(|| format!("Block {cell:?} is unavailable in the loaded world."))
         };
         let mut blocks = Vec::new();
-        for bx in self.min[0]..=self.max[0] {
-            for by in self.min[1]..=self.max[1] {
-                for bz in self.min[2]..=self.max[2] {
-                    let cell = [bx, by, bz];
-                    let state = read(cell)?;
-                    if is_air(&state) {
-                        continue;
-                    }
-                    if !is_platform(&state) {
-                        return Err(format!("Unsupported block {state} at {cell:?}."));
-                    }
-                    if blocks.len() == MAX_BLOCKS {
-                        return Err(format!("Selection exceeds {MAX_BLOCKS} non-air blocks."));
-                    }
-                    blocks.push((cell, state));
-                }
+        for cell in self.cells() {
+            let state = read(cell)?;
+            if is_air(&state) {
+                continue;
             }
+            if !is_platform(&state) {
+                return Err(format!("Unsupported block {state} at {cell:?}."));
+            }
+            if blocks.len() == MAX_BLOCKS {
+                return Err(format!("Selection exceeds {MAX_BLOCKS} non-air blocks."));
+            }
+            blocks.push((cell, state));
         }
         if !is_platform(&read(support)?) {
             return Err(format!(
@@ -192,7 +199,7 @@ fn is_platform(state: &str) -> bool {
     matches!(state, "minecraft:stone" | "minecraft:cobblestone")
 }
 
-fn is_air(state: &str) -> bool {
+pub fn is_air(state: &str) -> bool {
     matches!(
         state,
         "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
