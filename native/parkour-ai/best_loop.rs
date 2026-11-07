@@ -1,5 +1,5 @@
 use crate::{
-    best_files::{self, Candidate, Metrics},
+    best_files::{self, Candidate, Metrics, Mode},
     replay::Frame,
     replay_geometry::ReplayGeometry,
 };
@@ -12,12 +12,22 @@ use std::{
 
 const POLL: Duration = Duration::from_secs(1);
 const BOUNDARY_WAIT: u32 = 10;
-const USAGES: [&str; 3] = ["loop", "stop", "status"];
+const USAGES: [&str; 7] = [
+    "best loop",
+    "best stop",
+    "best status",
+    "latest loop",
+    "latest swarm loop",
+    "latest stop",
+    "latest status",
+];
 
 #[derive(Default)]
 struct Playback {
-    current: Option<Candidate>,
-    queued: Option<Candidate>,
+    kind: Mode,
+    current: Vec<Candidate>,
+    queued: Vec<Candidate>,
+    seen: u64,
     terminal_ticks: u32,
     first_tick: bool,
     cycle: u64,
@@ -25,87 +35,160 @@ struct Playback {
 
 impl Playback {
     fn known(&self) -> u64 {
-        self.queued
-            .as_ref()
-            .or(self.current.as_ref())
-            .map_or(0, |run| run.manifest.episode)
+        if self.kind == Mode::Swarm {
+            self.seen
+        } else {
+            self.queued
+                .last()
+                .or(self.current.last())
+                .map_or(0, |run| run.manifest.episode)
+        }
     }
 
     fn queue(&mut self, candidate: Candidate) {
         if candidate.manifest.episode > self.known() {
-            self.queued = Some(candidate);
+            self.seen = candidate.manifest.episode;
+            if self.kind != Mode::Swarm {
+                self.queued.clear();
+            }
+            self.queued.push(candidate);
         }
     }
 
+    fn longest(&self) -> Option<&Candidate> {
+        self.current.iter().max_by_key(|run| run.replay.last_tick())
+    }
+
     fn boundary(&self, hold: u32) -> Option<u64> {
-        let current = self.current.as_ref()?;
+        let current = self.longest()?;
         (current.replay.current().tick == current.replay.last_tick() && self.terminal_ticks >= hold)
             .then_some(self.cycle)
     }
 
     fn ready(&self, boundary: Option<u64>, hold: u32) -> bool {
-        if self.current.is_none() {
-            return self.queued.is_some();
+        if self.current.is_empty() {
+            return !self.queued.is_empty();
         }
         boundary.is_some() && boundary == self.boundary(hold)
     }
 
     fn restart(
         &mut self,
-        validate: impl FnOnce(&ReplayGeometry) -> Result<(), String>,
+        mut validate: impl FnMut(&ReplayGeometry) -> Result<(), String>,
     ) -> Result<(), String> {
         let previous = self
             .current
-            .as_ref()
+            .last()
             .map(|run| (&run.manifest.id, run.replay.current().tick));
+        let mut accepted = Vec::new();
+        let mut deferred = Vec::new();
         let mut error = None;
-        if let Some(next) = self.queued.take() {
+        for next in self.queued.drain(..) {
             match validate(&next.geometry) {
-                Ok(()) => {
-                    log::info!(
-                        "Parkour best replay {} -> {} tick 0/{} (recorded at environment tick {})",
-                        previous.map_or_else(
-                            || "initial".into(),
-                            |(id, tick)| format!("{id} tick {tick}")
-                        ),
-                        next.manifest.id,
-                        next.manifest.ticks,
-                        next.manifest.env_ticks,
-                    );
-                    self.current = Some(next);
+                Ok(()) => accepted.push(next),
+                Err(message) => {
+                    if self.kind == Mode::Swarm {
+                        deferred.push(next);
+                    }
+                    error = Some(message);
                 }
-                Err(message) => error = Some(message),
             }
         }
-        if let Some(run) = &mut self.current {
+        self.queued = deferred;
+        if let (Some(first), Some(last)) = (accepted.first(), accepted.last()) {
+            if self.kind == Mode::Swarm {
+                log::info!(
+                    "Parkour latest swarm {} attempts {}..{} at tick 0",
+                    accepted.len(),
+                    first.manifest.id,
+                    last.manifest.id,
+                );
+            } else {
+                let mode = if self.kind == Mode::Best {
+                    "best"
+                } else {
+                    "latest"
+                };
+                log::info!(
+                    "Parkour {mode} replay {} -> {} tick 0/{} (recorded at environment tick {})",
+                    previous.map_or_else(
+                        || "initial".into(),
+                        |(id, tick)| format!("{id} tick {tick}")
+                    ),
+                    last.manifest.id,
+                    last.manifest.ticks,
+                    last.manifest.env_ticks,
+                );
+            }
+            self.current = accepted;
+        }
+        self.rewind();
+        error.map_or(Ok(()), |error| {
+            if self.kind == Mode::Swarm {
+                Err(format!(
+                    "{} queued for geometry recheck: {error}",
+                    self.queued.len()
+                ))
+            } else {
+                Err(error)
+            }
+        })
+    }
+
+    fn rewind(&mut self) {
+        for run in &mut self.current {
             run.replay.seek(0);
         }
         self.cycle += 1;
         self.first_tick = true;
         self.terminal_ticks = 0;
-        error.map_or(Ok(()), Err)
     }
 
     fn tick(&mut self, hold: u32) {
-        let Some(current) = &mut self.current else {
+        let Some(current) = self.longest() else {
             return;
         };
+        let tick = current.replay.current().tick;
+        let last_tick = current.replay.last_tick();
         if std::mem::take(&mut self.first_tick) {
             return;
         }
-        let tick = current.replay.current().tick;
-        if tick < current.replay.last_tick() {
-            current.replay.seek(tick + 1);
+        if tick < last_tick {
+            for run in &mut self.current {
+                run.replay.seek(tick + 1);
+            }
             return;
         }
-        self.terminal_ticks += 1;
-        if self.terminal_ticks >= hold + BOUNDARY_WAIT {
+        self.terminal_ticks = self.terminal_ticks.saturating_add(1);
+        if self.kind != Mode::Swarm && self.terminal_ticks >= hold + BOUNDARY_WAIT {
             // The next completed read remains eligible for the following boundary.
-            current.replay.seek(0);
-            self.cycle += 1;
-            self.first_tick = true;
-            self.terminal_ticks = 0;
+            self.rewind();
         }
+    }
+
+    fn invalidate(
+        &mut self,
+        mut check: impl FnMut(&ReplayGeometry) -> Result<(), String>,
+    ) -> Option<String> {
+        let mut error = None;
+        let mut index = 0;
+        while index < self.current.len() {
+            if let Err(message) = check(&self.current[index].geometry) {
+                let run = self.current.swap_remove(index);
+                if self.kind == Mode::Swarm {
+                    self.queued.push(run);
+                }
+                error = Some(message);
+            } else {
+                index += 1;
+            }
+        }
+        if error.is_some() && self.kind != Mode::Swarm {
+            self.queued.clear();
+        } else if error.is_some() {
+            self.queued.sort_unstable_by_key(|run| run.manifest.episode);
+        }
+        error
     }
 }
 
@@ -138,11 +221,11 @@ impl BestLoop {
         event.commands.extend(
             USAGES
                 .iter()
-                .map(|usage| NativeCommand::op(&format!("parkour best {usage}"), 4)),
+                .map(|usage| NativeCommand::op(&format!("parkour {usage}"), 4)),
         );
     }
 
-    pub fn start(&mut self, player: u128) -> Result<String, String> {
+    pub fn start(&mut self, player: u128, kind: Mode) -> Result<String, String> {
         let hold = match env::var("PARKOUR_BEST_HOLD_TICKS") {
             Ok(value) => value
                 .parse::<u32>()
@@ -156,11 +239,21 @@ impl BestLoop {
         self.player = Some(player);
         self.mode = Some(Loop {
             run: None,
-            playback: Playback::default(),
+            playback: Playback {
+                kind,
+                ..Playback::default()
+            },
             hold,
             error: None,
         });
-        Ok("Best replay loop enabled for the latest managed experiment.".into())
+        let label = match kind {
+            Mode::Best => "Best",
+            Mode::Latest => "Latest",
+            Mode::Swarm => "Latest swarm",
+        };
+        Ok(format!(
+            "{label} replay loop enabled for the latest managed experiment."
+        ))
     }
 
     pub fn stop(&mut self) {
@@ -171,21 +264,23 @@ impl BestLoop {
     }
 
     pub fn block_changed(&mut self, cell: [i32; 3]) {
-        if self
-            .current()
-            .is_some_and(|run| run.geometry.contains(cell))
+        if let Some(mode) = &mut self.mode
+            && let Some(error) = mode.playback.invalidate(|geometry| {
+                if geometry.contains(cell) {
+                    Err("Course geometry changed.".into())
+                } else {
+                    Ok(())
+                }
+            })
         {
-            // Drop the pose immediately. The next poll may load it again if geometry matches.
-            if let Some(mode) = &mut self.mode {
-                mode.playback.current = None;
-                mode.playback.queued = None;
-                mode.error = Some("Course geometry changed.".into());
-            }
+            mode.error = Some(error);
         }
     }
 
-    fn current(&self) -> Option<&Candidate> {
-        self.mode.as_ref()?.playback.current.as_ref()
+    pub fn is_swarm(&self) -> bool {
+        self.mode
+            .as_ref()
+            .is_some_and(|mode| mode.playback.kind == Mode::Swarm)
     }
 
     pub fn client_tick(&mut self, in_overworld: bool) {
@@ -194,14 +289,18 @@ impl BestLoop {
         }
     }
 
-    pub fn pose(&self) -> Option<(Frame, [f32; 2])> {
-        let replay = &self.current()?.replay;
-        Some((replay.current(), replay.current_orientation()))
+    pub fn poses(&self) -> impl Iterator<Item = (Frame, [f32; 2])> + '_ {
+        self.mode
+            .iter()
+            .flat_map(|mode| &mode.playback.current)
+            .map(|run| (run.replay.current(), run.replay.current_orientation()))
     }
 
     pub fn status(&self) -> String {
         let mut lines = self.hud();
-        if let Some((frame, [yaw, pitch])) = self.pose() {
+        if !self.is_swarm()
+            && let Some((frame, [yaw, pitch])) = self.poses().next()
+        {
             lines.push(format!(
                 "Ghost XYZ {:?} yaw {yaw} pitch {pitch}",
                 frame.position
@@ -218,7 +317,7 @@ impl BestLoop {
                 lines.push(error.clone());
             }
         } else {
-            lines.push("Best replay loop is off.".into());
+            lines.push("Replay loop is off.".into());
         }
         lines.join("\n")
     }
@@ -254,17 +353,36 @@ impl BestLoop {
             ));
         }
         if let Some(mode) = &self.mode {
-            if let Some(run) = &mode.playback.current {
+            let kind = mode.playback.kind;
+            if kind == Mode::Swarm {
+                let playback = &mode.playback;
+                let (tick, end) = playback.longest().map_or((0, 0), |run| {
+                    (run.replay.current().tick, run.replay.last_tick())
+                });
+                lines.push(format!(
+                    "Latest swarm | {} ghosts | {tick}/{end} | {} queued",
+                    playback.current.len(),
+                    playback.queued.len()
+                ));
+                if let Some(error) = &mode.error {
+                    lines.push(crate::training::clean_line(error, 90));
+                }
+            } else if let Some(run) = mode.playback.current.first() {
                 let m = &run.manifest;
-                let queued = if mode.playback.queued.is_some() {
-                    " | New best queued"
+                let queued = if !mode.playback.queued.is_empty() {
+                    if kind == Mode::Best {
+                        " | New best queued"
+                    } else {
+                        " | New attempt queued"
+                    }
                 } else if mode.error.is_some() {
                     " | Latest unavailable"
                 } else {
                     ""
                 };
                 lines.push(format!(
-                    "Ghost {} @ {} env ticks | {}/{}{queued}",
+                    "{}Ghost {} @ {} env ticks | {}/{}{queued}",
+                    if kind == Mode::Latest { "Latest " } else { "" },
                     m.id,
                     m.env_ticks,
                     run.replay.current().tick,
@@ -282,7 +400,8 @@ impl BestLoop {
                     .as_deref()
                     .unwrap_or("Waiting for a complete training recording.");
                 lines.push(format!(
-                    "Best ghost | {}",
+                    "{} ghost | {}",
+                    if kind == Mode::Best { "Best" } else { "Latest" },
                     crate::training::clean_line(message, 90)
                 ));
             }
@@ -300,13 +419,10 @@ impl BestLoop {
             return;
         }
         if let Some(mode) = &mut self.mode
-            && let Some(run) = &mode.playback.current
-            && let Err(error) = run
-                .geometry
-                .check_loaded(|cell| level.is_loaded(host, cell))
+            && let Some(error) = mode
+                .playback
+                .invalidate(|geometry| geometry.check_loaded(|cell| level.is_loaded(host, cell)))
         {
-            mode.playback.current = None;
-            mode.playback.queued = None;
             mode.error = Some(error);
         }
         if self
@@ -337,13 +453,13 @@ impl BestLoop {
             let standing = horizon_client::pose::Pose::Standing.dimensions(1.0);
             let selected = self.mode.as_ref().and_then(|mode| mode.run.clone());
             let known = self.mode.as_ref().map_or(0, |mode| mode.playback.known());
-            let looping = self.mode.is_some();
+            let kind = self.mode.as_ref().map(|mode| mode.playback.kind);
             let worker = thread::Builder::new()
                 .name("parkour-live-training".into())
                 .spawn(move || {
                     best_files::sample(
                         selected,
-                        looping,
+                        kind,
                         known,
                         height,
                         [f64::from(standing.width), f64::from(standing.height)],
@@ -390,12 +506,13 @@ impl BestLoop {
                 }
                 if let Some(mode) = &mut self.mode {
                     mode.run = Some(sample.run);
-                    match sample.best {
-                        Ok(Some(candidate)) => {
-                            mode.playback.queue(candidate);
+                    match sample.candidates {
+                        Ok(candidates) => {
+                            for candidate in candidates {
+                                mode.playback.queue(candidate);
+                            }
                             mode.error = None;
                         }
-                        Ok(None) => mode.error = None,
                         Err(error) => mode.error = Some(error),
                     }
                 }
@@ -429,7 +546,7 @@ mod m8c3_tests {
     use crate::best_files::m8c3_tests::example;
 
     fn visible(playback: &Playback) -> (u64, u32) {
-        let current = playback.current.as_ref().unwrap();
+        let current = playback.current.first().unwrap();
         (current.manifest.episode, current.replay.current().tick)
     }
 
@@ -491,5 +608,105 @@ mod m8c3_tests {
                 .is_err()
         );
         assert_eq!(visible(&playback), (1, 0));
+    }
+
+    #[test]
+    fn swarm_queues_every_attempt_and_starts_them_at_the_same_tick() {
+        use crate::replay::{Episode, Replay};
+
+        let mut playback = Playback {
+            kind: Mode::Swarm,
+            ..Playback::default()
+        };
+        playback.queue(example(8));
+        playback.restart(|_| Ok(())).unwrap();
+        playback.tick(1);
+        playback.tick(1);
+        for episode in 9..12 {
+            playback.queue(example(episode));
+        }
+        let (course, original) = crate::m8b_tests::recording();
+        let mut frames = original.frames().to_vec();
+        frames.insert(
+            2,
+            Frame {
+                tick: 2,
+                ..frames[1]
+            },
+        );
+        frames[3].tick = 3;
+        let mut longer = example(12);
+        longer.replay = Replay::new(
+            &course,
+            Episode {
+                course: course.id.0.clone(),
+                action_version: Some(3),
+                frames,
+            },
+        )
+        .unwrap();
+        playback.queue(longer);
+        playback.queue(example(11));
+        assert_eq!(visible(&playback), (8, 1));
+        assert!(!playback.ready(Some(playback.cycle), 1));
+        for _ in 0..(BOUNDARY_WAIT + 3) {
+            playback.tick(1);
+        }
+        assert_eq!(visible(&playback), (8, 2)); // A slow read holds the batch boundary.
+        assert!(playback.ready(playback.boundary(1), 1));
+        playback.restart(|_| Ok(())).unwrap();
+        let ghosts = |playback: &Playback| {
+            playback
+                .current
+                .iter()
+                .map(|run| (run.manifest.episode, run.replay.current().tick))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ghosts(&playback), [(9, 0), (10, 0), (11, 0), (12, 0)]);
+        assert!(playback.queued.is_empty());
+        playback.tick(1);
+        playback.tick(1);
+        assert_eq!(ghosts(&playback), [(9, 1), (10, 1), (11, 1), (12, 1)]);
+        playback.tick(1);
+        assert!(playback.boundary(0).is_none());
+        playback.tick(1);
+        assert_eq!(ghosts(&playback), [(9, 2), (10, 2), (11, 2), (12, 3)]);
+        assert!(playback.boundary(0).is_some());
+    }
+
+    #[test]
+    fn swarm_retries_unavailable_geometry_without_losing_other_attempts() {
+        let mut playback = Playback {
+            kind: Mode::Swarm,
+            ..Playback::default()
+        };
+        playback.queue(example(1));
+        playback.queue(example(2));
+        let mut calls = 0;
+        assert!(
+            playback
+                .restart(|_| {
+                    calls += 1;
+                    if calls == 1 {
+                        Err("chunk unavailable".into())
+                    } else {
+                        Ok(())
+                    }
+                })
+                .is_err()
+        );
+        assert_eq!(visible(&playback), (2, 0));
+        assert_eq!(playback.known(), 2);
+        assert_eq!(playback.queued[0].manifest.episode, 1);
+        playback.queue(example(3));
+        playback.restart(|_| Ok(())).unwrap();
+        assert_eq!(
+            playback
+                .current
+                .iter()
+                .map(|run| run.manifest.episode)
+                .collect::<Vec<_>>(),
+            [1, 3]
+        );
     }
 }

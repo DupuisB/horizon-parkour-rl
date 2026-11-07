@@ -236,6 +236,7 @@ def main():
             5, 4, "m1_goal_distance_v4",
         )
         assert config["reward"]["away"] == 0
+        assert config["record_attempts"]
         assert (run / "course.json").read_bytes() == definition
         record("Frozen export", {"experiment": experiment, "course": course["id"],
                                 "sha256": sha256(definition).hexdigest(), "spawn": course["spawn"],
@@ -271,6 +272,13 @@ def main():
         chat("/parkour train stop", "Stop requested", typed=True)
         wait(lambda: not active(), 40)
         assert state()["status"] == "stopped", state()
+        episode_count = state()["training_episodes"]
+        head = json.loads((run / "latest-attempt.json").read_bytes())
+        assert head["episode"] == episode_count
+        assert sorted(path.stem for path in (run / "attempts").glob("*.json")) == [
+            f"train-{episode:08}" for episode in range(1, episode_count + 1)
+        ]
+        record("All completed training episodes published", {"episodes": episode_count})
         record("Cooperative stop", state())
         best_status(r"PPO .*stopped", r"Ghost train-")
         shot("stopped-best.png")
@@ -308,14 +316,14 @@ def main():
         write_json(control_dir / "latest.json", test_run.name)
         rows = [row for line in (run / "replays.jsonl").read_text().splitlines()
                 if "live_best" in (row := json.loads(line))["roles"]]
-        publisher = BestRecording(test_run, course, final["course_sha256"])
+        publisher = BestRecording(test_run, course, final["course_sha256"], record_attempts=True)
 
-        def publish(n):
-            row = rows[min(n - 1, len(rows) - 1)]
+        def publish(n, *, best=True, source=None):
+            row = source if source is not None else rows[min(n - 1, len(rows) - 1)]
             source_id = row["id"]
-            trace = json.loads((run / row["trace"]).read_text())
+            trace = json.loads((run / "replays" / f"{source_id}.json").read_text())
             row = {**row, "id": f"train-{n:08}"}
-            publisher.publish(n, row, trace)
+            publisher.publish(n, row, trace, best=best)
             record("Test publisher generation", {"generation": n, "source_training_episode": source_id,
                                                  "ticks": row["ticks"]})
             return row
@@ -344,6 +352,31 @@ def main():
                {"previous": adopted[0], "current": adopted[1], "start_tick": 0, "total_ticks": int(adopted[2])})
         best_status(r"Ghost train-00000003")
         shot("boundary-best.png")
+
+        publish(4, best=False, source=rows[0])
+        chat("/parkour latest loop", "Latest replay loop enabled")
+        best_status(r"Latest Ghost train-00000004")
+        for n in (5, 6):
+            publish(n, best=False, source=rows[0])
+        best_status(r"Latest Ghost train-00000006")
+        assert "-> train-00000005 " not in (output / "horizon-test-publisher.log").read_text(errors="replace")
+
+        chat("/parkour latest swarm loop", "Latest swarm replay loop enabled")
+        best_status(r"Latest swarm \| 1 ghosts")
+        short_attempts = [row for row in read_rows(run / "training-episodes.jsonl") if row["ticks"] <= 80]
+        assert len(short_attempts) >= 3
+        for n, source in zip((7, 8, 9), short_attempts):
+            publish(n, best=False, source=source)
+        expected = "Parkour latest swarm 3 attempts train-00000007..train-00000009 at tick 0"
+        wait(lambda: expected in (output / "horizon-test-publisher.log").read_text(errors="replace"))
+        best_status(r"Latest swarm \| 3 ghosts")
+        record("Swarm started every buffered attempt together", {"episodes": [7, 8, 9], "start_tick": 0})
+        shot("latest-swarm.png")
+
+        chat("/parkour best loop", "Best replay loop enabled")
+        best_status(r"Ghost train-00000003")
+        chat("/parkour latest stop", "ghost cleared")
+        chat("/parkour latest status", "loop is off")
         quit_client()
     finally:
         if run is not None and active():

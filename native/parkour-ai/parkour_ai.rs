@@ -40,7 +40,7 @@ impl Hooks for ParkourAi {
     fn perform_command(&self, host: &mut dyn Host, event: &mut PerformCommandEvent<'_>) -> Flow {
         let mut words = event.command.split_ascii_whitespace();
         if words.next() == Some("parkour")
-            && let Some(group @ ("replay" | "runs" | "train" | "best")) = words.next()
+            && let Some(group @ ("replay" | "runs" | "train" | "best" | "latest")) = words.next()
         {
             let args = words.collect::<Vec<_>>();
             let result = if group == "train" {
@@ -107,9 +107,16 @@ impl Hooks for ParkourAi {
 
     fn world_submit(&self, host: &dyn Host, event: &mut WorldSubmitEvent<'_>) {
         if in_overworld(host) {
-            let pose = self.replay.lock().unwrap().pose();
-            if let Some((frame, angles)) = pose {
-                self.ghost.draw(host, event.draw, frame, angles);
+            let poses = self.replay.lock().unwrap().poses().collect::<Vec<_>>();
+            let colors = [0x28ffff, 0xffaf54, 0xd79aff, 0x9cff6b, 0xff87b4, 0x83aaff];
+            for (index, (frame, angles)) in poses.into_iter().enumerate() {
+                self.ghost.draw(
+                    host,
+                    event.draw,
+                    frame,
+                    angles,
+                    colors[index % colors.len()],
+                );
             }
         }
     }

@@ -71,6 +71,36 @@ worker. For custom runs, use `--finish-reward`, `--progress-reward`,
 `--fell-reward`, `--timeout-reward` and `--episode-ticks` to configure the
 reward and timeout. The in-game command uses fixed defaults.
 
+## Choose a live ghost mode
+
+| Command | Playback |
+| --- | --- |
+| `/parkour best loop` | Loop the best training attempt and switch to a better one at the replay boundary. |
+| `/parkour latest loop` | Loop the newest completed training attempt. At the boundary, adopt the newest attempt available then. |
+| `/parkour latest swarm loop` | Start with the latest completed attempt. While it plays, queue every newer attempt. At the boundary, start the entire queued batch together from tick zero. |
+
+The commands switch between modes. Use `/parkour latest status` to see the active
+mode and `/parkour latest stop` to clear it. The `best status` and `best stop`
+commands also work for the active mode. Each command attaches to the latest
+managed experiment when selected. Re-select the mode to attach to a later
+experiment.
+
+The swarm HUD shows the visible ghost count, playback tick and queued count.
+Shorter attempts hold their final pose until the longest finishes. The current
+batch loops while the queue is empty. World
+geometry and loaded chunks still determine which poses can display. A swarm
+attempt that fails live geometry validation remains queued for a later check.
+
+New in-game training runs save a replay for every completed training episode.
+That uses more disk space than saving selected attempts. Use `--record-attempts`
+to enable the feed for an external CLI launch. Older runs can still use Best
+Loop or their archived snapshots. Latest and Swarm require a run with the feed.
+
+The Windows graphical regression published three attempts during a single
+swarm replay and observed all three start the next batch at tick zero. It also
+verified that Latest adopted only the newest attempt and that switching back
+to Best recovered the original ranked replay.
+
 ## Course, reward and observation contract
 
 Start verifies the export name, file identity, exact block states, required

@@ -3,11 +3,18 @@ use crate::{
     course::{BlockId, Course},
     replay::Replay,
 };
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
-pub struct ReplayGeometry {
+struct CourseGeometry {
     region: Region,
     blocks: HashMap<Cell, BlockId>,
+}
+
+pub struct ReplayGeometry {
+    course: Arc<CourseGeometry>,
     extra: Vec<Cell>,
     extra_chunks: Vec<Cell>,
 }
@@ -86,8 +93,7 @@ impl ReplayGeometry {
             })
             .collect();
         Ok(Self {
-            region,
-            blocks,
+            course: Arc::new(CourseGeometry { region, blocks }),
             extra: Vec::new(),
             extra_chunks: Vec::new(),
         })
@@ -99,8 +105,12 @@ impl ReplayGeometry {
         course: &Course,
         replay: Option<&Replay>,
         height: (i32, i32),
-        [width, standing_height]: [f64; 2],
+        standing: [f64; 2],
     ) -> Result<Self, String> {
+        Self::live_course(course, height)?.with_live_clearance(course, replay, height, standing)
+    }
+
+    pub fn live_course(course: &Course, height: (i32, i32)) -> Result<Self, String> {
         let mut min = [i32::MAX; 3];
         let mut max = [i32::MIN; 3];
         for block in &course.blocks {
@@ -112,7 +122,16 @@ impl ReplayGeometry {
                 max[axis] = max[axis].max(value);
             }
         }
-        let mut geometry = Self::for_course(course, height, min, max)?;
+        Self::for_course(course, height, min, max)
+    }
+
+    pub fn with_live_clearance(
+        &self,
+        course: &Course,
+        replay: Option<&Replay>,
+        height: (i32, i32),
+        [width, standing_height]: [f64; 2],
+    ) -> Result<Self, String> {
         let mut extra = BTreeSet::new();
         let mut include = |min: Cell, max: Cell| -> Result<(), String> {
             for x in min[0]..=max[0] {
@@ -126,7 +145,7 @@ impl ReplayGeometry {
                                 "Replay clearance is outside the Overworld coordinates.".into()
                             );
                         }
-                        if !geometry.region.contains(cell) {
+                        if !self.course.region.contains(cell) {
                             extra.insert(cell);
                         }
                         if extra.len() > 16_384 {
@@ -181,22 +200,25 @@ impl ReplayGeometry {
             )?;
             previous = position;
         }
-        geometry.extra_chunks = extra
+        let extra_chunks = extra
             .iter()
             .map(|&[x, _, z]| [x & !15, height.0, z & !15])
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        geometry.extra = extra.into_iter().collect();
-        Ok(geometry)
+        Ok(Self {
+            course: Arc::clone(&self.course),
+            extra: extra.into_iter().collect(),
+            extra_chunks,
+        })
     }
 
     pub fn contains(&self, cell: Cell) -> bool {
-        self.region.contains(cell) || self.extra.binary_search(&cell).is_ok()
+        self.course.region.contains(cell) || self.extra.binary_search(&cell).is_ok()
     }
 
     pub fn check_loaded(&self, loaded: impl Fn(Cell) -> bool) -> Result<(), String> {
-        self.region.check_loaded(&loaded)?;
+        self.course.region.check_loaded(&loaded)?;
         if let Some(cell) = self.extra_chunks.iter().find(|&&cell| !loaded(cell)) {
             return Err(format!(
                 "Replay chunk at {cell:?} is unloaded. Move closer and retry."
@@ -211,10 +233,10 @@ impl ReplayGeometry {
         read: impl Fn(Cell) -> Option<String>,
     ) -> Result<(), String> {
         self.check_loaded(loaded)?;
-        for cell in self.region.cells().chain(self.extra.iter().copied()) {
+        for cell in self.course.region.cells().chain(self.extra.iter().copied()) {
             let actual =
                 read(cell).ok_or_else(|| format!("Replay block {cell:?} is unavailable."))?;
-            let expected = match self.blocks.get(&cell) {
+            let expected = match self.course.blocks.get(&cell) {
                 Some(BlockId::Stone) => "minecraft:stone",
                 Some(BlockId::Cobblestone) => "minecraft:cobblestone",
                 None if is_air(&actual) => continue,

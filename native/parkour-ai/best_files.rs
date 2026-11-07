@@ -12,11 +12,21 @@ use std::{env, fs::TryLockError, path::Path};
 
 const METADATA_BYTES: u64 = 16 * 1024;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Best,
+    Latest,
+    Swarm,
+}
+
 #[derive(Deserialize)]
 struct Config {
     course_id: String,
     course_sha256: Option<String>,
     geometry_sha256: Option<String>,
+    #[serde(default)]
+    record_attempts: bool,
 }
 
 #[derive(Deserialize)]
@@ -61,7 +71,7 @@ pub struct Sample {
     pub run: String,
     pub course: String,
     pub metrics: Result<Metrics, String>,
-    pub best: Result<Option<Candidate>, String>,
+    pub candidates: Result<Vec<Candidate>, String>,
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(
@@ -124,19 +134,7 @@ fn metrics(directory: &ReplayDirectory, run: &str) -> Result<Metrics, String> {
     Ok(metrics)
 }
 
-fn candidate(
-    directory: &ReplayDirectory,
-    run: &str,
-    config: &Config,
-    known: u64,
-    height: (i32, i32),
-    standing: [f64; 2],
-) -> Result<Option<Candidate>, String> {
-    let path = format!("{run}/latest-best.json");
-    if !directory.available(&path) {
-        return Err("Waiting for a complete training recording.".into());
-    }
-    let manifest: Manifest = read_json(directory, &path)?;
+fn validate_manifest(manifest: &Manifest, config: &Config) -> Result<(), String> {
     if manifest.version != 1
         || manifest.stream != "training"
         || manifest.episode == 0
@@ -154,42 +152,99 @@ fn candidate(
         )
         || manifest.success != (manifest.outcome == Status::Success)
     {
-        return Err("Invalid latest-best manifest or mismatched course hash.".into());
+        return Err("Invalid replay manifest or mismatched course hash.".into());
     }
-    if manifest.episode <= known {
-        return Ok(None);
-    }
-    let definition = directory.read(&format!("{run}/course.json"))?;
-    if digest(&definition) != manifest.course_sha256 {
-        return Err("Frozen course SHA-256 mismatch.".into());
-    }
-    let course =
-        Course::from_json(&definition).map_err(|error| format!("Invalid M1 course: {error}"))?;
-    if course.id.0 != manifest.course_id || geometry_hash(&course)? != manifest.geometry_sha256 {
-        return Err("Frozen course identity or geometry SHA-256 mismatch.".into());
-    }
+    Ok(())
+}
+
+fn read_candidate(
+    directory: &ReplayDirectory,
+    run: &str,
+    course: &Course,
+    manifest: Manifest,
+    geometry_for: impl FnOnce(&Replay) -> Result<ReplayGeometry, String>,
+) -> Result<Candidate, String> {
     let trace = directory.read(&format!("{run}/{}", manifest.trace))?;
     if digest(&trace) != manifest.trace_sha256 {
-        return Err("Best replay SHA-256 mismatch.".into());
+        return Err(format!("{} replay SHA-256 mismatch.", manifest.id));
     }
-    let (replay, _) = parse_recording(&course, &trace)?;
+    let (replay, _) = parse_recording(course, &trace)?;
     if replay.last_tick() != manifest.ticks
         || replay.last().status != manifest.outcome
         || replay.frames().iter().any(|frame| frame.yaw.is_none())
     {
-        return Err("Best replay disagrees with its manifest.".into());
+        return Err(format!(
+            "{} replay disagrees with its manifest.",
+            manifest.id
+        ));
     }
-    let geometry = ReplayGeometry::for_live(&course, Some(&replay), height, standing)?;
-    Ok(Some(Candidate {
+    let geometry = geometry_for(&replay)?;
+    Ok(Candidate {
         manifest,
         replay,
         geometry,
-    }))
+    })
+}
+
+fn candidates(
+    directory: &ReplayDirectory,
+    run: &str,
+    config: &Config,
+    mode: Mode,
+    known: u64,
+    height: (i32, i32),
+    standing: [f64; 2],
+) -> Result<Vec<Candidate>, String> {
+    let path = if mode == Mode::Best {
+        format!("{run}/latest-best.json")
+    } else {
+        if !config.record_attempts {
+            return Err("This experiment has no attempt feed. Start a new training run.".into());
+        }
+        format!("{run}/latest-attempt.json")
+    };
+    if !directory.available(&path) {
+        return Err("Waiting for a complete training recording.".into());
+    }
+    let head: Manifest = read_json(directory, &path)?;
+    validate_manifest(&head, config)?;
+    if head.episode <= known {
+        return Ok(Vec::new());
+    }
+    let definition = directory.read(&format!("{run}/course.json"))?;
+    if digest(&definition) != head.course_sha256 {
+        return Err("Frozen course SHA-256 mismatch.".into());
+    }
+    let course =
+        Course::from_json(&definition).map_err(|error| format!("Invalid M1 course: {error}"))?;
+    if course.id.0 != head.course_id || geometry_hash(&course)? != head.geometry_sha256 {
+        return Err("Frozen course identity or geometry SHA-256 mismatch.".into());
+    }
+    let course_geometry = ReplayGeometry::live_course(&course, height)?;
+    let load = |manifest| {
+        read_candidate(directory, run, &course, manifest, |replay| {
+            course_geometry.with_live_clearance(&course, Some(replay), height, standing)
+        })
+    };
+    let mut batch = Vec::new();
+    if mode == Mode::Swarm && known > 0 {
+        for episode in known + 1..head.episode {
+            let path = format!("{run}/attempts/train-{episode:08}.json");
+            let manifest: Manifest = read_json(directory, &path)?;
+            validate_manifest(&manifest, config)?;
+            if manifest.episode != episode {
+                return Err(format!("{path} has the wrong episode number."));
+            }
+            batch.push(load(manifest)?);
+        }
+    }
+    batch.push(load(head)?);
+    Ok(batch)
 }
 
 pub fn sample(
     selected: Option<String>,
-    looping: bool,
+    mode: Option<Mode>,
     known: u64,
     height: (i32, i32),
     standing: [f64; 2],
@@ -207,16 +262,15 @@ pub fn sample(
     let config: Config = read_json(&directory, &format!("{run}/config.json"))?;
     validate_name(&config.course_id)?;
     let metrics = metrics(&directory, &run);
-    let best = if looping {
-        candidate(&directory, &run, &config, known, height, standing)
-    } else {
-        Ok(None)
-    };
+    let candidates = mode.map_or_else(
+        || Ok(Vec::new()),
+        |mode| candidates(&directory, &run, &config, mode, known, height, standing),
+    );
     Ok(Sample {
         run,
         course: config.course_id,
         metrics,
-        best,
+        candidates,
     })
 }
 
@@ -286,7 +340,7 @@ pub mod m8c3_tests {
         let dir = ReplayDirectory::open(&temp.0).unwrap();
         let original = manifest(1);
         let config: Config = serde_json::from_value(original.clone()).unwrap();
-        let load = |known| candidate(&dir, RUN, &config, known, HEIGHT, STANDING);
+        let load = |known| candidates(&dir, RUN, &config, Mode::Best, known, HEIGHT, STANDING);
         assert!(load(0).is_err());
         temp.put("latest-best.json", "{");
         assert!(load(0).is_err());
@@ -297,10 +351,12 @@ pub mod m8c3_tests {
         temp.put("replays/train-00000001.json", "{");
         assert!(matches!(load(0), Err(e) if e.contains("replay SHA-256")));
         temp.put("replays/train-00000001.json", TRACE);
-        let recording = load(0).unwrap().unwrap();
+        let mut recordings = load(0).unwrap();
+        assert_eq!(recordings.len(), 1);
+        let recording = recordings.pop().unwrap();
         assert_eq!(recording.replay.current().tick, 0);
         assert_eq!(recording.replay.last().status, Status::Success);
-        assert!(load(1).unwrap().is_none());
+        assert!(load(1).unwrap().is_empty());
 
         let mut wrong = original.clone();
         wrong["geometry_sha256"] = json!("wrong");
@@ -309,6 +365,48 @@ pub mod m8c3_tests {
         temp.put("latest-best.json", original.to_string());
         temp.put("course.json", COURSE.replace("cobblestone", "stone"));
         assert!(matches!(load(0), Err(e) if e.contains("course SHA-256")));
+    }
+
+    #[test]
+    fn latest_reads_only_the_head_while_swarm_reads_the_entire_unseen_range() {
+        let temp = Temp::new();
+        let dir = ReplayDirectory::open(&temp.0).unwrap();
+        let mut config: Config = serde_json::from_value(manifest(1)).unwrap();
+        let load = |config: &Config, mode, known| {
+            candidates(&dir, RUN, config, mode, known, HEIGHT, STANDING)
+        };
+        assert!(
+            matches!(load(&config, Mode::Latest, 0), Err(error) if error.contains("no attempt feed"))
+        );
+        config.record_attempts = true;
+        fs::create_dir(temp.0.join(RUN).join("attempts")).unwrap();
+        temp.put("course.json", COURSE);
+        for episode in 1..=4 {
+            let entry = manifest(episode);
+            temp.put(
+                &format!("attempts/train-{episode:08}.json"),
+                entry.to_string(),
+            );
+            temp.put(entry["trace"].as_str().unwrap(), TRACE);
+        }
+        temp.put("latest-best.json", manifest(1).to_string());
+        temp.put("latest-attempt.json", manifest(4).to_string());
+        let episodes = |mode, known| {
+            load(&config, mode, known)
+                .unwrap()
+                .into_iter()
+                .map(|r| r.manifest.episode)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(episodes(Mode::Best, 0), [1]);
+        assert_eq!(episodes(Mode::Latest, 1), [4]);
+        assert_eq!(episodes(Mode::Swarm, 0), [4]);
+        assert_eq!(episodes(Mode::Swarm, 1), [2, 3, 4]);
+        assert!(episodes(Mode::Swarm, 4).is_empty());
+        temp.put("attempts/train-00000003.json", manifest(2).to_string());
+        assert!(
+            matches!(load(&config, Mode::Swarm, 1), Err(error) if error.contains("wrong episode"))
+        );
     }
 
     #[test]

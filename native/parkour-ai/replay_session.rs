@@ -1,4 +1,5 @@
 use crate::{
+    best_files::Mode,
     best_loop::BestLoop,
     commands::feedback,
     course::Course,
@@ -170,26 +171,31 @@ impl ReplaySession {
         args: &[&str],
     ) -> Result<String, String> {
         let level = self.level_for(host, player)?;
-        if group == "best" {
+        if matches!(group, "best" | "latest") {
             if !player.local_owner || player.permission < 4 {
                 return Err(
-                    "Best replay requires the local Creative owner with commands enabled.".into(),
+                    "Live replay requires the local Creative owner with commands enabled.".into(),
                 );
             }
-            return match args {
-                ["loop"] => {
+            return match (group, args) {
+                (_, ["loop"]) | ("latest", ["swarm", "loop"]) => {
                     self.check_owner(player.uuid)?;
-                    let message = self.best.start(player.uuid)?;
+                    let kind = match (group, args) {
+                        ("best", _) => Mode::Best,
+                        ("latest", ["swarm", "loop"]) => Mode::Swarm,
+                        _ => Mode::Latest,
+                    };
+                    let message = self.best.start(player.uuid, kind)?;
                     self.active = None;
                     self.browser.cancel_selection();
                     Ok(message)
                 }
-                ["stop"] => {
+                (_, ["stop"]) => {
                     self.best.stop();
-                    Ok("Best replay loop stopped and ghost cleared.".into())
+                    Ok("Replay loop stopped and ghost cleared.".into())
                 }
-                ["status"] => Ok(self.best.status()),
-                _ => Err("Use /parkour best loop, stop or status.".into()),
+                (_, ["status"]) => Ok(self.best.status()),
+                _ => Err("Use /parkour best loop, latest loop, latest swarm loop, latest stop or latest status.".into()),
             };
         }
         if group == "runs" {
@@ -402,10 +408,18 @@ impl ReplaySession {
     }
 
     pub fn pose(&self) -> Option<(Frame, [f32; 2])> {
+        if self.best.is_swarm() {
+            return None; // A floating label on every overlapping ghost would obscure the swarm.
+        }
+        self.poses().next()
+    }
+
+    pub fn poses(&self) -> impl Iterator<Item = (Frame, [f32; 2])> + '_ {
         self.active
             .as_ref()
+            .into_iter()
             .map(|active| active.playback.pose())
-            .or_else(|| self.best.pose())
+            .chain(self.best.poses())
     }
 
     pub fn live_hud(&self) -> Vec<String> {

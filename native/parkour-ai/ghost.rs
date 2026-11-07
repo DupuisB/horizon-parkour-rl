@@ -18,6 +18,7 @@ impl Ghost {
         draw: &mut NativeWorldDraw,
         frame: Frame,
         [yaw, pitch]: [f32; 2],
+        color: u32,
     ) {
         let mut model = self
             .model
@@ -40,7 +41,7 @@ impl Ghost {
             draw.rotate_about([0.0, 1.0, 0.0], 180.0 - yaw, [0.0; 3]);
             draw.scale([-1.0, -1.0, 1.0]);
             draw.translate([0.0, -1.501, 0.0]);
-            if !host.draw_model_part(draw, model, SKIN, 0x28ffff) {
+            if !host.draw_model_part(draw, model, SKIN, color) {
                 self.missing_skin
                     .get_or_init(|| log::warn!("Parkour AI ghost could not find {SKIN}"));
             }

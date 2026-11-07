@@ -42,6 +42,8 @@ with explicit coordinates, stand at the start facing the course, then use:
 /parkour train start my-course
 /parkour train status
 /parkour best loop
+/parkour latest loop
+/parkour latest swarm loop
 /parkour train stop
 /parkour best stop
 ```
@@ -63,6 +65,7 @@ is adopted at the current episode's terminal boundary. The worker never runs
 inside the rendering loop. The HUD reports worker state, ticks, elapsed time,
 best reward/progress and episode counts, and the ghost's episode identifier,
 recording environment tick, and separate playback cursor.
+[Choose a live ghost mode](M8C3_CUSTOM_COURSE_TRAINING.md#choose-a-live-ghost-mode).
 
 For a short run outside Minecraft:
 
