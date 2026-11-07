@@ -1,0 +1,52 @@
++ ./scripts/setup.sh
+Horizon reference available: ../horizon (41f822b659789780f58d32c63ddfb6887ea1b8bf)
+Required Rust and Git tools available: rustc 1.99.1 (58cf8f9c3 2026-10-13). C compiler/linker probe passed.
++ uv lock --check
+Resolved 29 packages in 2ms
++ uv sync --locked --no-install-project --group ppo
+Resolved 29 packages in 1ms
+Uninstalled 1 package in 2ms
+ - horizon-parkour==0.1.0 (from file:///home/ben/experiments/horizon-parkour-rl)
++ . .venv/bin/activate
+++ '[' -z '' ']'
+++ '[' -n x ']'
+++ SCRIPT_PATH=.venv/bin/activate
+++ '[' .venv/bin/activate = /bin/bash ']'
+++ deactivate nondestructive
+++ unset -f pydoc
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ hash -r
+++ '[' -z '' ']'
+++ unset VIRTUAL_ENV
+++ unset VIRTUAL_ENV_PROMPT
+++ '[' '!' nondestructive = nondestructive ']'
+++ VIRTUAL_ENV=/home/ben/experiments/horizon-parkour-rl/.venv
+++ '[' linux-gnu = cygwin ']'
+++ '[' linux-gnu = msys ']'
+++ export VIRTUAL_ENV
+++ '[' -z '' ']'
+++ unset SCRIPT_PATH
+++ _OLD_VIRTUAL_PATH='/tmp/horizon-audit-tools/bin:/tmp/horizon-audit-tools/cargo/bin:/home/ben/.local/bin:/home/ben/.local/bin:/tmp/horizon-audit-tools/bin:/tmp/horizon-audit-tools/cargo/bin:/home/ben/.nvm/versions/node/v26.10.0/bin:/home/ben/.local/bin:/home/ben/.local/bin:/home/ben/bin:/mnt/c/Users/benyo/.codex/tmp/arg0-linux/codex-arg0qVYrlm:/mnt/c/Users/benyo/.codex/bin/wsl/7076a964b43922ce:/mnt/c/Users/benyo/.codex/bin/wsl/1a4f6f66dd2f3710:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/usr/lib/wsl/lib:/mnt/c/Program Files/Meta Horizon/Support/oculus-runtime:/mnt/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/mnt/c/Windows/system32:/mnt/c/Windows:/mnt/c/Windows/System32/Wbem:/mnt/c/Windows/System32/WindowsPowerShell/v1.0/:/mnt/c/Windows/System32/OpenSSH/:/mnt/c/Program Files/Git/cmd:/mnt/c/Program Files/Cloudflare/Cloudflare WARP/:/mnt/c/Program Files/dotnet/:/mnt/c/Program Files/Tailscale/:/mnt/c/Program Files/nodejs/:/mnt/c/Users/benyo/.local/bin:/mnt/c/Users/benyo/AppData/Local/Microsoft/WindowsApps:/mnt/c/Users/benyo/AppData/Local/Programs/Microsoft VS Code/bin:/mnt/c/Users/benyo/AppData/Local/Unity/bin:/mnt/c/Users/benyo/.dotnet/tools:/mnt/c/Users/benyo/AppData/Roaming/npm:/mnt/c/Users/benyo/AppData/Local/Programs/Antigravity IDE/bin'
+++ PATH='/home/ben/experiments/horizon-parkour-rl/.venv/bin:/tmp/horizon-audit-tools/bin:/tmp/horizon-audit-tools/cargo/bin:/home/ben/.local/bin:/home/ben/.local/bin:/tmp/horizon-audit-tools/bin:/tmp/horizon-audit-tools/cargo/bin:/home/ben/.nvm/versions/node/v26.10.0/bin:/home/ben/.local/bin:/home/ben/.local/bin:/home/ben/bin:/mnt/c/Users/benyo/.codex/tmp/arg0-linux/codex-arg0qVYrlm:/mnt/c/Users/benyo/.codex/bin/wsl/7076a964b43922ce:/mnt/c/Users/benyo/.codex/bin/wsl/1a4f6f66dd2f3710:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/usr/lib/wsl/lib:/mnt/c/Program Files/Meta Horizon/Support/oculus-runtime:/mnt/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common:/mnt/c/Windows/system32:/mnt/c/Windows:/mnt/c/Windows/System32/Wbem:/mnt/c/Windows/System32/WindowsPowerShell/v1.0/:/mnt/c/Windows/System32/OpenSSH/:/mnt/c/Program Files/Git/cmd:/mnt/c/Program Files/Cloudflare/Cloudflare WARP/:/mnt/c/Program Files/dotnet/:/mnt/c/Program Files/Tailscale/:/mnt/c/Program Files/nodejs/:/mnt/c/Users/benyo/.local/bin:/mnt/c/Users/benyo/AppData/Local/Microsoft/WindowsApps:/mnt/c/Users/benyo/AppData/Local/Programs/Microsoft VS Code/bin:/mnt/c/Users/benyo/AppData/Local/Unity/bin:/mnt/c/Users/benyo/.dotnet/tools:/mnt/c/Users/benyo/AppData/Roaming/npm:/mnt/c/Users/benyo/AppData/Local/Programs/Antigravity IDE/bin'
+++ export PATH
+++ '[' xhorizon-parkour '!=' x ']'
+++ VIRTUAL_ENV_PROMPT=horizon-parkour
+++ export VIRTUAL_ENV_PROMPT
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ _OLD_VIRTUAL_PS1=
+++ PS1='(horizon-parkour) '
+++ export PS1
+++ alias pydoc
+++ true
+++ hash -r
++ cargo build --release --locked --features viewer --bin replay-viewer --bin parkour-benchmark
+warning: linker stderr: ignoring deprecated linker optimization setting '1'
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `horizon-parkour-rl` (lib) generated 1 warning
+warning: `horizon-parkour-rl` (bin "replay-viewer") generated 1 warning (1 duplicate)
+warning: `horizon-parkour-rl` (bin "parkour-benchmark") generated 1 warning (1 duplicate)
+    Finished `release` profile [optimized] target(s) in 0.24s

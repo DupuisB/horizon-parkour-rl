@@ -1,0 +1,58 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (target/debug/deps/horizon_parkour_rl-c9d62c05725ca681)
+
+running 1 test
+test python::tests::a_horizon_tick_error_crosses_the_boundary_with_only_the_completed_active_prefix ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 2.82s
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+test_gymnasium_and_single_native_trace (test_interface.InterfaceTest.test_gymnasium_and_single_native_trace) ... ok
+test_invalid_input_is_atomic_and_output_does_not_alias (test_interface.InterfaceTest.test_invalid_input_is_atomic_and_output_does_not_alias) ... ok
+test_m5b1_witnesses_replay_with_policy_actions (test_interface.InterfaceTest.test_m5b1_witnesses_replay_with_policy_actions) ... ok
+test_mixed_batch_matches_native_in_slot_order_with_explicit_resets (test_interface.InterfaceTest.test_mixed_batch_matches_native_in_slot_order_with_explicit_resets) ... ok
+test_native_resource_and_course_errors (test_interface.InterfaceTest.test_native_resource_and_course_errors) ... ok
+test_python_failure_recovery_uses_prefix_without_retry (test_interface.InterfaceTest.test_python_failure_recovery_uses_prefix_without_retry) ... ok
+test_target_geometry_beyond_the_grid_is_distinguishable (test_interface.InterfaceTest.test_target_geometry_beyond_the_grid_is_distinguishable) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 13.819s
+
+OK
+test_airborne_edge_entry_cannot_complete (test_approach.ApproachTest.test_airborne_edge_entry_cannot_complete) ... ok
+test_original_sparse_rewards_and_landing_criterion (test_approach.ApproachTest.test_original_sparse_rewards_and_landing_criterion) ... ok
+test_repeated_crossings_pay_once_and_backward_motion_cannot_farm (test_approach.ApproachTest.test_repeated_crossings_pay_once_and_backward_motion_cannot_farm) ... ok
+test_success_on_limit_tick_reaches_ppo_as_terminal (test_approach.ApproachTest.test_success_on_limit_tick_reaches_ppo_as_terminal) ... ok
+test_walk_completes_idle_times_out_and_masked_reset_replays (test_approach.ApproachTest.test_walk_completes_idle_times_out_and_masked_reset_replays) ... ok
+test_batched_actions_observations_rewards_and_resets_match_independent_worlds (test_m6b2.MultiCoursePPOTest.test_batched_actions_observations_rewards_and_resets_match_independent_worlds) ... ok
+test_comparison_restores_source_rollout_and_preserves_other_settings (test_m6b2.MultiCoursePPOTest.test_comparison_restores_source_rollout_and_preserves_other_settings) ... ok
+test_fixed_final_checkpoint_reproduces_archived_evaluation (test_m6b2.MultiCoursePPOTest.test_fixed_final_checkpoint_reproduces_archived_evaluation) ... ok
+test_predeclared_slots_repeat_and_benchmark_stays_frozen (test_m6b2.MultiCoursePPOTest.test_predeclared_slots_repeat_and_benchmark_stays_frozen) ... ok
+test_restored_checkpoint_accounts_for_each_native_tick_in_a_full_rollout (test_m6b2.MultiCoursePPOTest.test_restored_checkpoint_accounts_for_each_native_tick_in_a_full_rollout) ... ok
+test_archived_final_checkpoint_reproduces_evaluation (test_m6b4.BroadCoursePPOTest.test_archived_final_checkpoint_reproduces_evaluation) ... ok
+test_full_restored_rollout_counts_each_native_tick (test_m6b4.BroadCoursePPOTest.test_full_restored_rollout_counts_each_native_tick) ... ok
+test_new_viewer_traces_match_native_actions (test_m6b4.BroadCoursePPOTest.test_new_viewer_traces_match_native_actions) ... ok
+test_selection_replays_and_preserves_controlled_config (test_m6b4.BroadCoursePPOTest.test_selection_replays_and_preserves_controlled_config) ... ok
+test_terminal_resets_match_independent_worlds_and_account_for_ticks (test_m6b4.BroadCoursePPOTest.test_terminal_resets_match_independent_worlds_and_account_for_ticks) ... ok
+test_timeout_keeps_terminal_observation_and_resets_only_at_boundary (test_m6b4.BroadCoursePPOTest.test_timeout_keeps_terminal_observation_and_resets_only_at_boundary) ... ok
+test_ppo_training_checkpoint_and_seeded_evaluation (test_ppo.PPOTest.test_ppo_training_checkpoint_and_seeded_evaluation) ... ok
+test_vector_interface_returns_terminal_observation_and_resets (test_ppo.PPOTest.test_vector_interface_returns_terminal_observation_and_resets) ... ok
+test_checkpoint_binds_native_env_with_identical_policy_and_adam_state (test_ppo_landing.LandingPPOTest.test_checkpoint_binds_native_env_with_identical_policy_and_adam_state) ... ok
+test_frozen_rollout_uses_policy_after_takeoff_and_reproduces_outcomes (test_ppo_landing.LandingPPOTest.test_frozen_rollout_uses_policy_after_takeoff_and_reproduces_outcomes) ... ok
+test_native_vector_success_fall_and_timeout_keep_terminal_observations (test_ppo_landing.LandingPPOTest.test_native_vector_success_fall_and_timeout_keep_terminal_observations) ... ok
+test_forward_backward_and_stationary (test_reward.RewardTest.test_forward_backward_and_stationary) ... ok
+test_native_outcomes_and_disabled_rewards (test_reward.RewardTest.test_native_outcomes_and_disabled_rewards) ... ok
+test_runway_geometry_uses_course_coordinates (test_reward.RewardTest.test_runway_geometry_uses_course_coordinates) ... ok
+test_vecenv_preserves_timeout_bootstrap_interface_and_logs_both_returns (test_reward.RewardTest.test_vecenv_preserves_timeout_bootstrap_interface_and_logs_both_returns) ... ok
+test_backward_jump_from_inside_launch_region_fails (test_takeoff.TakeoffTest.test_backward_jump_from_inside_launch_region_fails) ... ok
+test_different_forward_jump_succeeds_once_even_on_time_limit (test_takeoff.TakeoffTest.test_different_forward_jump_succeeds_once_even_on_time_limit) ... ok
+test_jump_near_spawn_is_real_but_earns_zero (test_takeoff.TakeoffTest.test_jump_near_spawn_is_real_but_earns_zero) ... ok
+test_known_landing_script_satisfies_takeoff_on_the_frozen_course (test_takeoff.TakeoffTest.test_known_landing_script_satisfies_takeoff_on_the_frozen_course) ... ok
+test_standing_in_launch_region_earns_only_approach_reward (test_takeoff.TakeoffTest.test_standing_in_launch_region_earns_only_approach_reward) ... ok
+test_walk_off_is_airborne_but_earns_only_approach_reward (test_takeoff.TakeoffTest.test_walk_off_is_airborne_but_earns_only_approach_reward) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 39.203s
+
+OK

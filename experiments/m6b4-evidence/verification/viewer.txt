@@ -1,0 +1,15 @@
++ set -x
++ case $name in
++ cargo clippy --locked --features viewer --bin replay-viewer --tests -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
++ cargo test --locked --features viewer --bin replay-viewer
+   Compiling horizon-parkour-rl v0.1.0 (/home/ben/experiments/horizon-parkour-rl)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.63s
+     Running unittests src/bin/replay-viewer/main.rs (target/debug/deps/replay_viewer-b0ae622c06ba7451)
+
+running 3 tests
+test replay::tests::archived_frames_match_controlled_horizon_ticks_and_restart ... ok
+test replay::tests::graphical_world_preserves_all_course_blocks_and_empty_cells ... ok
+test replay::tests::standalone_trace_validates_initial_pose_tick_order_and_terminal_frame ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.14s

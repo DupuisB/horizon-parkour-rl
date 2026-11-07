@@ -1,0 +1,19 @@
++ .venv/bin/python -
+experiments/m6a6-evidence/checkpoints/000262144.zip ticks 262144 epochs 512 Adam steps {4096.0: 12}
+experiments/m6b4-evidence/training/checkpoints/000393216.zip ticks 393216 epochs 768 Adam steps {6144.0: 12}
+applied 131072
+slot 0 16384
+slot 1 16384
+slot 2 16384
+slot 3 16384
+slot 4 16384
+slot 5 16384
+slot 6 16384
+slot 7 16384
++ .venv/bin/python scripts/summarize-m6b4.py experiments/m6b4-evidence
++ .venv/bin/python scripts/summarize-m6b4.py artifacts/m6b4
++ cmp artifacts/m6b4/comparison.json experiments/m6b4-evidence/comparison.json
++ cmp artifacts/m6b4/courses.csv experiments/m6b4-evidence/courses.csv
++ diff -qr artifacts/m6b4/after experiments/m6b4-evidence/after
++ diff -qr artifacts/m6b4/after artifacts/m6b4/after-repeat
++ git diff --check

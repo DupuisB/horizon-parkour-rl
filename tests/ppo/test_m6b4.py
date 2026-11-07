@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -138,3 +140,71 @@ class BroadCoursePPOTest(TestCase):
             self.assertEqual(sum(report[cid]["ticks"] for cid in pool), 256)
             self.assertTrue(all(report[cid]["slot"] == slot for cid in pool))
         self.assertEqual(sum(row["episodes"] for row in report.values()), stats["episodes"])
+
+    def test_timeout_keeps_terminal_observation_and_resets_only_at_boundary(self):
+        env = self.env()
+        env.seed(self.seed)
+        env.reset()
+        actions = np.zeros((8, 4), dtype=np.int64)
+        for tick in range(1, 41):
+            obs, reward, done, infos = env.step(actions)
+            np.testing.assert_array_equal(done, [tick == 40] * 8)
+            if tick < 40:
+                np.testing.assert_array_equal(env.active, np.arange(8))
+        for slot, info in enumerate(infos):
+            self.assertEqual(info["course_id"], self.ids[slot])
+            self.assertEqual(info["status"], "truncated")
+            self.assertTrue(info["TimeLimit.truncated"])
+            self.assertEqual(info["episode"], {"r": 0.0, "l": 40})
+            next_id = self.pools[slot][1]
+            oracle = self.batch([next_id])
+            direct, _ = oracle.reset(seed=self.seed + slot)
+            np.testing.assert_array_equal(obs[slot], direct[0])
+            self.assertEqual(env.reset_infos[slot], {"status": "running", "tick": 0, "course_id": next_id})
+        report = env.course_report()
+        self.assertEqual(sum(row["ticks"] for row in report.values()), 320)
+        self.assertEqual(sum(row["episodes"] for row in report.values()), 8)
+        _, _, done, infos = env.step(actions)
+        self.assertFalse(done.any())
+        self.assertEqual([info["tick"] for info in infos], [1] * 8)
+        with self.assertRaisesRegex(ValueError, "terminal reset"):
+            env._reset_batch(mask=np.ones(8, dtype=bool))
+
+    def test_archived_final_checkpoint_reproduces_evaluation(self):
+        archive = ROOT / "experiments/m6b4-evidence"
+        windows = M6B4["read_json"](archive / "training/windows.json")
+        self.assertEqual(sum(w["timesteps"] for w in windows), 131_072)
+        for slot, pool in enumerate(self.pools):
+            self.assertEqual(sum(w["per_course"][cid]["ticks"] for w in windows for cid in pool), 16_384)
+            self.assertTrue(all(w["per_course"][cid]["slot"] == slot for w in windows for cid in pool))
+            totals = [sum(w["per_course"][cid]["ticks"] for w in windows) for cid in pool]
+            self.assertLessEqual(max(totals) - min(totals), 40)
+        with TemporaryDirectory() as work:
+            output = Path(work) / "replay"
+            subprocess.run([
+                sys.executable, str(ROOT / "scripts/m6b4.py"), "--exporter", str(EXPORTER),
+                "evaluate", str(output), "--run", str(archive / "training"),
+            ], check=True, cwd=ROOT)
+            expected = archive / "after"
+            self.assertEqual({p.name for p in output.iterdir()}, {p.name for p in expected.iterdir()})
+            for path in output.iterdir():
+                self.assertEqual(M6B4["digest"](path), M6B4["digest"](expected / path.name), path.name)
+
+    def test_new_viewer_traces_match_native_actions(self):
+        replay = ROOT / "experiments/m6b4-evidence/replay"
+        for name, outcome in (("success", "success"), ("failure", "fell")):
+            definition = (replay / f"{name}-course.json").read_text()
+            episode = M6B4["read_json"](replay / f"{name}-episode.json")
+            batch = M6B2["ParkourBatch"](
+                [definition], resources=self.resources, track_position=True, track_movement=True,
+                **self.config["episode"],
+            )
+            self.addCleanup(batch.close)
+            obs, info = batch.reset(seed=M6B2["GENERAL"]["WORLD_SEED"])
+            frame = M6B2["LANDING"]["frame"]
+            self.assertEqual(frame(obs, info, 0), episode["frames"][0])
+            for expected in episode["frames"][1:]:
+                obs, reward, _, _, info = batch.step(np.array([expected["action"]]))
+                self.assertEqual({**frame(obs, info, 0), "action": expected["action"], "reward": float(reward[0])},
+                                 expected)
+            self.assertEqual(info["status"][0], outcome)

@@ -1,0 +1,189 @@
++ target/release/parkour-benchmark check benchmark/m5b2-v1
+Checked 1140 cases, 200 stored witnesses and their perturbation sample.
++ ./scripts/benchmark.sh 1 1
+Running existing baseline binary; its build provenance is not independently verified.
+resource_path=/mnt/c/Users/benyo/AppData/Roaming/horizon-launcher/versions/v0.2.50/.local/horizon-client/26.3 count_allocations=false initial_VmHWM:	    7220 kB, VmRSS:	    7220 kB
+player_init_drop_samples=1000 ns_each=845.4 counted_alloc_calls=0 counted_requested_bytes=0
+init_ms assets=148.687 collision=62.152 motion=1159.440 course=0.037 player=0.009 VmHWM:	  172216 kB, VmRSS:	   54072 kB
+validated_episode ticks=64 jumps=4 landings=4 sprint_ticks=58 end_position=Vec3 { x: 0.5, y: 64.49520087700593, z: 19.449894318810372 } grounded=false events=203
+episode_replay=bit_exact_for_position_velocity_ground_sprint
+independent_players=2 interleaved_replay_matches=true geometry_revision_unchanged=true
+run=1 ticks=64 step_seconds=0.000236 ticks_per_second=271716.1 ns_per_tick=3680.3 reset_ns_per_episode=2135.0 counted_alloc_calls_stepping=0 counted_requested_bytes_stepping=0 counted_alloc_calls_reset=0 counted_requested_bytes_reset=0 VmHWM:	  172216 kB, VmRSS:	   54200 kB
+resident_players=1000 before=VmHWM:	  172216 kB, VmRSS:	   54200 kB after=VmHWM:	  172216 kB, VmRSS:	   56628 kB
+note: allocation counts exclude episode resets and are sampled with a separate feature build. RSS includes shared assets and course.
++ cd /mnt/c/Users/benyo/AppData/Roaming/horizon-launcher/versions/v0.2.50/.local/horizon-client/26.3
++ sha256sum -c /home/ben/experiments/horizon-rl-baseline/resource-hashes.txt
+horizon-resources.json: OK
+attributes.json: OK
+movement-properties.nbt: OK
+gameplay-facts.json: OK
+cached-collision.nbt: OK
+block-tags.json: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6a3-evidence/SHA256SUMS
++ cd experiments/m6a3-evidence
++ sha256sum -c SHA256SUMS
+m6a2/approach-traces.json.gz: OK
+m6a2/checkpoints/000131072.zip: OK
+m6a2/config.json: OK
+m6a2/metrics/000000000.json: OK
+m6a2/metrics/000016384.json: OK
+m6a2/metrics/000032768.json: OK
+m6a2/metrics/000049152.json: OK
+m6a2/metrics/000065536.json: OK
+m6a2/metrics/000081920.json: OK
+m6a2/metrics/000098304.json: OK
+m6a2/metrics/000114688.json: OK
+m6a2/metrics/000131072.json: OK
+m6a2/provenance.json: OK
+m6a2/replay.json: OK
+m6a3/approach-traces.json.gz: OK
+m6a3/checkpoints/000131072.zip: OK
+m6a3/config.json: OK
+m6a3/metrics/000000000.json: OK
+m6a3/metrics/000016384.json: OK
+m6a3/metrics/000032768.json: OK
+m6a3/metrics/000049152.json: OK
+m6a3/metrics/000065536.json: OK
+m6a3/metrics/000081920.json: OK
+m6a3/metrics/000098304.json: OK
+m6a3/metrics/000114688.json: OK
+m6a3/metrics/000131072.json: OK
+m6a3/provenance.json: OK
+m6a3/replay.json: OK
+m6a3/wall-time.json: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6a4-evidence/SHA256SUMS
++ cd experiments/m6a4-evidence
++ sha256sum -c SHA256SUMS
+approach-baselines.json: OK
+checkpoints/000131072.zip: OK
+config.json: OK
+evaluation-traces.json.gz: OK
+evaluation.json: OK
+exploration.json: OK
+learning-curves.svg: OK
+metrics/000000000.json: OK
+metrics/000016384.json: OK
+metrics/000032768.json: OK
+metrics/000049152.json: OK
+metrics/000065536.json: OK
+metrics/000081920.json: OK
+metrics/000098304.json: OK
+metrics/000114688.json: OK
+metrics/000131072.json: OK
+provenance.json: OK
+replay.json: OK
+wall-time.json: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6a5-evidence/SHA256SUMS
++ cd experiments/m6a5-evidence
++ sha256sum -c SHA256SUMS
+./checkpoints/000000000.zip: OK
+./checkpoints/000016384.zip: OK
+./checkpoints/000032768.zip: OK
+./checkpoints/000049152.zip: OK
+./checkpoints/000065536.zip: OK
+./checkpoints/000081920.zip: OK
+./checkpoints/000098304.zip: OK
+./checkpoints/000114688.zip: OK
+./checkpoints/000131072.zip: OK
+./config.json: OK
+./evaluation.json: OK
+./learning-curve.csv: OK
+./learning-curves.svg: OK
+./metrics/000000000.json: OK
+./metrics/000016384.json: OK
+./metrics/000032768.json: OK
+./metrics/000049152.json: OK
+./metrics/000065536.json: OK
+./metrics/000081920.json: OK
+./metrics/000098304.json: OK
+./metrics/000114688.json: OK
+./metrics/000131072.json: OK
+./movement-traces.json.gz: OK
+./provenance.json: OK
+./replay.json: OK
+./takeoff-positions.csv: OK
+./wall-time.json: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6a6-evidence/SHA256SUMS
++ cd experiments/m6a6-evidence
++ sha256sum -c SHA256SUMS
+./checkpoints/000131072.zip: OK
+./checkpoints/000147456.zip: OK
+./checkpoints/000163840.zip: OK
+./checkpoints/000180224.zip: OK
+./checkpoints/000196608.zip: OK
+./checkpoints/000212992.zip: OK
+./checkpoints/000229376.zip: OK
+./checkpoints/000245760.zip: OK
+./checkpoints/000262144.zip: OK
+./config.json: OK
+./final/evaluation.json: OK
+./final/movement-traces.json.gz: OK
+./frozen/evaluation.json: OK
+./frozen/movement-traces.json.gz: OK
+./learning-curve.csv: OK
+./learning-curves.svg: OK
+./m6a2/evaluation.json: OK
+./m6a2/movement-traces.json.gz: OK
+./metrics/000131072.json: OK
+./metrics/000147456.json: OK
+./metrics/000163840.json: OK
+./metrics/000180224.json: OK
+./metrics/000196608.json: OK
+./metrics/000212992.json: OK
+./metrics/000229376.json: OK
+./metrics/000245760.json: OK
+./metrics/000262144.json: OK
+./provenance.json: OK
+./replay.json: OK
+./wall-time.json: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6b1-evidence/SHA256SUMS
++ cd experiments/m6b1-evidence
++ sha256sum -c SHA256SUMS
+protocol.json: OK
+episodes.jsonl: OK
+trajectories.jsonl.gz: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6b2-evidence/SHA256SUMS
++ cd experiments/m6b2-evidence
++ sha256sum -c SHA256SUMS
+after/episodes.jsonl: OK
+after/original-64-traces.json.gz: OK
+after/original-64.json: OK
+after/protocol.json: OK
+after/trajectories.jsonl.gz: OK
+before/episodes.jsonl: OK
+before/original-64-traces.json.gz: OK
+before/original-64.json: OK
+before/protocol.json: OK
+before/trajectories.jsonl.gz: OK
+training/checkpoints/000393216.zip: OK
+training/config.json: OK
+training/provenance.json: OK
+training/training.json: OK
+training/windows.json: OK
++ for manifest in experiments/*/SHA256SUMS
+++ dirname experiments/m6b3-evidence/SHA256SUMS
++ cd experiments/m6b3-evidence
++ sha256sum -c SHA256SUMS
+after/episodes.jsonl: OK
+after/original-64-traces.json.gz: OK
+after/original-64.json: OK
+after/protocol.json: OK
+after/trajectories.jsonl.gz: OK
+training/checkpoints/000393216.zip: OK
+training/config.json: OK
+training/provenance.json: OK
+training/training.json: OK
+training/windows.json: OK
++ git diff --exit-code 24f33f6 -- benchmark fixtures experiments ':(exclude)experiments/m6b4-*'
+++ git status --porcelain -- benchmark fixtures
++ test -z ''
+++ git -C ../horizon rev-parse HEAD
++ test 41f822b659789780f58d32c63ddfb6887ea1b8bf = 41f822b659789780f58d32c63ddfb6887ea1b8bf
+++ git -C ../horizon status --porcelain
++ test -z ''
