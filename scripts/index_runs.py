@@ -11,6 +11,7 @@ import re
 import sys
 
 from overnight_report import read_json, read_rows, run_status, write_text
+from best_recording import valid_crouch
 
 
 INDEX = "parkour-runs.json"
@@ -65,13 +66,15 @@ def snapshot(root, run, course, checkpoint, evaluation, replay):
     trajectory, episode = artifact(root, run / replay["trace"])
     frames = episode["frames"]
     action_version = episode.get("action_version")
-    if action_version not in (None, 1, 2, 3, 4) or (
-        action_version in (2, 3, 4) and any(
-            frame.get("yaw") is None or (action_version in (3, 4) and i > 0 and frame.get("heading") is None)
+    if action_version not in (None, 1, 2, 3, 4, 5) or (
+        action_version in (2, 3, 4, 5) and any(
+            frame.get("yaw") is None
+            or (action_version >= 3 and i > 0 and frame.get("heading") is None)
+            or (action_version == 5 and not valid_crouch(frame, i))
             for i, frame in enumerate(frames)
         )
     ):
-        raise ValueError("unsupported action version or missing recorded look data")
+        raise ValueError("unsupported action version or missing recorded control data")
     outcome = evaluation["summary"]["best_attempt_status"]
     progress = evaluation["summary"]["best_attempt_progress"]
     if (episode["course"] != course["id"] or len(frames) < 2

@@ -14,7 +14,10 @@ ACTION_SIZES = (3, 3, 2, 2)
 ACTION_SIZES_V2 = (*ACTION_SIZES, _native.YAW_CHOICES)
 ACTION_SIZES_V3 = (*ACTION_SIZES, _native.YAW_CHOICES_V3)
 ACTION_SIZES_V4 = (*ACTION_SIZES, _native.YAW_CHOICES_V4)
-_ACTION_VERSIONS = {1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3, 4: ACTION_SIZES_V4}
+ACTION_SIZES_V5 = (*ACTION_SIZES, 2, _native.YAW_CHOICES_V4)
+_ACTION_VERSIONS = {
+    1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3, 4: ACTION_SIZES_V4, 5: ACTION_SIZES_V5,
+}
 OBSERVATION_VERSION = 1
 _STATUS = np.array(
     ["running", "success", "fell", "invalid_player_state", "truncated", "physics_error", "needs_reset"]
@@ -67,17 +70,21 @@ class ParkourBatch:
                 raise ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")
             resources = Resources(root)
         self.num_envs = len(definitions)
-        self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
         if action_version not in _ACTION_VERSIONS:
-            raise ValueError("action_version must be 1, 2, 3 or 4")
+            raise ValueError("action_version must be between 1 and 5")
         self.action_version = action_version
         self.single_action_space = gym.spaces.MultiDiscrete(_ACTION_VERSIONS[action_version])
+        width = OBSERVATION_WIDTH + (_native.CONTROL_OBSERVATION_WIDTH if action_version == 5 else 0)
+        self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (width,), np.float32)
+        self.neutral_action = np.zeros(len(self.single_action_space.nvec), dtype=np.int64)
+        if action_version >= 4:
+            self.neutral_action[-1] = 3  # Keep yaw.
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
         self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
         self._native = _native.NativeBatch(
             resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version,
         )
-        self._observations = np.zeros((self.num_envs, OBSERVATION_WIDTH), np.float32)
+        self._observations = np.zeros((self.num_envs, width), np.float32)
         self._positions = np.full((self.num_envs, 3), np.nan) if track_position else None
         self._velocities = np.full((self.num_envs, 3), np.nan) if track_movement else None
         self._jumped = np.zeros(self.num_envs, dtype=bool) if track_movement else None
@@ -98,7 +105,7 @@ class ParkourBatch:
 
     def _update(self, ids, frames):
         data, rewards, statuses, ticks, positions, movement = frames
-        self._observations[ids] = np.frombuffer(data, dtype="<f4").reshape(-1, OBSERVATION_WIDTH)
+        self._observations[ids] = np.frombuffer(data, dtype="<f4").reshape(-1, self._observations.shape[1])
         if self._positions is not None:
             self._positions[ids] = np.frombuffer(positions, dtype="<f8").reshape(-1, 3)
         if movement is not None:
@@ -114,6 +121,9 @@ class ParkourBatch:
 
     def _info(self):
         info = {"status": _STATUS[self._status], "tick": self._ticks.copy()}
+        if self.action_version == 5:
+            disabled, crouch, jump = self._observations[:, OBSERVATION_WIDTH:].T.astype(bool)
+            info.update(sprint_requested=~disabled, crouch_requested=crouch, jump_held=jump)
         if self._positions is not None:
             info["position"] = self._positions.copy()
         if self._velocities is not None:
@@ -188,6 +198,7 @@ class ParkourEnv(gym.Env):
         )
         self.observation_space = self._batch.single_observation_space
         self.action_space = self._batch.single_action_space
+        self.neutral_action = self._batch.neutral_action.copy()
         self.render_mode = None
 
     def reset(self, *, seed=None, options=None):
@@ -196,7 +207,10 @@ class ParkourEnv(gym.Env):
         seed = _seed_value(seed)
         observations, info = self._batch.reset(seed=seed)
         super().reset(seed=seed)
-        return observations[0], {"status": str(info["status"][0]), "tick": int(info["tick"][0])}
+        return observations[0], self._info(info)
+
+    def _info(self, info):
+        return {key: values[0].item() for key, values in info.items() if key != "stepped"}
 
     def step(self, action):
         observations, rewards, terminated, truncated, info = self._batch.step(np.asarray(action)[None, ...])
@@ -205,7 +219,7 @@ class ParkourEnv(gym.Env):
             float(rewards[0]),
             bool(terminated[0]),
             bool(truncated[0]),
-            {"status": str(info["status"][0]), "tick": int(info["tick"][0])},
+            self._info(info),
         )
 
     def close(self):

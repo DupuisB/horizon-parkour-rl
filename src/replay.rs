@@ -27,6 +27,7 @@ pub struct Frame {
     pub jumped: Option<bool>,
     pub status: Status,
     pub action: Option<[u8; 4]>,
+    pub crouch: Option<bool>,
     pub heading: Option<u8>,
     pub yaw: Option<f32>,
 }
@@ -34,6 +35,7 @@ pub struct Frame {
 #[derive(Deserialize)]
 pub struct Episode {
     pub course: String,
+    pub action_version: Option<u8>,
     pub frames: Vec<Frame>,
 }
 
@@ -73,6 +75,10 @@ impl Replay {
                 || frame
                     .heading
                     .is_some_and(|heading| index == 0 || heading > 6 || frame.yaw.is_none())
+                || (episode.action_version == Some(5)
+                    && (frame.yaw.is_none()
+                        || (index > 0) != frame.heading.is_some()
+                        || (index > 0) != frame.crouch.is_some()))
                 || (frame.status == Status::Running) != (index + 1 < frames.len())
                 || match frame.action {
                     None => index != 0,

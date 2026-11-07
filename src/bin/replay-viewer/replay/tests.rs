@@ -169,6 +169,7 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
     course.spawn.yaw = 90.0;
     course.spawn.pitch = -30.5;
     let episode = |tick, end, start| Episode {
+        action_version: None,
         course: course.id.0.clone(),
         frames: vec![
             Frame {
@@ -180,6 +181,7 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
                 status: Status::Running,
                 action: None,
                 heading: None,
+                crouch: None,
                 yaw: None,
             },
             Frame {
@@ -191,6 +193,7 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
                 status: end,
                 action: Some([1, 0, 0, 0]),
                 heading: None,
+                crouch: None,
                 yaw: None,
             },
         ],

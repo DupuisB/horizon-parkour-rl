@@ -57,7 +57,6 @@ impl Metadata {
 
 #[derive(Deserialize)]
 struct Recording {
-    action_version: Option<u8>,
     #[serde(flatten)]
     episode: Episode,
     #[serde(flatten)]
@@ -212,9 +211,10 @@ pub fn validate_path(path: &str) -> Result<(), String> {
 
 pub fn parse_recording(course: &Course, data: &str) -> Result<(Replay, Metadata), String> {
     let recording: Recording = serde_json::from_str(data).map_err(|error| error.to_string())?;
+    let action_version = recording.episode.action_version;
     let replay = Replay::new(course, recording.episode).map_err(|error| error.to_string())?;
-    match recording.action_version {
-        None | Some(1) => {}
+    match action_version {
+        None | Some(1 | 5) => {}
         Some(version @ (2 | 3 | 4)) => {
             for frame in replay.frames() {
                 if frame.yaw.is_none()
@@ -305,6 +305,17 @@ mod m8b_tests {
         temp.put("run.json", &relative);
         assert!(directory.load("run").is_ok());
         temp.put("run.json", &TRACE.replace("heading\":2", "heading\":6"));
+        assert!(directory.load("run").is_err());
+
+        let requested = relative
+            .replace("action_version\":4", "action_version\":5")
+            .replace("\"heading\":6", "\"crouch\":true,\"heading\":6")
+            .replace("\"heading\":0", "\"crouch\":false,\"heading\":0");
+        temp.put("run.json", &requested);
+        let (_, mut replay, _) = directory.load("run").unwrap();
+        replay.seek(1);
+        assert_eq!(replay.current().crouch, Some(true));
+        temp.put("run.json", &requested.replace("\"crouch\":false,", ""));
         assert!(directory.load("run").is_err());
     }
 

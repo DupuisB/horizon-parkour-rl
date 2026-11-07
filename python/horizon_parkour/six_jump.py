@@ -7,7 +7,7 @@ from math import isfinite
 import gymnasium as gym
 import numpy as np
 
-from . import OBSERVATION_WIDTH, ParkourBatch
+from . import ParkourBatch
 
 BLOCKS = ((0, 63, 0), (0, 63, 1), (0, 63, 4), (0, 63, 8),
           (0, 64, 11), (3, 64, 14), (3, 64, 18), (3, 64, 23))
@@ -163,7 +163,7 @@ class RecordedBatch(ParkourBatch):
         super().__init__([definition] * slots, action_version=kwargs.pop("action_version", ACTION_VERSION),
                          track_position=True, track_movement=True, **kwargs)
         self.single_observation_space = gym.spaces.Box(
-            -1.0, 1.0, (OBSERVATION_WIDTH + 3,), np.float32,
+            -1.0, 1.0, (self.single_observation_space.shape[0] + 3,), np.float32,
         )
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
         self.rewards = rewards
@@ -185,7 +185,8 @@ class RecordedBatch(ParkourBatch):
             "grounded": bool(obs[slot, 3]),
             "jumped": bool(info["jumped"][slot]),
             "action": None if action is None else action[:4],
-            "heading": None if action is None else action[4],
+            "heading": None if action is None else action[-1],
+            **({"crouch": None if action is None else bool(action[4])} if self.action_version == 5 else {}),
             "landed_on": info["landed_on"][slot],
             "reward_components": parts,
         }

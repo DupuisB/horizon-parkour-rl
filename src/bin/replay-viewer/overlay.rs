@@ -102,8 +102,12 @@ fn diagnostics(course: &Course, replay: Option<&Replay>) -> Vec<String> {
     let mut action = frame.action.map_or_else(
         || "none (reset)".into(),
         |[forward, lateral, jump, sprint]| {
+            let modes = frame.crouch.map_or_else(
+                || format!("sprint {sprint}"),
+                |crouch| format!("sprint {} / crouch {}", 1 - sprint, u8::from(crouch)),
+            );
             format!(
-                "{} / {} / jump {jump} / sprint {sprint}",
+                "{} / {} / jump {jump} / {modes}",
                 ["neutral", "forward", "back"][forward as usize],
                 ["neutral", "left", "right"][lateral as usize]
             )

@@ -83,6 +83,44 @@ fn reset_restores_rng_even_after_consuming_random_values() {
     );
 }
 
+#[test]
+fn requested_controls_keep_equivalent_native_movement_and_crouch_traces() {
+    let resources = resources();
+    let course = course("flat-platform");
+    let make = || ParkourEnvironment::new(&course, &resources, EpisodeConfig::default()).unwrap();
+    for sprint in [false, true] {
+        let mut legacy = make();
+        let mut requested = make();
+        requested.requested_keys = Some(default_requested_keys());
+        // Walk with crouch toggles, or sprint and jump with one-tick press.
+        for tick in 0..24 {
+            let action = PlayerAction {
+                forward: (1..5).contains(&tick),
+                backward: (7..9).contains(&tick),
+                sneak: !sprint && (2..6).contains(&tick),
+                jump: sprint && tick == 5,
+                sprint,
+                ..PlayerAction::default()
+            };
+            let old = legacy.step(action).unwrap();
+            let new = requested.step(action).unwrap();
+            assert_eq!(old, new, "sprint {sprint}, tick {tick}");
+            assert_eq!(
+                legacy.player.shift_key_down,
+                requested.player.shift_key_down
+            );
+            assert_eq!(
+                legacy.player.local_crouching,
+                requested.player.local_crouching
+            );
+            assert_eq!(legacy.player.pose, requested.player.pose);
+            if new.status != EpisodeStatus::Running {
+                break;
+            }
+        }
+    }
+}
+
 mod batch;
 mod benchmark;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

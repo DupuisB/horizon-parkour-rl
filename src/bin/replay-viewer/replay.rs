@@ -48,6 +48,7 @@ pub fn example(root: &Path, name: &str) -> Result<(Course, Replay)> {
                 .ok_or("empty M6a6 archive")?;
             Episode {
                 course: course.into(),
+                action_version: None,
                 frames: std::iter::once(first.initial).chain(first.steps).collect(),
             }
         }

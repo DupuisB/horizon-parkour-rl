@@ -49,10 +49,10 @@ self_cell!(
     }
 );
 
-type Action = (u8, u8, u8, u8, u8);
 const YAW_CHOICES: usize = 7;
 const TURNS_V4: [f32; 7] = [-15.0, -6.0, -2.0, 0.0, 2.0, 6.0, 15.0];
 const HEADINGS_V3: [f32; 5] = [0.0, -22.5, -45.0, 22.5, 45.0];
+const CONTROL_OBSERVATION_WIDTH: usize = 3;
 type Movement = (
     Py<PyBytes>,
     Vec<bool>,
@@ -75,33 +75,48 @@ struct NativeBatch {
     max_ticks: u32,
     headings: Vec<Vec<f32>>,
     relative: bool,
+    requested_controls: bool,
     current_yaws: Vec<f32>,
     track_position: bool,
     track_movement: bool,
 }
 
-fn action(keys: Action, headings: &[f32]) -> PyResult<PlayerAction> {
-    let (longitudinal, lateral, jump, sprint, heading) = keys;
-    if longitudinal > 2
-        || lateral > 2
-        || jump > 1
-        || sprint > 1
-        || usize::from(heading) > headings.len()
-    {
+fn action(
+    keys: &[u8],
+    headings: &[f32],
+    requested_controls: bool,
+    current_yaw: Option<f32>,
+) -> PyResult<PlayerAction> {
+    let (longitudinal, lateral, jump, sprint, crouch, heading) = match (requested_controls, keys) {
+        (true, &[longitudinal, lateral, jump, sprint, crouch, heading]) => {
+            (longitudinal, lateral, jump, sprint, crouch, heading)
+        }
+        (false, &[longitudinal, lateral, jump, sprint, heading]) => {
+            (longitudinal, lateral, jump, sprint, 0, heading)
+        }
+        _ => return Err(PyValueError::new_err("invalid action width")),
+    };
+    let out_of_range = || PyValueError::new_err("action out of range");
+    if longitudinal > 2 || lateral > 2 || jump > 1 || sprint > 1 || crouch > 1 {
         return Err(PyValueError::new_err("action out of range"));
     }
+    let yaw = match (current_yaw, usize::from(heading)) {
+        (Some(yaw), index) => {
+            let turn = TURNS_V4.get(index).ok_or_else(out_of_range)?;
+            Some((yaw + turn + 180.0).rem_euclid(360.0) - 180.0)
+        }
+        (None, 0) => None,
+        (None, index) => Some(*headings.get(index - 1).ok_or_else(out_of_range)?),
+    };
     Ok(PlayerAction {
         forward: longitudinal == 1,
         backward: longitudinal == 2,
         left: lateral == 1,
         right: lateral == 2,
         jump: jump == 1,
-        sprint: sprint == 1,
-        yaw: match heading {
-            0 => None,
-            _ => Some(headings[usize::from(heading) - 1]),
-        },
-        ..PlayerAction::default()
+        sprint: (sprint == 1) != requested_controls,
+        sneak: crouch == 1,
+        yaw,
     })
 }
 
@@ -124,7 +139,9 @@ impl NativeBatch {
         results: Vec<StepResult>,
     ) -> Frames {
         let count = results.len();
-        let mut bytes = Vec::with_capacity(count * observation::WIDTH * size_of::<f32>());
+        let width =
+            observation::WIDTH + usize::from(self.requested_controls) * CONTROL_OBSERVATION_WIDTH;
+        let mut bytes = Vec::with_capacity(count * width * size_of::<f32>());
         let mut rewards = Vec::with_capacity(count);
         let mut statuses = Vec::with_capacity(count);
         let mut ticks = Vec::with_capacity(count);
@@ -143,6 +160,13 @@ impl NativeBatch {
                 self.max_ticks,
                 &mut bytes,
             );
+            if let Some(keys) = self.set.borrow_dependent().requested_keys(id) {
+                bytes.extend(
+                    [!keys.sprint, keys.shift, keys.jump]
+                        .into_iter()
+                        .flat_map(|state| f32::from(state).to_le_bytes()),
+                );
+            }
             rewards.push(result.reward);
             statuses.push(status_code(result.status));
             ticks.push(result.observation.tick);
@@ -226,10 +250,6 @@ impl NativeBatch {
                 world_seed: 42,
             })
             .collect();
-        let set = OwnedSet::try_new(Rc::clone(&resources.0), |resources| {
-            ParkourEnvironmentSet::new(resources, &specs)
-        })
-        .map_err(environment_error)?;
         let headings = match action_version {
             1 => vec![Vec::new(); courses.len()],
             2 => courses
@@ -241,12 +261,18 @@ impl NativeBatch {
                 })
                 .collect(),
             3 => vec![HEADINGS_V3.to_vec(); courses.len()],
-            4 => vec![TURNS_V4.to_vec(); courses.len()],
+            4 | 5 => vec![Vec::new(); courses.len()],
             _ => return Err(PyValueError::new_err("unsupported action version")),
         };
+        let requested_controls = action_version == 5;
+        let set = OwnedSet::try_new(Rc::clone(&resources.0), |resources| {
+            ParkourEnvironmentSet::with_requested_controls(resources, &specs, requested_controls)
+        })
+        .map_err(environment_error)?;
         Ok(Self {
             set,
-            relative: action_version == 4,
+            relative: action_version >= 4,
+            requested_controls,
             current_yaws: courses
                 .iter()
                 .map(|course| course.spawn.yaw as f32)
@@ -285,7 +311,7 @@ impl NativeBatch {
         Ok(self.frames(py, slots.into_iter().map(|(id, _)| id), results))
     }
 
-    fn step(&mut self, py: Python<'_>, actions: Vec<Option<Action>>) -> PyResult<Frames> {
+    fn step(&mut self, py: Python<'_>, actions: Vec<Option<Vec<u8>>>) -> PyResult<Frames> {
         if actions.len() != self.courses.len() {
             return Err(PyValueError::new_err("invalid action count"));
         }
@@ -294,23 +320,15 @@ impl NativeBatch {
             .zip(&self.headings)
             .enumerate()
             .map(|(id, (keys, headings))| {
-                if self.relative {
-                    keys.map(|keys| {
-                        if usize::from(keys.4) >= TURNS_V4.len() {
-                            return Err(PyValueError::new_err("action out of range"));
-                        }
-                        let mut result = action((keys.0, keys.1, keys.2, keys.3, 0), headings)?;
-                        result.yaw = Some(
-                            (self.current_yaws[id] + TURNS_V4[usize::from(keys.4)] + 180.0)
-                                .rem_euclid(360.0)
-                                - 180.0,
-                        );
-                        Ok(result)
-                    })
-                    .transpose()
-                } else {
-                    keys.map(|keys| action(keys, headings)).transpose()
-                }
+                keys.map(|keys| {
+                    action(
+                        &keys,
+                        headings,
+                        self.requested_controls,
+                        self.relative.then_some(self.current_yaws[id]),
+                    )
+                })
+                .transpose()
             })
             .collect::<PyResult<Vec<_>>>()?;
         let active = actions
@@ -351,6 +369,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("YAW_CHOICES", YAW_CHOICES)?;
     module.add("YAW_CHOICES_V3", HEADINGS_V3.len() + 1)?;
     module.add("YAW_CHOICES_V4", TURNS_V4.len())?;
+    module.add("CONTROL_OBSERVATION_WIDTH", CONTROL_OBSERVATION_WIDTH)?;
     Ok(())
 }
 
@@ -379,11 +398,11 @@ mod tests {
             batch
                 .set
                 .with_dependent_mut(|_, set| set.clear_player_attributes_for_test(2));
-            let forward_sprint = Some((1, 0, 0, 1, 0));
+            let forward_sprint = || Some(vec![1, 0, 0, 1, 0]);
             let error = batch
                 .step(
                     py,
-                    vec![forward_sprint, None, forward_sprint, forward_sprint],
+                    vec![forward_sprint(), None, forward_sprint(), forward_sprint()],
                 )
                 .unwrap_err();
             assert!(error.is_instance_of::<NativeBatchError>(py));
@@ -409,19 +428,19 @@ mod tests {
                 size_of::<[f64; 3]>()
             );
 
-            let rejection = batch.step(py, vec![forward_sprint; 4]).unwrap_err();
+            let rejection = batch.step(py, vec![forward_sprint(); 4]).unwrap_err();
             assert!(rejection.is_instance_of::<PyValueError>(py));
             assert!(rejection.to_string().contains("PhysicsError"));
             let (_, _, _, ticks, _, _) = batch
                 .step(
                     py,
-                    vec![forward_sprint, forward_sprint, None, forward_sprint],
+                    vec![forward_sprint(), forward_sprint(), None, forward_sprint()],
                 )
                 .unwrap();
             assert_eq!(ticks, [2, 1, 1]);
             batch.reset(py, vec![(2, None)]).unwrap();
             let (_, _, _, ticks, _, _) = batch
-                .step(py, vec![None, None, forward_sprint, None])
+                .step(py, vec![None, None, forward_sprint(), None])
                 .unwrap();
             assert_eq!(ticks, [1]);
         });

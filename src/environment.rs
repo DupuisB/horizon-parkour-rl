@@ -101,6 +101,13 @@ impl PlayerAction {
     }
 }
 
+fn default_requested_keys() -> Keys {
+    Keys {
+        sprint: true,
+        ..Keys::default()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Observation {
     /// Feet center in world [X, Y, Z], with +X east, +Y up and +Z south.
@@ -281,19 +288,34 @@ impl<'a> ParkourEnvironmentSet<'a> {
         self.environments[env_id].landed_on
     }
 
+    #[cfg(feature = "python")]
+    pub(crate) fn requested_keys(&self, env_id: usize) -> Option<Keys> {
+        self.environments[env_id].requested_keys
+    }
+
     /// Builds each world independently using one prepared resource bundle.
     pub fn new(
         resources: &'a HorizonResources,
         specs: &[EnvironmentSpec<'_>],
     ) -> Result<Self, EnvironmentError> {
+        Self::with_requested_controls(resources, specs, false)
+    }
+
+    pub(crate) fn with_requested_controls(
+        resources: &'a HorizonResources,
+        specs: &[EnvironmentSpec<'_>],
+        enabled: bool,
+    ) -> Result<Self, EnvironmentError> {
         let mut environments = Vec::with_capacity(specs.len());
         for spec in specs {
-            environments.push(ParkourEnvironment::with_seed(
+            let mut environment = ParkourEnvironment::with_seed(
                 spec.course,
                 resources,
                 spec.config,
                 spec.world_seed,
-            )?);
+            )?;
+            environment.requested_keys = enabled.then(default_requested_keys);
+            environments.push(environment);
         }
         Ok(Self { environments })
     }
@@ -412,6 +434,7 @@ pub struct ParkourEnvironment<'a> {
     tick: u32,
     status: EpisodeStatus,
     landed_on: Option<BlockPos>,
+    requested_keys: Option<Keys>,
 }
 
 impl<'a> ParkourEnvironment<'a> {
@@ -456,6 +479,7 @@ impl<'a> ParkourEnvironment<'a> {
             tick: 0,
             status: EpisodeStatus::Running,
             landed_on: None,
+            requested_keys: None,
         };
         let bounds = environment.player.bounds();
         if !environment
@@ -475,6 +499,7 @@ impl<'a> ParkourEnvironment<'a> {
         self.tick = 0;
         self.status = EpisodeStatus::Running;
         self.landed_on = None;
+        self.requested_keys = self.requested_keys.map(|_| default_requested_keys());
         self.observe()
     }
 
@@ -508,7 +533,7 @@ impl<'a> ParkourEnvironment<'a> {
         self.landed_on = None;
         // Horizon emits presentation events. This headless host drops the prior tick's queue.
         self.player.events.clear();
-        if let Err(error) = self.motion().controlled_simulation_tick(action.keys()) {
+        if let Err(error) = self.tick_controls(action) {
             self.status = EpisodeStatus::Failure(Failure::PhysicsError);
             return Err(EnvironmentError::Horizon(format!(
                 "stepping episode at tick {}: {error}",
@@ -545,6 +570,22 @@ impl<'a> ParkourEnvironment<'a> {
             status: self.status,
             reward,
         })
+    }
+
+    fn tick_controls(&mut self, action: PlayerAction) -> horizon_client_lib::Result<()> {
+        let mut keys = action.keys();
+        let Some(previous) = self.requested_keys else {
+            return self.motion().controlled_simulation_tick(keys);
+        };
+        if !keys.sprint && self.player.sprinting {
+            // Key release alone leaves Horizon's sprint state active while moving forward.
+            self.player.set_sprinting(false)?;
+        }
+        self.requested_keys = Some(keys);
+        keys.jump &= !previous.jump;
+        // An explicit sprint-off request also disables the forward double-tap shortcut.
+        self.motion()
+            .controlled_simulation_tick_with_sprint_window(keys, 0)
     }
 
     fn motion(&mut self) -> MotionWorld<'_, '_, '_> {
