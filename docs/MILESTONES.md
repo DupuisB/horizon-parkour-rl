@@ -342,3 +342,11 @@ HUD. Compare representative M6a6, M6b3 and M6b4 episodes with their native
 headless evidence. The viewer tests and graphical checks passed. The user
 accepted the reported evidence at `c789a749e19122cdc61ceb801db15b3f8168a57c`.
 [Controls, diagnoses, and verification](M7B_REPLAY_DEBUGGING.md).
+
+## M8 — Authored six-jump overnight PPO
+
+Train a fresh policy on one authored course from the original spawn in every
+episode. Run the detached workflow with bounded smoke budgets and verify
+native landings, reward accounting, restart, fixed-seed evaluations, and
+standalone Horizon replays and reporting. The user launches the overnight run.
+[Workflow and verification](SIX_JUMP_OVERNIGHT.md).

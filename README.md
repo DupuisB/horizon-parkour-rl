@@ -28,3 +28,7 @@ The opt-in environment benchmarks cover the scripted gap jump and compare batch 
 The Gymnasium environment and synchronous Python batch share Horizon's controlled tick. [Pinned Python setup, interface and verification](docs/PYTHON_RL.md).
 
 The opt-in PPO runner trains and evaluates a single-threaded policy with reproducible seeds, checkpoints, and frozen course splits. [First experiment and reproduction commands](docs/M6A2_PPO.md).
+
+The authored six-jump course has a detached overnight PPO workflow with
+fixed-seed evaluations, Horizon replays, and a standalone HTML report.
+[Launch and verification](docs/SIX_JUMP_OVERNIGHT.md).

@@ -207,3 +207,14 @@ small vertical display offset. Camera settings and the overlay toggle
 live beside the replay cursor. The renderer reads the selected sample
 and each arrow press or playback advance changes only the cursor.
 [Viewer design and verification](M7B_REPLAY_DEBUGGING.md).
+
+## M8 shape progress within one full-course objective
+
+Use native airborne landing contacts for individual block rewards and retain
+the native finish predicate. A segment's route high-water mark bounds the
+shaping reward. The furthest genuine landing updates the route observation
+while the original spawn and episode lifecycle apply to the whole course.
+Use authored-course observation v2 and keyboard action v3 to expose
+direction and diagonal heading without altering archived policies. Resume
+creates an independent run using the selected checkpoint and fresh native
+episodes. [Reward, interfaces and lifecycle](SIX_JUMP_OVERNIGHT.md).
