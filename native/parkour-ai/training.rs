@@ -1,5 +1,5 @@
 use crate::{
-    authoring::Cell,
+    authoring::{Cell, validate_name},
     commands::feedback,
     course::Course,
     replay_files::ReplayDirectory,
@@ -15,13 +15,20 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     env,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread::{self, JoinHandle},
 };
 
 const PRESETS: &str = include_str!("training-presets.json");
-const USAGES: [&str; 5] = ["presets", "start <preset:word>", "status", "stop", "logs"];
+const USAGES: [&str; 6] = [
+    "presets",
+    "start <name:word>",
+    "start custom <course:word>",
+    "status",
+    "stop",
+    "logs",
+];
 
 #[derive(Deserialize)]
 struct Preset {
@@ -79,7 +86,7 @@ impl Training {
             return Err("A training request is already running. Wait for its result.".into());
         }
         let words = match args {
-            ["start", name] => {
+            ["start", name] if presets()?.contains_key(*name) => {
                 let presets = presets()?;
                 let preset = presets
                     .get(*name)
@@ -113,10 +120,46 @@ impl Training {
                     preset.sha256.clone(),
                 ]
             }
+            ["start", name] | ["start", "custom", name] => {
+                validate_name(name)
+                    .map_err(|error| format!("Unknown preset or invalid export. {error}"))?;
+                let directory =
+                    env::var_os("PARKOUR_EXPORT_DIR").ok_or("Missing PARKOUR_EXPORT_DIR.")?;
+                let definition = ReplayDirectory::open(Path::new(&directory))
+                    .and_then(|dir| dir.read(&format!("{name}.json")))
+                    .map_err(|error| format!("Exported course {name} unavailable: {error}"))?;
+                let course = Course::from_json(&definition)
+                    .map_err(|error| format!("Invalid M1 course {name}: {error}"))?;
+                if course.id.0 != *name {
+                    return Err(format!(
+                        "Export ID must match the selected course name {name}."
+                    ));
+                }
+                let height = level
+                    .height(host)
+                    .ok_or("The training level is unavailable.")?;
+                let standing = horizon_client::pose::Pose::Standing.dimensions(1.0);
+                ReplayGeometry::for_live(
+                    &course,
+                    None,
+                    height,
+                    [f64::from(standing.width), f64::from(standing.height)],
+                )?
+                .validate(
+                    |cell| level.is_loaded(host, cell),
+                    |cell| level.block_state(host, cell),
+                )
+                .map_err(|error| format!("Course {name}: {error}"))?;
+                vec![
+                    "start-custom".into(),
+                    (*name).into(),
+                    format!("{:x}", Sha256::digest(definition)),
+                ]
+            }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
             _ => {
                 return Err(
-                    "Use /parkour train presets, start PRESET, status, stop or logs.".into(),
+                    "Use /parkour train presets, start NAME, start custom COURSE, status, stop or logs.".into(),
                 );
             }
         };
@@ -190,6 +233,15 @@ pub fn helper(words: &[impl AsRef<std::ffi::OsStr>]) -> Result<String, String> {
     }
     let message = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
     Ok(message.trim_end().into())
+}
+
+pub fn experiment_id(run: &str) -> String {
+    format!(
+        "horizon-{}",
+        run.trim_start_matches("run-")
+            .to_ascii_lowercase()
+            .replace('.', "-")
+    )
 }
 
 pub fn managed_root() -> Option<PathBuf> {

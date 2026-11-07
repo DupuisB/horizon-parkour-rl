@@ -106,7 +106,7 @@ impl ReplayDirectory {
         })
     }
 
-    fn open_file(&self, filename: &str) -> Result<File, String> {
+    pub fn open_file(&self, filename: &str) -> Result<File, String> {
         validate_path(filename)?;
         let error = |message: &dyn std::fmt::Display| format!("{filename}: {message}");
         let mut components = filename.rsplitn(2, '/');
@@ -138,24 +138,31 @@ impl ReplayDirectory {
         if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
             return Err(error(&"expected a regular file with one link"));
         }
-        if !(1..=MAX_BYTES as i64).contains(&stat.st_size) {
-            return Err(error(&"file is empty or exceeds 4 MiB"));
+        if !(0..=MAX_BYTES as i64).contains(&stat.st_size) {
+            return Err(error(&"file exceeds 4 MiB"));
         }
         Ok(file)
     }
 
     pub fn available(&self, filename: &str) -> bool {
-        self.open_file(filename).is_ok()
+        self.open_file(filename)
+            .is_ok_and(|file| file.metadata().is_ok_and(|info| info.len() > 0))
     }
 
     pub fn read(&self, filename: &str) -> Result<String, String> {
+        self.read_bounded(filename, MAX_BYTES)
+    }
+
+    pub fn read_bounded(&self, filename: &str, limit: u64) -> Result<String, String> {
         let file = self.open_file(filename)?;
         let mut data = String::new();
-        file.take(MAX_BYTES + 1)
+        file.take(limit + 1)
             .read_to_string(&mut data)
             .map_err(|e| format!("{filename}: {e}"))?;
-        if data.len() as u64 > MAX_BYTES {
-            return Err(format!("{filename}: file exceeds 4 MiB"));
+        if data.is_empty() || data.len() as u64 > limit {
+            return Err(format!(
+                "{filename}: file is empty or exceeds {limit} bytes"
+            ));
         }
         Ok(data)
     }

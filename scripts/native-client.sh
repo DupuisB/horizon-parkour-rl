@@ -80,6 +80,7 @@ case "${1:-}" in
     export PARKOUR_TRAIN_PYTHON="$PWD/.venv/bin/python"
     export PARKOUR_TRAIN_HELPER="$PWD/scripts/horizon_training.py"
     export PARKOUR_TRAIN_DIR="$PWD/artifacts/horizon-training"
+    export PARKOUR_TRAIN_CONTROL="$PWD/.local/m8c2-training"
     export PARKOUR_EXPERIMENT_DIR="${PARKOUR_EXPERIMENT_DIR:-$PWD/artifacts}"
     mkdir -p "$game" "$PARKOUR_REPLAY_DIR"
     printf 'Launching Parkour AI client. Horizon log: %s\n' "$game/logs/latest.log"

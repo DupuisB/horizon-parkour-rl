@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 mod authoring;
+mod best_files;
+mod best_loop;
 mod commands;
 pub mod course;
 mod ghost;

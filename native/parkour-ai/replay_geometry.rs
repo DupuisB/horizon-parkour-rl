@@ -3,11 +3,13 @@ use crate::{
     course::{BlockId, Course},
     replay::Replay,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 pub struct ReplayGeometry {
     region: Region,
     blocks: HashMap<Cell, BlockId>,
+    extra: Vec<Cell>,
+    extra_chunks: Vec<Cell>,
 }
 
 impl ReplayGeometry {
@@ -83,15 +85,124 @@ impl ReplayGeometry {
                 ([p.x, p.y, p.z], block.id)
             })
             .collect();
-        Ok(Self { region, blocks })
+        Ok(Self {
+            region,
+            blocks,
+            extra: Vec::new(),
+            extra_chunks: Vec::new(),
+        })
+    }
+
+    /// Validate the exported block box and the swept player space outside it.
+    /// M1 stores the placed blocks, so the original selection box is unavailable.
+    pub fn for_live(
+        course: &Course,
+        replay: Option<&Replay>,
+        height: (i32, i32),
+        [width, standing_height]: [f64; 2],
+    ) -> Result<Self, String> {
+        let mut min = [i32::MAX; 3];
+        let mut max = [i32::MIN; 3];
+        for block in &course.blocks {
+            for (axis, value) in [block.position.x, block.position.y, block.position.z]
+                .into_iter()
+                .enumerate()
+            {
+                min[axis] = min[axis].min(value);
+                max[axis] = max[axis].max(value);
+            }
+        }
+        let mut geometry = Self::for_course(course, height, min, max)?;
+        let mut extra = BTreeSet::new();
+        let mut include = |min: Cell, max: Cell| -> Result<(), String> {
+            for x in min[0]..=max[0] {
+                for y in min[1].max(height.0)..=max[1].min(height.0 + height.1 - 1) {
+                    for z in min[2]..=max[2] {
+                        let cell = [x, y, z];
+                        if !(-30_000_000..30_000_000).contains(&x)
+                            || !(-30_000_000..30_000_000).contains(&z)
+                        {
+                            return Err(
+                                "Replay clearance is outside the Overworld coordinates.".into()
+                            );
+                        }
+                        if !geometry.region.contains(cell) {
+                            extra.insert(cell);
+                        }
+                        if extra.len() > 16_384 {
+                            return Err(
+                                "Replay clearance exceeds 16384 cells outside the course.".into()
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(())
+        };
+        let goal = course.goal;
+        include(
+            [goal.min.x, goal.min.y + 1, goal.min.z],
+            [goal.max.x, goal.max.y + 1, goal.max.z],
+        )?;
+        let mut previous = course.spawn.position;
+        let poses = std::iter::once(previous).chain(
+            replay
+                .into_iter()
+                .flat_map(|replay| replay.frames().iter().map(|frame| frame.position)),
+        );
+        let half = width / 2.0;
+        for position in poses {
+            if position
+                .iter()
+                .any(|&value| !(-30_000_000.0..30_000_000.0).contains(&value))
+            {
+                return Err("Replay pose is outside supported Overworld coordinates.".into());
+            }
+            if position
+                .into_iter()
+                .zip(previous)
+                .any(|(a, b)| (a - b).abs() > 8.0)
+            {
+                return Err("Replay moves more than eight blocks in one tick.".into());
+            }
+            let low: [f64; 3] = std::array::from_fn(|axis| previous[axis].min(position[axis]));
+            let high: [f64; 3] = std::array::from_fn(|axis| previous[axis].max(position[axis]));
+            include(
+                [
+                    (low[0] - half).floor() as i32,
+                    low[1].floor() as i32 - 1,
+                    (low[2] - half).floor() as i32,
+                ],
+                [
+                    (high[0] + half).ceil() as i32 - 1,
+                    (high[1] + standing_height).ceil() as i32 - 1,
+                    (high[2] + half).ceil() as i32 - 1,
+                ],
+            )?;
+            previous = position;
+        }
+        geometry.extra_chunks = extra
+            .iter()
+            .map(|&[x, _, z]| [x & !15, height.0, z & !15])
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        geometry.extra = extra.into_iter().collect();
+        Ok(geometry)
     }
 
     pub fn contains(&self, cell: Cell) -> bool {
-        self.region.contains(cell)
+        self.region.contains(cell) || self.extra.binary_search(&cell).is_ok()
     }
 
     pub fn check_loaded(&self, loaded: impl Fn(Cell) -> bool) -> Result<(), String> {
-        self.region.check_loaded(loaded)
+        self.region.check_loaded(&loaded)?;
+        if let Some(cell) = self.extra_chunks.iter().find(|&&cell| !loaded(cell)) {
+            return Err(format!(
+                "Replay chunk at {cell:?} is unloaded. Move closer and retry."
+            ));
+        }
+        Ok(())
     }
 
     pub fn validate(
@@ -100,7 +211,7 @@ impl ReplayGeometry {
         read: impl Fn(Cell) -> Option<String>,
     ) -> Result<(), String> {
         self.check_loaded(loaded)?;
-        for cell in self.region.cells() {
+        for cell in self.region.cells().chain(self.extra.iter().copied()) {
             let actual =
                 read(cell).ok_or_else(|| format!("Replay block {cell:?} is unavailable."))?;
             let expected = match self.blocks.get(&cell) {

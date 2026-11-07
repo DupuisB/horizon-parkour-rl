@@ -1,4 +1,5 @@
 use crate::{
+    best_loop::BestLoop,
     commands::feedback,
     course::Course,
     replay::{Frame, Replay},
@@ -33,6 +34,7 @@ pub struct ReplaySession {
     active: Option<Active>,
     invalidated: Option<u128>,
     browser: Browser,
+    best: BestLoop,
 }
 
 struct Active {
@@ -105,6 +107,7 @@ impl Playback {
 
 impl ReplaySession {
     pub fn register(event: &mut RegisterCommandsEvent<'_>) {
+        BestLoop::register(event);
         event.commands.extend(
             USAGES
                 .iter()
@@ -167,6 +170,28 @@ impl ReplaySession {
         args: &[&str],
     ) -> Result<String, String> {
         let level = self.level_for(host, player)?;
+        if group == "best" {
+            if !player.local_owner || player.permission < 4 {
+                return Err(
+                    "Best replay requires the local Creative owner with commands enabled.".into(),
+                );
+            }
+            return match args {
+                ["loop"] => {
+                    self.check_owner(player.uuid)?;
+                    let message = self.best.start(player.uuid)?;
+                    self.active = None;
+                    self.browser.cancel_selection();
+                    Ok(message)
+                }
+                ["stop"] => {
+                    self.best.stop();
+                    Ok("Best replay loop stopped and ghost cleared.".into())
+                }
+                ["status"] => Ok(self.best.status()),
+                _ => Err("Use /parkour best loop, stop or status.".into()),
+            };
+        }
         if group == "runs" {
             if matches!(args, ["play", ..]) {
                 self.check_owner(player.uuid)?;
@@ -202,6 +227,7 @@ impl ReplaySession {
             ["stop"] => {
                 self.browser.cancel_selection();
                 self.active = None;
+                self.best.stop();
                 return Ok("Replay stopped and ghost cleared.".into());
             }
             [command @ ("play" | "restart")] => {
@@ -252,6 +278,7 @@ impl ReplaySession {
             |cell| level.is_loaded(host, cell),
             |cell| level.block_state(host, cell),
         )?;
+        self.best.stop();
         self.active = Some(Active {
             name,
             owner,
@@ -313,6 +340,7 @@ impl ReplaySession {
     }
 
     pub fn block_changed(&mut self, cell: [i32; 3]) {
+        self.best.block_changed(cell);
         if let Some(active) = &self.active
             && active.geometry.contains(cell)
         {
@@ -325,6 +353,22 @@ impl ReplaySession {
             || !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
         {
             return;
+        }
+        if let Some(level) = host
+            .level(OVERWORLD)
+            .filter(|level| self.epoch == Some(level.epoch()))
+        {
+            let owner = host
+                .server_players()
+                .into_iter()
+                .find(|player| {
+                    player.local_owner
+                        && player.permission >= 4
+                        && player.game_mode == 1
+                        && player.dimension == OVERWORLD
+                })
+                .map(|player| player.uuid);
+            self.best.server_tick(host, level, owner);
         }
         if let Some(owner) = self.invalidated.take() {
             host.tell(owner, feedback(Err("Replay cleared because the course geometry changed. Load it again to revalidate.".into())));
@@ -347,6 +391,7 @@ impl ReplaySession {
     }
 
     pub fn client_tick(&mut self, in_overworld: bool) {
+        self.best.client_tick(in_overworld);
         if let Some(active) = &mut self.active {
             if !in_overworld {
                 active.playback.playing = false;
@@ -357,7 +402,14 @@ impl ReplaySession {
     }
 
     pub fn pose(&self) -> Option<(Frame, [f32; 2])> {
-        self.active.as_ref().map(|active| active.playback.pose())
+        self.active
+            .as_ref()
+            .map(|active| active.playback.pose())
+            .or_else(|| self.best.pose())
+    }
+
+    pub fn live_hud(&self) -> Vec<String> {
+        self.best.hud()
     }
 
     pub fn hud(&self) -> Option<[String; 2]> {

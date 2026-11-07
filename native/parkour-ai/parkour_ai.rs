@@ -40,7 +40,7 @@ impl Hooks for ParkourAi {
     fn perform_command(&self, host: &mut dyn Host, event: &mut PerformCommandEvent<'_>) -> Flow {
         let mut words = event.command.split_ascii_whitespace();
         if words.next() == Some("parkour")
-            && let Some(group @ ("replay" | "runs" | "train")) = words.next()
+            && let Some(group @ ("replay" | "runs" | "train" | "best")) = words.next()
         {
             let args = words.collect::<Vec<_>>();
             let result = if group == "train" {
@@ -133,10 +133,9 @@ impl Hooks for ParkourAi {
             player.x, player.y, player.z
         );
         hud_line(host, event, &label, 0xffffff);
-        if player.dimension == OVERWORLD
-            && let Some(lines) = self.replay.lock().unwrap().hud()
-        {
-            for line in lines {
+        if player.dimension == OVERWORLD {
+            let replay = self.replay.lock().unwrap();
+            for line in replay.hud().into_iter().flatten().chain(replay.live_hud()) {
                 hud_line(host, event, &line, 0x8affff);
             }
         }
