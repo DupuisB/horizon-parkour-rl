@@ -156,7 +156,7 @@ class TimedPPO(PPO):
         super().train()
         self.optimization_seconds += perf_counter() - start
 
-    def learn_window(self, steps, env):
+    def learn_window(self, steps, env, *, callback=None):
         env.start_window()
         self.optimization_seconds = 0.0
         policy_seconds = 0.0
@@ -173,18 +173,20 @@ class TimedPPO(PPO):
         before = self.policy.register_forward_pre_hook(before_forward)
         after = self.policy.register_forward_hook(after_forward)
         start = perf_counter()
+        initial_tick = self.num_timesteps
         try:
-            self.learn(steps, reset_num_timesteps=False)
+            self.learn(steps, reset_num_timesteps=False, callback=callback)
         finally:
             before.remove()
             after.remove()
         elapsed = perf_counter() - start
+        steps = self.num_timesteps - initial_tick
         return {
             **env.metrics.report(),
             "timesteps": steps,
             "seconds": elapsed,
             "training_ticks_per_second": steps / elapsed,
-            "environment_ticks_per_second": steps / env.step_seconds,
+            "environment_ticks_per_second": steps / env.step_seconds if env.step_seconds else 0.0,
             "environment_step_seconds": env.step_seconds,
             "environment_reset_seconds": env.reset_seconds,
             "policy_forward_seconds": policy_seconds,

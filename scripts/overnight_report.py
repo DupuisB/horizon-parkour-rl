@@ -1,0 +1,310 @@
+"""Generate a standalone report from the durable overnight run files."""
+
+import fcntl
+from html import escape
+import json
+from pathlib import Path
+import shlex
+import tempfile
+
+
+def write_text(path, contents):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+        temp = Path(file.name)
+        try:
+            file.write(contents)
+            file.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def write_json(path, data, *, pretty=True):
+    write_text(path, json.dumps(data, indent=2 if pretty else None, allow_nan=False) + "\n")
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def read_rows(path):
+    if path.exists():
+        with path.open(encoding="utf-8") as file:
+            for line in file:
+                # A concurrent reader or interrupted writer can see a partial last line.
+                if line.endswith("\n"):
+                    yield json.loads(line)
+
+
+def run_status(run):
+    with (run / "worker.lock").open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            active = True
+        else:
+            active = False
+        state = read_json(run / "state.json")
+    if not active and state["status"] in {"starting", "running", "finalizing"}:
+        state.update(status="interrupted", error="Worker exited before recording a final status. See train.log.")
+    state.update(active=active)
+    return state
+
+
+PALETTE = ("#55c4ff", "#ffbd62", "#66dfa6", "#ed9cec", "#e3ec78", "#fa907d")
+PLATFORMS = ("Platform 1", "Platform 2", "Platform 3", "Platform 4", "Platform 5", "Finish")
+
+
+def chart(title, series, elapsed, *, y_range=None, suffix=""):
+    """Draw time-aligned SVG curves with a common wall clock and no external JS."""
+    width, height = 640, 220
+    left, right, top, bottom = 58, 622, 13, 180
+    values = [value for _, points in series for _, value in points if value is not None]
+    if not values:
+        return f"<figure><h3>{escape(title)}</h3><p>No samples recorded.</p></figure>"
+    low, high = y_range if y_range else (min(values + [0]), max(values + [0]))
+    high = high if high > low else low + 1
+    parts = [f'<figure><h3>{escape(title)}</h3><svg viewBox="0 0 {width} {height}" role="img" '
+             f'aria-label="{escape(title)}">']
+    for i in range(5):
+        pct = i / 4
+        y = bottom - (bottom - top) * pct
+        x = left + (right - left) * pct
+        value = low + (high - low) * pct
+        parts.append(f'<path class="grid" d="M{left},{y}H{right} M{x},{top}V{bottom}"/>'
+                     f'<text x="{left - 7}" y="{y + 4}" text-anchor="end">{value:.3g}{suffix}</text>'
+                     f'<text x="{x}" y="{bottom + 19}" text-anchor="middle">{elapsed * pct / 60:.2f}</text>')
+    parts.append(f'<text x="{(left + right) / 2}" y="{height - 2}" text-anchor="middle">Elapsed minutes</text>')
+    legend = []
+    for (label, points), color in zip(series, PALETTE):
+        present = [(time, value) for time, value in points if value is not None]
+        if not present:
+            continue
+        coords = [(left + (right - left) * time / max(elapsed, 0.001),
+                   bottom - (bottom - top) * (value - low) / (high - low)) for time, value in present]
+        line = " ".join(f"{x:.2f},{y:.2f}" for x, y in coords)
+        parts.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2"/>')
+        if len(coords) <= 40:
+            parts.extend(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="3" fill="{color}"/>'
+                         for x, y in coords)
+        legend.append(f'<span style="color:{color}">● {escape(label)}</span>')
+    parts.extend(["</svg><figcaption>", " · ".join(legend), "</figcaption></figure>"])
+    return "".join(parts)
+
+
+def table(headers, rows):
+    head = "".join(f"<th>{escape(str(value))}</th>" for value in headers)
+    body = "".join("<tr>" + "".join(f"<td>{escape(str(value))}</td>" for value in row) + "</tr>" for row in rows)
+    return f"<div class=scroll><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
+
+
+def label(index):
+    return "Start" if not index else PLATFORMS[index - 1]
+
+
+def percent(value):
+    return "—" if value is None else f"{value:.1%}"
+
+
+def seconds(value):
+    return f"{value:.1f} s"
+
+
+def report_contents(run, root):
+    state = run_status(run)
+    config = read_json(run / "config.json")
+    updates = list(read_rows(run / "training-updates.jsonl"))
+    evaluations = list(read_rows(run / "evaluations.jsonl"))
+    checkpoints = list(read_rows(run / "checkpoints.jsonl"))
+    timeline = {}
+    for row in read_rows(run / "replays.jsonl"):
+        entry = timeline.setdefault(row["id"], {**row, "roles": []})
+        entry["roles"].extend(row["roles"])
+    elapsed = max([state.get("seconds", 0)] +
+                  [rows[-1]["seconds"] for rows in (updates, evaluations, checkpoints) if rows] +
+                  [row["seconds"] for row in timeline.values()])
+    sampled = [(row["seconds"], row["summary"]["sampled"]) for row in evaluations]
+    final_eval = evaluations[-1] if evaluations else None
+    best_eval = next((row for row in reversed(evaluations) if
+                      row["checkpoint"] == state.get("best_checkpoint")), None)
+    if best_eval is None:
+        selected = {row["checkpoint"] for row in timeline.values() if "best_policy" in row["roles"]}
+        best_eval = next((row for row in reversed(evaluations) if row["checkpoint"] in selected), None)
+
+    # Include all flushed episodes, including the tail of an interrupted rollout.
+    counts = {"training": 0, "evaluation": 0}
+    outcomes = {"training": 0, "evaluation": 0}
+    highest_reached = highest_landed = 0
+    progress = 0
+    ticks = max(state.get("ticks", 0), updates[-1]["env_ticks"] if updates else 0)
+    for stream in counts:
+        for row in read_rows(run / f"{stream}-episodes.jsonl"):
+            counts[stream] += 1
+            outcomes[stream] += row["status"] == "success"
+            ticks = max(ticks, row["env_ticks"])
+            elapsed = max(elapsed, row["seconds"])
+            highest_reached = max(highest_reached, row["highest_reached"])
+            highest_landed = max(highest_landed, row["highest_landed"])
+            progress = max(progress, row["route_progress"])
+
+    def training(key, transform=lambda x: x):
+        return [(row["seconds"], None if row[key] is None else transform(row[key])) for row in updates]
+
+    def evaluation(key, transform=lambda x: x):
+        return [(time, transform(row[key])) for time, row in sampled]
+
+    def ppo(key, sign=1):
+        return [(row["seconds"], row["ppo"][key] * sign if row["ppo"].get(key) is not None else None)
+                for row in updates]
+
+    def curves(title, series, **kwargs):
+        return chart(title, series, elapsed, **kwargs)
+
+    def platform_series(key, eval_only=False):
+        return [(platform, evaluation(key, lambda values: 100 * values[i]) if eval_only else
+                 training(key, lambda values: None if values[i] is None else 100 * values[i]))
+                for i, platform in enumerate(PLATFORMS)]
+
+    rate = {"y_range": (0, 100), "suffix": "%"}
+    charts = [
+        curves("Episode reward", [("Training mean", training("mean_reward")),
+                                  ("Training median", training("median_reward")),
+                                  ("Sampled eval mean", evaluation("mean_reward")),
+                                  ("Sampled eval median", evaluation("median_reward"))]),
+        curves("Highest platform per window", [
+            ("Training reached", training("highest_reached")), ("Training landed", training("highest_landed")),
+            ("Sampled eval reached", evaluation("highest_reached")),
+            ("Sampled eval landed", evaluation("highest_landed"))], y_range=(0, 6)),
+        curves("Furthest route progress", [("Training", training("max_progress", lambda value: 100 * value)),
+                                           ("Sampled eval", evaluation("max_progress", lambda value: 100 * value))],
+               **rate),
+        curves("Training landing rates", platform_series("landed_rates"), **rate),
+        curves("Fixed-seed sampled landing rates", platform_series("landed_rates", True), **rate),
+        curves("Full-course success rate", [
+            ("Training", training("success_rate", lambda value: 100 * value)),
+            ("Sampled eval", evaluation("success_rate", lambda value: 100 * value)),
+            ("Greedy eval", [(row["seconds"], 100 * row["summary"]["greedy"]["success_rate"])
+                             for row in evaluations])], **rate),
+        curves("Mean episode length (ticks)", [("Training", training("mean_length")),
+                                                ("Sampled eval", evaluation("mean_length"))]),
+        curves("Falls and timeouts per rollout window",
+               [("Falls", training("falls")), ("Timeouts", training("timeouts"))]),
+        curves("PPO policy and value losses", [("Policy", ppo("policy_gradient_loss")), ("Value", ppo("value_loss"))]),
+        curves("PPO entropy", [("Entropy", ppo("entropy_loss", -1))]),
+        curves("PPO explained variance", [("Explained variance", ppo("explained_variance"))]),
+        curves("PPO approximate KL", [("Approximate KL", ppo("approx_kl"))]),
+        curves("Training speed (environment ticks/s)", [("Rollout", training("ticks_per_second")),
+                                                         ("Overall", training("elapsed_ticks_per_second"))]),
+    ]
+    status = state["status"]
+    info = table(("Run summary", "Value"), [
+        ("Status", f"{status} · {state.get('reason', state.get('error', ''))}".rstrip(" ·")),
+        ("Duration", seconds(elapsed)),
+        ("Environment ticks", f"{ticks:,}"),
+        ("Ticks used for optimizer updates", f"{state.get('trained_ticks', 0):,}"),
+        ("Completed training episodes", f"{counts['training']:,}"),
+        ("Highest platform reached", label(highest_reached)),
+        ("Highest platform landed on", label(highest_landed)),
+        ("Maximum route progress", percent(progress)),
+        ("Training finishes", outcomes["training"]),
+        ("Evaluation finishes (all checkpoints)", outcomes["evaluation"]),
+        ("Final fixed-seed sampled success", percent(final_eval["summary"]["sampled"]["success_rate"])
+         if final_eval and status in {"completed", "stopped"} else "—"),
+        ("Initialization", "Checkpoint policy and Adam" if config["resume"] else "Random weights"),
+        ("Seed", config["seed"]),
+    ])
+    policies = []
+    platform_results = []
+    for name, row in (("Best evaluated policy", best_eval),
+                      ("Final policy" if status in {"completed", "stopped"} else "Latest evaluation", final_eval)):
+        if row:
+            suite = row["summary"]
+            policies.append((name, row["trained_ticks"], row["checkpoint"], percent(suite["greedy"]["success_rate"]),
+                             percent(suite["sampled"]["success_rate"]), label(suite["best_attempt_landed"]),
+                             percent(suite["best_attempt_progress"]), suite["best_attempt"]))
+            for i, platform in enumerate(PLATFORMS):
+                sample = suite["sampled"]
+                platform_results.append((name, platform, percent(sample["reached_rates"][i]),
+                                         percent(sample["landed_rates"][i])))
+    comparison = table(("Policy", "Optimized ticks", "Checkpoint", "Greedy success", "Sampled success",
+                        "Best landing", "Best progress", "Replay ID"), policies)
+    coverage = table(("Policy", "Platform", "Sampled reach rate", "Sampled landing rate"), platform_results)
+    # The full timeline keeps every evaluation. Mark representative elapsed-time
+    # snapshots for a shorter morning viewing sequence.
+    periodic = [row for row in timeline.values() if "evaluation" in row["roles"]
+                and not {"initial_policy", "final_policy"}.intersection(row["roles"])]
+    for name, fraction in (("Early", 0.25), ("Mid-run", 0.5), ("Late", 0.75)):
+        if periodic:
+            row = min(periodic, key=lambda row: abs(row["seconds"] - fraction * elapsed))
+            row["roles"].append(name)
+    replay_rows = []
+    for row in sorted(timeline.values(), key=lambda row: row["seconds"]):
+        cmd = (f"HORIZON_RESOURCES={shlex.quote(config['resources'])} " + shlex.join([
+            str(root / "target/release/replay-viewer"), "--course", str(run / "course.json"),
+            "--trace", str(run / row["trace"]), "--camera", "fixed",
+        ]))
+        replay_rows.append((seconds(row["seconds"]), row["env_ticks"], row["id"],
+                            ", ".join(row["roles"]), row["status"], label(row["highest_landed"]),
+                            percent(row["route_progress"]), cmd))
+    replays = table(("Time", "Environment ticks", "Replay ID", "Why saved", "Outcome", "Landed", "Progress",
+                     "Command"), replay_rows)
+    checkpoint_table = table(("Time", "Run ticks optimized", "Cumulative model ticks", "Checkpoint"), [
+        (seconds(row["seconds"]), row["trained_ticks"], row["model_ticks"], row["checkpoint"])
+        for row in checkpoints
+    ])
+    sources = ["config.json", "provenance.json", "train.log", "state.json", "training-episodes.jsonl",
+               "training-updates.jsonl", "evaluation-episodes.jsonl", "evaluations.jsonl",
+               "checkpoints.jsonl", "replays.jsonl", "course.json"]
+    links = " · ".join(f'<a href="{name}">{name}</a>' for name in sources if (run / name).exists())
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six-jump PPO run</title>
+<style>
+:root {{ color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101623; color: #e8edf7; }}
+main {{ max-width: 1400px; margin: auto; padding: 1rem 2rem 3rem; }}
+h1, h2, h3 {{ line-height: 1.15; }} h2 {{ margin-top: 2rem; }}
+a {{ color: #8fd6ff; }}
+figure, .scroll {{ margin: 0; padding: 0.9rem; background: #1a2436; border-radius: 0.5rem; }}
+.scroll {{ overflow: auto; margin-bottom: 0.75rem; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ text-align: left; padding: 0.45rem 0.75rem; border-bottom: 1px solid #34435c; }}
+tr:nth-child(even) {{ background: #202c40; }}
+.replays td:last-child {{ font: 0.82rem/1.55 monospace; min-width: 22rem; overflow-wrap: anywhere; }}
+.gridset {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 510px), 1fr)); gap: 0.85rem; }}
+svg {{ width: 100%; }} svg text {{ fill: #bbc8df; font-size: 12px; }}
+.grid {{ stroke: #384762; stroke-width: 1; }}
+</style>
+</head>
+<body><main>
+<h1>Six-jump PPO run</h1><p>{escape(run.name)}</p>
+{info}
+<p>Each training point summarizes episodes ending in one rollout window. Fixed-seed evaluation
+uses one greedy attempt and {config["evaluation"]["sampled_episodes"]} sampled attempts per policy.
+A reach records a native landing or a feet-center crossing above the block. Finish counts require native success.</p>
+<h2>Learning curves</h2>
+<div class="gridset">{"".join(charts)}</div>
+<h2>Best and final policies</h2>
+{comparison}{coverage}
+<p>The best policy is selected by sampled full-course success, then the depth of its best native attempt.
+A training replay may span multiple PPO updates. Episode timings in the source files include physics ticks
+and simulated seconds at 20 ticks per second.</p>
+<h2>Replay timeline</h2>
+<p>Run a command below with Horizon's prepared graphics resources and a display. The viewer opens paused.
+Use Space to play and Left or Right to step through native frames.</p>
+<div class="replays">{replays}</div>
+<h2>Checkpoint history</h2>
+{checkpoint_table}
+<h2>Run files</h2>
+<p>{links}</p>
+</main></body></html>
+"""
+
+
+def write_report(run, root):
+    with (run / "report.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = run / "report.html"
+        write_text(path, report_contents(run, root))
+        return path

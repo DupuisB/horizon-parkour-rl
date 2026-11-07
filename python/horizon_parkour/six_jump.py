@@ -133,9 +133,10 @@ class Attempt:
 
 def rank(episode):
     """Rank native completions first, followed by valid landings and approach."""
-    return (episode["status"] == "success", episode["highest_landed"],
+    success = episode["status"] == "success"
+    return (success, episode["highest_landed"],
             episode["route_progress"], episode["highest_reached"],
-            -episode["closest_to_next"], -episode["ticks"])
+            -episode["closest_to_next"], -episode["ticks"] if success else 0)
 
 
 class SixJumpBatch(ParkourBatch):
