@@ -170,7 +170,7 @@ def summarize(archive):
         results = read(path / "after/original-64.json")
         result["original_64"][name] = {mode: [r["metrics"]["outcomes"].get("success", 0), r["metrics"]["episodes"]]
                                       for mode, r in results.items()}
-    (archive / "comparison.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    (archive / "comparison.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print("Verified 477 matched M6b4/M6b5 episode summaries and traces and 261 shared M6b3 episode identities.")
 
 

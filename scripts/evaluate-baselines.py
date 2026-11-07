@@ -158,7 +158,7 @@ def main():
         "aggregate_ticks_per_second": [combined_ticks * 1e9 / ns for ns in combined_ns],
         "results": results,
     }
-    args.output.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
+    args.output.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print(f"Recorded {combined_ticks} ticks per pass with identical traces in {args.output}")
 
 

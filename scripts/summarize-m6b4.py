@@ -148,7 +148,7 @@ def summarize(archive):
         results = read(directory / "after/original-64.json")
         data["original_64"][name] = {mode: [row["metrics"]["outcomes"].get("success", 0), row["metrics"]["episodes"]]
                                      for mode, row in results.items()}
-    (archive / "comparison.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+    (archive / "comparison.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
