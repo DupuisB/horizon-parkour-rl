@@ -1,6 +1,11 @@
 # M6b4 broader multi-course PPO training
 
-M6b4 is ready for review. The single continuation reduced validation
+The user accepted M6b4 at `5909fa79e964e334ed3675876e6ba848b8dbcabe`
+based on the verification reported below. Training on 32 courses expanded
+coverage of training geometries, with 4,082–4,113 applied ticks per course
+compared with 16,384 in M6b3. The final held-out split remains reserved.
+
+The single continuation reduced validation
 landings from M6b3's **9/20 to 6/20 greedy** and **66/160 to 54/160
 sampled**. The final checkpoint landed **26/32 greedy and 192/256 sampled**
 on its selected training courses. On the original eight courses it kept
@@ -420,5 +425,5 @@ Xvfb printed nonfatal keyboard mapping warnings. These setup probes did
 not start training. No continuation was retried.
 
 Independent training and cross-build inference reproducibility remain
-unmeasured. M6b4 awaits user acceptance.
+unmeasured.
 [Archived command output](../experiments/m6b4-evidence/verification).

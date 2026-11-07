@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 is accepted. M7a is accepted. M6b4 is ready for review.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 is accepted. M7a is accepted. M6b4 is accepted.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -299,8 +299,10 @@ was 26/32 greedy and 192/256 sampled. Validation fell from M6b3's
 9/20 and 66/160 to 6/20 and 54/160. The original course retained
 64/64 in both modes. Correctness suites and independent checkpoint
 evaluation passed, and two new trajectories work with the M7a viewer.
-This is a negative generalization result from one training seed.
-M6b4 is ready for review and awaits user acceptance.
+The 32-course run covered more training geometries and applied roughly
+a quarter as many ticks per course. A single training seed cannot
+establish the cause of the validation decline. The final held-out split
+remains reserved. The user accepted the reported evidence at `5909fa7`.
 [Results and verification](M6B4_BROADER_TRAINING.md).
 
 ## M7 — Horizon visualization and replay
