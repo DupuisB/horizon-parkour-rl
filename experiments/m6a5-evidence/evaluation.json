@@ -1,0 +1,619 @@
+{
+  "checkpoint_sha256": "a9287354b0f96728ea70eba636bf39d5c6a3658c7aa5f8c8e38861de015fd9f5",
+  "continuation_action": [
+    1,
+    0,
+    0,
+    1
+  ],
+  "continuation_max_ticks": 20,
+  "controllers": {
+    "m6a4_greedy": {
+      "continuation": {
+        "cleared_gap": 0,
+        "episodes": 0,
+        "native_landing": 0
+      },
+      "distance_to_edge_min_median_max": null,
+      "episodes_with_pre_region_jump": 64,
+      "failure_rate": 0.0,
+      "mean_distance_to_edge": null,
+      "mean_forward_velocity": null,
+      "mean_takeoff_position": null,
+      "mean_takeoff_tick": null,
+      "metrics": {
+        "action_counts": [
+          [
+            0,
+            1664,
+            896
+          ],
+          [
+            1920,
+            384,
+            256
+          ],
+          [
+            2048,
+            512
+          ],
+          [
+            1856,
+            704
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 40.0,
+        "mean_return": 0.09999999999999999,
+        "outcomes": {
+          "truncated": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                1664,
+                896
+              ],
+              [
+                1920,
+                384,
+                256
+              ],
+              [
+                2048,
+                512
+              ],
+              [
+                1856,
+                704
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 40.0,
+            "mean_return": 0.09999999999999999,
+            "outcomes": {
+              "truncated": 64
+            },
+            "success_rate": 0.0
+          }
+        },
+        "success_rate": 0.0,
+        "trace_sha256": "a0fd2320956a394168f965f17a329c417ed2cb0febd95c9a70c8257625ec7daa"
+      },
+      "pre_region_jump_input_rate": 1.0,
+      "pre_region_jumps_per_episode": 1.0,
+      "takeoff_position_min_median_max": null,
+      "timeout_rate": 1.0
+    },
+    "m6a4_sampled": {
+      "continuation": {
+        "cleared_gap": 8,
+        "episodes": 10,
+        "native_landing": 8
+      },
+      "distance_to_edge_min_median_max": [
+        0.07167407548145155,
+        0.42152733676077303,
+        2.0807450279985416
+      ],
+      "episodes_with_pre_region_jump": 64,
+      "failure_rate": 0.0,
+      "mean_distance_to_edge": 0.6613491569080621,
+      "mean_forward_velocity": 0.09800561747327663,
+      "mean_takeoff_position": [
+        1.1288817615802893,
+        64.0,
+        3.3386508430919384
+      ],
+      "mean_takeoff_tick": 24.8,
+      "metrics": {
+        "action_counts": [
+          [
+            521,
+            1246,
+            641
+          ],
+          [
+            1057,
+            852,
+            499
+          ],
+          [
+            1858,
+            550
+          ],
+          [
+            1493,
+            915
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 37.625,
+        "mean_return": 0.2562499999999999,
+        "outcomes": {
+          "success": 10,
+          "truncated": 54
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                521,
+                1246,
+                641
+              ],
+              [
+                1057,
+                852,
+                499
+              ],
+              [
+                1858,
+                550
+              ],
+              [
+                1493,
+                915
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 37.625,
+            "mean_return": 0.2562499999999999,
+            "outcomes": {
+              "success": 10,
+              "truncated": 54
+            },
+            "success_rate": 0.15625
+          }
+        },
+        "success_rate": 0.15625,
+        "trace_sha256": "0fcd6dda6c6abe82567bf5f2997402ba3654aed164f83dc216eee37a68874761"
+      },
+      "pre_region_jump_input_rate": 0.8974358974358975,
+      "pre_region_jumps_per_episode": 1.0,
+      "takeoff_position_min_median_max": [
+        [
+          0.7186522890522689,
+          64.0,
+          1.9192549720014587
+        ],
+        [
+          0.944749879562082,
+          64.0,
+          3.5784726632392267
+        ],
+        [
+          1.982026881247831,
+          64.0,
+          3.9283259245185485
+        ]
+      ],
+      "timeout_rate": 0.84375
+    },
+    "ppo_greedy": {
+      "continuation": {
+        "cleared_gap": 64,
+        "episodes": 64,
+        "native_landing": 64
+      },
+      "distance_to_edge_min_median_max": [
+        0.9405358813386595,
+        0.9405358813386595,
+        0.9405358813386595
+      ],
+      "episodes_with_pre_region_jump": 64,
+      "failure_rate": 0.0,
+      "mean_distance_to_edge": 0.9405358813386595,
+      "mean_forward_velocity": 0.25913510542398327,
+      "mean_takeoff_position": [
+        2.076097918923621,
+        64.0,
+        3.059464118661339
+      ],
+      "mean_takeoff_tick": 15.0,
+      "metrics": {
+        "action_counts": [
+          [
+            0,
+            960,
+            0
+          ],
+          [
+            0,
+            960,
+            0
+          ],
+          [
+            0,
+            960
+          ],
+          [
+            704,
+            256
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 15.0,
+        "mean_return": 1.0999999999999999,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                0,
+                960,
+                0
+              ],
+              [
+                0,
+                960,
+                0
+              ],
+              [
+                0,
+                960
+              ],
+              [
+                704,
+                256
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 15.0,
+            "mean_return": 1.0999999999999999,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "b1ce9093bf4bcaec8d7b6bba6803c91bd7148ea5b8cd236fec609455a768ba2d"
+      },
+      "pre_region_jump_input_rate": 1.0,
+      "pre_region_jumps_per_episode": 1.0,
+      "takeoff_position_min_median_max": [
+        [
+          2.0760979189236193,
+          64.0,
+          3.0594641186613405
+        ],
+        [
+          2.0760979189236193,
+          64.0,
+          3.0594641186613405
+        ],
+        [
+          2.0760979189236193,
+          64.0,
+          3.0594641186613405
+        ]
+      ],
+      "timeout_rate": 0.0
+    },
+    "ppo_sampled": {
+      "continuation": {
+        "cleared_gap": 64,
+        "episodes": 64,
+        "native_landing": 64
+      },
+      "distance_to_edge_min_median_max": [
+        0.4913599070974448,
+        0.793446435020221,
+        1.0913458864243561
+      ],
+      "episodes_with_pre_region_jump": 64,
+      "failure_rate": 0.0,
+      "mean_distance_to_edge": 0.7959522310992095,
+      "mean_forward_velocity": 0.23386637854037967,
+      "mean_takeoff_position": [
+        1.4753912595280214,
+        64.0,
+        3.20404776890079
+      ],
+      "mean_takeoff_tick": 15.0,
+      "metrics": {
+        "action_counts": [
+          [
+            47,
+            909,
+            4
+          ],
+          [
+            330,
+            625,
+            5
+          ],
+          [
+            166,
+            794
+          ],
+          [
+            559,
+            401
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 15.0,
+        "mean_return": 1.0999999999999999,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                47,
+                909,
+                4
+              ],
+              [
+                330,
+                625,
+                5
+              ],
+              [
+                166,
+                794
+              ],
+              [
+                559,
+                401
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 15.0,
+            "mean_return": 1.0999999999999999,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "f0d7ccbb70ad0215115c38f51cc691a05fca0e41cbf6cca486c4c98c4ca8ed97"
+      },
+      "pre_region_jump_input_rate": 0.9130434782608695,
+      "pre_region_jumps_per_episode": 1.0,
+      "takeoff_position_min_median_max": [
+        [
+          0.6480934571576225,
+          64.0,
+          2.908654113575644
+        ],
+        [
+          1.5372843395663485,
+          64.0,
+          3.206553564979779
+        ],
+        [
+          1.9992969831472225,
+          64.0,
+          3.508640092902555
+        ]
+      ],
+      "timeout_rate": 0.0
+    },
+    "random": {
+      "continuation": {
+        "cleared_gap": 2,
+        "episodes": 18,
+        "native_landing": 2
+      },
+      "distance_to_edge_min_median_max": [
+        0.6067242980324261,
+        1.674433415165871,
+        2.4433697081077352
+      ],
+      "episodes_with_pre_region_jump": 64,
+      "failure_rate": 0.21875,
+      "mean_distance_to_edge": 1.6418330581939762,
+      "mean_forward_velocity": 0.07514930774084333,
+      "mean_takeoff_position": [
+        0.8012670353353797,
+        64.0,
+        2.358166941806024
+      ],
+      "mean_takeoff_tick": 22.5,
+      "metrics": {
+        "action_counts": [
+          [
+            737,
+            712,
+            671
+          ],
+          [
+            670,
+            685,
+            765
+          ],
+          [
+            1080,
+            1040
+          ],
+          [
+            1106,
+            1014
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 33.125,
+        "mean_return": 0.3265625000000001,
+        "outcomes": {
+          "fell": 14,
+          "success": 18,
+          "truncated": 32
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                737,
+                712,
+                671
+              ],
+              [
+                670,
+                685,
+                765
+              ],
+              [
+                1080,
+                1040
+              ],
+              [
+                1106,
+                1014
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 33.125,
+            "mean_return": 0.3265625000000001,
+            "outcomes": {
+              "fell": 14,
+              "success": 18,
+              "truncated": 32
+            },
+            "success_rate": 0.28125
+          }
+        },
+        "success_rate": 0.28125,
+        "trace_sha256": "71cfa969d8cf14b9f74351f4a3ea9005a0cd7291fd4a1c8faed4c1b49b405325"
+      },
+      "pre_region_jump_input_rate": 0.47888953152111047,
+      "pre_region_jumps_per_episode": 2.109375,
+      "takeoff_position_min_median_max": [
+        [
+          0.03078483533904517,
+          64.0,
+          1.5566302918922648
+        ],
+        [
+          0.6149177509749624,
+          64.0,
+          2.325566584834129
+        ],
+        [
+          1.7380745690634112,
+          64.0,
+          3.393275701967574
+        ]
+      ],
+      "timeout_rate": 0.5
+    },
+    "scripted": {
+      "continuation": {
+        "cleared_gap": 64,
+        "episodes": 64,
+        "native_landing": 64
+      },
+      "distance_to_edge_min_median_max": [
+        2.3284996160055904,
+        2.3284996160055904,
+        2.3284996160055904
+      ],
+      "episodes_with_pre_region_jump": 0,
+      "failure_rate": 0.0,
+      "mean_distance_to_edge": 2.3284996160055904,
+      "mean_forward_velocity": 0.25756950191579003,
+      "mean_takeoff_position": [
+        0.5,
+        64.0,
+        1.671500383994412
+      ],
+      "mean_takeoff_tick": 9.0,
+      "metrics": {
+        "action_counts": [
+          [
+            128,
+            448,
+            0
+          ],
+          [
+            576,
+            0,
+            0
+          ],
+          [
+            512,
+            64
+          ],
+          [
+            320,
+            256
+          ]
+        ],
+        "episodes": 64,
+        "mean_length": 9.0,
+        "mean_return": 1.0999999999999999,
+        "outcomes": {
+          "success": 64
+        },
+        "per_course": {
+          "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5": {
+            "action_counts": [
+              [
+                128,
+                448,
+                0
+              ],
+              [
+                576,
+                0,
+                0
+              ],
+              [
+                512,
+                64
+              ],
+              [
+                320,
+                256
+              ]
+            ],
+            "episodes": 64,
+            "mean_length": 9.0,
+            "mean_return": 1.0999999999999999,
+            "outcomes": {
+              "success": 64
+            },
+            "success_rate": 1.0
+          }
+        },
+        "success_rate": 1.0,
+        "trace_sha256": "535b2c2321a1a4ab4c9be5ef7d97f404be2088922e76d934c1429b3b226de79c"
+      },
+      "pre_region_jump_input_rate": 0.0,
+      "pre_region_jumps_per_episode": 0.0,
+      "takeoff_position_min_median_max": [
+        [
+          0.5,
+          64.0,
+          1.6715003839944096
+        ],
+        [
+          0.5,
+          64.0,
+          1.6715003839944096
+        ],
+        [
+          0.5,
+          64.0,
+          1.6715003839944096
+        ]
+      ],
+      "timeout_rate": 0.0
+    }
+  },
+  "course": "m5a-straight-0000000000000011-n2-g1-1-l0-0-w1-5-d1-5",
+  "launch_depth": 2.5,
+  "m6a4_checkpoint_sha256": "8098532406ab8e94e31e2c780e6a3df114d5c5cc90fef12dbe43bf8ccb8a2ece",
+  "runway_edge_z": 4.0,
+  "schema": 1,
+  "seed": 20261107,
+  "step": 131072
+}
