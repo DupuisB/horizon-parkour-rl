@@ -1,7 +1,7 @@
 """Trusted local controller for the Horizon Creative training commands."""
 
 from contextlib import contextmanager
-import fcntl
+import process_lock as fcntl
 from heapq import nlargest
 import json
 import math

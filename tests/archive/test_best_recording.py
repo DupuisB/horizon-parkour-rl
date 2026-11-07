@@ -13,6 +13,7 @@ from hashlib import sha256
 
 from best_recording import BestRecording, geometry_hash
 from overnight_report import write_json
+from safe_files import open_shared_read
 
 
 class BestRecordingTest(unittest.TestCase):
@@ -66,7 +67,7 @@ class BestRecordingTest(unittest.TestCase):
                 failures.append(error)
 
         thread = Thread(target=writer)
-        with self.manifest.open() as old_manifest:
+        with open_shared_read(self.manifest) as old_manifest:
             thread.start()
             try:
                 self.assertTrue(ready.wait(5))

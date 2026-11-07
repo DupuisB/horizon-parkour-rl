@@ -1,4 +1,4 @@
-import fcntl
+import process_lock as fcntl
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -57,7 +57,7 @@ class IndexRunsTest(unittest.TestCase):
         return index_runs.build_run(self.root, self.run, "test")
 
     def test_metrics_and_tags_use_archived_counts_and_durable_evaluation_rows(self):
-        with (self.run / "worker.lock").open("rb") as lock:
+        with (self.run / "worker.lock").open("r+b") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             # Complete but newer row and partial tail must be excluded.
             self.journal("evaluations", {**self.evaluation, "trained_ticks": 100, "env_ticks": 100})

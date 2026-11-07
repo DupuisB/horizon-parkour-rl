@@ -42,6 +42,13 @@ from pathlib import Path
 import sys
 from time import monotonic, sleep
 run = Path(sys.argv[2])
+if sys.platform == "win32":
+    sys.path.insert(0, str(Path.cwd() / "scripts"))
+    import process_lock
+    locks = [open(path, "r+b") for path in sys.argv[3:]]
+    for lock in locks:
+        process_lock.flock(lock, process_lock.LOCK_EX | process_lock.LOCK_NB)
+    (run / "worker.ready").write_text("ready")
 deadline = monotonic() + 4
 while not (run / "stop.requested").exists() and monotonic() < deadline:
     sleep(0.02)
@@ -82,6 +89,15 @@ if (run / "stop.requested").exists():
     def test_missing_active_directory_keeps_guard_until_worker_exits(self):
         run = self.start_worker()
         moved = self.base / "moved"
+        if os.name == "nt":
+            # NTFS refuses a rename while a lock handle pins a file below it.
+            with self.assertRaises(PermissionError):
+                run.rename(moved)
+            with self.assertRaisesRegex(ValueError, "already active"):
+                self.controller.start("six-jump-smoke", self.hash)
+            self.controller.stop()
+            self.wait(lambda: not self.controller.status()["active"])
+            return
         run.rename(moved)
         try:
             with self.assertRaisesRegex(ValueError, "directory is missing"):

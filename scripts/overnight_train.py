@@ -25,13 +25,15 @@ from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
 from best_recording import BestRecording
-from overnight_report import read_json, write_json
+from migration_paths import historical_path
+from overnight_report import read_json, write_json, atomic_replace
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
 SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
                 "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
                 "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
-                "scripts/best_recording.py")
+                "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
+                "scripts/migration_paths.py")
 RESOURCE_FILES = ("horizon-resources.json", "attributes.json", "movement-properties.nbt",
                   "gameplay-facts.json", "cached-collision.nbt", "block-tags.json")
 
@@ -151,7 +153,7 @@ class History:
         path = Path("replays") / f"{row['id']}.json"
         if not (self.run / path).exists():
             write_json(self.run / path, trace, pretty=False)
-        self.log("replays", **row, trace=str(path), roles=roles)
+        self.log("replays", **row, trace=path.as_posix(), roles=roles)
 
     def attempt(self, episode, frames, course, *, stream, trace_id, **extra):
         row = {
@@ -196,9 +198,9 @@ class History:
         path = self.run / relative
         temp = path.with_suffix(".tmp.zip")
         model.save(temp)
-        temp.replace(path)
+        atomic_replace(temp, path)
         checkpoint = {
-            "checkpoint": str(relative), "sha256": digest(path),
+            "checkpoint": relative.as_posix(), "sha256": digest(path),
             "trained_ticks": self.trained_ticks, "model_ticks": model.num_timesteps,
             "env_ticks": self.ticks, "seconds": self.seconds,
         }
@@ -318,7 +320,7 @@ def restore(config, env, metadata):
     source = config["resume"]
     if source is None:
         return TimedPPO("MlpPolicy", env, device="cpu", seed=config["seed"], **config["ppo"])
-    parent = Path(source["run"])
+    parent = historical_path(source["run"])
     before = read_json(parent / "provenance.json")
     for key in ("source_sha256", "native_sha256", "course_sha256", "resource_sha256",
                 "action_version", "observation_version", "reward_version", "packages", "training_settings"):

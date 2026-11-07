@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Linux/WSL controller for detached, single-course PPO runs."""
+"""Native local controller for detached, single-course PPO runs."""
 
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
 from math import floor, prod
-import fcntl
+import process_lock as fcntl
 import json
 import os
 from pathlib import Path
@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from time import monotonic, sleep
+from safe_files import read_course_file
+from migration_paths import historical_path
 
 from best_recording import geometry_hash
 from overnight_report import read_json, read_rows, run_status, write_json, write_report
@@ -23,20 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/six-jump"
 COURSES = ("six-jump", "ceiling-two-jump")
 DEFAULT_RESOURCES = ROOT / ".local/m7a-graphics"
-VIEWER = ROOT / "target/release/replay-viewer"
+VIEWER = ROOT / ("target/release/replay-viewer.exe" if os.name == "nt" else "target/release/replay-viewer")
 MAX_COURSE_BYTES = 4 * 1024 * 1024
 
-
-def read_course_file(path):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as file:
-        info = os.fstat(file.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_COURSE_BYTES:
-            raise ValueError(f"expected a regular M1 course file of at most 4 MiB: {path}")
-        definition = file.read(MAX_COURSE_BYTES + 1)
-    if len(definition) > MAX_COURSE_BYTES:
-        raise ValueError(f"M1 course exceeds 4 MiB: {path}")
-    return definition
 
 
 def custom_config(args, definition, resources, expected_id):
@@ -99,7 +91,7 @@ def config_for(args):
     rollout_ticks = args.envs * args.rollout
     batch_size = min(256, rollout_ticks)
     if rollout_ticks % batch_size:
-        raise ValueError("envs × rollout must be divisible by the minibatch size (up to 256)")
+        raise ValueError("envs Ã— rollout must be divisible by the minibatch size (up to 256)")
     return {
         "schema": 1, "course_id": args.course or "six-jump",
         "seed": args.seed, "envs": args.envs,
@@ -147,7 +139,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         raise ValueError(f"course changed after verification: {course}")
     config.update(seconds=args.seconds, steps=args.steps, resume=source)
     resource_dir = Path(os.environ.get("HORIZON_RESOURCES") or
-                        config.get("resources", DEFAULT_RESOURCES)).resolve()
+                        historical_path(config.get("resources", DEFAULT_RESOURCES))).resolve()
     if not (resource_dir / "horizon-resources.json").is_file():
         raise ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")
     config["resources"] = str(resource_dir)
@@ -176,11 +168,34 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
             if lifetime_lock is not None:
                 fds += (lifetime_lock.fileno(),)
             with (run / "train.log").open("ab", buffering=0) as log:
-                subprocess.Popen(
-                    [sys.executable, "-u", __file__, "_worker", str(run), *map(str, fds)],
-                    cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                    start_new_session=True, pass_fds=fds,
-                )
+                if os.name == "nt":
+                    # Keep the controller transaction locked until the child owns
+                    # both lifetime locks. Windows locks cannot be inherited.
+                    paths = [str(run / "worker.lock")]
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+                    if lifetime_lock is not None:
+                        paths.append(str(Path(lifetime_lock.name).resolve()))
+                        fcntl.flock(lifetime_lock, fcntl.LOCK_UN)
+                    child = subprocess.Popen(
+                        [sys.executable, "-u", __file__, "_windows_worker", str(run), *paths],
+                        cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                        creationflags=0x00000208, close_fds=True,  # detached + new process group
+                    )
+                    deadline = monotonic() + 15
+                    while not (run / "worker.ready").is_file():
+                        if child.poll() is not None:
+                            raise RuntimeError(f"training worker exited during startup: {run / 'train.log'}")
+                        if monotonic() >= deadline:
+                            # The child also enforces this deadline before training.
+                            (run / "stop.requested").touch(exist_ok=True)
+                            raise RuntimeError("training worker did not acknowledge its lifetime locks")
+                        sleep(0.025)
+                else:
+                    subprocess.Popen(
+                        [sys.executable, "-u", __file__, "_worker", str(run), *map(str, fds)],
+                        cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                        start_new_session=True, pass_fds=fds,
+                    )
         except Exception as error:
             write_json(run / "state.json", {"status": "failed", "error": str(error)})
             raise
@@ -188,13 +203,13 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
 
 
 def request_stop(run):
-    with (run / "worker.lock").open("rb") as lock:
+    with (run / "worker.lock").open("r+b") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             flag = run / "stop.requested"
             try:
-                fd = os.open(flag, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                fd = os.open(flag, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
             except FileExistsError:
                 metadata = flag.lstat()
                 if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
@@ -232,6 +247,9 @@ def worker(run, *lock_fds):
 
 
 def open_report(path):
+    if os.name == "nt":
+        os.startfile(str(path))
+        return 0
     if os.environ.get("WSL_DISTRO_NAME") and shutil.which("explorer.exe"):
         windows_path = subprocess.check_output(["wslpath", "-w", path], text=True).strip()
         # Explorer can return 1 when it dispatches successfully to an existing window.
@@ -290,7 +308,22 @@ def parser_for_commands():
     return parser
 
 
+def windows_worker(run, paths):
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        for path in paths:
+            lock = stack.enter_context(Path(path).open("r+b"))
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        write_json(run / "worker.ready", {"pid": os.getpid()})
+        if (run / "stop.requested").exists():
+            write_json(run / "state.json", {"status": "stopped", "ticks": 0, "seconds": 0})
+            return 0
+        return worker(run)
+
+
 def main():
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "_windows_worker":
+        return windows_worker(Path(sys.argv[2]), sys.argv[3:])
     if len(sys.argv) in (4, 5) and sys.argv[1] == "_worker":
         return worker(Path(sys.argv[2]), *map(int, sys.argv[3:]))
     args = parser_for_commands().parse_args()

@@ -1,12 +1,38 @@
 """Generate a standalone report from the durable overnight run files."""
 
-import fcntl
+import process_lock as fcntl
 from html import escape
 import json
 import os
 from pathlib import Path
 import shlex
 import tempfile
+from time import monotonic, sleep
+from safe_files import open_shared_read
+
+
+def atomic_replace(source, destination):
+    # NTFS replacement stays atomic. Never unlink the previous manifest.
+    deadline = monotonic() + 5
+    while True:
+        try:
+            if os.name == "nt" and destination.exists():
+                import ctypes
+                from ctypes import wintypes
+                kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+                replace = kernel.ReplaceFileW
+                replace.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                                    wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+                replace.restype = wintypes.BOOL
+                if not replace(str(destination), str(source), None, 0, None, None):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            else:
+                source.replace(destination)
+            return
+        except PermissionError:
+            if os.name != "nt" or monotonic() >= deadline:
+                raise
+            sleep(0.01)
 
 
 def write_text(path, contents, *, replace=True):
@@ -16,7 +42,7 @@ def write_text(path, contents, *, replace=True):
             file.write(contents)
             file.close()
             if replace:
-                temp.replace(path)
+                atomic_replace(temp, path)
             else:
                 os.link(temp, path)
         finally:
@@ -28,7 +54,8 @@ def write_json(path, data, *, pretty=True, replace=True):
 
 
 def read_json(path):
-    return json.loads(path.read_text())
+    with open_shared_read(path) as file:
+        return json.load(file)
 
 
 def read_rows(path):
@@ -41,7 +68,7 @@ def read_rows(path):
 
 
 def run_status(run):
-    with (run / "worker.lock").open("rb") as lock:
+    with (run / "worker.lock").open("r+b") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
