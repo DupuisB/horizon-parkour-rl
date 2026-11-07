@@ -98,10 +98,6 @@ def table(headers, rows):
     return f"<div class=scroll><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
 
 
-def label(index):
-    return "Start" if not index else PLATFORMS[index - 1]
-
-
 def percent(value):
     return "—" if value is None else f"{value:.1%}"
 
@@ -113,6 +109,13 @@ def seconds(value):
 def report_contents(run, root):
     state = run_status(run)
     config = read_json(run / "config.json")
+    ceiling = config.get("course_id") == "ceiling-two-jump"
+    platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
+    title = "Ceiling two-jump PPO run" if ceiling else "Six-jump PPO run"
+
+    def label(index):
+        return "Start" if not index else platforms[index - 1]
+
     updates = list(read_rows(run / "training-updates.jsonl"))
     evaluations = list(read_rows(run / "evaluations.jsonl"))
     checkpoints = list(read_rows(run / "checkpoints.jsonl"))
@@ -163,7 +166,7 @@ def report_contents(run, root):
     def platform_series(key, eval_only=False):
         return [(platform, evaluation(key, lambda values: 100 * values[i]) if eval_only else
                  training(key, lambda values: None if values[i] is None else 100 * values[i]))
-                for i, platform in enumerate(PLATFORMS)]
+                for i, platform in enumerate(platforms)]
 
     rate = {"y_range": (0, 100), "suffix": "%"}
     charts = [
@@ -174,7 +177,7 @@ def report_contents(run, root):
         curves("Highest platform per window", [
             ("Training reached", training("highest_reached")), ("Training landed", training("highest_landed")),
             ("Sampled eval reached", evaluation("highest_reached")),
-            ("Sampled eval landed", evaluation("highest_landed"))], y_range=(0, 6)),
+            ("Sampled eval landed", evaluation("highest_landed"))], y_range=(0, len(platforms))),
         curves("Furthest route progress", [("Training", training("max_progress", lambda value: 100 * value)),
                                            ("Sampled eval", evaluation("max_progress", lambda value: 100 * value))],
                **rate),
@@ -222,7 +225,7 @@ def report_contents(run, root):
             policies.append((name, row["trained_ticks"], row["checkpoint"], percent(suite["greedy"]["success_rate"]),
                              percent(suite["sampled"]["success_rate"]), label(suite["best_attempt_landed"]),
                              percent(suite["best_attempt_progress"]), suite["best_attempt"]))
-            for i, platform in enumerate(PLATFORMS):
+            for i, platform in enumerate(platforms):
                 sample = suite["sampled"]
                 platform_results.append((name, platform, percent(sample["reached_rates"][i]),
                                          percent(sample["landed_rates"][i])))
@@ -260,7 +263,7 @@ def report_contents(run, root):
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Six-jump PPO run</title>
+<title>{title}</title>
 <style>
 :root {{ color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101623; color: #e8edf7; }}
 main {{ max-width: 1400px; margin: auto; padding: 1rem 2rem 3rem; }}
@@ -278,7 +281,7 @@ svg {{ width: 100%; }} svg text {{ fill: #bbc8df; font-size: 12px; }}
 </style>
 </head>
 <body><main>
-<h1>Six-jump PPO run</h1><p>{escape(run.name)}</p>
+<h1>{title}</h1><p>{escape(run.name)}</p>
 {info}
 <p>Each training point summarizes episodes ending in one rollout window. Fixed-seed evaluation
 uses one greedy attempt and {config["evaluation"]["sampled_episodes"]} sampled attempts per policy.

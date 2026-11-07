@@ -58,7 +58,7 @@ def provenance(config, run):
     }
 
 
-def statistics(episodes):
+def statistics(episodes, platform_count=FINISH):
     rewards = [row["reward"] for row in episodes]
     length = len(episodes)
     successes = sum(row["status"] == "success" for row in episodes)
@@ -76,7 +76,7 @@ def statistics(episodes):
         "max_progress": max((row["route_progress"] for row in episodes), default=None),
         **{f"{key}_rates": [
             sum(row[f"first_{key}_ticks"][i] is not None for row in episodes) / length
-            if length else None for i in range(FINISH)
+            if length else None for i in range(platform_count)
         ] for key in ("reached", "landed")},
     }
 
@@ -236,7 +236,7 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
                     history.eval_successes += int(row["status"] == "success")
                     rows.append(row)
                 active &= ~(term | trunc)
-            episodes[mode] = statistics(rows)
+            episodes[mode] = statistics(rows, batch.route.finish)
 
     roles = ["evaluation"]
     if initial:
@@ -260,7 +260,7 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
     history.latest_evaluation = entry
     history.log("evaluations", **entry)
     print(f"Evaluated {history.trained_ticks} optimized ticks. "
-          f"Best landing {row['highest_landed']}/{FINISH}. "
+          f"Best landing {row['highest_landed']}/{batch.route.finish}. "
           f"Sampled success {episodes['sampled']['success_rate']:.1%}.", flush=True)
     return row, trace
 
@@ -325,7 +325,7 @@ def train(run):
         history.state("starting")
         resources = Resources(config["resources"])
         settings = config["evaluation"]
-        kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
+        kwargs = dict(resources=resources, rewards=rewards, record=True, course_id=config.get("course_id", "six-jump"), **config["episode"])
         env = TrainingEnv(SixJumpBatch(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
         evaluation = SixJumpBatch(definition, settings["sampled_episodes"], **kwargs)
@@ -350,7 +350,7 @@ def train(run):
                 "policy_gradient_loss", "value_loss", "entropy_loss", "approx_kl",
             )):
                 raise RuntimeError("PPO produced missing or non-finite losses")
-            history.log("training-updates", **statistics(env.episodes), seconds=history.seconds,
+            history.log("training-updates", **statistics(env.episodes, env.batch.route.finish), seconds=history.seconds,
                         env_ticks=history.ticks, trained_ticks=history.trained_ticks,
                         total_episodes=history.training_episodes, optimized=optimized,
                         ticks_per_second=metrics["training_ticks_per_second"],

@@ -236,3 +236,36 @@ and Esc stepped, restarted, played and closed the replay. The first
 interactive check could only verify window launch because `xdotool` was
 unavailable. The repeat exercised input through X11 XTEST. The report also
 opened through Windows dispatch with `./scripts/overnight.sh open RUN`.
+
+## Ceiling two-jump course
+
+The alternate preset has a single start at `(0,63,0)`, a landing at
+`(0,63,5)`, and a finish at `(0,63,8)`. The overhead rectangle occupies
+Y=66, X=−2…2 and Z=−2…10 inclusive. Spawn is `(0.5,64,0.5)` facing +Z.
+The PPO runner uses both jumps in every episode and awards the intermediate
+landing once. Ceiling blocks are ordinary collision geometry.
+
+```sh
+./scripts/overnight.sh start --course ceiling-two-jump
+env -u WAYLAND_DISPLAY WGPU_BACKEND=vulkan \
+  VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
+  ./scripts/overnight.sh watch --attempt deepest
+```
+
+The replay command uses the tested WSLg X11 and Lavapipe settings. On a
+working native Linux graphics session, use the watch command directly.
+Pass a run directory to select it explicitly.
+
+Setup, `./scripts/verify.sh`, and the six tests from
+`HORIZON_RESOURCES="$PWD/.local/m7a-graphics" .venv/bin/python -m unittest discover -s tests/python -p test_six_jump.py -v`
+passed. The new native test confirmed the head collision on a jump from spawn.
+A detached `start --course ceiling-two-jump --root DIR --steps 2048 --seconds 15 --eval-samples 3`
+smoke saved two checkpoints and an HTML report and rendered its deepest
+replay on WSLg. It stopped short of the first landing. The existing
+single-jump search returned unresolved at 128 attempts both with the
+original finish and with a diagnostic copy targeting the first landing.
+The training geometry stays fixed and the diagnostic is advisory.
+
+Existing reports and replay traces remain readable. Resume checks the
+runner source hashes, so use the originating revision for checkpoints
+from before the ceiling preset was added.

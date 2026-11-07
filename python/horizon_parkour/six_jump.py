@@ -12,12 +12,25 @@ from . import OBSERVATION_WIDTH, ParkourBatch
 BLOCKS = ((0, 63, 0), (0, 63, 1), (0, 63, 4), (0, 63, 8),
           (0, 64, 11), (3, 64, 14), (3, 64, 18), (3, 64, 23))
 SPAWN = (0.5, 64.0, 0.5)
-PLATFORMS = {block: index for index, block in enumerate(BLOCKS[2:], 1)}
-FINISH = len(PLATFORMS)
-ROUTE = np.array([SPAWN, *((x + 0.5, y + 1, z + 0.5) for x, y, z in PLATFORMS)])
-HORIZONTAL = ROUTE[:, [0, 2]]
-SEGMENTS = np.diff(HORIZONTAL, axis=0)
-LENGTH_SQUARED = np.sum(SEGMENTS ** 2, axis=1)
+CEILING_PLATFORMS = ((0, 63, 5), (0, 63, 8))
+CEILING_BLOCKS = tuple(sorted(((0, 63, 0), *CEILING_PLATFORMS,
+                              *((x, 66, z) for x in range(-2, 3) for z in range(-2, 11)))))
+
+
+class Route:
+    def __init__(self, platforms):
+        self.platforms = {block: index for index, block in enumerate(platforms, 1)}
+        self.finish = len(platforms)
+        self.centers = np.array([SPAWN, *((x + 0.5, y + 1, z + 0.5) for x, y, z in platforms)])
+        self.horizontal = self.centers[:, [0, 2]]
+        self.segments = np.diff(self.horizontal, axis=0)
+        self.length_squared = np.sum(self.segments ** 2, axis=1)
+
+
+SIX_JUMP_ROUTE = Route(BLOCKS[2:])
+CEILING_ROUTE = Route(CEILING_PLATFORMS)
+FINISH = SIX_JUMP_ROUTE.finish
+
 ACTION_VERSION = 3
 OBSERVATION_VERSION = 2
 REWARD_VERSION = "six_jump_route_v1"
@@ -40,27 +53,30 @@ class Rewards:
             raise ValueError("fall and timeout rewards must be nonpositive")
 
 
-def validate_course(definition):
+def validate_course(definition, expected_id):
     course = json.loads(definition)
     blocks = [(tuple(block["position"][axis] for axis in "xyz"), block["id"])
               for block in course["blocks"]]
-    goal = {axis: value for axis, value in zip("xyz", BLOCKS[-1])}
-    if (sorted(blocks) != [(block, "minecraft:stone") for block in BLOCKS]
+    expected = BLOCKS if expected_id == "six-jump" else CEILING_BLOCKS
+    route = SIX_JUMP_ROUTE if expected_id == "six-jump" else CEILING_ROUTE
+    goal = dict(zip("xyz", next(reversed(route.platforms))))
+    if (course["id"] != expected_id or sorted(blocks) != [(block, "minecraft:stone") for block in expected]
             or tuple(course["spawn"]["position"]) != SPAWN
             or course["spawn"]["yaw"] != 0 or course["spawn"]["pitch"] != 0
             or course["goal"] != {"min": goal, "max": goal}):
-        raise ValueError("expected the exact six-jump course, original spawn and single-block finish")
-    return course["id"]
+        raise ValueError(f"expected the exact {expected_id} course, original spawn and single-block finish")
+    return route
 
 
 class Attempt:
-    def __init__(self, rewards):
+    def __init__(self, rewards, route=SIX_JUMP_ROUTE):
+        self.route = route
         self.rewards = rewards
-        self.landed = [None] * FINISH
-        self.reached = [None] * FINISH
+        self.landed = [None] * self.route.finish
+        self.reached = [None] * self.route.finish
         self.anchor = 0
         self.fraction = 0.0
-        self.closest = float(np.linalg.norm(ROUTE[1] - ROUTE[0]))
+        self.closest = float(np.linalg.norm(self.route.centers[1] - self.route.centers[0]))
         self.components = dict.fromkeys(vars(rewards), 0.0)
         self.frames = []
 
@@ -69,25 +85,25 @@ class Attempt:
         parts = dict.fromkeys(self.components, 0.0)
         if status in ("invalid_player_state", "physics_error"):
             raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
-        index = PLATFORMS.get(contact, 0)
+        index = self.route.platforms.get(contact, 0)
         if status == "success":
-            if index != FINISH:
+            if index != self.route.finish:
                 raise RuntimeError("native goal success without finish contact")
-        elif index == FINISH:
+        elif index == self.route.finish:
             index = 0  # A fringe contact can be outside the native goal rectangle.
 
         x, y, z = position
-        for (bx, by, bz), platform in PLATFORMS.items():
+        for (bx, by, bz), platform in self.route.platforms.items():
             if (self.reached[platform - 1] is None and
                     (index == platform or (bx <= x < bx + 1 and bz <= z < bz + 1
                                            and by + 1 <= y <= by + 2.5))):
                 self.reached[platform - 1] = tick
 
         segment = self.anchor
-        start, target = ROUTE[segment:segment + 2]
-        horizontal = np.array([x, z]) - HORIZONTAL[segment]
-        direction = SEGMENTS[segment]
-        fraction = float(np.clip(horizontal @ direction / LENGTH_SQUARED[segment], 0, 0.99))
+        start, target = self.route.centers[segment:segment + 2]
+        horizontal = np.array([x, z]) - self.route.horizontal[segment]
+        direction = self.route.segments[segment]
+        fraction = float(np.clip(horizontal @ direction / self.route.length_squared[segment], 0, 0.99))
         path_y = start[1] + fraction * (target[1] - start[1])
         if (status != "fell" and path_y - 0.05 <= y <= path_y + 1.5
                 and np.linalg.norm(horizontal - fraction * direction) <= 0.7):
@@ -102,12 +118,12 @@ class Attempt:
 
         if index and self.landed[index - 1] is None:
             self.landed[index - 1] = tick
-            component = "finish" if index == FINISH else "landing"
+            component = "finish" if index == self.route.finish else "landing"
             parts[component] = getattr(self.rewards, component)
         if index > segment:
             self.anchor = index
             self.fraction = 0.0
-            self.closest = 0.0 if index == FINISH else float(np.linalg.norm(ROUTE[index + 1] - position))
+            self.closest = 0.0 if index == self.route.finish else float(np.linalg.norm(self.route.centers[index + 1] - position))
         if status == "fell":
             parts["fell"] = self.rewards.fell
         elif status == "truncated":
@@ -126,7 +142,7 @@ class Attempt:
             "first_landed_ticks": self.landed.copy(),
             "highest_reached": max((i for i, tick in enumerate(self.reached, 1) if tick is not None), default=0),
             "highest_landed": self.anchor,
-            "route_progress": (self.anchor + self.fraction) / FINISH,
+            "route_progress": (self.anchor + self.fraction) / self.route.finish,
             "closest_to_next": self.closest,
         }
 
@@ -142,8 +158,9 @@ def rank(episode):
 class SixJumpBatch(ParkourBatch):
     """Synchronous slots running the same complete course from the original spawn."""
 
-    def __init__(self, definition, slots, *, rewards, record=False, **kwargs):
-        self.course_id = validate_course(definition)
+    def __init__(self, definition, slots, *, rewards, record=False, course_id="six-jump", **kwargs):
+        self.course_id = course_id
+        self.route = validate_course(definition, course_id)
         super().__init__([definition] * slots, action_version=ACTION_VERSION,
                          track_position=True, track_movement=True, **kwargs)
         self.single_observation_space = gym.spaces.Box(
@@ -152,11 +169,11 @@ class SixJumpBatch(ParkourBatch):
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
         self.rewards = rewards
         self.record = record
-        self.attempts = [Attempt(rewards) for _ in range(slots)]
+        self.attempts = [Attempt(rewards, self.route) for _ in range(slots)]
 
     def _observe_route(self, obs, info):
-        targets = [min(attempt.anchor + 1, FINISH) for attempt in self.attempts]
-        offsets = np.clip((ROUTE[targets] - info["position"]) / 8, -1, 1)
+        targets = [min(attempt.anchor + 1, self.route.finish) for attempt in self.attempts]
+        offsets = np.clip((self.route.centers[targets] - info["position"]) / 8, -1, 1)
         # As with the native batch, rows that have yet to reset start at zero.
         offsets = np.nan_to_num(offsets, nan=0.0).astype(np.float32)
         return np.concatenate((obs, offsets), axis=1)
@@ -180,7 +197,7 @@ class SixJumpBatch(ParkourBatch):
         mask = self._mask(mask)
         obs, info = super().reset(seed=seed, mask=mask)
         for slot in np.flatnonzero(mask):
-            self.attempts[slot] = Attempt(self.rewards)
+            self.attempts[slot] = Attempt(self.rewards, self.route)
             if self.record:
                 self.attempts[slot].frames.append(self._frame(slot, obs, info))
         return self._observe_route(obs, info), info

@@ -68,6 +68,22 @@ class NativeSixJumpTest(unittest.TestCase):
     def setUpClass(cls):
         cls.resources = Resources(os.environ["HORIZON_RESOURCES"])
 
+    def test_ceiling_course_spawn_and_head_collision(self):
+        fixture = Path(__file__).resolve().parents[2] / "fixtures/courses/ceiling-two-jump.json"
+        batch = SixJumpBatch(fixture.read_text(), 1, course_id="ceiling-two-jump",
+                             resources=self.resources, rewards=Rewards(), max_ticks=24, fall_below_y=60)
+        self.addCleanup(batch.close)
+        obs, info = batch.reset()
+        np.testing.assert_array_equal(info["position"][0], START)
+        self.assertEqual(obs[0, -1], 5 / 8)
+        self.assertEqual(batch.route.finish, 2)
+        for _ in range(2):
+            batch.step(NOOP)
+        _, _, terminated, truncated, info = batch.step([[0, 0, 1, 0, 0]])
+        self.assertTrue(info["jumped"][0])
+        self.assertLessEqual(info["position"][0, 1], 64.21)
+        self.assertFalse(terminated[0] or truncated[0])
+
     def test_spawn_and_full_course_lifecycle(self):
         batch = SixJumpBatch(COURSE, 2, resources=self.resources, rewards=Rewards(), max_ticks=48,
                              fall_below_y=60, record=True)

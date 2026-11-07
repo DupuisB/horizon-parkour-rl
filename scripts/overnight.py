@@ -17,7 +17,7 @@ from overnight_report import read_json, read_rows, run_status, write_json, write
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/six-jump"
-COURSE = ROOT / "fixtures/courses/six-jump.json"
+COURSES = ("six-jump", "ceiling-two-jump")
 DEFAULT_RESOURCES = ROOT / ".local/m7a-graphics"
 VIEWER = ROOT / "target/release/replay-viewer"
 
@@ -44,7 +44,7 @@ def config_for(args):
     if rollout_ticks % batch_size:
         raise ValueError("envs × rollout must be divisible by the minibatch size (up to 256)")
     return {
-        "schema": 1,
+        "schema": 1, "course_id": args.course,
         "seed": args.seed, "envs": args.envs,
         "episode": {"max_ticks": 200, "fall_below_y": 60.0},
         "ppo": {
@@ -81,7 +81,7 @@ def launch(args, parent=None):
         course = parent / "course.json"
     else:
         config = config_for(args)
-        course = COURSE
+        course = ROOT / "fixtures/courses" / f"{args.course}.json"
         source = None
 
     config.update(seconds=args.seconds, steps=args.steps, resume=source)
@@ -166,6 +166,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     start = sub.add_parser("start", help="start a randomly initialized policy")
     budget_flags(start)
+    start.add_argument("--course", choices=COURSES, default="six-jump")
     start.add_argument("--envs", type=positive, default=8)
     start.add_argument("--rollout", type=positive, default=256)
     start.add_argument("--seed", type=int, default=20261107)
