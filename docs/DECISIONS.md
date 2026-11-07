@@ -73,3 +73,26 @@ absolute value by α. The complete discounted shaping sum telescopes to
 zero from spawn, even for oscillations. SB3 still bootstraps from the
 terminal observation at a timeout, as it did in M6a2. The telescoping
 identity applies to rewards returned by the environment.
+
+## M6a4 grounded runway approach task
+
+The optional `grounded_runway_approach_v1` task tests directed movement on
+the original seed-17 training course. It uses the same Horizon ticks, spawn,
+421 features, v1 controls, 40-tick limit and fall threshold Y = 60. The default
+task still uses native landing and sparse rewards.
+
+Use the M6a3 runway ray and length L. A scoring position requires Horizon's
+grounded flag, feet within 1e-6 blocks of the spawn-height top face, and the
+feet center inside an exposed level block connected to spawn by horizontal
+block faces. Progress is the along-ray displacement divided by L. Each
+grounded crossing of 25%, 50% and 75% pays +0.10 once per episode. A scoring
+position with along-ray displacement in `[max(0.75 × L, L − 1), L)` pays
+an additional +1.00 and terminates as success. The lower bound keeps all three
+milestones attainable before termination. For seed 17, the ray points +Z
+from Z = 0.5, L is 3.5 blocks, and the target is Z in [3.125, 4.0) on the
+starting platform at Y = 64. A completed episode earns +1.30 in total.
+Horizon still detects falls and invalid states and ends those episodes with
+zero reward on that tick. A native goal landing reached without the approach
+terminates as `missed_approach` and pays zero. A valid approach takes precedence
+on the time-limit tick. The time limit itself pays zero, and earned rewards
+remain in the return.

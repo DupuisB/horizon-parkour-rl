@@ -5,7 +5,7 @@ import argparse
 from collections import Counter
 from contextlib import closing
 import gzip
-from itertools import groupby, product
+from itertools import count, groupby, product
 import json
 import os
 from pathlib import Path
@@ -19,6 +19,7 @@ import numpy as np
 import torch
 
 from horizon_parkour import ACTION_SIZES
+from horizon_parkour.approach import TASK, THRESHOLDS
 from horizon_parkour.ppo import evaluate
 from horizon_parkour.reward import Runway
 
@@ -121,7 +122,7 @@ def movement(rows, runway):
 
 def fixed_controller(mode, seed):
     rng = np.random.default_rng([seed, FIXED["SPLITS"].index("training")])
-    ticks = iter(range(40))
+    ticks = count()
     if mode == "walk":
         return lambda obs: np.tile([1, 0, 0, 0], (len(obs), 1))
     return lambda obs: FIXED["policy_actions"](mode, next(ticks), len(obs), rng)
@@ -188,15 +189,113 @@ def archived_run(source, resources, resource_dir):
     return {"checkpoint_sha256": TRAINER["digest"](checkpoint), "modes": diagnostics}
 
 
+def task_rollouts(config, resources, resource_dir, source=None):
+    if config.get("task") != TASK:
+        raise ValueError(f"expected {TASK}")
+    course_id, = config["training_ids"]
+    seed = config["eval_seed"]
+    courses = TRAINER["load_courses"](config, TRAINER["ROOT"] / "target/release/parkour-benchmark")
+    ids = [course_id] * config["eval_episodes_per_course"]["training"]
+    runway = Runway.from_course(courses[course_id])
+    report = {
+        "course_id": course_id, "eval_seed": seed, "joint_action_order": JOINT.tolist(),
+        "milestone_thresholds": THRESHOLDS.tolist(), "approach": {},
+    }
+    model = None
+    if source:
+        step = config["total_timesteps"]
+        provenance = TRAINER["read_json"](source / "provenance.json")
+        if provenance["resource_sha256"] != TRAINER["resource_hashes"](resource_dir):
+            raise ValueError("evaluation requires the recorded resource bundle")
+        checkpoint = TRAINER["checkpoint"](source, step)
+        model = TRAINER["TimedPPO"].load(checkpoint, device="cpu")
+        expected = TRAINER["read_json"](source / "metrics" / f"{step:09d}.json")["evaluation"]["training"]
+        report.update({"step": step, "checkpoint_sha256": TRAINER["digest"](checkpoint)})
+
+    def assess(batch, mode):
+        probe = PolicyProbe(model, greedy=mode == "greedy") if model else None
+        metrics, rows = run(batch, ids, probe or fixed_controller(mode, seed), seed)
+        summary = {"rollout": metrics, **movement(rows, runway)}
+        if probe:
+            summary.update(probe.report())
+        if "approach_milestones" in rows[-1][-1]:
+            summary["milestone_rates"] = rows[-1][-1]["approach_milestones"].mean(axis=0).tolist()
+        summary["fall_rate"] = metrics["outcomes"].get("fell", 0) / len(ids)
+        summary["timeout_rate"] = metrics["outcomes"].get("truncated", 0) / len(ids)
+        return summary, rows
+
+    traces = {}
+    with closing(TRAINER["make_batch"](ids, courses, config, resources)) as batch:
+        geometry = batch.runways[0]
+        report["runway_length_blocks"] = runway.length
+        report["target_start_blocks_from_spawn"] = geometry.goal_start
+        for mode in ("greedy", "sampled") if model else ("inactive", "random", "walk"):
+            summary, rows = assess(batch, mode)
+            if model and summary["rollout"] != expected[mode]:
+                raise ValueError(f"{mode} approach replay differs from saved metrics")
+            report["approach"][mode] = summary
+            if model:
+                traces[f"approach_{mode}"] = trace_rows(rows)
+        if not model and (report["approach"]["walk"]["rollout"]["success_rate"] != 1.0
+                          or report["approach"]["inactive"]["rollout"]["success_rate"] != 0.0):
+            raise ValueError("approach task failed its walk or inactivity gate")
+    if model:
+        native = {**config, "task": "parkour_landing_v1"}
+        report["native_landing"] = {}
+        with closing(TRAINER["make_batch"](ids, courses, native, resources, track_position=True)) as batch:
+            for mode in ("greedy", "sampled"):
+                summary, rows = assess(batch, mode)
+                report["native_landing"][mode] = summary
+                traces[f"native_landing_{mode}"] = trace_rows(rows)
+    return report, traces
+
+
+def trace_rows(rows):
+    """Store reset feet and per-tick actions, state and reward in episode order."""
+    initial, info = rows[0]
+    episodes = [
+        {"initial_position": pos.tolist(), "initial_scalars": obs[:16].tolist(), "steps": []}
+        for pos, obs in zip(info["position"], initial)
+    ]
+    for actions, active, obs, reward, info in rows[1:]:
+        for slot in np.flatnonzero(active):
+            episodes[slot]["steps"].append([
+                actions[slot].tolist(), info["position"][slot].tolist(), obs[slot, :16].tolist(),
+                float(reward[slot]), str(info["status"][slot]),
+            ])
+    return episodes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--config", type=Path, help="measure approach baselines before training")
+    modes.add_argument("--run", type=Path, help="evaluate a final approach checkpoint")
+    parser.add_argument("--traces", type=Path, help="gzip JSON trace output, required with --run")
     args = parser.parse_args()
-    if args.output.exists():
-        raise FileExistsError(args.output)
+    if bool(args.run) != bool(args.traces):
+        parser.error("--run and --traces are required together")
+    for path in (args.output, args.traces):
+        if path is not None and path.exists():
+            raise FileExistsError(path)
     TRAINER["configure_runtime"]()
     resource_dir = Path(os.environ["HORIZON_RESOURCES"])
     resources = TRAINER["Resources"](resource_dir)
+    if args.run or args.config:
+        config = TRAINER["read_json"](args.config or args.run / "config.json")
+        report, traces = task_rollouts(config, resources, resource_dir, source=args.run)
+        if args.traces:
+            payload = {
+                "step_columns": ["action", "position", "scalar_observation", "reward", "status"],
+                "checkpoint_sha256": report["checkpoint_sha256"], "modes": traces,
+            }
+            with args.traces.open("xb") as stream, gzip.GzipFile(
+                filename="", fileobj=stream, mode="wb", mtime=0,
+            ) as archive:
+                archive.write((json.dumps(payload, allow_nan=False, separators=(",", ":")) + "\n").encode())
+        TRAINER["write_json"](args.output, report)
+        return
     evidence = TRAINER["ROOT"] / "experiments/m6a3-evidence"
     TRAINER["write_json"](args.output, {
         "joint_action_order": JOINT.tolist(),

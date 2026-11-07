@@ -121,5 +121,15 @@ movement archives reproduced byte for byte, and the archived SHA-256 manifest
 verified the original and shaped evidence.
 [Comparison, archived evidence and verification](M6A3_REWARD_SHAPING.md).
 
+### M6a4 — Diagnose exploration and train basic runway approach
+
+Quantify action choice, persistence and progress in the two archived PPO
+policies against seeded random and scripted controllers. Verify a grounded
+approach task on the original training course, then train one fresh PPO
+policy for 131,072 ticks with the original seed and settings. Assess 64
+greedy and 64 sampled episodes under each of the approach and native
+landing criteria. Use the training course for all policy assessment.
+[Protocol and reproducibility](M6A4_APPROACH.md).
+
 ## M7 — Horizon visualization and replay
 Objective: reconstruct and inspect courses and trajectories. Depends on M2 and M3; use generated courses when M5 is available. Deliverables: replay representation and Horizon visualization path. Non-goals: full featured editor. Acceptance: a recorded trajectory can be reconstructed and compared to its source trace. Verification to implement: replay round-trip and visual integration checks. Evidence: recording, reconstruction steps and comparison.

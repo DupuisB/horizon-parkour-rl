@@ -19,6 +19,7 @@ for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "
 from torch import nn
 
 from horizon_parkour import OBSERVATION_VERSION, Resources
+from horizon_parkour.approach import TASK
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, evaluate_policy, make_batch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +96,8 @@ def load_courses(config, exporter):
     splits = {entry["case"]["id"]: entry["split"] for entry in map(json.loads, manifest.splitlines())}
     train, validation = config["training_ids"], config["validation_ids"]
     for ids, split in ((train, "training"), (validation, "validation")):
+        if split == "validation" and not ids and config.get("task") == TASK:
+            continue
         if not ids or len(set(ids)) != len(ids) or any(splits.get(course_id) != split for course_id in ids):
             raise ValueError(f"expected distinct, nonempty course IDs from the frozen {split} split")
     courses = {}
@@ -110,6 +113,8 @@ def load_courses(config, exporter):
 def evaluation_suites(stack, courses, config, resources):
     suites = {}
     for name, key in (("training", "training_ids"), ("validation", "validation_ids")):
+        if not config[key]:
+            continue
         ids = config[key] * config["eval_episodes_per_course"][name]
         batch = make_batch(ids, courses, config, resources)
         stack.callback(batch.close)
@@ -171,7 +176,9 @@ def train(args, config, courses, resource_dir, resources):
         "action_version": config["action_version"], "segment_seed": seed,
         "start_step": start, "stop_at": target,
     })
-    if config.get("approach_reward_scale", 0.0) != 0:
+    if config.get("task") == TASK:
+        metadata["reward"] = TASK
+    elif config.get("approach_reward_scale", 0.0) != 0:
         metadata["reward"] = "native_sparse_v1+discounted_approach_v1"
     if args.resume:
         prior = read_json(args.resume / "config.json")
@@ -241,7 +248,8 @@ def main():
         if not 0 <= config[key] < 2**32:
             raise ValueError(f"{key} must fit in an unsigned 32-bit integer")
     if config["slots_per_course"] <= 0 or any(
-        config["eval_episodes_per_course"][name] <= 0 for name in ("training", "validation")
+        config["eval_episodes_per_course"][name] <= 0
+        for name in ("training", "validation") if config[f"{name}_ids"]
     ):
         raise ValueError("training and evaluation slot counts must be positive")
     courses = load_courses(config, args.exporter.resolve())
