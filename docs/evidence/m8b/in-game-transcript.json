@@ -1,0 +1,1627 @@
+[
+  {
+    "action": "/tp @s 10.5 99 3.5",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 10.500000, 99.000000, 3.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/time set noon",
+    "response": {
+      "chat": [
+        "Set minecraft:overworld to time marker minecraft:noon"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -7 54 -7 12 95 17 minecraft:air",
+    "response": {
+      "chat": [
+        "Successfully filled 5322 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill 5 63 -2 8 63 11 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 56 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill 2 58 3 5 58 8 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 24 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 2 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 2"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 1 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 1, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 1 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 1, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 1 63 2 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 1, 63, 2"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 1 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 1, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 1 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 1, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 2 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 2, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 2 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 2, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 2 63 2 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 2, 63, 2"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 2 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 2, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 2 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 2, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 63 2 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 63, 2"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 4 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 4, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 4 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 4, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 4 63 2 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 4, 63, 2"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s 6.5 64.0 4.5 123.690068 7.270578",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 6.500000, 64.000000, 4.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "Client block census",
+    "response": {
+      "blocks": [
+        [
+          0,
+          63,
+          0,
+          "minecraft:stone"
+        ],
+        [
+          1,
+          63,
+          0,
+          "minecraft:stone"
+        ],
+        [
+          2,
+          63,
+          0,
+          "minecraft:stone"
+        ],
+        [
+          3,
+          63,
+          0,
+          "minecraft:stone"
+        ],
+        [
+          4,
+          63,
+          0,
+          "minecraft:stone"
+        ],
+        [
+          0,
+          63,
+          1,
+          "minecraft:stone"
+        ],
+        [
+          1,
+          63,
+          1,
+          "minecraft:stone"
+        ],
+        [
+          2,
+          63,
+          1,
+          "minecraft:stone"
+        ],
+        [
+          3,
+          63,
+          1,
+          "minecraft:stone"
+        ],
+        [
+          4,
+          63,
+          1,
+          "minecraft:stone"
+        ],
+        [
+          0,
+          63,
+          2,
+          "minecraft:stone"
+        ],
+        [
+          1,
+          63,
+          2,
+          "minecraft:stone"
+        ],
+        [
+          2,
+          63,
+          2,
+          "minecraft:stone"
+        ],
+        [
+          3,
+          63,
+          2,
+          "minecraft:stone"
+        ],
+        [
+          4,
+          63,
+          2,
+          "minecraft:stone"
+        ],
+        [
+          -1,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          1,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          2,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          3,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          -1,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          1,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          2,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          3,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ]
+      ],
+      "counts": {
+        "minecraft:cobblestone": 10,
+        "minecraft:stone": 15
+      },
+      "from": [
+        -2,
+        59,
+        0
+      ],
+      "to": [
+        4,
+        67,
+        10
+      ]
+    }
+  },
+  {
+    "action": "/parkour replay list",
+    "response": "Parkour AI | Replays (2) | failure, success"
+  },
+  {
+    "action": "/parkour replay load ../success",
+    "response": "Parkour AI | Use a 1\u201364 character name matching [a-z0-9][a-z0-9_-]*."
+  },
+  {
+    "action": "/parkour replay load failure",
+    "response": "Parkour AI | Replay geometry mismatch at [-2, 63, 6]: expected minecraft:cobblestone, found minecraft:air."
+  },
+  {
+    "action": "/setblock 0 64 4 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 64, 4"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay load success",
+    "response": "Parkour AI | Replay geometry mismatch at [0, 64, 4]: expected minecraft:air, found minecraft:stone."
+  },
+  {
+    "action": "/setblock 0 64 4 minecraft:air",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 64, 4"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay load success",
+    "response": "Parkour AI | success | Paused tick 0/26 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "success-spawn.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "Real player movement while replay stayed at spawn",
+    "response": {
+      "before": [
+        6.5,
+        64.0,
+        4.5
+      ],
+      "after": [
+        7.021620613429744,
+        64.0,
+        4.847740611209714
+      ]
+    }
+  },
+  {
+    "action": "/tp @s 6.5 64.0 4.5 85.643025 4.560759",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 6.500000, 64.000000, 4.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 1/26 | XYZ [0.5183847735087201, 64.0, 0.5183847735087201] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 2/26 | XYZ [0.5351149178838154, 64.0, 0.5605949170800467] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 3/26 | XYZ [0.5503393497039175, 64.41999998688698, 0.9264061612466462] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 4/26 | XYZ [0.5586518904432167, 64.7531999805212, 1.1516191229573494] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 5/26 | XYZ [0.566216302733984, 65.00133597911214, 1.3820429232167655] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 6/26 | XYZ [0.5914846916256871, 65.16610926093821, 1.610113361004659] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 7/26 | XYZ [0.6328636996885468, 65.24918707874468, 1.8360422388817474] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 8/26 | XYZ [0.6889033716196771, 65.25220334025373, 2.060022297183839] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 9/26 | XYZ [0.7582842480554246, 65.17675927506424, 2.282228929621573] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 10/26 | XYZ [0.8398056209402609, 65.02442408821369, 2.5028217444762317] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 11/26 | XYZ [0.9323748459121651, 64.79673560066871, 2.7219459852879684] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 12/26 | XYZ [1.0166128430643226, 64.49520087700593, 2.946829049369642] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 13/26 | XYZ [1.0932694226820152, 64.1212968405392, 3.176952642777989] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 14/26 | XYZ [1.1630269121445143, 64.0, 3.411845118011048] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 15/26 | XYZ [1.2265062293848514, 64.41999998688698, 3.952997289043119] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 16/26 | XYZ [1.261165940623892, 64.7531999805212, 4.2739464079423755] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 17/26 | XYZ [1.292706278760406, 65.00133597911214, 4.591490113754156] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 18/26 | XYZ [1.321407987291812, 65.16610926093821, 4.905934893567022] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 19/26 | XYZ [1.3475265428081238, 65.24918707874468, 5.217559650639605] yaw 0 pitch 0"
+  },
+  {
+    "action": "/tp @s 6.5 64.0 4.5 90.000000 -1.982524",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 6.500000, 64.000000, 4.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "success-crossing.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 20/26 | XYZ [1.3712944290129538, 65.25220334025373, 5.526618186944571] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 21/26 | XYZ [1.3929232060826868, 65.17675927506424, 5.833341462283704] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 22/26 | XYZ [1.4126053937833811, 65.02442408821369, 6.137939650082684] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 23/26 | XYZ [1.4305161851071988, 64.79673560066871, 6.440604008164393] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 24/26 | XYZ [1.446815005681602, 64.49520087700593, 6.741508581152669] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 25/26 | XYZ [1.4616469328317627, 64.1212968405392, 7.040811749659767] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 26/26 | XYZ [1.4567592134186715, 64.0, 7.331562414359484] yaw 0 pitch 0"
+  },
+  {
+    "action": "/tp @s 5.5 64.0 6.5 78.418268 10.550586",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 5.500000, 64.000000, 6.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "success-terminal.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/parkour replay reset",
+    "response": "Parkour AI | success | Paused tick 0/26 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay play",
+    "response": "Parkour AI | success | Playing tick 0/26 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay pause",
+    "response": "Parkour AI | success | Paused tick 26/26 | XYZ [1.4567592134186715, 64.0, 7.331562414359484] yaw 0 pitch 0"
+  },
+  {
+    "action": "Continuous replay reached the same terminal state after reset",
+    "response": {
+      "replay": "success",
+      "wall_seconds_including_wait": 2.957271523999225,
+      "native_outcome": "success"
+    }
+  },
+  {
+    "action": "/parkour replay play",
+    "response": "Parkour AI | success | Playing tick 0/26 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay pause",
+    "response": "Parkour AI | success | Paused tick 11/26 | XYZ [0.9323748459121651, 64.79673560066871, 2.7219459852879684] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | success | Paused tick 12/26 | XYZ [1.0166128430643226, 64.49520087700593, 2.946829049369642] yaw 0 pitch 0"
+  },
+  {
+    "action": "/setblock 0 64 4 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 64, 4"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay play",
+    "response": "Parkour AI | Load a replay first."
+  },
+  {
+    "action": "/parkour replay stop",
+    "response": "Parkour AI | Replay stopped and ghost cleared."
+  },
+  {
+    "action": "/tp @s 10.5 99 3.5",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 10.500000, 99.000000, 3.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -7 54 -7 12 95 17 minecraft:air",
+    "response": {
+      "chat": [
+        "Successfully filled 1040 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill 5 63 -2 8 63 11 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 56 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill 2 58 3 5 58 8 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 24 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -2 63 6 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -2, 63, 6"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -2 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -2, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -2 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -2, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -2 63 9 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -2, 63, 9"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -2 63 10 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -2, 63, 10"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 6 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 6"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 9 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 9"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -1 63 10 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -1, 63, 10"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 6 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 6"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 7 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 7"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 8 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 9 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 9"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 10 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 10"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s 6.5 64.0 4.5 123.690068 7.270578",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 6.500000, 64.000000, 4.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "Client block census",
+    "response": {
+      "blocks": [
+        [
+          0,
+          63,
+          0,
+          "minecraft:stone"
+        ],
+        [
+          0,
+          63,
+          1,
+          "minecraft:stone"
+        ],
+        [
+          -2,
+          63,
+          6,
+          "minecraft:cobblestone"
+        ],
+        [
+          -1,
+          63,
+          6,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          6,
+          "minecraft:cobblestone"
+        ],
+        [
+          -2,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          -1,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          7,
+          "minecraft:cobblestone"
+        ],
+        [
+          -2,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          -1,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          8,
+          "minecraft:cobblestone"
+        ],
+        [
+          -2,
+          63,
+          9,
+          "minecraft:cobblestone"
+        ],
+        [
+          -1,
+          63,
+          9,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          9,
+          "minecraft:cobblestone"
+        ],
+        [
+          -2,
+          63,
+          10,
+          "minecraft:cobblestone"
+        ],
+        [
+          -1,
+          63,
+          10,
+          "minecraft:cobblestone"
+        ],
+        [
+          0,
+          63,
+          10,
+          "minecraft:cobblestone"
+        ]
+      ],
+      "counts": {
+        "minecraft:cobblestone": 15,
+        "minecraft:stone": 2
+      },
+      "from": [
+        -2,
+        59,
+        0
+      ],
+      "to": [
+        4,
+        67,
+        10
+      ]
+    }
+  },
+  {
+    "action": "/parkour replay load failure",
+    "response": "Parkour AI | failure | Paused tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 1/32 | XYZ [0.5, 64.0, 0.5195999999433756] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 2/32 | XYZ [0.5, 64.0, 0.5570360003492534] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 3/32 | XYZ [0.5, 64.41999998688698, 0.6891027650680628] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 4/32 | XYZ [0.5, 64.7531999805212, 0.7808112269234957] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 5/32 | XYZ [0.5, 65.00133597911214, 0.8838659295604653] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 6/32 | XYZ [0.5, 65.16610926093821, 0.9972457116062003] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 7/32 | XYZ [0.5, 65.24918707874468, 1.120021316184698] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 8/32 | XYZ [0.5, 65.25220334025373, 1.2513471195144246] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 9/32 | XYZ [0.5, 65.17675927506424, 1.3904536039320077] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 10/32 | XYZ [0.5, 65.02442408821369, 1.5366405083435968] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 11/32 | XYZ [0.5, 64.79673560066871, 1.6892705951354225] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 12/32 | XYZ [0.5, 64.49520087700593, 1.8477639780622428] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 13/32 | XYZ [0.5, 64.1212968405392, 2.0115929606256793] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 14/32 | XYZ [0.5, 64.0, 2.1802773389983683] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 15/32 | XYZ [0.5, 64.41999998688698, 2.4317801311091016] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 16/32 | XYZ [0.5, 64.7531999805212, 2.5887006714950793] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 17/32 | XYZ [0.5, 65.00133597911214, 2.7510983673050995] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 18/32 | XYZ [0.5, 65.16610926093821, 2.9184802746946423] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 19/32 | XYZ [0.5, 65.24918707874468, 3.0903978147522673] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 20/32 | XYZ [0.5, 65.25220334025373, 3.2664427806567984] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 21/32 | XYZ [0.5, 65.17675927506424, 3.4462437041902603] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 22/32 | XYZ [0.5, 65.02442408821369, 3.629462549264553] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 23/32 | XYZ [0.5, 64.79673560066871, 3.8157917030306407] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 24/32 | XYZ [0.5, 64.49520087700593, 4.004951237787832] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 25/32 | XYZ [0.5, 64.1212968405392, 4.196686419321159] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 26/32 | XYZ [0.5, 63.67647087614428, 4.390765439488317] yaw 0 pitch 0"
+  },
+  {
+    "action": "/tp @s 5.5 64.0 6.5 105.255119 15.863390",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 5.500000, 64.000000, 6.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "failure-miss.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 27/32 | XYZ [0.5, 63.162141421026995, 4.586977352873731] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 28/32 | XYZ [0.4858578661264956, 62.57969854367612, 4.779672333073824] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 29/32 | XYZ [0.4729885239307144, 61.930504511237174, 4.955024770109536] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 30/32 | XYZ [0.46127742219504153, 61.21589434553873, 5.13419549235421] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 31/32 | XYZ [0.4506203193084434, 60.43717636799827, 5.316840854239178] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 32/32 | XYZ [0.4409223554021454, 59.59563273362987, 5.50264813828794] yaw 0 pitch 0"
+  },
+  {
+    "action": "/tp @s 3.5 59.0 5.5 90.000000 2.245743",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 3.500000, 59.000000, 5.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "failure-terminal.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/parkour replay reset",
+    "response": "Parkour AI | failure | Paused tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay play",
+    "response": "Parkour AI | failure | Playing tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay pause",
+    "response": "Parkour AI | failure | Paused tick 32/32 | XYZ [0.4409223554021454, 59.59563273362987, 5.50264813828794] yaw 0 pitch 0"
+  },
+  {
+    "action": "Continuous replay reached the same terminal state after reset",
+    "response": {
+      "replay": "failure",
+      "wall_seconds_including_wait": 3.2846508970005743,
+      "native_outcome": "fell"
+    }
+  },
+  {
+    "action": "/parkour replay play",
+    "response": "Parkour AI | failure | Playing tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay pause",
+    "response": "Parkour AI | failure | Paused tick 10/32 | XYZ [0.5, 65.02442408821369, 1.5366405083435968] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | failure | Paused tick 11/32 | XYZ [0.5, 64.79673560066871, 1.6892705951354225] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay stop",
+    "response": "Parkour AI | Replay stopped and ghost cleared."
+  },
+  {
+    "action": "failure-after-stop.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/fill 5 63 5 7 63 6 minecraft:stone",
+    "response": {
+      "chat": [
+        "Successfully filled 6 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s 5.5 64 5.5 0 0",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 5.500000, 64.000000, 5.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour pos1 5 63 5",
+    "response": "Parkour AI | pos1 [5, 63, 5] | pos2 missing | spawn missing | goal missing"
+  },
+  {
+    "action": "/parkour pos2 7 63 6",
+    "response": "Parkour AI | pos1 [5, 63, 5] | pos2 [7, 63, 6] | spawn missing | goal missing"
+  },
+  {
+    "action": "/parkour spawn",
+    "response": "Parkour AI | pos1 [5, 63, 5] | pos2 [7, 63, 6] | spawn [5.5, 64.0, 5.5] yaw 0.00 pitch 0.00 | goal missing"
+  },
+  {
+    "action": "/parkour goal 7 63 6",
+    "response": "Parkour AI | pos1 [5, 63, 5] | pos2 [7, 63, 6] | spawn [5.5, 64.0, 5.5] yaw 0.00 pitch 0.00 | goal [7, 63, 6]"
+  },
+  {
+    "action": "/parkour status",
+    "response": "Parkour AI | pos1 [5, 63, 5] | pos2 [7, 63, 6] | spawn [5.5, 64.0, 5.5] yaw 0.00 pitch 0.00 | goal [7, 63, 6]"
+  },
+  {
+    "action": "/parkour export m8b-authoring-check",
+    "response": "Parkour AI | Saved 6 blocks to artifacts/m8b/courses/m8b-authoring-check.json"
+  },
+  {
+    "action": "M8a export",
+    "response": {
+      "format_version": 1,
+      "id": "m8b-authoring-check",
+      "blocks": [
+        {
+          "position": {
+            "x": 5,
+            "y": 63,
+            "z": 5
+          },
+          "id": "minecraft:stone"
+        },
+        {
+          "position": {
+            "x": 5,
+            "y": 63,
+            "z": 6
+          },
+          "id": "minecraft:stone"
+        },
+        {
+          "position": {
+            "x": 6,
+            "y": 63,
+            "z": 5
+          },
+          "id": "minecraft:stone"
+        },
+        {
+          "position": {
+            "x": 6,
+            "y": 63,
+            "z": 6
+          },
+          "id": "minecraft:stone"
+        },
+        {
+          "position": {
+            "x": 7,
+            "y": 63,
+            "z": 5
+          },
+          "id": "minecraft:stone"
+        },
+        {
+          "position": {
+            "x": 7,
+            "y": 63,
+            "z": 6
+          },
+          "id": "minecraft:stone"
+        }
+      ],
+      "spawn": {
+        "position": [
+          5.5,
+          64.0,
+          5.5
+        ],
+        "yaw": 0.0,
+        "pitch": 0.0
+      },
+      "goal": {
+        "min": {
+          "x": 7,
+          "y": 63,
+          "z": 6
+        },
+        "max": {
+          "x": 7,
+          "y": 63,
+          "z": 6
+        }
+      }
+    }
+  },
+  {
+    "action": "/parkour clear",
+    "response": "Parkour AI | Selection cleared."
+  },
+  {
+    "action": "/tp @s 5.5 64.0 6.5 101.093723 22.191464",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 5.500000, 64.000000, 6.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay load failure",
+    "response": "Parkour AI | failure | Paused tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay play",
+    "response": "Parkour AI | failure | Playing tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay pause",
+    "response": "Parkour AI | failure | Paused tick 13/32 | XYZ [0.5, 64.1212968405392, 2.0115929606256793] yaw 0 pitch 0"
+  },
+  {
+    "action": "Real X11 movement while the ghost advanced",
+    "response": {
+      "before": [
+        5.5,
+        64.0,
+        6.5
+      ],
+      "after": [
+        7.364123322294136,
+        64.0,
+        6.865412179693106
+      ],
+      "ghost_tick": 13
+    }
+  },
+  {
+    "action": "/parkour replay stop",
+    "response": "Parkour AI | Replay stopped and ghost cleared."
+  },
+  {
+    "action": "Quit",
+    "response": {
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s -24.5 103 15.5 90 0",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to -24.500000, 103.000000, 15.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -28 100 12 -26 100 15 minecraft:stone",
+    "response": {
+      "chat": [
+        "Successfully filled 12 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -28 100 18 -26 100 19 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Successfully filled 6 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock -27 101 18 minecraft:cobblestone",
+    "response": {
+      "chat": [
+        "Changed the block at -27, 101, 18"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -24 100 12 -23 100 19 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 16 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s -23.5 101.0 12.5 90.000000 13.495733",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to -23.500000, 101.000000, 12.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay load sky-gap-eval",
+    "response": "Parkour AI | sky-gap-eval | Paused tick 0/32 | XYZ [-26.5, 101.0, 12.5] yaw 5 pitch 8"
+  },
+  {
+    "action": "sky-gap-pose.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | sky-gap-eval | Paused tick 1/32 | XYZ [-26.50170783654256, 101.0, 12.51952545267663] yaw 5 pitch 8"
+  },
+  {
+    "action": "/parkour replay stop",
+    "response": "Parkour AI | Replay stopped and ghost cleared."
+  },
+  {
+    "action": "/tp @s 10.5 99 3.5",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 10.500000, 99.000000, 3.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -7 54 -7 12 95 17 minecraft:air",
+    "response": {
+      "chat": [
+        "Successfully filled 1031 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill 5 63 -2 8 63 11 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 56 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -2 66 -2 2 66 10 minecraft:stone",
+    "response": {
+      "chat": [
+        "Successfully filled 65 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 5 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 5"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 8 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s 5.5 64.0 0.5 90.000000 10.425809",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 5.500000, 64.000000, 0.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour replay load ceiling-eval",
+    "response": "Parkour AI | ceiling-eval | Paused tick 0/24 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-eval | Paused tick 1/24 | XYZ [0.48152293053106776, 64.0, 0.49234685101840336] yaw -22.5 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-eval | Paused tick 2/24 | XYZ [0.4788509307032634, 64.0, 0.47124035137093423] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-eval | Paused tick 3/24 | XYZ [0.33499805697289936, 64.20000004768372, 0.723454784680081] yaw 45 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-eval | Paused tick 4/24 | XYZ [0.256454378793066, 64.12160004615784, 0.8611638812621485] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-eval | Paused tick 5/24 | XYZ [0.20336440309824783, 64.0, 1.0048639362721148] yaw 0 pitch 0"
+  },
+  {
+    "action": "ceiling-heading.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960
+    }
+  },
+  {
+    "action": "/parkour replay stop",
+    "response": "Parkour AI | Replay stopped and ghost cleared."
+  },
+  {
+    "action": "/parkour replay load ceiling-train",
+    "response": "Parkour AI | ceiling-train | Paused tick 0/23 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-train | Paused tick 1/23 | XYZ [0.5, 64.0, 0.4804000000566244] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-train | Paused tick 2/23 | XYZ [0.48189268024430576, 64.0, 0.47006459472483103] yaw -22.5 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-train | Paused tick 3/23 | XYZ [0.5347114845433607, 64.0, 0.5299491998460854] yaw -45 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-train | Paused tick 4/23 | XYZ [0.6540871571916008, 64.0, 0.5251432209894935] yaw -22.5 pitch 0"
+  },
+  {
+    "action": "/parkour replay step",
+    "response": "Parkour AI | ceiling-train | Paused tick 5/23 | XYZ [0.7899769540299661, 64.20000004768372, 0.4518084842273027] yaw 0 pitch 0"
+  },
+  {
+    "action": "/parkour replay stop",
+    "response": "Parkour AI | Replay stopped and ghost cleared."
+  },
+  {
+    "action": "Quit",
+    "response": {
+      "ok": true
+    }
+  }
+]

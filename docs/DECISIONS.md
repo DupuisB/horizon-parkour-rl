@@ -244,3 +244,14 @@ Send the snapshot to a course-only process off the server thread so
 the staged client can keep Horizon's lockfile. Reuse the M1 writer
 and publish atomically with an exclusive destination.
 [Workflow and evidence](M8A_COURSE_AUTHORING.md).
+
+## M8b render recorded poses through the native world canvas
+
+Use the pinned world's submission hook and baked player layer to draw
+a tinted model independently of the entity registry. The integrated
+server owns geometry validation. It checks a bounded volume including
+the recorded path and clears the replay when the volume changes or
+unloads. Client ticks select immutable replay rows. Use the original M1
+file beside the M7 trace to preserve the course's coordinates and let
+existing archives keep their format.
+[API, file conventions and evidence](M8B_NATIVE_REPLAY.md).

@@ -38,3 +38,9 @@ resident authoritative chunks produces an owned snapshot for a
 course-only process. The process uses the existing M1 writer, and
 the resulting JSON is the input to the existing simulator and viewer.
 [Course authoring workflow](M8A_COURSE_AUTHORING.md).
+
+**Implemented in M8b.** The native client reuses M1 and M7 parsing to
+load an archived attempt. The integrated server verifies its bounded
+world volume, and the window's client ticks advance a cursor over the
+stored frames. A render hook submits the tinted native player model at
+the selected pose. [Ghost workflow and API](M8B_NATIVE_REPLAY.md).

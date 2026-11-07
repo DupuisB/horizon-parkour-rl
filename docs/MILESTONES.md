@@ -371,3 +371,11 @@ geometry through the M1 writer and replay it through headless Horizon.
 The user accepted M8a at `bdf3badff8c668f5c04b6d618d0760e25666a019`
 based on the verified graphical and headless round trip.
 [Workflow and verification](M8A_COURSE_AUTHORING.md).
+
+## M8b — Archived agent ghosts in Horizon Creative
+
+Select a complete M7 episode and its M1 course in the native client.
+Validate the exact live geometry, then draw the recorded player poses
+with pause, step, reset, restart and a compact HUD. A successful and
+failed PPO attempt were observed in the graphical client. M8b awaits
+user review. [Workflow and verification](M8B_NATIVE_REPLAY.md).
