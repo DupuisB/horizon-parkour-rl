@@ -36,7 +36,7 @@ def atomic_replace(source, destination):
 
 
 def write_text(path, contents, *, replace=True):
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False) as file:
         temp = Path(file.name)
         try:
             file.write(contents)

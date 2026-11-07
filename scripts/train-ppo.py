@@ -39,7 +39,8 @@ def read_json(path):
 
 def write_json(path, data):
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n")
+    temporary.write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n",
+                         encoding="utf-8", newline="\n")
     temporary.replace(path)
 
 

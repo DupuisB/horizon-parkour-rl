@@ -268,7 +268,7 @@ def main():
         "training_spawn_offsets_x_z_yaw": SPAWNS, "world_seed": WORLD_SEED,
         "action_seeds": ACTION_SEEDS, "forward_axis": "+Z", "lateral_axis": "+X", "checkpoints": {},
     }
-    with (args.output / "episodes.jsonl").open("x") as summaries, \
+    with (args.output / "episodes.jsonl").open("x", encoding="utf-8", newline="\n") as summaries, \
          (args.output / "trajectories.jsonl.gz").open("xb") as stream, \
          gzip.GzipFile(filename="", fileobj=stream, mode="wb", mtime=0) as traces:
         for name, step in CHECKPOINTS.items():

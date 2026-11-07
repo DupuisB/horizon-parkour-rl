@@ -343,7 +343,7 @@ def evaluate(run, output, config, resources, resource_dir, exporter, *, plan=PLA
     state = GENERAL["policy_state_digest"](model)
     rng = torch.random.get_rng_state()
     output.mkdir(parents=True)
-    with torch.inference_mode(), (output / "episodes.jsonl").open("x") as summaries, \
+    with torch.inference_mode(), (output / "episodes.jsonl").open("x", encoding="utf-8", newline="\n") as summaries, \
             (output / "trajectories.jsonl.gz").open("xb") as stream, \
             gzip.GzipFile(filename="", fileobj=stream, mode="wb", mtime=0) as traces:
         for suite, course_ids in (("training", ids), ("original", [original]), ("validation", validation_ids)):

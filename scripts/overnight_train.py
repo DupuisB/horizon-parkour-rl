@@ -114,7 +114,7 @@ class History:
         self.heartbeat = 0.0
         (run / "replays").mkdir()
         (run / "checkpoints").mkdir()
-        self.logs = {name: stack.enter_context((run / f"{name}.jsonl").open("a", buffering=1))
+        self.logs = {name: stack.enter_context((run / f"{name}.jsonl").open("a", buffering=1, encoding="utf-8", newline="\n"))
                      for name in ("training-episodes", "training-updates", "evaluation-episodes",
                                   "evaluations", "checkpoints", "replays")}
 
