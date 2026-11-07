@@ -32,6 +32,18 @@ fn archived_frames_match_controlled_horizon_ticks_and_restart() {
             Status::Fell,
             [0.3240140722379712, 59.59563273362987, 5.349462013923519],
         ),
+        (
+            "m6b4-success",
+            26,
+            Status::Success,
+            [1.4567592134186715, 64.0, 7.331562414359484],
+        ),
+        (
+            "m6b4-lateral",
+            32,
+            Status::Fell,
+            [1.4069259663165266, 59.59563273362987, 8.193202868405224],
+        ),
     ] {
         let (course, mut replay) = example(root(), name).unwrap();
         assert_eq!(replay.last_tick(), end_tick);
@@ -50,8 +62,11 @@ fn archived_frames_match_controlled_horizon_ticks_and_restart() {
             replay.seek(0);
             let start = native.reset();
             assert_eq!(replay.current().position, start.position);
+            assert_eq!(replay.current().velocity, Some(start.velocity));
+            assert_eq!(replay.current().grounded, Some(start.grounded));
             assert_eq!(replay.current().status, Status::Running);
             assert_eq!(replay.orientation, [start.yaw, 0.0]);
+            let reset = replay.current();
             for tick in 1..=end_tick {
                 replay.seek(tick);
                 let frame = replay.current();
@@ -72,6 +87,8 @@ fn archived_frames_match_controlled_horizon_ticks_and_restart() {
                     frame.position, step.observation.position,
                     "{name} at tick {tick}"
                 );
+                assert_eq!(frame.velocity, Some(step.observation.velocity));
+                assert_eq!(frame.grounded, Some(step.observation.grounded));
                 assert_eq!(replay.orientation, [step.observation.yaw, 0.0]);
                 assert_eq!(
                     frame.status,
@@ -92,6 +109,11 @@ fn archived_frames_match_controlled_horizon_ticks_and_restart() {
             assert_eq!(replay.current().position, position);
             replay.seek(end_tick + 1);
             assert_eq!(replay.current(), *first_pass.last().unwrap());
+            for tick in (0..end_tick).rev() {
+                replay.seek(tick);
+                assert_eq!(replay.current(), replay.frames()[tick as usize]);
+            }
+            assert_eq!(replay.current(), reset);
         }
     }
 }
@@ -107,6 +129,8 @@ fn graphical_world_preserves_all_course_blocks_and_empty_cells() {
         fixture,
         example(root(), "m6a6").unwrap().0,
         example(root(), "m6b3").unwrap().0,
+        example(root(), "m6b4-success").unwrap().0,
+        example(root(), "m6b4-lateral").unwrap().0,
     ] {
         let world = course_world(&course, assets.registry, 0).unwrap();
         let expected: HashMap<_, _> = course
@@ -150,12 +174,18 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
             Frame {
                 tick: 0,
                 position: start,
+                velocity: None,
+                grounded: None,
+                jumped: None,
                 status: Status::Running,
                 action: None,
             },
             Frame {
                 tick,
                 position: [0.5, 64.0, 4.5],
+                velocity: None,
+                grounded: None,
+                jumped: None,
                 status: end,
                 action: Some([1, 0, 0, 0]),
             },
@@ -181,7 +211,20 @@ fn standalone_trace_validates_initial_pose_tick_order_and_terminal_frame() {
     replay.seek(1);
     assert_eq!(replay.current().position, [0.5, 64.0, 4.5]);
     assert_eq!(replay.current().status, Status::Success);
+    assert_eq!(replay.current().velocity, None);
+    assert_eq!(replay.current().grounded, None);
+    assert_eq!(replay.current().jumped, None);
     assert!(Replay::new(&course, episode(2, Status::Success, start)).is_err());
     assert!(Replay::new(&course, episode(1, Status::Running, start)).is_err());
     assert!(Replay::new(&course, episode(1, Status::Success, [0.0; 3])).is_err());
+}
+
+#[test]
+fn m6b4_export_loads_the_same_frames_and_geometry_as_the_builtin() {
+    let directory = root().join("experiments/m6b4-evidence/replay");
+    let course = Course::load(directory.join("success-course.json")).unwrap();
+    let standalone = Replay::load(&course, &directory.join("success-episode.json")).unwrap();
+    let (frozen, builtin) = example(root(), "m6b4-success").unwrap();
+    assert_eq!(course, frozen);
+    assert_eq!(standalone.frames(), builtin.frames());
 }

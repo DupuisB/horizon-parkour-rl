@@ -1,4 +1,9 @@
 //! Adapter to the pinned Horizon graphical client.
+use crate::{
+    overlay,
+    replay::{Replay, orientation},
+    view::{Camera, View},
+};
 use glam::{DVec3, Mat4, Vec3};
 use horizon_client_lib::{
     Result,
@@ -11,7 +16,7 @@ use horizon_client_lib::{
     gfx::{Frame, Renderer, SectionKey, panorama::Faces},
     gizmos::{self, Gizmos},
     graphics::GraphicsApi,
-    hud::HudBatch,
+    hud::{HudAtlas, HudBatch},
     light,
     mesher::{MeshTables, Mesher, SectionMesh},
     mobs::{self, Part},
@@ -20,23 +25,21 @@ use horizon_client_lib::{
 };
 use horizon_core::biome::BiomeZoom;
 use horizon_parkour_rl::{course::Course, environment::course_world};
-use std::{fs::File, io::BufReader, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 use winit::window::Window;
 
 pub struct Scene {
     assets: RenderAssets,
     sections: Vec<(SectionKey, SectionMesh)>,
     player: Part,
-    skin: Vec<u8>,
-    skin_size: [u32; 2],
+    skin_uv: [f32; 4],
     sky: Sky,
-    goal: Gizmos,
-    focus: DVec3,
-    view_distance: f64,
+    overlay: Gizmos,
+    atlas: HudAtlas,
 }
 
 impl Scene {
-    pub fn load(root: &Path, course: &Course) -> Result<Self> {
+    pub fn load(root: &Path, course: &Course, replay: Option<&Replay>) -> Result<Self> {
         let assets = Assets::load(root)?;
         let render = RenderAssets::load(root, &assets)?;
         let facts = BlockFacts::load(root, assets.registry)?;
@@ -84,15 +87,12 @@ impl Scene {
 
         let player =
             mobs::load_model(root, "minecraft:player#main").ok_or("missing player model")?;
-        let skin_path = root.join("assets/minecraft/textures/entity/player/wide/steve.png");
-        let mut decoder = png::Decoder::new(BufReader::new(File::open(skin_path)?));
-        decoder.set_transformations(png::Transformations::normalize_to_color8());
-        let mut reader = decoder.read_info()?;
-        let mut skin = vec![0; reader.output_buffer_size().ok_or("skin image too large")?];
-        let info = reader.next_frame(&mut skin)?;
-        if info.color_type != png::ColorType::Rgba {
-            return Err("expected an RGBA default player skin".into());
-        }
+        let atlas = HudAtlas::build(root)?;
+        let skin = atlas
+            .sprites
+            .get("entity/player/wide/steve")
+            .ok_or("missing default player skin")?;
+        let skin_uv = [skin.u0, skin.v0, skin.u1, skin.v1];
 
         let plains = biomes.get(biomes.id("minecraft:plains"));
         let sky = Environment::load(root)?.sample(
@@ -101,61 +101,23 @@ impl Scene {
             plains.fog.map(horizon_client_lib::biome::rgb),
         );
 
-        let course_min =
-            course
-                .blocks
-                .iter()
-                .fold(DVec3::from_array(course.spawn.position), |bounds, block| {
-                    let p = block.position;
-                    bounds.min(DVec3::new(p.x.into(), p.y.into(), p.z.into()))
-                });
-        let course_max =
-            course
-                .blocks
-                .iter()
-                .fold(DVec3::from_array(course.spawn.position), |bounds, block| {
-                    let p = block.position;
-                    bounds.max(DVec3::new(
-                        (p.x + 1).into(),
-                        (p.y + 1).into(),
-                        (p.z + 1).into(),
-                    ))
-                });
-        let min = course.goal.min;
-        let max = course.goal.max;
-        let y = f64::from(max.y + 1) + 0.012;
-        let corners = [
-            [f64::from(min.x), y, f64::from(min.z)],
-            [f64::from(max.x + 1), y, f64::from(min.z)],
-            [f64::from(max.x + 1), y, f64::from(max.z + 1)],
-            [f64::from(min.x), y, f64::from(max.z + 1)],
-        ];
-        let mut goal = Gizmos::default();
-        for index in 0..corners.len() {
-            goal.line(
-                corners[index],
-                corners[(index + 1) % corners.len()],
-                0xFFFF_D500,
-                4.0,
-            );
-        }
-
         Ok(Self {
             assets: render,
             sections,
             player,
-            skin,
-            skin_size: [info.width, info.height],
+            skin_uv,
             sky,
-            goal,
-            focus: (course_min + course_max) * 0.5,
-            view_distance: (course_max - course_min).length().max(6.0),
+            overlay: overlay::world(course, replay),
+            atlas,
         })
     }
 
     pub fn renderer(&self, window: Arc<Window>) -> Result<Renderer> {
         let assets = &self.assets;
         let transparent = [0; 4];
+        // The player skin and the dynamic HUD glyphs share Horizon's atlas.
+        self.atlas.font.reset_cache();
+        let atlas_pixels = self.atlas.pixels();
         let mut renderer = pollster::block_on(Renderer::new(
             window,
             false,
@@ -165,7 +127,7 @@ impl Scene {
             assets.texture_layers,
             &assets.sprite_mips,
             &assets.animations,
-            (&self.skin, self.skin_size[0], self.skin_size[1]),
+            (&atlas_pixels, self.atlas.width, self.atlas.height),
             (&transparent, 1, 1),
             (&transparent, 1, 1),
             (&transparent, 1),
@@ -186,18 +148,20 @@ impl Scene {
     pub fn draw(
         &self,
         renderer: &mut Renderer,
-        position: [f64; 3],
-        angles: [f32; 2],
+        course: &Course,
+        replay: Option<&Replay>,
+        view: &View,
     ) -> Result<bool> {
+        let position = replay.map_or(course.spawn.position, |replay| replay.current().position);
         let feet = DVec3::from_array(position);
-        let mut focus = self.focus + DVec3::Y * 0.55;
-        // Keep the avatar in view on the final falling ticks.
-        focus.y = focus.y.min(feet.y + 1.8);
-        let offset = DVec3::new(0.84, 0.53, 0.42).normalize() * self.view_distance * 1.2;
-        let camera = focus + offset;
-        let yaw = (offset.x.atan2(-offset.z).to_degrees()) as f32;
-        let pitch = (offset.y.atan2(offset.x.hypot(offset.z)).to_degrees()) as f32;
-        let [player_yaw, player_pitch] = angles;
+        let Camera {
+            position: camera,
+            yaw,
+            pitch,
+            distance,
+        } = view.camera(feet);
+        let [player_yaw, player_pitch] =
+            replay.map_or_else(|| orientation(course), |replay| replay.orientation);
         // Horizon's standing LivingEntityRenderer transform. The native model's
         // root is in model pixels with its feet below the pivot.
         let base = Mat4::from_translation((feet - camera).as_vec3())
@@ -216,17 +180,22 @@ impl Scene {
             &self.player,
             base,
             &pose,
-            [0.0, 0.0, 1.0, 1.0],
+            self.skin_uv,
             mobs::render::FULL_BRIGHT,
             0,
             &mut entities,
         );
-        let goal_lines = gizmos::camera_relative(
-            &self.goal.lines,
-            camera.to_array(),
-            camera::view_matrix(yaw, pitch),
-        );
-        let hud = HudBatch::new([renderer.config.width, renderer.config.height]);
+        let (depth_lines, top_lines) = if view.overlay {
+            let matrix = camera::view_matrix(yaw, pitch);
+            (
+                gizmos::camera_relative(&self.overlay.lines, camera.to_array(), matrix),
+                gizmos::camera_relative(&self.overlay.on_top, camera.to_array(), matrix),
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let mut hud = HudBatch::new([renderer.config.width, renderer.config.height]);
+        overlay::hud(&self.atlas, &mut hud, course, replay, view);
         renderer.render(&Frame {
             weather: &[],
             weather_time: weather::Time::new(0, 0.0),
@@ -242,9 +211,9 @@ impl Scene {
             sky: self.sky,
             shadow_scene_revision: (0, 0),
             shadow_cache: false,
-            distance: self.view_distance as f32 * 4.0,
-            detail_distance: self.view_distance as f32 * 4.0,
-            depth_far: self.view_distance as f32 * 8.0,
+            distance: distance * 4.0,
+            detail_distance: distance * 4.0,
+            depth_far: distance * 8.0,
             underwater: false,
             water_plane: None,
             cave_culling: false,
@@ -261,8 +230,8 @@ impl Scene {
             outline_after_terrain: false,
             outline_high_contrast: false,
             pvp: Default::default(),
-            debug_lines: &goal_lines,
-            debug_lines_on_top: &[],
+            debug_lines: &depth_lines,
+            debug_lines_on_top: &top_lines,
             debug_crosshair: &[],
             hud: &hud,
             glint_alpha: 0.75,

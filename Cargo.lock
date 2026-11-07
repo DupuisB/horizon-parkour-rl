@@ -1275,7 +1275,6 @@ dependencies = [
  "horizon-client-lib",
  "horizon-core",
  "horizon-world",
- "png",
  "pollster",
  "pyo3",
  "self_cell",

@@ -1,5 +1,7 @@
+mod overlay;
 mod replay;
 mod scene;
+mod view;
 
 use horizon_client_lib::{
     Result,
@@ -15,6 +17,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
+use view::{CameraMode, View};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -24,15 +27,18 @@ use winit::{
     window::{Window, WindowId},
 };
 
-const USAGE: &str = "Usage: replay-viewer --example m6a6|m6b3
+const USAGE: &str = "Usage: replay-viewer --example m6a6|m6b3|m6b4-success|m6b4-lateral
        replay-viewer --course COURSE.json [--trace EPISODE.json]
+Append --camera follow|fixed to select the initial view (default follow).
 Append --snapshot TICK OUTPUT.png to capture a frame and exit.
-Space plays or pauses. Left/Right step. R resets to tick 0. Esc closes.";
+Space plays or pauses. Left/Right step. R resets to tick 0. Esc closes.
+C switches cameras. J/L and I/K orbit. U/O zoom. V toggles trajectory and goal.";
 
 struct Viewer {
     scene: Scene,
     course: Course,
     replay: Option<Replay>,
+    view: View,
     next_tick: Option<Instant>,
     display: Option<(Arc<Window>, Renderer)>,
     snapshot: Option<PathBuf>,
@@ -61,28 +67,26 @@ impl Viewer {
         let Some((window, renderer)) = &mut self.display else {
             return Ok(());
         };
-        let (position, orientation, label) = match &self.replay {
+        let label = match &self.replay {
             Some(replay) => {
                 let frame = replay.current();
-                (
-                    frame.position,
-                    replay.orientation,
-                    format!(
-                        "tick {}/{} · {:?}",
-                        frame.tick,
-                        replay.last_tick(),
-                        frame.status
-                    ),
+                format!(
+                    "tick {}/{} · {:?}",
+                    frame.tick,
+                    replay.last_tick(),
+                    frame.status
                 )
             }
-            None => (
-                self.course.spawn.position,
-                replay::orientation(&self.course),
-                "spawn".into(),
-            ),
+            None => "spawn".into(),
         };
-        window.set_title(&format!("Horizon Replay · {} · {label}", self.course.id.0));
-        self.scene.draw(renderer, position, orientation)?;
+        let camera = self.view.mode.label();
+        let overlay = if self.view.overlay { "on" } else { "off" };
+        window.set_title(&format!(
+            "Horizon Replay · {} · {label} · {camera} · overlay {overlay}",
+            self.course.id.0
+        ));
+        self.scene
+            .draw(renderer, &self.course, self.replay.as_ref(), &self.view)?;
         if let Some(path) = &self.snapshot {
             if let Some(result) = renderer.screenshot_result.take() {
                 let [width, height] = result?;
@@ -96,25 +100,27 @@ impl Viewer {
     }
 
     fn key(&mut self, code: KeyCode) {
-        let Some(replay) = &mut self.replay else {
-            return;
-        };
-        let tick = replay.current().tick;
-        match code {
-            KeyCode::Space => {
-                self.next_tick = if self.next_tick.is_none() && tick < replay.last_tick() {
-                    Some(Instant::now() + TICK)
-                } else {
-                    None
-                };
+        if !self.view.key(code) {
+            let Some(replay) = &mut self.replay else {
                 return;
+            };
+            let tick = replay.current().tick;
+            match code {
+                KeyCode::Space => {
+                    self.next_tick = if self.next_tick.is_none() && tick < replay.last_tick() {
+                        Some(Instant::now() + TICK)
+                    } else {
+                        None
+                    };
+                    return;
+                }
+                KeyCode::ArrowLeft => replay.seek(tick.saturating_sub(1)),
+                KeyCode::ArrowRight => replay.seek(tick.saturating_add(1)),
+                KeyCode::KeyR => replay.seek(0),
+                _ => return,
             }
-            KeyCode::ArrowLeft => replay.seek(tick.saturating_sub(1)),
-            KeyCode::ArrowRight => replay.seek(tick + 1),
-            KeyCode::KeyR => replay.seek(0),
-            _ => return,
+            self.next_tick = None;
         }
-        self.next_tick = None;
         if let Some((window, _)) = &self.display {
             window.request_redraw();
         }
@@ -192,6 +198,17 @@ fn run() -> Result<()> {
     } else {
         None
     };
+    let mode = if args.len() >= 2 && args[args.len() - 2] == "--camera" {
+        let option = args.pop().expect("camera mode argument");
+        args.pop();
+        match option.to_str() {
+            Some("follow") => CameraMode::Follow,
+            Some("fixed") => CameraMode::Fixed,
+            _ => return Err("expected --camera follow or --camera fixed".into()),
+        }
+    } else {
+        CameraMode::Follow
+    };
     let (course, mut replay) = match args.as_slice() {
         [flag, name] if flag == "--example" => {
             let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -220,11 +237,14 @@ fn run() -> Result<()> {
     let root = env::var_os("HORIZON_RESOURCES")
         .ok_or("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")?;
     let event_loop = EventLoop::new()?;
-    let scene = Scene::load(Path::new(&root), &course)?;
+    let scene = Scene::load(Path::new(&root), &course, replay.as_ref())?;
+    let mut view = View::new(&course, replay.as_ref());
+    view.mode = mode;
     let mut viewer = Viewer {
         scene,
         course,
         replay,
+        view,
         next_tick: None,
         display: None,
         snapshot,
