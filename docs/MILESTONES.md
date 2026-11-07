@@ -1,6 +1,6 @@
 # Milestones
 
-M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 is ready for review. M7 is planned.
+M0 and M1 are accepted. M2a verification was approved to proceed to M2b, with the evidence recorded below. M2b, M3, M4a, M4b, M5a, M5b1 and M5b2 are accepted. M6a1 and M6a2 are accepted. M6a3 is accepted. M6a4 is accepted. M6a5 is accepted. M6a6 is accepted. M6b1 is accepted. M6b2 is accepted. M6b3 is accepted. M7 is planned.
 
 ## M0 — Reproducible project foundation
 The user accepted M0 on 2026-11-06 at `2571c1bddd60ef87d708d77c4eca53d6a0a2da1f`. That commit established the independent workspace, project documents, setup and verification scripts, and the benchmark wrapper.
@@ -272,7 +272,11 @@ mode. T08 still failed all nine endpoint attempts on forward reach.
 The single run applied exactly 131,072 ticks and used 64 rollout
 updates, compared with 128 in M6b2. All correctness suites passed,
 and independent final-checkpoint inference matched the archived
-evaluation byte for byte.
+evaluation byte for byte. The user accepted the reported evidence at
+`ade68ff7f127a1b7e99335b260a1b87c81f2ac60`. The validation gains
+came from one training seed. Doubling the rollout size also halved the
+number of rollout updates. T08 remains unsolved and the final held-out
+split remains reserved.
 [Results, artifacts and exact commands](M6B3_ROLLOUT_SIZE.md).
 
 ## M7 — Horizon visualization and replay

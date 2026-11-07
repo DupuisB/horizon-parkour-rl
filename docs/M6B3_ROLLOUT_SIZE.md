@@ -1,5 +1,14 @@
 # M6b3 controlled PPO rollout-size comparison
 
+The user accepted M6b3 at
+`ade68ff7f127a1b7e99335b260a1b87c81f2ac60` based on the reported
+comparison and verification below. This includes the passing Rust,
+Horizon, Python and PPO suites, byte-identical independent checkpoint
+evaluation, and frozen-reference integrity checks. The validation gains
+came from one training seed, the rollout change also halved the number
+of rollout updates, T08 remains unsolved, and the final held-out split
+remains reserved.
+
 With 2,048 transitions per rollout, the fixed M6b3 checkpoint landed
 **9/20 greedy and 66/160 sampled validation episodes**, compared with
 **8/20 and 52/160** for M6b2 at 1,024 transitions. Training-course
