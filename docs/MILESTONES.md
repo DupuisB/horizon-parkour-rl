@@ -399,5 +399,6 @@ Launch an allowlisted overnight trainer preset from the integrated
 Creative owner session. Read durable status, request a cooperative stop,
 and refresh the existing snapshot browser while training runs
 independently. The bounded six-jump smoke verified live progress, a new
-ghost, game exit, reconnection and safe stop. M8c2 is ready for user review.
+ghost, game exit, reconnection and safe stop. The user accepted M8c2
+against `45ce3000c5515be576ff8e1a75f825f7591d14a7` on that evidence.
 [Controls and verification](M8C2_TRAINING_CONTROLS.md).
