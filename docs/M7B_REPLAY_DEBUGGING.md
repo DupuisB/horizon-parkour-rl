@@ -1,6 +1,6 @@
 # M7b parkour replay debugging
 
-M7b is ready for review. The implementation is `02c8daedd6ebd001cca5f105b18689382d64eeb8`, built on the accepted M7a viewer at `24f33f6` and Horizon at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. M6b4 acceptance was recorded in `a32b8bfbc07f78c87a278a6f8ee0febd9e12daa1` against `5909fa7`. [M7a integration](M7A_REPLAY.md), [M6b4 results and acceptance](M6B4_BROADER_TRAINING.md).
+The user accepted M7b at `c789a749e19122cdc61ceb801db15b3f8168a57c` based on the verification below. The implementation is `02c8daedd6ebd001cca5f105b18689382d64eeb8`, built on the accepted M7a viewer at `24f33f6` and Horizon at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. M6b4 acceptance was recorded in `a32b8bfbc07f78c87a278a6f8ee0febd9e12daa1` against `5909fa7`. [M7a integration](M7A_REPLAY.md), [M6b4 results and acceptance](M6B4_BROADER_TRAINING.md).
 
 ## Launch and controls
 
