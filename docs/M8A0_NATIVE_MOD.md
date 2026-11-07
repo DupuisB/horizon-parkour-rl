@@ -8,6 +8,12 @@ That source defines native hooks API 411 in
 The assessment below uses the catalogue, the implementations and their
 call sites in this revision.
 
+## Acceptance
+
+The user approved M8a0 against
+`18a00f51ac24c8a5c11e4a8fe20df9b633845e40` based on the verification
+record below. The recorded coverage and limitations apply to that revision.
+
 ## Pinned API assessment
 
 | Capability | Available at the pin |
