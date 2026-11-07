@@ -10,7 +10,11 @@ export PYO3_PYTHON
 PYO3_PYTHON=$(command -v python)
 cargo clippy --locked --features python --all-targets -- -D warnings
 cargo test --locked --features python --lib python::tests
-cargo build --locked --features horizon --example python-oracle --bin parkour-reachability
+targets=(--example python-oracle --bin parkour-reachability)
+if [[ ${1:-} == "--ppo" ]]; then
+    targets+=(--bin parkour-benchmark)
+fi
+cargo build --locked --features horizon "${targets[@]}"
 python -m unittest discover -s tests/python -v
 if [[ ${1:-} == "--ppo" ]]; then
     OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \

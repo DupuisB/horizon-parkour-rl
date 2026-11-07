@@ -268,6 +268,18 @@ pub struct ParkourEnvironmentSet<'a> {
 }
 
 impl<'a> ParkourEnvironmentSet<'a> {
+    #[cfg(feature = "python")]
+    pub(crate) fn emitted_jump(&self, env_id: usize) -> bool {
+        use horizon_client_lib::{health::HealthEvent, motion::MotionEvent};
+
+        self.environments[env_id].player.events.iter().any(|event| {
+            matches!(
+                event,
+                MotionEvent::Health(HealthEvent::Statistic { name: "jump", .. })
+            )
+        })
+    }
+
     /// Builds each world independently using one prepared resource bundle.
     pub fn new(
         resources: &'a HorizonResources,

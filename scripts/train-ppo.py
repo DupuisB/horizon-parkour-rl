@@ -21,6 +21,7 @@ from torch import nn
 from horizon_parkour import OBSERVATION_VERSION, Resources
 from horizon_parkour.approach import TASK
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, evaluate_policy, make_batch
+from horizon_parkour.takeoff import TASK as TAKEOFF_TASK
 
 ROOT = Path(__file__).resolve().parents[1]
 FROZEN = ROOT / "benchmark/m5b2-v1"
@@ -96,7 +97,7 @@ def load_courses(config, exporter):
     splits = {entry["case"]["id"]: entry["split"] for entry in map(json.loads, manifest.splitlines())}
     train, validation = config["training_ids"], config["validation_ids"]
     for ids, split in ((train, "training"), (validation, "validation")):
-        if split == "validation" and not ids and config.get("task") == TASK:
+        if split == "validation" and not ids and config.get("task") in (TASK, TAKEOFF_TASK):
             continue
         if not ids or len(set(ids)) != len(ids) or any(splits.get(course_id) != split for course_id in ids):
             raise ValueError(f"expected distinct, nonempty course IDs from the frozen {split} split")
@@ -176,8 +177,8 @@ def train(args, config, courses, resource_dir, resources):
         "action_version": config["action_version"], "segment_seed": seed,
         "start_step": start, "stop_at": target,
     })
-    if config.get("task") == TASK:
-        metadata["reward"] = TASK
+    if config.get("task") in (TASK, TAKEOFF_TASK):
+        metadata["reward"] = config["task"]
     elif config.get("approach_reward_scale", 0.0) != 0:
         metadata["reward"] = "native_sparse_v1+discounted_approach_v1"
     if args.resume:

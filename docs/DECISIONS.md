@@ -96,3 +96,37 @@ zero reward on that tick. A native goal landing reached without the approach
 terminates as `missed_approach` and pays zero. A valid approach takes precedence
 on the time-limit tick. The time limit itself pays zero, and earned rewards
 remain in the return.
+
+## M6a5 forward takeoff task
+
+The optional `forward_takeoff_v1` task uses the existing level starting
+platform and the projection from spawn toward the nearest goal point.
+The launch region is the final 2.5 blocks of that projection before the
+runway edge, clipped at spawn, with the feet center over the connected
+starting surface at spawn height and Horizon reporting ground contact.
+On the seed-17 course this is Z in [1.5, 4), X in [0, 5) and Y = 64
+(with a 1e-6 contact tolerance). The final block alone would exclude the
+known sprint jump, which launches at Z = 1.67150038 and lands at Z =
+5.25701988. Rounding the witness's 2.3285-block distance back from the
+lip to a half-block boundary includes that trajectory and leaves room
+for later timings and different speeds. Scripted sprint jumps at ticks
+10 through 13 also land. A separate walk-speed jump at tick 14 satisfies
+the takeoff task. The region describes where a grounded launch is valid
+for this diagnostic. Native landing still depends on speed and alignment.
+
+The task inspects Horizon's `MotionWorld::controlled_simulation_tick`
+outputs and the `MotionEvent::Health(HealthEvent::Statistic { name: "jump", .. })`
+emitted by `jump_from_ground` in the pinned build. The pre-tick state must
+be grounded in the region. The post-tick state must be airborne, with both
+upward displacement and positive vertical velocity. Horizontal displacement
+and post-tick velocity must both project positively toward the gap.
+Optional native movement telemetry reports the event and full-precision
+velocity outside the policy observation. The policy still sees the original
+421 features and uses the same four discrete controls.
+
+The first grounded arrival in the launch region earns +0.10. The first
+valid takeoff earns +1.00 and ends the episode immediately, including on
+the tick limit. All other transitions earn zero beyond the one-time
+arrival payment. A native landing without a qualifying departure ends as
+`missed_takeoff`. The task and its reward state reset per slot. The original
+approach and landing tasks retain their own rewards and outcomes.

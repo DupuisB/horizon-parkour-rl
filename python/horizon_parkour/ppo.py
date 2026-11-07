@@ -12,6 +12,7 @@ import torch
 from . import ParkourBatch
 from .approach import TASK, ApproachTaskBatch
 from .reward import ApproachRewardBatch
+from .takeoff import TASK as TAKEOFF_TASK, TakeoffTaskBatch
 
 
 def configure_runtime():
@@ -195,6 +196,10 @@ def make_batch(ids, courses, config, resources, *, track_position=False):
         if scale != 0 or kwargs["action_version"] != 1:
             raise ValueError("grounded approach requires v1 actions and its own reward")
         return ApproachTaskBatch(definitions, **kwargs)
+    if task == TAKEOFF_TASK:
+        if scale != 0 or kwargs["action_version"] != 1:
+            raise ValueError("forward takeoff requires v1 actions and its own reward")
+        return TakeoffTaskBatch(definitions, **kwargs)
     if task != "parkour_landing_v1":
         raise ValueError(f"unknown PPO task: {task}")
     if scale != 0:
