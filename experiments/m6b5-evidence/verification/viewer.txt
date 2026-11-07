@@ -1,0 +1,58 @@
++ unset WAYLAND_DISPLAY
++ export DISPLAY=127.0.0.1:94 WGPU_BACKEND=vulkan
++ DISPLAY=127.0.0.1:94
++ WGPU_BACKEND=vulkan
++ export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
++ VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
++ export XAUTHORITY
+++ mktemp
++ XAUTHORITY=/tmp/tmp.9idAMdvHfz
++ set +x
++ display_pid=1522890
++ trap 'kill "$display_pid"; wait "$display_pid" 2>/dev/null || :; unlink "$XAUTHORITY"' EXIT
++ for i in {1..30}
++ Xvfb :94 -screen 0 1024x768x24 -nolisten unix -nolisten local -listen tcp -auth /tmp/tmp.9idAMdvHfz
++ xprop -root
++ sleep 0.2
++ for i in {1..30}
++ xprop -root
++ break
++ xprop -root
++ for example in V06:14:26:32 V13:9:20
++ IFS=:
++ read -r label ticks
+++ awk -F, -v label=V06 '$1 == label {print $2}' artifacts/m6b5/courses.csv
++ id=m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5
++ target/release/parkour-benchmark course benchmark/m5b2-v1 m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5 artifacts/m6b5/replay/V06-course.json
++ gzip -dc artifacts/m6b5/after/trajectories.jsonl.gz
++ awk -v id=m5a-straight-000000000000001a-n2-g4-4-l0-0-w1-5-d1-5 'index($0, "\"course\":\"" id "\"") && /"suite":"validation"/ && /"mode":"greedy"/'
++ IFS=:
++ read -ra capture_ticks
++ for tick in "${capture_ticks[@]}"
++ target/release/replay-viewer --course artifacts/m6b5/replay/V06-course.json --trace artifacts/m6b5/replay/V06-episode.json --camera fixed --snapshot 14 artifacts/m6b5/replay/V06-14.png
+Saved 960×640 to artifacts/m6b5/replay/V06-14.png (tick 14/32 · Running)
++ for tick in "${capture_ticks[@]}"
++ target/release/replay-viewer --course artifacts/m6b5/replay/V06-course.json --trace artifacts/m6b5/replay/V06-episode.json --camera fixed --snapshot 26 artifacts/m6b5/replay/V06-26.png
+Saved 960×640 to artifacts/m6b5/replay/V06-26.png (tick 26/32 · Running)
++ for tick in "${capture_ticks[@]}"
++ target/release/replay-viewer --course artifacts/m6b5/replay/V06-course.json --trace artifacts/m6b5/replay/V06-episode.json --camera fixed --snapshot 32 artifacts/m6b5/replay/V06-32.png
+Saved 960×640 to artifacts/m6b5/replay/V06-32.png (tick 32/32 · Fell)
++ for example in V06:14:26:32 V13:9:20
++ IFS=:
++ read -r label ticks
+++ awk -F, -v label=V13 '$1 == label {print $2}' artifacts/m6b5/courses.csv
++ id=m5a-diagonal-0000000000000013-n2-g1-1-l2-2-w1-5-d1-5
++ target/release/parkour-benchmark course benchmark/m5b2-v1 m5a-diagonal-0000000000000013-n2-g1-1-l2-2-w1-5-d1-5 artifacts/m6b5/replay/V13-course.json
++ gzip -dc artifacts/m6b5/after/trajectories.jsonl.gz
++ awk -v id=m5a-diagonal-0000000000000013-n2-g1-1-l2-2-w1-5-d1-5 'index($0, "\"course\":\"" id "\"") && /"suite":"validation"/ && /"mode":"greedy"/'
++ IFS=:
++ read -ra capture_ticks
++ for tick in "${capture_ticks[@]}"
++ target/release/replay-viewer --course artifacts/m6b5/replay/V13-course.json --trace artifacts/m6b5/replay/V13-episode.json --camera fixed --snapshot 9 artifacts/m6b5/replay/V13-9.png
+Saved 960×640 to artifacts/m6b5/replay/V13-9.png (tick 9/20 · Running)
++ for tick in "${capture_ticks[@]}"
++ target/release/replay-viewer --course artifacts/m6b5/replay/V13-course.json --trace artifacts/m6b5/replay/V13-episode.json --camera fixed --snapshot 20 artifacts/m6b5/replay/V13-20.png
+Saved 960×640 to artifacts/m6b5/replay/V13-20.png (tick 20/20 · Fell)
+++ kill 1522890
+++ wait 1522890
+++ unlink /tmp/tmp.9idAMdvHfz

@@ -1,0 +1,3 @@
++ taskset -c 0 python scripts/m6b5.py evaluate artifacts/m6b5/after --run artifacts/m6b5/training
++ taskset -c 0 python scripts/m6b5.py --exporter /home/ben/experiments/horizon-parkour-rl/target/debug/parkour-benchmark evaluate artifacts/m6b5/after-repeat --run artifacts/m6b5/training
++ diff -qr artifacts/m6b5/after artifacts/m6b5/after-repeat

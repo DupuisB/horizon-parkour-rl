@@ -1,0 +1,53 @@
+{
+  "action_version": 1,
+  "benchmark": "m5b2-v1",
+  "course_version": 1,
+  "horizon_revision": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
+  "manifest_sha256": "98b96ca0a644becd5dc168f5dab323abcf2c78824ed0966a6c63be2c7436350c",
+  "metrics_window_ticks": 16384,
+  "minecraft_version": "26.3",
+  "observation_version": 1,
+  "plan_sha256": {
+    "config.json": "4169504ab4f9f7d3de1a308635f9ad880154def60d135eb51c839baed2f42e77",
+    "continuation.json": "04fa5c3c7d26490290c68c3a9e111f280ef6769060f23191010f71232712526a",
+    "selection.json": "1e11cf3c4d3c01f5371605017e53d017bee389a97f7b14ff3f0e940898d5adbd"
+  },
+  "project_commit": "f0618117d08115e444a213e7639309d31f37a4a0",
+  "resource_sha256": {
+    "attributes.json": "d1e488e4f432888beb9f643904c8bca242d1e2093f53e23e07da305d70cf7106",
+    "block-tags.json": "54213f0039ba8ece55d3c76b6f7a287c50ce52ff8cef2b72122a5fb2a1b22763",
+    "cached-collision.nbt": "4a274cd720a1bda585b02f50f16e90246576679e1e173c214548c5cbf607ab2d",
+    "gameplay-facts.json": "dc5b038007a46acbed8d93dbb8578a67d67a9bad56376af997d5d315076285cd",
+    "horizon-resources.json": "029a07033256f9213d8481e6b5d7a9d674a3dcbd181bf215991bd34db039ca3e",
+    "movement-properties.nbt": "4b5646cbb675025efc9ac6e24b024ac2edddfa6725eb8e158357beda622a3888"
+  },
+  "reward": "native_sparse_v1",
+  "rollout_ticks": 2048,
+  "runtime": {
+    "affinity": [
+      0
+    ],
+    "cargo_lock_sha256": "469ca0269d8fb573a58cb94b7c92a7f063ef1cc82baeab5812120e7c18947283",
+    "cpu": "Intel(R) Core(TM) Ultra 7 255H",
+    "packages": {
+      "gymnasium": "1.2.3",
+      "horizon-parkour": "0.1.0",
+      "maturin": "1.12.6",
+      "numpy": "2.4.2",
+      "stable-baselines3": "2.7.1",
+      "torch": "2.9.1+cpu"
+    },
+    "platform": "Linux-6.18.33.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+    "python": "3.12.14",
+    "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "torch_interop_threads": 1,
+    "torch_threads": 1,
+    "uv_lock_sha256": "89adadc5ffc791f9a3ae7fa676908000bb7b2e9f310346723125f8e7c8af14b2"
+  },
+  "schema": 1,
+  "segment_seed": 20654322,
+  "source_checkpoint_sha256": "fa31a5a33d617c7017340102bcae9ea8cced6d475c47f10ca7529325cf45e2ec",
+  "start_step": 393216,
+  "stop_at": 786432,
+  "working_tree_dirty": false
+}

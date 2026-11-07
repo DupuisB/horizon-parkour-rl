@@ -1,0 +1,16 @@
+[
+  {
+    "additional_ticks": 131072,
+    "checkpoint_sha256": "2f315a9edbc6defbf501eac8ea616b9bbda88bc32e21721d91b1d276e5b6cd7f",
+    "policy_state_sha256": "d7468faf2739440ca4f9f4c8f4be2781572ff4f49b6808a5a3241c8ed22c7cbc",
+    "ppo_epoch_updates": 1024,
+    "step": 524288
+  },
+  {
+    "additional_ticks": 262144,
+    "checkpoint_sha256": "cea273c657fa1a51b2e38ff73cc45984ed20e3d48466bd3a6a5f9822a187088f",
+    "policy_state_sha256": "ac46d9f27f7628d6a339cf35032c4792b838d35bdcd6d3a9739a2dbc52312292",
+    "ppo_epoch_updates": 1280,
+    "step": 655360
+  }
+]

@@ -1,0 +1,6 @@
++ taskset -c 0 python scripts/m6b5.py smoke
+Restored 12 Adam entries at step 6144. Independent first rollouts and course reports matched.
+One 2048-tick smoke update changed the policy, advanced Adam to 6176, and reloaded both states exactly from a temporary checkpoint.
++ taskset -c 0 python scripts/m6b4.py select artifacts/m6b5/selection-repeat
++ cmp experiments/m6b4-plan/config.json artifacts/m6b5/selection-repeat/config.json
++ cmp experiments/m6b4-plan/selection.json artifacts/m6b5/selection-repeat/selection.json
