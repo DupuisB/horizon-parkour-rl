@@ -11,9 +11,10 @@ binary="$target/fast/horizon-client"
 exporter="$work/tools/debug/parkour-export"
 
 case "${1:-}" in
-  build)
+  build|test)
+    action=$1
     if [[ $# != 1 ]]; then
-      echo "Usage: $0 build" >&2
+      echo "Usage: $0 $action" >&2
       exit 2
     fi
     ./scripts/setup.sh
@@ -31,20 +32,28 @@ case "${1:-}" in
         git -C "$horizon" archive "$revision" | tar -x -C "$staging"
         mv -T "$staging" "$source"
       fi
-      for file in native/parkour-ai/*.rs src/authoring.rs; do
+      for file in native/parkour-ai/*.rs src/{authoring,course,replay}.rs; do
         dest="$source/crates/horizon-client/src/${file##*/}"
         if ! cmp -s "$file" "$dest"; then
           cp "$file" "$dest"
         fi
       done
 
-      cargo build --locked --bin parkour-export --target-dir "$work/tools"
-      echo "Building Horizon $revision with the Parkour AI native mod"
-      HORIZON_COMMIT="$revision" cargo build --locked --profile fast \
+      if [[ "$action" == build ]]; then
+        cargo build --locked --bin parkour-export --target-dir "$work/tools"
+        echo "Building Horizon $revision with the Parkour AI native mod"
+        test_args=()
+      else
+        test_args=(m8b_tests)
+      fi
+      HORIZON_COMMIT="$revision" cargo "$action" --locked --profile fast \
         --manifest-path "$source/Cargo.toml" --target-dir "$target" \
-        -p horizon-client --bin horizon-client --no-default-features
+        -p horizon-client --bin horizon-client --no-default-features \
+        --features serde_json/float_roundtrip "${test_args[@]}"
     ) 9>"$work/build.lock"
-    printf 'Native client built at %s\n' "$binary"
+    if [[ "$action" == build ]]; then
+      printf 'Native client built at %s\n' "$binary"
+    fi
     ;;
   launch)
     shift
@@ -60,12 +69,13 @@ case "${1:-}" in
     game="$work/game"
     export PARKOUR_EXPORTER="$exporter"
     export PARKOUR_EXPORT_DIR="${PARKOUR_EXPORT_DIR:-$PWD/artifacts/courses}"
-    mkdir -p "$game"
+    export PARKOUR_REPLAY_DIR="${PARKOUR_REPLAY_DIR:-$PWD/artifacts/replays}"
+    mkdir -p "$game" "$PARKOUR_REPLAY_DIR"
     printf 'Launching Parkour AI client. Horizon log: %s\n' "$game/logs/latest.log"
     exec "$binary" --resources "$HORIZON_RESOURCES" --game-dir "$game" --home "$game" "$@"
     ;;
   *)
-    echo "Usage: $0 build | launch [Horizon options]" >&2
+    echo "Usage: $0 build | test | launch [Horizon options]" >&2
     exit 2
     ;;
 esac

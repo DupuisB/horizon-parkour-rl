@@ -1,0 +1,272 @@
+use crate::{
+    authoring::validate_name,
+    course::Course,
+    replay::{Episode, Replay},
+};
+use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, open, openat, statat};
+use serde::Deserialize;
+use std::{env, fs::File, io::Read, os::fd::OwnedFd, path::Path};
+
+const MAX_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_DIRECTORY_ENTRIES: usize = 256;
+
+pub struct ReplayDirectory(OwnedFd);
+
+#[derive(Default, Deserialize)]
+pub struct Metadata {
+    pub checkpoint: Option<String>,
+    pub model_ticks: Option<u64>,
+    pub trained_ticks: Option<u64>,
+    pub env_ticks: Option<u64>,
+}
+
+impl Metadata {
+    pub fn label(&self) -> String {
+        let ticks = self
+            .model_ticks
+            .map(|n| format!("model ticks {n}"))
+            .or_else(|| self.trained_ticks.map(|n| format!("trained ticks {n}")))
+            .or_else(|| self.env_ticks.map(|n| format!("environment ticks {n}")));
+        if let Some(checkpoint) = self.checkpoint.as_deref().filter(|name| !name.is_empty()) {
+            let basename = checkpoint.rsplit('/').next().unwrap_or(checkpoint);
+            let label: String = basename
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .take(40)
+                .collect();
+            return ticks.map_or_else(
+                || format!("Checkpoint {label}"),
+                |ticks| format!("{label} | {ticks}"),
+            );
+        }
+        ticks.unwrap_or_else(|| "Checkpoint unavailable".into())
+    }
+}
+
+#[derive(Deserialize)]
+struct Recording {
+    action_version: Option<u8>,
+    #[serde(flatten)]
+    episode: Episode,
+    #[serde(flatten)]
+    metadata: Metadata,
+}
+
+impl ReplayDirectory {
+    pub fn configured() -> Result<Self, String> {
+        let path = env::var_os("PARKOUR_REPLAY_DIR")
+            .ok_or("Missing PARKOUR_REPLAY_DIR. Launch via scripts/native-client.sh.")?;
+        Self::open(Path::new(&path))
+    }
+
+    fn open(path: &Path) -> Result<Self, String> {
+        open(
+            path,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map(Self)
+        .map_err(|error| format!("Could not open the replay directory: {error}"))
+    }
+
+    pub fn list(&self) -> Result<Vec<String>, String> {
+        let mut names = Vec::new();
+        for (index, entry) in Dir::read_from(&self.0)
+            .map_err(|error| error.to_string())?
+            .enumerate()
+        {
+            if index >= MAX_DIRECTORY_ENTRIES + 2 {
+                return Err(format!(
+                    "Replay directory exceeds {MAX_DIRECTORY_ENTRIES} entries."
+                ));
+            }
+            let entry = entry.map_err(|error| error.to_string())?;
+            let Ok(file) = entry.file_name().to_str() else {
+                continue;
+            };
+            let Some(name) = file
+                .strip_suffix(".json")
+                .filter(|name| validate_name(name).is_ok())
+            else {
+                continue;
+            };
+            if self.is_replay_file(file) && self.is_replay_file(&format!("{name}.course.json")) {
+                names.push(name.into());
+            }
+        }
+        names.sort_unstable();
+        Ok(names)
+    }
+
+    fn is_replay_file(&self, filename: &str) -> bool {
+        statat(&self.0, filename, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
+            FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile
+                && stat.st_nlink == 1
+                && (1..=MAX_BYTES as i64).contains(&stat.st_size)
+        })
+    }
+
+    fn read(&self, filename: &str) -> Result<String, String> {
+        let error = |message: &dyn std::fmt::Display| format!("{filename}: {message}");
+        // Use the same directory handle and reject a symlink at open time.
+        let fd = openat(
+            &self.0,
+            filename,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|e| error(&e))?;
+        let file = File::from(fd);
+        let stat = rustix::fs::fstat(&file).map_err(|e| error(&e))?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
+            return Err(error(&"expected a regular file with one link"));
+        }
+        if !(1..=MAX_BYTES as i64).contains(&stat.st_size) {
+            return Err(error(&"file is empty or exceeds 4 MiB"));
+        }
+        let mut data = String::new();
+        file.take(MAX_BYTES + 1)
+            .read_to_string(&mut data)
+            .map_err(|e| error(&e))?;
+        if data.len() as u64 > MAX_BYTES {
+            return Err(error(&"file exceeds 4 MiB"));
+        }
+        Ok(data)
+    }
+
+    pub fn load(&self, name: &str) -> Result<(Course, Replay, Metadata), String> {
+        validate_name(name)?;
+        let course = Course::from_json(&self.read(&format!("{name}.course.json"))?)
+            .map_err(|error| format!("Invalid M1 course for {name}: {error}"))?;
+        let recording: Recording = serde_json::from_str(&self.read(&format!("{name}.json"))?)
+            .map_err(|error| format!("Invalid M7 replay {name}: {error}"))?;
+        let replay = Replay::new(&course, recording.episode).map_err(|error| error.to_string())?;
+        match recording.action_version {
+            None | Some(1) => {}
+            Some(version @ (2 | 3)) => {
+                for frame in replay.frames() {
+                    if frame.yaw.is_none()
+                        || (version == 3 && frame.tick != 0 && frame.heading.is_none())
+                    {
+                        return Err(format!(
+                            "Replay tick {} lacks look data for action version {version}.",
+                            frame.tick
+                        ));
+                    }
+                }
+            }
+            Some(version) => return Err(format!("Unsupported replay action version {version}.")),
+        }
+
+        Ok((course, replay, recording.metadata))
+    }
+}
+
+#[cfg(test)]
+mod m8b_tests {
+    use super::*;
+    use crate::m8b_tests::{COURSE, TRACE};
+    use std::{fs, os::unix::fs::symlink, path::PathBuf, time::SystemTime};
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new() -> Self {
+            let stamp = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let dir = env::temp_dir().join(format!(
+                "parkour-replay-test-{}-{stamp}",
+                std::process::id()
+            ));
+            fs::create_dir(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn put(&self, filename: &str, data: &str) {
+            fs::write(self.0.join(filename), data).unwrap();
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn current_and_legacy_replays_load_with_exact_positions_and_optional_metadata() {
+        let temp = Temp::new();
+        temp.put("run.course.json", COURSE);
+        temp.put("run.json", TRACE);
+        let directory = ReplayDirectory::open(&temp.0).unwrap();
+        let (_, replay, metadata) = directory.load("run").unwrap();
+        assert_eq!(replay.last().position[0].to_bits(), 1.5_f64.to_bits() + 1);
+        assert_eq!(metadata.label(), "ticks-123.zip | model ticks 123");
+        assert_eq!(replay.current().grounded, None);
+        assert_eq!(replay.current().velocity, None);
+
+        let legacy = TRACE
+            .replace(r#","yaw":90"#, "")
+            .replace(r#","heading":2,"yaw":-22.5"#, "")
+            .replace(r#","heading":0,"yaw":-22.5"#, "")
+            .replace(r#", "action_version":3,"#, ",")
+            .replace(
+                r#""checkpoint":"checkpoints/ticks-123.zip", "model_ticks":123,"#,
+                "",
+            );
+        temp.put("run.json", &legacy);
+        let (_, mut replay, metadata) = directory.load("run").unwrap();
+        replay.seek(2);
+        assert_eq!(replay.current_orientation(), [90.0, -15.0]);
+        assert_eq!(metadata.label(), "Checkpoint unavailable");
+    }
+
+    #[test]
+    fn rejects_invalid_json_identity_order_initial_pose_missing_yaw_and_incomplete_episodes() {
+        let temp = Temp::new();
+        temp.put("run.course.json", COURSE);
+        let directory = ReplayDirectory::open(&temp.0).unwrap();
+        for (trace, error) in [
+            ("{".into(), "Invalid M7 replay"),
+            (TRACE.replace("native-test", "other"), "course ID"),
+            (TRACE.replace(r#""tick":1"#, r#""tick":2"#), "index 1"),
+            (TRACE.replace(r#""yaw":90"#, r#""yaw":0"#), "tick 0"),
+            (TRACE.replace(r#","yaw":90"#, ""), "lacks look data"),
+            (TRACE.replace("success", "running"), "index 2"),
+        ] {
+            temp.put("run.json", &trace);
+            assert!(matches!(directory.load("run"), Err(message) if message.contains(error)));
+        }
+        temp.put("run.json", &TRACE.replace("success", "truncated"));
+        assert!(directory.load("run").is_ok());
+    }
+
+    #[test]
+    fn pairs_are_bounded_and_reject_links_and_non_regular_files() {
+        let temp = Temp::new();
+        temp.put("good.course.json", COURSE);
+        temp.put("good.json", TRACE);
+        temp.put("orphan.json", TRACE);
+        for name in ["link", "hard", "fifo", "big"] {
+            temp.put(&format!("{name}.course.json"), COURSE);
+        }
+        symlink("/etc/passwd", temp.0.join("link.json")).unwrap();
+        fs::hard_link(temp.0.join("orphan.json"), temp.0.join("hard.json")).unwrap();
+        rustix::fs::mkfifoat(rustix::fs::CWD, temp.0.join("fifo.json"), Mode::RUSR).unwrap();
+        fs::File::create(temp.0.join("big.json"))
+            .unwrap()
+            .set_len(MAX_BYTES + 1)
+            .unwrap();
+        let directory = ReplayDirectory::open(&temp.0).unwrap();
+        assert_eq!(directory.list().unwrap(), ["good"]);
+        for name in ["../good", "link", "hard", "fifo", "big", "good.json"] {
+            assert!(directory.load(name).is_err(), "{name}");
+        }
+        for index in 0..MAX_DIRECTORY_ENTRIES {
+            temp.put(&format!("extra-{index}"), "ignored");
+        }
+        assert!(directory.list().unwrap_err().contains("256"));
+    }
+}

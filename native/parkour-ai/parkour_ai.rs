@@ -1,45 +1,118 @@
-use crate::commands::Authoring;
+use crate::{
+    commands::{Authoring, feedback},
+    ghost::Ghost,
+    replay_session::{OVERWORLD, ReplaySession},
+};
 use horizon_client::mod_api::{
-    Corner, Flow, Hooks, Host, HudEvent, PerformCommandEvent, RegisterCommandsEvent,
-    ServerTickEvent, WorldLifecycleEvent,
+    BlockChangedEvent, ClientTickPostEvent, Corner, Flow, Hooks, Host, HudEvent, LevelHost,
+    PerformCommandEvent, RegisterCommandsEvent, ServerTickEvent, WorldLifecycleEvent,
+    WorldPrimitivesEvent, WorldSubmitEvent,
 };
 use std::sync::Mutex;
 
 pub fn hooks() -> Box<dyn Hooks> {
-    Box::new(ParkourAi(Mutex::default()))
+    Box::<ParkourAi>::default()
 }
 
-struct ParkourAi(Mutex<Authoring>);
+#[derive(Default)]
+struct ParkourAi {
+    authoring: Mutex<Authoring>,
+    replay: Mutex<ReplaySession>,
+    ghost: Ghost,
+}
+
+fn in_overworld(host: &dyn Host) -> bool {
+    host.player()
+        .is_some_and(|player| player.dimension == OVERWORLD)
+}
 
 impl Hooks for ParkourAi {
     fn register_commands(&self, _: &mut dyn Host, event: &mut RegisterCommandsEvent<'_>) {
         Authoring::register(event);
+        ReplaySession::register(event);
     }
 
     fn perform_command(&self, host: &mut dyn Host, event: &mut PerformCommandEvent<'_>) -> Flow {
-        self.0.lock().unwrap().command(host, event)
+        let mut words = event.command.split_ascii_whitespace();
+        if words.next() == Some("parkour") && words.next() == Some("replay") {
+            let args = words.collect::<Vec<_>>();
+            let result = self
+                .replay
+                .lock()
+                .unwrap()
+                .command(host, event.player, &args);
+            host.feedback(feedback(result));
+            return Flow::Cancel;
+        }
+        self.authoring.lock().unwrap().command(host, event)
     }
 
     fn world_lifecycle(&self, _: &mut dyn Host, event: &mut WorldLifecycleEvent<'_>) {
-        self.0.lock().unwrap().lifecycle(event);
+        self.authoring.lock().unwrap().lifecycle(event);
+        self.replay.lock().unwrap().lifecycle(event);
     }
 
     fn server_tick(&self, host: &mut dyn Host, event: &mut ServerTickEvent<'_>) {
-        self.0.lock().unwrap().finish_export(host, event);
+        self.authoring.lock().unwrap().finish_export(host, event);
+        self.replay.lock().unwrap().server_tick(host, event);
+    }
+
+    fn block_changed(&self, _: &dyn LevelHost, event: &mut BlockChangedEvent) {
+        if event.dimension == horizon_world::level::Dimension::Overworld {
+            let pos = event.pos;
+            self.replay
+                .lock()
+                .unwrap()
+                .block_changed([pos.x, pos.y, pos.z]);
+        }
+    }
+
+    fn client_tick_post(&self, host: &mut dyn Host, _: &mut ClientTickPostEvent) {
+        self.replay.lock().unwrap().client_tick(in_overworld(host));
+    }
+
+    fn world_submit(&self, host: &dyn Host, event: &mut WorldSubmitEvent<'_>) {
+        if in_overworld(host) {
+            let pose = self.replay.lock().unwrap().pose();
+            if let Some((frame, angles)) = pose {
+                self.ghost.draw(host, event.draw, frame, angles);
+            }
+        }
+    }
+
+    fn world_primitives(&self, host: &dyn Host, event: &mut WorldPrimitivesEvent<'_>) {
+        if in_overworld(host)
+            && let Some((frame, _)) = self.replay.lock().unwrap().pose()
+        {
+            let [x, y, z] = frame.position;
+            event
+                .primitives
+                .text([x, y + 2.05, z], "REPLAY GHOST", 0xff5bffff, 0.8)
+                .background();
+        }
     }
 
     fn hud(&self, host: &mut dyn Host, event: &mut HudEvent<'_>) {
-        let Some(player) = host.player() else {
-            return;
-        };
+        let Some(player) = host.player() else { return };
         let label = format!(
             "Parkour AI loaded | XYZ {:.2} / {:.2} / {:.2}",
             player.x, player.y, player.z
         );
-        let width = host.text_width(&label) + 8.0;
-        let height = 15.0;
-        let (x, y) = event.corners.place(Corner::TopLeft, width, height);
-        host.fill(event.batch, [x, y, width, height], 0xb0000000);
-        host.text(event.batch, &label, [x + 4.0, y + 4.0], 0xffffff, true);
+        hud_line(host, event, &label, 0xffffff);
+        if player.dimension == OVERWORLD
+            && let Some(lines) = self.replay.lock().unwrap().hud()
+        {
+            for line in lines {
+                hud_line(host, event, &line, 0x8affff);
+            }
+        }
     }
+}
+
+fn hud_line(host: &mut dyn Host, event: &mut HudEvent<'_>, label: &str, color: u32) {
+    let width = host.text_width(label) + 8.0;
+    let height = 15.0;
+    let (x, y) = event.corners.place(Corner::TopLeft, width, height);
+    host.fill(event.batch, [x, y, width, height], 0xb0000000);
+    host.text(event.batch, label, [x + 4.0, y + 4.0], color, true);
 }

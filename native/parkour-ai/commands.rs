@@ -205,7 +205,7 @@ fn parse_cell(words: [&str; 3]) -> Result<Cell, String> {
     }
 }
 
-fn feedback(result: Result<String, String>) -> Text {
+pub fn feedback(result: Result<String, String>) -> Text {
     match result {
         Ok(message) => Text::literal(format!("Parkour AI | {message}")),
         Err(message) => Text::literal(format!("Parkour AI | {message}")).with_color(RED),
