@@ -402,3 +402,12 @@ independently. The bounded six-jump smoke verified live progress, a new
 ghost, game exit, reconnection and safe stop. The user accepted M8c2
 against `45ce3000c5515be576ff8e1a75f825f7591d14a7` on that evidence.
 [Controls and verification](M8C2_TRAINING_CONTROLS.md).
+
+## M8c3 — Train an exported course and loop the best training ghost
+
+Train fresh PPO policies on validated M1 exports through the existing
+detached worker. Record native episodes, publish task-ranked best
+attempts, and loop their verified poses in Horizon with a live HUD.
+The bounded graphical smoke verified course authoring, live metrics,
+replay-boundary changes, recovery and safe stop. M8c3 is ready for
+user review. [Workflow and verification](M8C3_CUSTOM_COURSE_TRAINING.md).

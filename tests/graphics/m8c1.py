@@ -156,7 +156,15 @@ def main():
     record("Client block census", actual)
 
     runs("refresh", "Experiment index ready", typed=True)
-    runs("list", "Experiments | Page", "six-jump-long", "six-jump-stopped", typed=True)
+    runs("list", "Experiments | Page 1/", typed=True)
+    first_page = call("command parkour runs list")["chat"]
+    pages = next(int(match[1]) for line in first_page
+                 if (match := re.search(r"Experiments \| Page 1/(\d+)", line)))
+    listed = list(first_page)
+    for page in range(2, pages + 1):
+        listed.extend(call(f"command parkour runs list {page}")["chat"])
+    assert all(any(archive in line for line in listed) for archive in ("six-jump-long", "six-jump-stopped"))
+    record("Archived experiments listed across all pages", listed)
     runs("snapshots " + name, "Page 1/3", "(early) | Step 0 | Fell | 17.2%")
     runs("snapshots " + name + " 3", "Page 3/3", "(best, latest, final) | Step 1689600 | Success | 100.0%")
     runs("show " + name, "Duration 5m 52.3s | Environment ticks 1690504 | Best progress 100.0%",

@@ -1,0 +1,5 @@
+horizon-test-publisher.log:Parkour best replay initial -> train-00000001 tick 0/34 (recorded at environment tick 272)
+horizon-test-publisher.log:Parkour best replay train-00000001 tick 34 -> train-00000003 tick 0/61 (recorded at environment tick 488)
+horizon-initial.log:Parkour best replay initial -> train-00000010 tick 0/159 (recorded at environment tick 1272)
+horizon-reopened.log:Parkour best replay initial -> train-00000145 tick 0/101 (recorded at environment tick 16264)
+horizon-reopened.log:Parkour best replay train-00000145 tick 101 -> train-00000154 tick 0/92 (recorded at environment tick 17192)

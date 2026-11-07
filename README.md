@@ -20,11 +20,12 @@ For the headless movement and environment tests, set `HORIZON_RESOURCES` to a pr
 The opt-in `replay-viewer` opens M1 courses and archived parkour episodes with Horizon's renderer. With prepared resources and a display, run `cargo run --release --locked --features viewer --bin replay-viewer -- --example m6a6`. [Setup, camera controls and four debugging examples](docs/M7B_REPLAY_DEBUGGING.md).
 
 The Parkour AI native mod adds a coordinates HUD, course export and
-archived ghost playback and saved training history to Horizon Creative.
+archived ghost playback, training history, and live best-run replay to Horizon Creative.
 [Build, mark and export a course](docs/M8A_COURSE_AUTHORING.md),
 [watch archived attempts in the game](docs/M8B_NATIVE_REPLAY.md),
-[browse experiments and play saved snapshots](docs/M8C1_TRAINING_HISTORY.md), and
-[launch, monitor and stop PPO training](docs/M8C2_TRAINING_CONTROLS.md).
+[browse experiments and play saved snapshots](docs/M8C1_TRAINING_HISTORY.md),
+[manage PPO training](docs/M8C2_TRAINING_CONTROLS.md), and
+[train on a Creative export with a live best-run ghost](docs/M8C3_CUSTOM_COURSE_TRAINING.md).
 
 The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
 

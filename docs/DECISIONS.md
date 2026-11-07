@@ -278,3 +278,15 @@ experiment directory. Publish the latest run identity before spawning
 and refresh the bounded managed catalog on request. Keep the offline
 index and original Horizon checkout read-only.
 [Controls and verification](M8C2_TRAINING_CONTROLS.md).
+
+## M8c3 rank actual training episodes and publish them independently of checkpoints
+
+Reuse the rollout's native episode capture before reset. Promote runs
+by native success and task progress. Keep the highest training reward
+and fixed-seed evaluation results separate. For an arbitrary export,
+a grounded goal-distance record gives bounded progress credit without
+assuming ordered platforms. Preserve the complete M1 export and bind
+the live manifest to its geometry, course bytes and immutable trace.
+The native client reads durable metrics and stages newer recordings
+in the background, then validates and swaps poses at a replay boundary.
+[Course, reward and playback contract](M8C3_CUSTOM_COURSE_TRAINING.md).

@@ -1,0 +1,434 @@
+[
+  {
+    "action": "initial",
+    "response": {
+      "pid": 429976,
+      "world": "Parkour-M8c2-1794075259834491650"
+    }
+  },
+  {
+    "action": "/tp @s 10.5 99 10.5",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 10.500000, 99.000000, 10.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/time set noon",
+    "response": {
+      "chat": [
+        "Set minecraft:overworld to time marker minecraft:noon"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -7 54 -7 10 96 29 minecraft:air",
+    "response": {
+      "chat": [
+        "Successfully filled 7087 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill 6 63 -2 8 63 26 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 87 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/fill -5 58 0 -3 58 7 minecraft:polished_andesite",
+    "response": {
+      "chat": [
+        "Successfully filled 24 block(s)"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 0 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 0"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 1 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 1"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 4 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 4"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 63 8 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 63, 8"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 0 64 11 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 64, 11"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 64 14 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 64, 14"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 64 18 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 64, 18"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/setblock 3 64 23 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 3, 64, 23"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/tp @s 6.5 64 8.5 74.744881 24.682490",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to 6.500000, 64.000000, 8.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour train presets",
+    "response": [
+      "Parkour AI | six-jump-smoke | 60 seconds / 262144 environment ticks",
+      "Parkour AI | six-jump | 600 seconds / 1048576 environment ticks",
+      "Parkour AI | ceiling-two-jump | 600 seconds / 1048576 environment ticks",
+      "Parkour AI | Training presets (first of wall time or tick limit):"
+    ]
+  },
+  {
+    "action": "/parkour train start ../six-jump",
+    "response": [
+      "Parkour AI | Unknown preset or invalid export. Use a 1\u201364 character name matching [a-z0-9][a-z0-9_-]*."
+    ]
+  },
+  {
+    "action": "/parkour train start ceiling-two-jump",
+    "response": [
+      "Parkour AI | Course ceiling-two-jump: Replay geometry mismatch at [-2, 66, -2]: expected minecraft:stone, found minecraft:air."
+    ]
+  },
+  {
+    "action": "/setblock 0 64 4 minecraft:stone",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 64, 4"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour train start six-jump-smoke",
+    "response": [
+      "Parkour AI | Course six-jump: Replay geometry mismatch at [0, 64, 4]: expected minecraft:air, found minecraft:stone."
+    ]
+  },
+  {
+    "action": "/setblock 0 64 4 minecraft:air",
+    "response": {
+      "chat": [
+        "Changed the block at 0, 64, 4"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/gamemode survival @s",
+    "response": {
+      "chat": [
+        "Set own game mode to Survival Mode"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour train start six-jump-smoke",
+    "response": [
+      "Parkour AI | Training requires the local Creative owner with commands enabled."
+    ]
+  },
+  {
+    "action": "/gamemode creative @s",
+    "response": {
+      "chat": [
+        "Set own game mode to Creative Mode"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour train start six-jump-smoke",
+    "response": [
+      "Parkour AI | Training started: horizon-20261107t181426-192067z-lzl2i7ca. Use /parkour train status.",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "/parkour train start six-jump-smoke",
+    "response": [
+      "Parkour AI | Training helper failed (exit status: 1) Training: A Horizon training worker is already active. Check /parkour train status.",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "/parkour train status",
+    "response": [
+      "Parkour AI | Latest replay eval-000000016384-greedy-00",
+      "Parkour AI | Checkpoint ticks-000000016384.zip",
+      "Parkour AI | Full-course completion at step 16384 | Sampled 0/3 (0.0%) | Greedy 0/1 (0.0%)",
+      "Parkour AI | Mean training reward -0.045 at tick 16384 (0.4s old)",
+      "Parkour AI | Worker active | Heartbeat 0.4s old",
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | six-jump | running | Duration 0m 08.2s | Environment ticks 16384 | Best progress 24.9%",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "live-training.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960,
+      "path": "live-training.png"
+    }
+  },
+  {
+    "action": "/parkour runs refresh",
+    "response": [
+      "Parkour AI | Experiment index ready (8 runs). Use /parkour runs list.",
+      "Parkour AI | Refreshing the experiment index\u2026"
+    ]
+  },
+  {
+    "action": "/parkour runs snapshots horizon-20261107t181426-192067z-lzl2i7ca",
+    "response": [
+      "Parkour AI | eval-000000016384-greedy-00 (best, latest) | Step 16384 | Fell | 24.9%",
+      "Parkour AI | eval-000000000000-sampled-02 (early) | Step 0 | Fell | 7.3%",
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca snapshots | Page 1/1"
+    ]
+  },
+  {
+    "action": "/tp @s -4.5 59 2.5 -111.80140948635182 -38.476836248802186",
+    "response": {
+      "chat": [
+        "Teleported Player89472 to -4.500000, 59.000000, 2.500000"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "action": "/parkour runs play horizon-20261107t181426-192067z-lzl2i7ca eval-000000016384-greedy-00",
+    "response": [
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | Step 16384 | eval-000000016384-greedy-00 | Playing tick 0/44 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0",
+      "Parkour AI | Loading horizon-20261107t181426-192067z-lzl2i7ca step 16384\u2026"
+    ]
+  },
+  {
+    "action": "/parkour replay reset",
+    "response": [
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | Step 16384 | eval-000000016384-greedy-00 | Paused tick 0/44 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0"
+    ]
+  },
+  {
+    "action": "/parkour replay step",
+    "response": [
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | Step 16384 | eval-000000016384-greedy-00 | Paused tick 1/44 | XYZ [0.5, 64.0, 0.5195999999433756] yaw 0 pitch 0"
+    ]
+  },
+  {
+    "action": "training-replay.png",
+    "response": {
+      "height": 640,
+      "ok": true,
+      "width": 960,
+      "path": "training-replay.png"
+    }
+  },
+  {
+    "action": "Real player moved with training and ghost active",
+    "response": {
+      "before": [
+        -4.5,
+        59.0,
+        2.5
+      ],
+      "after": [
+        -4.899472470988914,
+        59.0,
+        2.6597523229047844
+      ]
+    }
+  },
+  {
+    "action": "quit",
+    "response": {
+      "ok": true
+    }
+  },
+  {
+    "action": "No Horizon process, same worker still advancing",
+    "response": {
+      "before_ticks": 26624,
+      "without_horizon_ticks": 28672,
+      "worker_active": true
+    }
+  },
+  {
+    "action": "reopened",
+    "response": {
+      "pid": 430748,
+      "world": "Parkour-M8c2-1794075259834491650"
+    }
+  },
+  {
+    "action": "/parkour train status",
+    "response": [
+      "Parkour AI | Latest replay eval-000000032768-greedy-00",
+      "Parkour AI | Checkpoint ticks-000000032768.zip",
+      "Parkour AI | Full-course completion at step 32768 | Sampled 0/3 (0.0%) | Greedy 0/1 (0.0%)",
+      "Parkour AI | Mean training reward 0.001 at tick 34816 (0.2s old)",
+      "Parkour AI | Worker active | Heartbeat 0.2s old",
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | six-jump | running | Duration 0m 13.9s | Environment ticks 34816 | Best progress 29.1%",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "/parkour train logs",
+    "response": [
+      "Parkour AI | Evaluated 32768 optimized ticks. Best landing 1/6. Sampled success 0.0%.",
+      "Parkour AI | Evaluated 16384 optimized ticks. Best landing 1/6. Sampled success 0.0%.",
+      "Parkour AI | Evaluated 0 optimized ticks. Best landing 0/6. Sampled success 0.0%.",
+      "Parkour AI | Initialized PPO from random with seed 20261107.",
+      "Parkour AI | Training log: /home/ben/experiments/horizon-parkour-rl/artifacts/horizon-training/run-20261107T181426.192067Z-lzl2i7ca/train.log",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "/parkour train stop",
+    "response": [
+      "Parkour AI | Stop requested for horizon-20261107t181426-192067z-lzl2i7ca. Check status for finalization.",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "/parkour train status",
+    "response": [
+      "Parkour AI | Latest replay eval-000000036864-greedy-00",
+      "Parkour AI | Checkpoint ticks-000000036864.zip",
+      "Parkour AI | Full-course completion at step 36864 | Sampled 0/3 (0.0%) | Greedy 0/1 (0.0%)",
+      "Parkour AI | Mean training reward -0.047 at tick 38464 (0.5s old)",
+      "Parkour AI | Worker inactive | Heartbeat 0.4s old",
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | six-jump | stopped | Duration 0m 15.1s | Environment ticks 38464 | Best progress 30.0%",
+      "Parkour AI | Checking training request\u2026"
+    ]
+  },
+  {
+    "action": "/parkour runs refresh",
+    "response": [
+      "Parkour AI | Experiment index ready (8 runs). Use /parkour runs list.",
+      "Parkour AI | Refreshing the experiment index\u2026"
+    ]
+  },
+  {
+    "action": "/parkour runs report horizon-20261107t181426-192067z-lzl2i7ca",
+    "response": [
+      "Parkour AI | Open the HTML report in a browser: /home/ben/experiments/horizon-parkour-rl/artifacts/horizon-training/run-20261107T181426.192067Z-lzl2i7ca/report.html"
+    ]
+  },
+  {
+    "action": "/parkour runs play horizon-20261107t181426-192067z-lzl2i7ca final",
+    "response": [
+      "Parkour AI | horizon-20261107t181426-192067z-lzl2i7ca | Step 36864 | eval-000000036864-greedy-00 | Playing tick 0/32 | XYZ [0.5, 64.0, 0.5] yaw 0 pitch 0",
+      "Parkour AI | Loading horizon-20261107t181426-192067z-lzl2i7ca step 36864\u2026"
+    ]
+  },
+  {
+    "action": "Saved bounded run",
+    "response": {
+      "id": "horizon-20261107t181426-192067z-lzl2i7ca",
+      "directory": "run-20261107T181426.192067Z-lzl2i7ca",
+      "state": {
+        "status": "stopped",
+        "ticks": 38464,
+        "trained_ticks": 36864,
+        "seconds": 15.120078952999393,
+        "training_episodes": 1053,
+        "training_successes": 0,
+        "eval_successes": 0,
+        "best_training_reward": 0.9799930209804322,
+        "best_training_progress": 0.2999883683007203,
+        "highest_reached": 1,
+        "highest_landed": 1,
+        "max_progress": 0.2999883683007203,
+        "best_replay": "train-00000941",
+        "latest_checkpoint": {
+          "checkpoint": "checkpoints/ticks-000000036864.zip",
+          "sha256": "1e0539f9f6da126ca1c21407930d8a62f78ad53826810bde6c994e6efa36ddf5",
+          "trained_ticks": 36864,
+          "model_ticks": 36864,
+          "env_ticks": 38464,
+          "seconds": 15.057045198998821
+        },
+        "best_checkpoint": "checkpoints/ticks-000000032768.zip",
+        "latest_evaluation": {
+          "trained_ticks": 36864,
+          "sampled_success_rate": 0.0,
+          "greedy_success_rate": 0.0,
+          "best_attempt_landed": 0
+        },
+        "reason": "stop requested",
+        "discarded_rollout_ticks": 1600
+      }
+    }
+  },
+  {
+    "action": "quit",
+    "response": {
+      "ok": true
+    }
+  }
+]
