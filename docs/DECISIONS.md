@@ -142,3 +142,17 @@ the training objective. A takeoff payment could reward departures that miss the
 goal and, without a one-time guard, could favor repeated hops. Frozen sampled
 rollouts already produced native landings with the sparse reward, so M6a6 used
 that reward for its entire budget. [Protocol and results](M6A6_LANDING.md).
+
+## M6b2 fixed course slots and continuation budget
+
+Use one synchronous slot per predeclared v1-witnessed course. The
+geometry and witness filter fixes the roster before policy inference.
+Keeping the original 128 rollout steps per slot and 256-example
+minibatches gives 1,024 transitions per rollout with eight slots.
+The 131,072-tick budget then permits 128 complete rollouts and equal
+allocation of 16,384 ticks per course. This changes the number of
+PPO updates relative to M6a6's 16-slot configuration. Restore the
+M6a6 Adam state and the cumulative counters, and derive the seed
+using the prior continuation rule. Evaluate the fixed final
+checkpoint with the M6b1 seeds and repeat the original M6a6
+retention protocol. [Protocol and results](M6B2_MULTI_COURSE_PPO.md).
