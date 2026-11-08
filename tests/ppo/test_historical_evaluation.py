@@ -47,7 +47,7 @@ class HistoricalEvaluationTest(TestCase):
             loader.assert_not_called()
         self.assertFalse(self.args.output.exists())
 
-    def rejects_wave2_source(self):
+    def rejects_incompatible_source(self):
         """Check the catalog binding independently of its executable-input map."""
         record = self.m['read_json'](self.run / 'metrics/000131072.json')
         binding = self.catalog['checkpoints'][record['checkpoint_sha256']]
@@ -60,7 +60,9 @@ class HistoricalEvaluationTest(TestCase):
             return False
         self.assertEqual({path for path in approved.keys() | local.keys() if approved.get(path) != local.get(path)}, {
             'python/horizon_parkour/__init__.py', 'python/horizon_parkour/m9b.py',
-            'python/horizon_parkour/six_jump.py', 'src/environment.rs', 'src/python.rs', 'src/replay.rs',
+            'python/horizon_parkour/route_course.py', 'python/horizon_parkour/six_jump.py',
+            'src/authoring.rs', 'src/bin/parkour-export.rs', 'src/course.rs', 'src/environment.rs',
+            'src/generator.rs', 'src/python.rs', 'src/replay.rs',
         })
         with patch.object(self.m['TimedPPO'], 'load') as loader:
             with self.assertRaisesRegex(ValueError, '^evaluation protocol mismatch:'):
@@ -70,7 +72,7 @@ class HistoricalEvaluationTest(TestCase):
         return True
 
     def test_original_trusted_protocol_loads_and_reproduces_metrics(self):
-        if self.rejects_wave2_source():
+        if self.rejects_incompatible_source():
             return
         from horizon_parkour import Resources
         self.m['evaluate_run'](self.args, self.config, self.courses, self.resource_dir, Resources(self.resource_dir))
@@ -153,7 +155,7 @@ class HistoricalEvaluationTest(TestCase):
         self.write(self.args.transfer_config, transfer)
         self.reject()  # An unlabeled transfer is forbidden.
         self.args.protocol_name = 'one-tick-transfer'
-        if self.rejects_wave2_source():
+        if self.rejects_incompatible_source():
             return
         from horizon_parkour import Resources
         self.m['evaluate_run'](self.args, self.config, self.courses, self.resource_dir, Resources(self.resource_dir))

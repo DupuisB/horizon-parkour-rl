@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, error::Error, fmt, fs, io, path::Path};
 
 pub const FORMAT_VERSION: u32 = 1;
+pub const ROUTE_VERSION: u32 = 1;
+pub const MAX_ROUTE_TARGETS: usize = 64;
 
 const HORIZONTAL_LIMIT: i32 = 30_000_000;
 const MIN_BLOCK_Y: i32 = -64;
@@ -78,6 +80,14 @@ pub struct Goal {
     pub max: BlockPos,
 }
 
+/// Explicit intermediate landing targets, in the order authored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    pub version: u32,
+    pub targets: Vec<BlockPos>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Course {
@@ -86,6 +96,8 @@ pub struct Course {
     pub blocks: Vec<Block>,
     pub spawn: Spawn,
     pub goal: Goal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<Route>,
 }
 
 impl Course {
@@ -149,7 +161,57 @@ impl Course {
         if occupied.contains(&feet_cell) {
             return Err(CourseError::SpawnInsideBlock(feet_cell));
         }
-        self.goal.validate(&self.blocks)
+        self.goal.validate(&self.blocks)?;
+        if let Some(route) = &self.route {
+            let spawn_support = BlockPos {
+                y: feet_cell.y - 1,
+                ..feet_cell
+            };
+            route.validate(&occupied, spawn_support, self.goal)?;
+        }
+        Ok(())
+    }
+}
+
+impl Route {
+    fn validate(
+        &self,
+        occupied: &HashSet<BlockPos>,
+        spawn_support: BlockPos,
+        goal: Goal,
+    ) -> Result<(), CourseError> {
+        let invalid = |message| CourseError::InvalidRoute(message);
+        if self.version != ROUTE_VERSION {
+            return Err(invalid(format!("unsupported version {}", self.version)));
+        }
+        if !(1..=MAX_ROUTE_TARGETS).contains(&self.targets.len()) {
+            return Err(invalid(format!("expected 1–{MAX_ROUTE_TARGETS} targets")));
+        }
+        let mut seen = HashSet::new();
+        for &target in &self.targets {
+            if !occupied.contains(&target) {
+                return Err(invalid(format!("target {target:?} has no exported block")));
+            }
+            if !seen.insert(target) {
+                return Err(invalid(format!("duplicate target {target:?}")));
+            }
+            if target == spawn_support || goal.contains(target) {
+                return Err(invalid(format!(
+                    "target {target:?} overlaps spawn support or goal"
+                )));
+            }
+            if (1..=2).any(|offset| {
+                occupied.contains(&BlockPos {
+                    y: target.y + offset,
+                    ..target
+                })
+            }) {
+                return Err(invalid(format!(
+                    "target {target:?} lacks standing clearance"
+                )));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -177,6 +239,12 @@ impl Spawn {
 }
 
 impl Goal {
+    fn contains(self, pos: BlockPos) -> bool {
+        pos.y == self.min.y
+            && (self.min.x..=self.max.x).contains(&pos.x)
+            && (self.min.z..=self.max.z).contains(&pos.z)
+    }
+
     fn validate(self, blocks: &[Block]) -> Result<(), CourseError> {
         let Self { min, max } = self;
         if !min.in_bounds() || !max.in_bounds() || min.y != max.y || min.x > max.x || min.z > max.z
@@ -235,6 +303,7 @@ pub enum CourseError {
     InvalidGoalBounds,
     MissingGoalSupport,
     ObstructedGoal(BlockPos),
+    InvalidRoute(String),
 }
 
 impl fmt::Display for CourseError {
@@ -266,6 +335,7 @@ impl fmt::Display for CourseError {
                 write!(f, "goal rectangle must be fully supported by placed blocks")
             }
             Self::ObstructedGoal(pos) => write!(f, "block at {pos:?} obstructs the goal surface"),
+            Self::InvalidRoute(message) => write!(f, "Invalid route: {message}"),
         }
     }
 }

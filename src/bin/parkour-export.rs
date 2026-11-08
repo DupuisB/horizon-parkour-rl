@@ -3,7 +3,8 @@
 use horizon_parkour_rl::{
     authoring::{Cell, Snapshot, validate_name},
     course::{
-        Block, BlockId, BlockPos, Course, CourseError, CourseId, FORMAT_VERSION, Goal, Spawn,
+        Block, BlockId, BlockPos, Course, CourseError, CourseId, FORMAT_VERSION, Goal,
+        ROUTE_VERSION, Route, Spawn,
     },
 };
 use std::{env, error::Error, fs, io, path::PathBuf, process::ExitCode};
@@ -44,6 +45,10 @@ fn run() -> Result<(), Box<dyn Error>> {
             min: target,
             max: target,
         },
+        route: (!snapshot.route.is_empty()).then(|| Route {
+            version: ROUTE_VERSION,
+            targets: snapshot.route.into_iter().map(block_pos).collect(),
+        }),
     };
     let directory = PathBuf::from(directory);
     fs::create_dir_all(&directory)?;

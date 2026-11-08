@@ -16,17 +16,22 @@ from overnight_report import write_json
 from replay_retention import ManagedRecordings, POLICY
 
 
-def publish(root, name, world, fixture, count, *, managed=False):
+def publish(root, name, world, fixture, count, *, managed=False, ordered=False):
     run = root / name
     (run / "replays").mkdir(parents=True)
     definition = (ROOT / "fixtures/courses" / fixture).read_bytes()
     course = json.loads(definition)
+    if ordered:
+        course["route"] = {"version": 1, "targets": [block["position"] for block in course["blocks"][2:-1]]}
+        definition = json.dumps(course).encode("utf-8")
     digest = sha256(definition).hexdigest()
     (run / "course.json").write_bytes(definition)
     (run / "worker.lock").touch()
     write_json(run / "state.json", {"status": "completed", "ticks": count * 8, "seconds": 1})
     config = {"course_id": course["id"], "record_attempts": True, "course_sha256": digest,
               "geometry_sha256": geometry_hash(course)}
+    if ordered:
+        config.update(reward_version="m1_ordered_route_v1", action_version=3, observation_version=2)
     if managed:
         config["replay_retention"] = POLICY
         publisher = ManagedRecordings(run, course, digest, POLICY, record_attempts=True)
@@ -44,6 +49,11 @@ def publish(root, name, world, fixture, count, *, managed=False):
         {"tick": 1, "status": "fell", "position": spawn["position"], "yaw": spawn["yaw"],
          "action": [0, 0, 0, 0], "heading": 3, "crouch": False},
     ]}
+    if ordered:
+        trace["action_version"] = 3
+        for frame in trace["frames"]:
+            del frame["crouch"]
+        trace["frames"][1]["heading"] = 0
     for n in range(1, count + 1):
         row = {"id": f"train-{n:08}", "stream": "training", "ticks": 1, "status": "fell",
                "route_progress": 0.25, "reward": -0.175, "env_ticks": n * 8}
@@ -82,6 +92,9 @@ def main(reader):
         (run / "replays/train-00001998.json").write_bytes(b"corrupt managed intermediate")
         write_json(control / "latest.json", other.name)
         subprocess.run([str(reader), "damaged"], env=env, check=True, timeout=30)
+
+        publish(root, "run-ordered", "a" * 64, "six-jump.json", 2, managed=True, ordered=True)
+        subprocess.run([str(reader), "ordered"], env=env, check=True, timeout=30)
 
 
 if __name__ == "__main__":

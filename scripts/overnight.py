@@ -28,6 +28,7 @@ from replay_retention import POLICY
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/six-jump"
 COURSES = ("six-jump", "ceiling-two-jump")
+ROUTE_PROFILE = "six-jump-route"
 DEFAULT_RESOURCES = ROOT / ".local/m7a-graphics"
 VIEWER = ROOT / ("target/release/replay-viewer.exe" if os.name == "nt" else "target/release/replay-viewer")
 MAX_COURSE_BYTES = 4 * 1024 * 1024
@@ -65,6 +66,8 @@ def custom_config(args, definition, resources, expected_id):
     from horizon_parkour.custom_course import (
         ACTION_VERSION, AWAY_REWARD_VERSION, REWARD_VERSION, ControlRewards, GoalRewards, schemas,
     )
+    from horizon_parkour import route_course
+    from horizon_parkour.six_jump import Rewards
 
     course = json.loads(definition)
     if not isinstance(course, dict):
@@ -72,19 +75,31 @@ def custom_config(args, definition, resources, expected_id):
     if expected_id is not None and course.get("id") != expected_id:
         raise ValueError(f"export ID must match the selected course name {expected_id!r}")
     requested = args.custom_profile == "m9a"
+    ordered = args.custom_profile == ROUTE_PROFILE
     away = args.away_reward
     if away is None:
         away = -0.01 if args.custom_profile == "legacy" else 0.0
     if away != 0 and args.custom_profile != "legacy":
         raise ValueError("a nonzero --away-reward requires --custom-profile legacy")
-    reward_type = ControlRewards if requested else GoalRewards
-    rewards = reward_type(away=away, **{key: getattr(args, f"{key}_reward")
-                                      for key in ("finish", "progress", "fell", "timeout", "tick")})
-    versions = {"reward_version": REWARD_VERSION if requested else AWAY_REWARD_VERSION,
-                "action_version": ACTION_VERSION if requested else 4}
-    _, versions["observation_version"] = schemas(versions)
-    if args.landing_reward != 1.0:
-        raise ValueError("custom courses have no intermediate landing reward")
+    coefficients = {key: getattr(args, f"{key}_reward") for key in ("finish", "progress", "fell", "timeout")}
+    if ordered:
+        if not course.get("route"):
+            raise ValueError("six-jump-route requires explicit intermediate targets in course.route")
+        if args.tick_reward not in (None, 0.0):
+            raise ValueError("six-jump-route has no per-tick reward")
+        rewards = Rewards(landing=args.landing_reward, **coefficients)
+        versions = {"reward_version": route_course.REWARD_VERSION,
+                    "action_version": route_course.ACTION_VERSION,
+                    "observation_version": route_course.OBSERVATION_VERSION}
+    else:
+        if args.landing_reward != 1.0:
+            raise ValueError("goal-distance courses have no intermediate landing reward")
+        reward_type = ControlRewards if requested else GoalRewards
+        tick = -0.0001 if args.tick_reward is None else args.tick_reward
+        rewards = reward_type(away=away, tick=tick, **coefficients)
+        versions = {"reward_version": REWARD_VERSION if requested else AWAY_REWARD_VERSION,
+                    "action_version": ACTION_VERSION if requested else 4}
+        _, versions["observation_version"] = schemas(versions)
     if args.episode_ticks > 1200:
         raise ValueError("custom episode ticks must be within 1..1200")
     blocks = course.get("blocks")
@@ -171,6 +186,8 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         config["seed"] = (config["seed"] + 1) % (2**32)
         course = parent / "course.json"
     else:
+        if args.custom_profile == ROUTE_PROFILE and args.course_file is None:
+            raise ValueError("six-jump-route requires --course-file")
         config = config_for(args)
         course = args.course_file or ROOT / "fixtures/courses" / f"{config['course_id']}.json"
         source = None
@@ -368,7 +385,7 @@ def parser_for_commands():
     course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
     start.add_argument("--episode-ticks", type=positive, default=600, help="custom course timeout")
     start.add_argument("--record-attempts", action="store_true", help="publish the bounded live attempt feed")
-    start.add_argument("--custom-profile", choices=("m9a", "legacy", "reward-only"), default="m9a",
+    start.add_argument("--custom-profile", choices=("m9a", "legacy", "reward-only", ROUTE_PROFILE), default="m9a",
                        help="custom course controls and rewards (default m9a)")
     start.add_argument("--envs", type=positive, default=8)
     start.add_argument("--rollout", type=positive, default=256)
@@ -377,7 +394,7 @@ def parser_for_commands():
     start.add_argument("--eval-seconds", type=positive, default=300)
     start.add_argument("--eval-samples", type=positive, default=15)
     for name, default in (("landing", 1.0), ("finish", 10.0), ("progress", 0.1),
-                          ("fell", -0.2), ("timeout", -0.2), ("tick", -0.0001), ("away", None)):
+                          ("fell", -0.2), ("timeout", -0.2), ("tick", None), ("away", None)):
         start.add_argument(f"--{name}-reward", type=float, default=default)
     for name, help_text in (
         ("status", "show training progress"), ("stop", "request a safe stop"),

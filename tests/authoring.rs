@@ -282,3 +282,54 @@ fn backend_reports_structural_validation_failures_without_publishing() {
     );
     assert!(!temp.path().join("invalid.json").exists());
 }
+
+#[test]
+fn backend_keeps_explicit_target_order_and_rejects_invalid_targets() {
+    let mut blocks = geometry();
+    let first = [0, 101, 17];
+    let second = [-1, 100, 16];
+    for target in [first, second] {
+        blocks.insert(target, "minecraft:stone");
+    }
+    let mut snapshot = capture(&blocks, spawn()).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    snapshot.route = vec![first, second];
+    let output = export(temp.path(), "ordered", &snapshot);
+    assert!(output.status.success(), "{output:?}");
+    let path = temp.path().join("ordered.json");
+    let course = Course::load(&path).unwrap();
+    let route = course.route.unwrap();
+    assert_eq!(route.version, 1);
+    assert_eq!(
+        route.targets,
+        [first, second].map(|[x, y, z]| BlockPos { x, y, z })
+    );
+    for invalid in [
+        vec![GOAL],
+        vec![START],
+        vec![[9, 100, 16]],
+        vec![first, first],
+    ] {
+        snapshot.route = invalid;
+        let output = export(temp.path(), "invalid-route", &snapshot);
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("Invalid route")
+        );
+        assert!(!temp.path().join("invalid-route.json").exists());
+    }
+    snapshot
+        .blocks
+        .push(([first[0], first[1] + 2, first[2]], "minecraft:stone".into()));
+    snapshot.route = vec![first];
+    let output = export(temp.path(), "obstructed-route", &snapshot);
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("standing clearance")
+    );
+    assert!(!temp.path().join("obstructed-route.json").exists());
+}
