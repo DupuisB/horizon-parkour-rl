@@ -17,10 +17,7 @@ use horizon_client::mod_api::{
     ScreenRenderPostEvent, ServerTickEvent, ServerTickPhase, WorldLifecycleEvent, WorldPhase,
     WorldPrimitivesEvent, WorldSubmitEvent,
 };
-use std::{
-    path::Path,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 pub fn hooks() -> Box<dyn Hooks> {
     Box::<ParkourAi>::default()
@@ -389,15 +386,14 @@ impl Hooks for ParkourAi {
         let identity = if event.context.authority == NativeAuthority::IntegratedServer
             && matches!(event.phase, WorldPhase::WorldOpenReady)
         {
-            host.parkour_save_root().and_then(|save| {
-                match world_identity::identify(Path::new(&save)) {
+            host.world_dir()
+                .and_then(|save| match world_identity::identify(&save) {
                     Ok(id) => Some(id),
                     Err(error) => {
-                        log::warn!("Parkour save identity at {save}: {error}");
+                        log::warn!("Parkour save identity at {}: {error}", save.display());
                         None
                     }
-                }
-            })
+                })
         } else {
             None
         };

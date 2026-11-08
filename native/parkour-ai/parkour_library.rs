@@ -420,8 +420,8 @@ pub fn check_staging(host: &dyn Host, draft: &Draft, height: (i32, i32)) -> Resu
         return Ok(());
     }
     let settings = host
-        .parkour_save_root()
-        .and_then(|root| horizon_client::save::world_gen_settings(Path::new(&root)));
+        .world_dir()
+        .and_then(|root| horizon_client::save::world_gen_settings(&root));
     let staging = settings
         .as_ref()
         .and_then(|tag| tag.get("dimensions"))
@@ -606,6 +606,55 @@ mod m8_placement_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn staging_guard_reads_world_settings_before_the_chunk_folder_exists() {
+        use horizon_client::save::{
+            WorldGen, WorldPreset, dimension_dir, write_world_gen_settings_with,
+        };
+        use horizon_world::nbt::Tag;
+        use std::{collections::hash_map::RandomState, hash::BuildHasher};
+
+        struct SaveRoot(PathBuf);
+        impl Host for SaveRoot {
+            fn world_dir(&self) -> Option<PathBuf> {
+                Some(self.0.clone())
+            }
+        }
+
+        let root =
+            std::env::temp_dir().join(format!("parkour-{:x}", RandomState::new().hash_one(())));
+        fs::create_dir(&root).unwrap();
+        write_world_gen_settings_with(
+            &root,
+            42,
+            WorldGen {
+                preset: WorldPreset::Flat,
+                ..WorldGen::default()
+            },
+            Some(Tag::compound([(
+                "parkour_staging",
+                Tag::String("minecraft:sandstone".into()),
+            )])),
+            None,
+        )
+        .unwrap();
+        assert!(!dimension_dir(&root, "minecraft:overworld").exists());
+        let host = SaveRoot(root.clone());
+        let near = Draft {
+            pos1: Some([-40, 63, -40]),
+            pos2: Some([-38, 63, -38]),
+            ..Draft::default()
+        };
+        assert!(
+            check_staging(&host, &near, HEIGHT)
+                .unwrap_err()
+                .contains("staging pad")
+        );
+        let course = Course::from_json(include_str!("six-jump.json")).unwrap();
+        check_staging(&host, &draft(&course, HEIGHT).unwrap(), HEIGHT).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

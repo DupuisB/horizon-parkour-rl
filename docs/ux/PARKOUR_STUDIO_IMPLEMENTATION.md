@@ -159,6 +159,23 @@ inventory's strict file-set comparison found 86 additions with timestamps
 before Studio work. They belong to one managed run and one test export in
 main's ignored artifacts.
 
+## First-launch save identity fix
+
+The first manual test of My Courses found that the integrated server's
+chunk storage path did not exist at world-open-ready. Horizon opens
+fresh saves before it creates their Overworld chunk directories. Studio
+now uses the pinned client's world directory beside level.dat for new
+save markers and for the staging-pad settings lookup. An existing single
+dimension marker keeps its original hash and associated courses and
+runs. Multiple legacy markers with no root marker fail closed so Studio
+does not select an arbitrary association.
+
+The staged native suite passed 43 tests after the fix. The three added
+regressions cover opening before chunk storage exists, preserving a legacy
+identity and rejecting ambiguous markers, and reading staging settings
+before the chunk directory exists. The graphical retest is pending.
+Restart the client and reopen the same save to exercise My Courses.
+
 ## Remaining scope
 
 - The library accepts external files from the import folder. Placement uses
