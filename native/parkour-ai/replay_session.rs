@@ -19,6 +19,10 @@ use horizon_client::{
 
 pub const OVERWORLD: &str = "minecraft:overworld";
 
+fn replay_game_mode(game_mode: i32) -> bool {
+    matches!(game_mode, 1 | 3)
+}
+
 const USAGES: [&str; 8] = [
     "list",
     "load <name:word>",
@@ -153,9 +157,12 @@ impl ReplaySession {
         host: &dyn Host,
         player: &NativeServerPlayer,
     ) -> Result<LevelRef, String> {
-        if player.permission < 2 || player.game_mode != 1 || player.address != "127.0.0.1" {
+        if player.permission < 2
+            || !replay_game_mode(player.game_mode)
+            || player.address != "127.0.0.1"
+        {
             return Err(
-                "Parkour replay and runs require a local Creative player with commands enabled."
+                "Parkour replay and runs require a local Creative or Spectator player with commands enabled."
                     .into(),
             );
         }
@@ -170,7 +177,7 @@ impl ReplaySession {
             .as_ref()
             .is_some_and(|active| active.owner != player)
         {
-            return Err("The replay is controlled by the Creative player who loaded it.".into());
+            return Err("The replay is controlled by the player who loaded it.".into());
         }
         Ok(())
     }
@@ -185,9 +192,7 @@ impl ReplaySession {
         let level = self.level_for(host, player)?;
         if matches!(group, "best" | "latest") {
             if !player.local_owner || player.permission < 4 {
-                return Err(
-                    "Live replay requires the local Creative owner with commands enabled.".into(),
-                );
+                return Err("Live replay requires the local owner with commands enabled.".into());
             }
             return match (group, args) {
                 (_, ["loop"]) | ("latest", ["swarm", "loop"]) => {
@@ -326,7 +331,7 @@ impl ReplaySession {
             .server_players()
             .into_iter()
             .find(|player| player.uuid == owner)
-            .ok_or("The requesting Creative player left the world.")?;
+            .ok_or("The requesting player left the world.")?;
         let level = self.level_for(host, &player)?;
         self.check_owner(owner)?;
         let name = format!(
@@ -427,7 +432,7 @@ impl ReplaySession {
                 .find(|player| {
                     player.local_owner
                         && player.permission >= 4
-                        && player.game_mode == 1
+                        && replay_game_mode(player.game_mode)
                         && player.dimension == OVERWORLD
                 })
                 .map(|player| player.uuid);
@@ -539,6 +544,14 @@ impl ReplaySession {
 mod m8b_tests {
     use super::*;
     use crate::{m8b_tests::recording, replay::Status};
+
+    #[test]
+    fn replays_are_available_in_creative_and_spectator() {
+        assert!(replay_game_mode(1));
+        assert!(replay_game_mode(3));
+        assert!(!replay_game_mode(0));
+        assert!(!replay_game_mode(2));
+    }
 
     #[test]
     fn play_pause_step_reset_and_restart_select_only_the_recorded_poses() {

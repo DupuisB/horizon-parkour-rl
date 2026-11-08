@@ -111,6 +111,13 @@ pub enum Profile {
 const DURATIONS: [u64; 4] = [30, 60, 180, 600];
 
 impl Request {
+    pub fn requires_creative(&self) -> bool {
+        !matches!(
+            self,
+            Self::Library | Self::Inspect(_) | Self::Replay(..) | Self::Playback(_)
+        )
+    }
+
     fn author(words: &[&str]) -> Self {
         Self::Author(words.iter().map(|word| (*word).into()).collect())
     }
@@ -147,6 +154,7 @@ pub struct Studio {
     pub message: String,
     pub epoch: Option<NativeWorldEpoch>,
     pub owner: Option<u128>,
+    pub creative: bool,
     pub draft: Draft,
     pub entries: Vec<Entry>,
     pub runs: Vec<StudioRun>,
@@ -212,7 +220,10 @@ impl Studio {
 
     pub fn queue(&mut self, request: Request) {
         if self.owner.is_none() {
-            self.message = "Open a local Creative Overworld with commands enabled.".into();
+            self.message =
+                "Open a local Creative or Spectator Overworld with commands enabled.".into();
+        } else if !self.creative && request.requires_creative() {
+            self.message = "Switch to Creative for this action.".into();
         } else if self.request.is_none() {
             self.request = Some(request);
             self.message = "Working…".into();
@@ -629,10 +640,8 @@ impl Studio {
     fn editor_rows(&self) -> Vec<Row> {
         let command =
             |label, words: &[&str]| Row::button(label, Action::Request(Request::author(words)));
-        if self.owner.is_none() {
-            return vec![Row::label(
-                "Open a local Creative Overworld with commands enabled.",
-            )];
+        if !self.creative {
+            return vec![Row::label("Switch to Creative to edit the course.")];
         }
         let draft = &self.draft;
         let mut rows = vec![
@@ -983,7 +992,7 @@ impl Studio {
                 self.settings_dirty = true;
             }
             Action::Arm => {
-                if self.owner.is_some() {
+                if self.creative {
                     self.armed = true;
                     self.close = true;
                 }
@@ -1226,6 +1235,7 @@ mod m8_studio_tests {
         let mut studio = Studio {
             page: Page::Training,
             owner: Some(7),
+            creative: true,
             ..Studio::default()
         };
         let entry = Entry {
@@ -1256,6 +1266,7 @@ mod m8_studio_tests {
     fn switching_worlds_clears_capture_draft_and_queued_work() {
         let mut studio = Studio {
             owner: Some(7),
+            creative: true,
             epoch: Some(NativeWorldEpoch::new(1)),
             armed: true,
             hide_guidance: true,
@@ -1269,6 +1280,25 @@ mod m8_studio_tests {
         assert!(studio.owner.is_none() && studio.request.is_none());
         assert_eq!(studio.draft, Draft::default());
         assert!(studio.hide_guidance);
+    }
+
+    #[test]
+    fn spectator_can_queue_replays_and_course_previews() {
+        let mut studio = Studio {
+            owner: Some(7),
+            ..Studio::default()
+        };
+        studio.queue(Request::Playback("play"));
+        assert!(matches!(
+            studio.request.take(),
+            Some(Request::Playback("play"))
+        ));
+        studio.queue(Request::Library);
+        assert!(matches!(studio.request.take(), Some(Request::Library)));
+        studio.queue(Request::Pick(Click::Left, Some([0, 0, 0])));
+        assert!(studio.request.is_none());
+        studio.queue(Request::Train(vec!["stop".into()]));
+        assert!(studio.request.is_none());
     }
 
     #[test]

@@ -55,8 +55,8 @@ The Windows launcher accepts `-Title` to reach Singleplayer world creation.
 In the native Superflat preset list, **Void Parkour World** generates a stone
 pad and **Sandstone Workshop** generates a sandstone pad. Both pads are 5×5
 and centered at (0, 0, 0) for new saves. The rest of the Overworld generates
-air. The new-world spawn search starts in the pad chunk. Studio checks a
-32-block horizontal buffer for an occupied pad outside the course geometry. The staged patch uses the
+air. The new-world spawn search starts in the pad chunk. Studio validates
+course placement against the course footprint and clearance. The staged patch uses the
 new save's own settings and the existing flat generator.
 
 My Courses lists built-ins, save-owned exports and files dropped into
@@ -190,15 +190,24 @@ remain available as explicit overrides.
 
 New Void Parkour World and Sandstone Workshop saves put the 5×5 platform
 at block (0, 0, 0). A saved preset without the new layout marker retains
-its original pad. Before capturing or placing a nearby course, Studio
-checks whether the pad remains outside the selected geometry. Use an
-earlier off-origin save to import the original six-jump without clearing
-the pad, or remove the origin pad while flying in a disposable save.
+its original pad.
 
 The staged Windows fast build and its m8 suite passed, with 44 tests.
 Git Bash ran project setup, the base verifier and the launcher syntax check.
 Windows staging succeeded twice on the same directory. Graphical retest
 remains pending.
+
+## Spectator playback and placement policy
+
+The placement and export path uses the standard geometry checks for the
+selected course. The separate spawn-pad proximity check has been removed.
+
+The local owner can browse archives and use the replay controls in Spectator
+mode. Live playback keeps the same owner and save association across a
+Creative–Spectator switch. Authoring, placement, and training commands
+remain Creative actions. The staged Windows native suite passed 45
+tests, including the Spectator mode and request policy regressions.
+Graphical retest is pending.
 
 ## Remaining scope
 

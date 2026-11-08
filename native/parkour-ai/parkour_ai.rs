@@ -54,7 +54,7 @@ impl ParkourAi {
         let mut studio = self.studio.lock().unwrap();
         let held = host.held();
         let Some(click) = wand_click(
-            studio.armed && studio.owner.is_some() && !studio.preview_destination,
+            studio.armed && studio.creative && !studio.preview_destination,
             host.playing(),
             held.as_ref().map(|(item, _, _)| item.as_str()),
             button,
@@ -90,9 +90,11 @@ impl ParkourAi {
         let owner = host
             .server_players()
             .into_iter()
-            .filter(|player| player.local_owner)
-            .find_map(|player| {
-                authoring
+            .find(|player| player.local_owner)
+            .and_then(|player| {
+                self.replay
+                    .lock()
+                    .unwrap()
                     .level_for(host, &player)
                     .ok()
                     .map(|level| (player, level))
@@ -100,6 +102,7 @@ impl ParkourAi {
         let Some((player, level)) = owner else {
             let mut studio = self.studio.lock().unwrap();
             studio.owner = None;
+            studio.creative = false;
             studio.draft = Default::default();
             return;
         };
@@ -118,6 +121,7 @@ impl ParkourAi {
         let live_status = self.replay.lock().unwrap().live_hud();
         let mut studio = self.studio.lock().unwrap();
         studio.owner = Some(player.uuid);
+        studio.creative = player.game_mode == 1;
         studio.draft = authoring.draft(player.uuid, level);
         studio.live_status = live_status;
         if let Some(result) = result {
@@ -159,6 +163,9 @@ impl ParkourAi {
         authoring: &mut Authoring,
         request: Request,
     ) -> Result<String, String> {
+        if request.requires_creative() && player.game_mode != 1 {
+            return Err("Switch to Creative for this action.".into());
+        }
         match request {
             Request::Author(words) => {
                 let args = words.iter().map(String::as_str).collect::<Vec<_>>();
@@ -576,7 +583,7 @@ impl Hooks for ParkourAi {
                 0x7bf5ee,
             ));
         } else if studio.armed
-            && studio.owner.is_some()
+            && studio.creative
             && !studio.hide_guidance
             && player.dimension == OVERWORLD
             && host

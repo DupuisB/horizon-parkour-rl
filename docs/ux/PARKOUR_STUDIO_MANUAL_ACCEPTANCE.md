@@ -39,10 +39,9 @@ historical ghosts. Studio reads that archive in place.
   finish independently. Validate and save under a new name. Confirm that a
   restart of a dirty draft prompts, and Escape cancels that prompt.
 - [ ] In a clear area near original course coordinates, select the bundled
-  six-jump in My Courses. Use an earlier off-origin-pad save, or fly and
-  clear the origin pad in a disposable new save first. The pad below the
-  archived coordinates could catch a fall. Fly near X/Z 0 and Y 64. Check
-  Preview Destination in World, return to Studio, cancel placement once, then
+  six-jump in My Courses. Leave the origin pad in place. Fly near X/Z 0
+  and Y 64. Check Preview Destination in World, return to Studio, cancel
+  placement once, then
   confirm and inspect the automatically placed blocks and restored markers.
   Try a second course with a clear footprint or use a fresh save. For
   overlapping geometry, place a conflicting block and verify the coordinate
@@ -59,6 +58,9 @@ historical ghosts. Studio reads that archive in place.
   episode. Check that replay identity and cursor are visible and training
   status remains independent. Edit a block in the replay footprint and
   confirm the verified ghost is cleared or playback is rejected.
+- [ ] With a ghost running, enter Spectator mode. Check that playback
+  continues. Open J → Replays and verify archive selection, pause,
+  resume and clear while in Spectator. Switch back to Creative to edit.
 - [ ] Reopen the first world. Check its saved courses and associated run,
   then load its saved course back into the editor. Open the other world and
   verify it has its own selection and run association.

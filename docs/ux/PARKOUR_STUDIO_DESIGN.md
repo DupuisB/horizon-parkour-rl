@@ -38,7 +38,8 @@ Home.
 - AI Training selects a course and a supported profile and duration. It
   reuses world verification, the detached worker, and the per-save pointer.
 - Replays & Ghosts exposes the associated live heads and the indexed
-  archives. Existing readers still verify source, replay and live geometry.
+  archives in Creative and Spectator. Readers verify source, replay and live
+  geometry in both modes.
 - Settings exposes display choices and explains the native world presets
   under Create New World → World → Superflat → Customize → Presets.
 
@@ -76,9 +77,8 @@ test for both schemas. Studio writes route v1 today.
 Use the native flat-world creation flow, with two named presets. Both
 generate air except for a 5×5 staging pad centered at (0, 0, 0) in newly
 created saves. The workshop uses sandstone. Earlier saves retain their
-original pad position. A pad under the flight area can catch falls that
-the simulator would treat as failures. Studio checks for a nearby pad
-outside the selected geometry before placing or exporting a course.
+original pad position. Placement and export use the standard geometry
+checks for the course footprint and clearance.
 
 Place courses at their original coordinates to preserve source identity.
 Preview the bounding box, verify loaded chunks and clearance, and preflight
