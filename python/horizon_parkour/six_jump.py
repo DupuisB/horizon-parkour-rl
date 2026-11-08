@@ -158,12 +158,12 @@ def rank(episode):
 class RecordedBatch(ParkourBatch):
     """Native batches with per-slot scoring and complete M7 episode capture."""
 
-    def __init__(self, definition, slots, *, rewards, record, course_id, **kwargs):
+    def __init__(self, definition, slots, *, rewards, record, course_id, extra_observations=0, **kwargs):
         self.course_id = course_id
         super().__init__([definition] * slots, action_version=kwargs.pop("action_version", ACTION_VERSION),
                          track_position=True, track_movement=True, **kwargs)
         self.single_observation_space = gym.spaces.Box(
-            -1.0, 1.0, (self.single_observation_space.shape[0] + 3,), np.float32,
+            -1.0, 1.0, (self.single_observation_space.shape[0] + 3 + extra_observations,), np.float32,
         )
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
         self.rewards = rewards
@@ -186,7 +186,7 @@ class RecordedBatch(ParkourBatch):
             "jumped": bool(info["jumped"][slot]),
             "action": None if action is None else action[:4],
             "heading": None if action is None else action[-1],
-            **({"crouch": None if action is None else bool(action[4])} if self.action_version == 5 else {}),
+            **({"crouch": None if action is None else bool(action[4])} if self.action_version >= 5 else {}),
             "landed_on": info["landed_on"][slot],
             "reward_components": parts,
         }
