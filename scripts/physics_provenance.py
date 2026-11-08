@@ -163,7 +163,7 @@ def physics_snapshot(root, *, scratch=None):
                     elif loose_folder:
                         for path in loose_damage_files(folder):
                             put(path.relative_to(root).as_posix(), read_bytes(path))
-        yield snapshot, {"schema": 1, "loader": "horizon-headless-projected-v1", "sha256": files}
+        yield snapshot, {"schema": 1, "loader": "horizon-headless-projected-v1", "sha256": dict(sorted(files.items()))}
 
 def load_snapshot(loader, snapshot):
     # Only the worker's synchronous native construction consults the path.
