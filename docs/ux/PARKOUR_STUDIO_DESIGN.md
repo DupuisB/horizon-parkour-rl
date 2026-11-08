@@ -60,9 +60,15 @@ Closing the world discards volatile state, and saved courses can be reopened.
 
 Discover a bounded same-height contiguous landing surface for visual
 feedback. Mark the clicked cell distinctly. Route v1 serializes that cell
-and earns native landing credit only at that cell. A future reward profile
-can consume versioned regions with an explicit membership test and
-observation anchor. The current profile keeps its existing meaning.
+and earns native landing credit only at that cell. The versioned extension would use `route.version = 2` and an ordered
+`targets` array of objects with an `anchor` cell and a sorted, bounded
+`cells` list. Each target would require one same-height connected component,
+valid native support and standing clearance, membership of its anchor, and
+no overlap with start, goal or another target. The clicked anchor would
+supply observation and shaping coordinates. A separate
+`m1_ordered_regions_v1` profile would advance on native landing membership in
+the next target. Route v2 requires an explicit migration and compatibility
+test for both schemas. Studio writes route v1 today.
 
 ## Worlds and placement
 
