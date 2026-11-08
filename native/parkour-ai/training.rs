@@ -338,9 +338,18 @@ fn describe_status(data: &str) -> Result<String, String> {
     let mut run = Index::parse(&serde_json::json!({"version": 1, "runs": [entry]}).to_string())?
         .runs
         .remove(0);
-    if let Some(root) = managed_root() {
-        let directory = ReplayDirectory::open(&root)?;
-        validate_snapshots(&directory, &mut run);
+    if !run.snapshots.is_empty()
+        && let Some(root) = managed_root()
+    {
+        match ReplayDirectory::open(&root) {
+            Ok(directory) => {
+                validate_snapshots(&directory, &mut run);
+            }
+            Err(error) => {
+                log::warn!("Could not verify Parkour status replays: {error}");
+                run.snapshots.clear();
+            }
+        }
     }
     let latest_snapshot = run
         .snapshots
@@ -421,4 +430,46 @@ fn describe_status(data: &str) -> Result<String, String> {
     }
     lines.extend(status.background);
     Ok(lines.join("\n"))
+}
+
+#[cfg(test)]
+mod m8_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn chat_reports_effective_profile_and_lifecycle_without_confusing_metrics() {
+        let mut data = json!({
+            "run": {
+                "id": "horizon-20261107t053840-721748z-abc",
+                "archive_id": "run-20261107T053840.721748Z-abc",
+                "course_id": "course-a",
+                "course": {"path":"run/course.json", "sha256":"a".repeat(64)},
+                "status": "running",
+                "env_ticks": 4120,
+                "metrics": [],
+                "snapshots": [],
+            },
+            "profile": "M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4",
+            "active": true, "stale": true, "heartbeat_age": 11,
+            "optimized_ticks": 4096, "native_successes": 0, "training_episodes": 8,
+            "training_proximity": 0.99, "custom_course": true,
+        });
+        let status = describe_status(&data.to_string()).unwrap();
+        assert!(status.contains("course-a | running"));
+        assert!(status.contains("M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4"));
+        assert!(status.contains("Applied ticks 4120 | Optimized ticks 4096"));
+        assert!(
+            status.contains("Native completions 0 / 8 episodes | Grounded goal proximity 99.0%")
+        );
+        assert!(status.contains("Heartbeat is stale. Check /parkour train logs."));
+
+        data["run"]["status"] = json!("interrupted");
+        data["active"] = json!(false);
+        data["stale"] = json!(false);
+        data["error"] = json!(r"C:\hidden\path\train.log");
+        let status = describe_status(&data.to_string()).unwrap();
+        assert!(status.contains("Worker exited before finalizing"));
+        assert!(!status.contains(r"C:\hidden"));
+    }
 }

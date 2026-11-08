@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -275,6 +277,21 @@ sys.exit(overnight.main())
         self.assertEqual(controller.status()["profile"], profile)
         controller.stop()
         self.wait(lambda: not controller.status()["active"])
+
+    def test_scoped_start_errors_keep_diagnostic_paths_out_of_chat(self):
+        log = self.base / "long path" / "train.log"
+        for error, guidance in [
+            (ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle"),
+             "Install the prepared Minecraft 26.3 bundle"),
+            (RuntimeError(f"training worker exited during startup: {log}"),
+             "Worker could not start. See the Horizon log"),
+        ]:
+            with self.subTest(error=error), patch.object(training.Controller, "start", side_effect=error):
+                with redirect_stdout(StringIO()) as chat, redirect_stderr(StringIO()) as detail:
+                    self.assertEqual(training.main(["--world", WORLD_A, "start", "six-jump-smoke", self.hash]), 1)
+                self.assertIn(guidance, chat.getvalue())
+                self.assertNotIn(str(log), chat.getvalue())
+                self.assertIn(str(error), detail.getvalue())
 
 
 if __name__ == "__main__":
