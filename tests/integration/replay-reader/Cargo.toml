@@ -1,0 +1,16 @@
+[package]
+name = "wave1-replay-contract"
+version = "0.0.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+log = "0.4"
+parkour-windows-files = { path = "../../../native/parkour-windows-files" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }

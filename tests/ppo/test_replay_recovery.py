@@ -158,6 +158,53 @@ class ReplayRecoveryTest(unittest.TestCase):
         print(json.dumps({"test": "Windows required checkpoint 1175", "status": final["status"],
                           "error_kind": final["error_kind"], "trained_ticks": final["trained_ticks"]}))
 
+    @isolated_worker
+    def test_required_state_failure_is_failed_not_optional_replay(self):
+        run = self.prepare()
+        original = overnight_train.write_json
+        faults = []
+
+        def fail_state(path, data, **kwargs):
+            if path.name == "state.json" and data.get("trained_ticks", 0) >= 2048:
+                faults.append(data["trained_ticks"])
+                raise ctypes.WinError(1175)
+            return original(path, data, **kwargs)
+
+        with (run / "train.log").open("w", encoding="utf-8") as log:
+            with redirect_stdout(log), redirect_stderr(log), \
+                    patch("overnight_train.write_json", side_effect=fail_state):
+                result = worker(run)
+        final = read_json(run / "state.json")
+        self.assertEqual(faults, [2048])
+        self.assertEqual(result, 1)
+        self.assertEqual(final["status"], "failed")
+        self.assertEqual(final["error_kind"], "worker_failure")
+        self.assertIn("1175", final["error"])
+        self.assertEqual(final["replay_publication"]["status"], "healthy")
+        self.assertEqual(len(list(read_rows(run / "checkpoints.jsonl"))), 1)
+
+    @isolated_worker
+    def test_required_update_journal_failure_is_failed_not_optional_replay(self):
+        run = self.prepare()
+        original = overnight_train.History.log
+
+        def fail_update(history, name, **row):
+            if name == "training-updates":
+                raise OSError("injected required training journal failure")
+            return original(history, name, **row)
+
+        with (run / "train.log").open("w", encoding="utf-8") as log:
+            with redirect_stdout(log), redirect_stderr(log), \
+                    patch.object(overnight_train.History, "log", fail_update):
+                result = worker(run)
+        final = read_json(run / "state.json")
+        self.assertEqual(result, 1)
+        self.assertEqual(final["status"], "failed")
+        self.assertEqual(final["error_kind"], "worker_failure")
+        self.assertIn("required training journal", final["error"])
+        self.assertEqual(final["replay_publication"]["status"], "healthy")
+        self.assertFalse(list(read_rows(run / "training-updates.jsonl")))
+
 
 if __name__ == "__main__":
     unittest.main()
