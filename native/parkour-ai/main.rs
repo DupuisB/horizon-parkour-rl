@@ -12,6 +12,7 @@ mod m8b_tests;
 #[cfg(test)]
 mod m8c1_tests;
 mod parkour_ai;
+mod parkour_library;
 pub mod replay;
 mod replay_files;
 mod replay_geometry;

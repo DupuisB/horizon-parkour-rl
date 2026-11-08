@@ -24,7 +24,7 @@ if not SOURCE.exists():
         file.extractall(SOURCE, filter="data")
     archive.unlink()
 env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORK)}
-for name in ("local-owner.patch", "world-save.patch"):
+for name in ("local-owner.patch", "world-save.patch", "studio-worlds.patch"):
     patch = ROOT / "native/parkour-ai" / name
     if subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=SOURCE, env=env, capture_output=True).returncode:
         subprocess.run(["git", "apply", str(patch)], cwd=SOURCE, env=env, check=True)

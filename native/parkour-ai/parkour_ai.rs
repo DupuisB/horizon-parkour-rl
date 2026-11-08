@@ -1,6 +1,7 @@
 use crate::{
     commands::{Authoring, feedback},
     ghost::Ghost,
+    parkour_library::{self, Detail},
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
     studio::{self, Request, Studio},
@@ -10,13 +11,16 @@ use crate::{
 };
 use horizon_client::mod_api::{
     BlockChangedEvent, ClientTickPostEvent, CommandEvent, Corner, Corners, Flow, Hooks, Host,
-    HudEvent, InteractionKeyEvent, KeyEvent, LevelHost, ModsEvent, MouseButtonPreEvent,
-    NativeAuthority, PerformCommandEvent, RegisterCommandsEvent, ScreenCharTypedPreEvent,
-    ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
-    ServerTickEvent, ServerTickPhase, WorldLifecycleEvent, WorldPhase, WorldPrimitivesEvent,
-    WorldSubmitEvent,
+    HudEvent, InteractionKeyEvent, KeyEvent, LevelHost, LevelRef, ModsEvent, MouseButtonPreEvent,
+    NativeAuthority, NativeServerPlayer, PerformCommandEvent, RegisterCommandsEvent,
+    ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent,
+    ScreenRenderPostEvent, ServerTickEvent, ServerTickPhase, WorldLifecycleEvent, WorldPhase,
+    WorldPrimitivesEvent, WorldSubmitEvent,
 };
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 pub fn hooks() -> Box<dyn Hooks> {
     Box::<ParkourAi>::default()
@@ -90,13 +94,8 @@ impl ParkourAi {
             return;
         };
         let pick = matches!(request, Some(Request::Pick(..)));
-        let result = request.map(|request| match request {
-            Request::Author(words) => {
-                let args = words.iter().map(String::as_str).collect::<Vec<_>>();
-                authoring.handle(host, &player, &args)
-            }
-            Request::Pick(click, target) => authoring.pick(host, &player, click, target),
-        });
+        let result = request
+            .map(|request| self.studio_request(host, &player, level, &mut authoring, request));
         let mut studio = self.studio.lock().unwrap();
         studio.owner = Some(player.uuid);
         studio.draft = authoring.draft(player.uuid, level);
@@ -105,6 +104,81 @@ impl ParkourAi {
                 host.action_bar(player.uuid, feedback(result.clone()));
             }
             studio.post(result);
+        }
+    }
+    fn studio_request(
+        &self,
+        host: &mut dyn Host,
+        player: &NativeServerPlayer,
+        level: LevelRef,
+        authoring: &mut Authoring,
+        request: Request,
+    ) -> Result<String, String> {
+        match request {
+            Request::Author(words) => {
+                let args = words.iter().map(String::as_str).collect::<Vec<_>>();
+                let result = authoring.handle(host, player, &args);
+                if result.is_ok() && args == ["clear"] {
+                    self.studio.lock().unwrap().armed = false;
+                }
+                result
+            }
+            Request::Pick(click, target) => authoring.pick(host, player, click, target),
+            Request::Library => {
+                self.studio.lock().unwrap().entries = parkour_library::entries(authoring.world()?)?;
+                Ok("Course library updated.".into())
+            }
+            Request::Inspect(entry) => {
+                let detail = Detail::read(entry, authoring.world()?)?;
+                self.studio.lock().unwrap().detail = Some(Arc::new(detail));
+                Ok("Preview the original world coordinates before loading.".into())
+            }
+            Request::Load(entry, digest) => {
+                let detail = Detail::read(entry.clone(), authoring.world()?)?;
+                if detail.digest != digest {
+                    return Err(
+                        "Course changed since preview. Open it again before loading.".into(),
+                    );
+                }
+                // Clear both the active ghost and pending archive adoption before a bulk edit.
+                self.replay.lock().unwrap().clear_studio();
+                let (draft, placed) =
+                    parkour_library::place(&detail.course, host, level, player.position)?;
+                authoring.set_draft(player.uuid, level, draft);
+                let mut studio = self.studio.lock().unwrap();
+                studio.placed.extend(placed.iter().copied());
+                studio.loaded = Some(entry.clone());
+                studio.armed = false;
+                studio.navigate(studio::Page::Editor);
+                Ok(format!(
+                    "Loaded {}. Placed {} blocks. The editor has its start and finish.",
+                    entry.name,
+                    placed.len()
+                ))
+            }
+            Request::Copy(entry, name, export) => {
+                let world = authoring.world()?;
+                let result = parkour_library::copy(&entry, world, &name, export)?;
+                if let Ok(entries) = parkour_library::entries(world) {
+                    self.studio.lock().unwrap().entries = entries;
+                }
+                Ok(result)
+            }
+            Request::Delete(entry, digest) => {
+                let world = authoring.world()?;
+                if Detail::read(entry.clone(), world)?.digest != digest {
+                    return Err(
+                        "Course changed since preview. Open it again before removing.".into(),
+                    );
+                }
+                let result = entry.delete(world)?;
+                let entries = parkour_library::entries(world)?;
+                let mut studio = self.studio.lock().unwrap();
+                studio.entries = entries;
+                studio.detail = None;
+                studio.navigate(studio::Page::Courses);
+                Ok(result)
+            }
         }
     }
 }

@@ -246,9 +246,7 @@ impl ReplaySession {
                 self.browser.cancel_selection();
             }
             ["stop"] => {
-                self.browser.cancel_selection();
-                self.active = None;
-                self.best.stop();
+                self.clear_studio();
                 return Ok("Replay stopped and ghost cleared.".into());
             }
             [command @ ("play" | "restart")] => {
@@ -358,6 +356,12 @@ impl ReplaySession {
             playback.replay.last_tick(),
             frame.position,
         )
+    }
+
+    pub fn clear_studio(&mut self) {
+        self.browser.cancel_selection();
+        self.active = None;
+        self.best.stop();
     }
 
     pub fn block_changed(&mut self, cell: [i32; 3]) {

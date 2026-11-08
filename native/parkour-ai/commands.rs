@@ -170,6 +170,16 @@ impl Authoring {
             .ok_or_else(|| "Parkour authoring requires a local integrated Overworld.".into())
     }
 
+    pub fn world(&self) -> Result<&str, String> {
+        self.world
+            .as_deref()
+            .ok_or_else(|| world_identity::UNAVAILABLE.into())
+    }
+
+    pub fn set_draft(&mut self, player: u128, level: LevelRef, draft: Draft) {
+        self.selections.insert((player, level), draft);
+    }
+
     pub fn draft(&self, player: u128, level: LevelRef) -> Draft {
         self.selections
             .get(&(player, level))
@@ -203,7 +213,7 @@ impl Authoring {
         args: &[&str],
     ) -> Result<String, String> {
         if args == ["help"] || args.is_empty() {
-            return Ok("Open /parkour or press P. Editing shortcuts: pos1 [X Y Z], pos2 [X Y Z], status, export NAME. Advanced groups: route, train, runs, replay, best, latest.".into());
+            return Ok("Open /parkour or press J. Editing shortcuts: pos1 [X Y Z], pos2 [X Y Z], status, export NAME. Advanced groups: route, train, runs, replay, best, latest.".into());
         }
         let level = self.level_for(host, player)?;
         let height = level

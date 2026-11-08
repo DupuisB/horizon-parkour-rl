@@ -1,0 +1,182 @@
+--- a/crates/horizon-client/src/title/flat.rs
++++ b/crates/horizon-client/src/title/flat.rs
+@@ -41,6 +41,8 @@
+     pub lakes: bool,
+     pub layers: Vec<FlatLayer>,
+     pub structure_overrides: Vec<String>,
++    /// Parkour Studio's isolated staging pad, serialized only for the two dedicated presets.
++    pub parkour_staging: Option<String>,
+ }
+ impl Default for FlatSettings {
+     fn default() -> Self {
+@@ -63,6 +65,7 @@
+                     height: 1,
+                 },
+             ],
++            parkour_staging: None,
+             structure_overrides: vec!["minecraft:strongholds".into(), "minecraft:villages".into()],
+         }
+     }
+@@ -116,12 +119,13 @@
+             lakes: flag("lakes", false),
+             layers,
+             structure_overrides,
++            parkour_staging: crate::save::text(tag.get("parkour_staging")),
+         })
+     }
+     /// FlatLevelGeneratorSettings.CODEC, as world_gen_settings stores it.
+     pub fn to_tag(&self) -> Tag {
+         let string = |text: &str| Tag::String(text.into());
+-        Tag::compound([
++        let mut tag = Tag::compound([
+             ("biome", string(&self.biome)),
+             ("features", Tag::Byte(i8::from(self.features))),
+             ("lakes", Tag::Byte(i8::from(self.lakes))),
+@@ -148,7 +152,13 @@
+                         .collect(),
+                 ),
+             ),
+-        ])
++        ]);
++        if let Some(block) = &self.parkour_staging
++            && let Tag::Compound(entries) = &mut tag
++        {
++            entries.insert("parkour_staging".into(), string(block));
++        }
++        tag
+     }
+     /// `CreateFlatWorldScreen.save`: the text the preset screen shows.
+     pub fn to_share(&self) -> String {
+@@ -336,7 +346,10 @@
+ /// in the order of the `visible` tag, plus the block and biome ids the share
+ /// text is checked against.
+ fn load(root: &Path) -> (Vec<Preset>, BTreeSet<String>, BTreeSet<String>) {
+-    let mut presets = Vec::new();
++    let mut presets = vec![
++        parkour_preset("parkour:void", "minecraft:stone"),
++        parkour_preset("parkour:workshop", "minecraft:sandstone"),
++    ];
+     let tag_path =
+         root.join("data/minecraft/tags/worldgen/flat_level_generator_preset/visible.json");
+     if let Ok(text) = std::fs::read_to_string(tag_path)
+@@ -373,6 +386,21 @@
+     let biomes = json_keys(&root.join("worldgen/biomes.json"));
+     (presets, blocks, biomes)
+ }
++fn parkour_preset(id: &str, block: &str) -> Preset {
++    Preset {
++        id: id.into(),
++        display: block.into(),
++        settings: FlatSettings {
++            biome: "minecraft:the_void".into(),
++            features: false,
++            lakes: false,
++            layers: vec![FlatLayer { block: "minecraft:air".into(), height: 1 }],
++            structure_overrides: Vec::new(),
++            parkour_staging: Some(block.into()),
++        },
++    }
++}
++
+ fn preset_settings(value: &Value) -> Option<FlatSettings> {
+     let settings = value.get("settings")?;
+     let layers = settings
+@@ -414,6 +442,7 @@
+             .unwrap_or(false),
+         layers,
+         structure_overrides,
++        parkour_staging: None,
+     })
+ }
+ /// The ids of a registry in the prepared `registries.json`.
+@@ -1049,6 +1078,11 @@
+     pretty(name)
+ }
+ fn preset_name(id: &str) -> String {
++    match id {
++        "parkour:void" => return "Void Parkour World (recommended)".into(),
++        "parkour:workshop" => return "Sandstone Workshop".into(),
++        _ => {}
++    }
+     let key = format!("flat_world_preset.{}", id.replace(':', "."));
+     lang::get_or(&key, &pretty(id.strip_prefix("minecraft:").unwrap_or(id)))
+ }
+--- a/crates/horizon-client/src/flatgen.rs
++++ b/crates/horizon-client/src/flatgen.rs
+@@ -20,6 +20,7 @@
+     /// The blocks of `minecraft:void_start_platform`, when the adjusted
+     /// generation settings place it (the Void preset).
+     void_platform: Option<FeatureBlocks>,
++    parkour_staging: Option<BlockStateId>,
+ }
+ /// `GenerationStep.Decoration` ordinals `adjustGenerationSettings` leaves out.
+ const LAKES: usize = 1;
+@@ -65,6 +66,11 @@
+         Ok(true)
+     }
+ }
++/// The small pad is well away from the original six-jump and ceiling fixtures.
++pub const PARKOUR_PAD_CHUNK: (i32, i32) = (-3, -3);
++pub const PARKOUR_PAD_MIN: i32 = -42;
++pub const PARKOUR_PAD_MAX: i32 = -38;
++
+ impl FlatTerrain {
+     /// The overworld generator of `world_gen_settings` (`data.dimensions`), if it
+     /// is flat. Its layers, as FlatLevelSource places them, and of the features
+@@ -119,6 +125,12 @@
+         } else {
+             None
+         };
++        let parkour_staging = crate::save::text(s.get("parkour_staging"))
++            .filter(|block| {
++                void_gen && info.name == "minecraft:the_void" && !flag("features") && !flag("lakes")
++                    && matches!(block.as_str(), "minecraft:stone" | "minecraft:sandstone")
++            })
++            .and_then(|block| registry.default_state(&block));
+         let mut water = None;
+         let mut surface = None;
+         for (i, &id) in layers.iter().take(shape.height as usize).enumerate().rev() {
+@@ -149,6 +161,7 @@
+             biome,
+             surface,
+             void_platform,
++            parkour_staging,
+         })
+     }
+     /// The settings of a superflat overworld that runs on the structure and feature
+@@ -202,6 +215,10 @@
+             lakes: flag("lakes"),
+         })
+     }
++    pub fn parkour_staging_spawn(&self) -> Option<((i32, i32), i32)> {
++        self.parkour_staging.map(|_| (PARKOUR_PAD_CHUNK, self.shape.min_y + 4))
++    }
++
+     /// FlatLevelSource.getSpawnHeight: the top of the layers.
+     pub fn spawn_height(&self) -> i32 {
+         self.shape.min_y + self.layers.len().min(self.shape.height as usize) as i32
+@@ -352,6 +369,13 @@
+                 blocks,
+             ) {
+                 log::warn!("Horizon: placing void_start_platform failed: {e}");
++            }
++        }
++        if (cx, cz) == PARKOUR_PAD_CHUNK && let Some(block) = self.parkour_staging {
++            for x in PARKOUR_PAD_MIN..=PARKOUR_PAD_MAX {
++                for z in PARKOUR_PAD_MIN..=PARKOUR_PAD_MAX {
++                    chunk.set(x & 15, self.shape.min_y + 3, z & 15, block.0);
++                }
+             }
+         }
+         for s in &mut chunk.sections {
+--- a/crates/horizon-client/src/game/initial_spawn.rs
++++ b/crates/horizon-client/src/game/initial_spawn.rs
+@@ -101,7 +101,7 @@
+                 )
+             })
+         {
+-            return Ok(((0, 0), flat.spawn_height()));
++            return Ok(flat.parkour_staging_spawn().unwrap_or_else(|| ((0, 0), flat.spawn_height())));
+         }
+         if self.options.test_terrain {
+             return Ok(((0, 0), 64));

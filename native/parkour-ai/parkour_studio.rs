@@ -1,15 +1,17 @@
 use crate::{
     authoring::Cell,
+    parkour_library::{Detail, Entry, Source},
     studio_editor::{Click, Draft, Step},
 };
 use horizon_client::mod_api::{
     Flow, Host, HudBatch, NativeMod, NativeWorldEpoch, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
 };
+use std::sync::Arc;
 
 pub const ID: &str = "parkour-ai";
 pub const KEY: &str = "studio";
-pub const DEFAULT_KEY: &str = "key.keyboard.p";
+pub const DEFAULT_KEY: &str = "key.keyboard.j";
 
 pub fn mod_info() -> NativeMod {
     NativeMod {
@@ -26,6 +28,7 @@ pub enum Page {
     #[default]
     Home,
     Courses,
+    Course,
     Editor,
     Training,
     Replays,
@@ -40,6 +43,7 @@ impl Page {
         match self {
             Self::Home => "Parkour Studio",
             Self::Courses => "My Courses",
+            Self::Course => "Course Preview",
             Self::Editor => "Course Editor",
             Self::Training => "AI Training",
             Self::Replays => "Replays & Ghosts",
@@ -64,6 +68,8 @@ pub enum Action {
     Request(Request),
     Confirm(String, Request),
     Objective(usize),
+    Course(Entry),
+    Copy(Entry, bool),
     Save,
 }
 
@@ -71,6 +77,11 @@ pub enum Action {
 pub enum Request {
     Author(Vec<String>),
     Pick(Click, Option<Cell>),
+    Library,
+    Inspect(Entry),
+    Load(Entry, String),
+    Copy(Entry, String, bool),
+    Delete(Entry, String),
 }
 
 impl Request {
@@ -108,6 +119,11 @@ pub struct Studio {
     pub epoch: Option<NativeWorldEpoch>,
     pub owner: Option<u128>,
     pub draft: Draft,
+    pub entries: Vec<Entry>,
+    pub detail: Option<Arc<Detail>>,
+    pub loaded: Option<Entry>,
+    pub placed: std::collections::HashSet<Cell>,
+    copy: Option<(Entry, bool)>,
     pub armed: bool,
     pub request: Option<Request>,
     name: String,
@@ -170,7 +186,23 @@ impl Studio {
             Home => [Courses, Editor, Training, Replays, Settings]
                 .map(|page| Row::button(page.title(), Action::Page(page)))
                 .into(),
-            Courses => vec![Row::label("Browse courses for this save.")],
+            Courses => {
+                let mut rows = vec![
+                    Row::button("Refresh library", Action::Request(Request::Library)),
+                    Row::label("Import by placing M1 JSON in courses/_imports."),
+                ];
+                if let Some(entry) = &self.loaded {
+                    rows.push(Row::label(format!("Last loaded  {}", entry.name)));
+                }
+                rows.extend(self.entries.iter().map(|entry| {
+                    Row::button(
+                        format!("{}  |  {}", entry.source.label(), entry.name),
+                        Action::Course(entry.clone()),
+                    )
+                }));
+                rows
+            }
+            Course => self.course_rows(),
             Editor => self.editor_rows(),
             Objective => {
                 let i = self.objective.to_string();
@@ -190,7 +222,14 @@ impl Studio {
             Save => vec![
                 Row::label("Type a new name using lowercase letters, digits, - or _."),
                 Row::label(format!("Name  {}_", self.name)),
-                Row::button("Save course", Action::Save),
+                Row::button(
+                    if self.copy.is_some() {
+                        "Write copy"
+                    } else {
+                        "Save course"
+                    },
+                    Action::Save,
+                ),
             ],
             Confirm => self
                 .confirm
@@ -205,6 +244,10 @@ impl Studio {
             Replays => vec![Row::label("Browse runs and choose an episode.")],
             Settings => vec![
                 Row::label("Change the Studio key in Options > Mods."),
+                Row::label("New world > World > Superflat > Customize > Presets"),
+                Row::label("Void Parkour World has a small stone staging pad."),
+                Row::label("Sandstone Workshop has a sandstone staging pad."),
+                Row::label("Both pads are at X/Z -42 to -38. Build away from them."),
                 Row::button(
                     if self.hide_guidance {
                         "Show editor guidance"
@@ -215,6 +258,56 @@ impl Studio {
                 ),
             ],
         }
+    }
+
+    fn course_rows(&self) -> Vec<Row> {
+        let Some(detail) = &self.detail else {
+            return vec![Row::label("Reading course definition…")];
+        };
+        let entry = &detail.entry;
+        let course = &detail.course;
+        let (min, max) = crate::parkour_library::draft(course, (-64, 384))
+            .ok()
+            .and_then(|draft| draft.pos1.zip(draft.pos2))
+            .unwrap_or_default();
+        let [x, y, z] = course.spawn.position;
+        let goal = crate::parkour_library::cell(course.goal.min);
+        let count = course.route.as_ref().map_or(0, |route| route.targets.len());
+        let mut rows = vec![
+            Row::label(format!(
+                "{}  |  {}  |  {} blocks",
+                entry.source.label(),
+                entry.name,
+                course.blocks.len()
+            )),
+            Row::label(format!(
+                "Start  [{x:.2}, {y:.2}, {z:.2}]  |  Finish  {goal:?}"
+            )),
+            Row::label(format!("{count} intermediate objectives")),
+            Row::label(format!("Destination  {min:?} to {max:?}")),
+            Row::button(
+                "Load into World / Edit",
+                Action::Confirm(
+                    "Place missing blocks at this destination and replace the editor draft?".into(),
+                    Request::Load(entry.clone(), detail.digest.clone()),
+                ),
+            ),
+            Row::button(
+                "Duplicate in My Courses",
+                Action::Copy(entry.clone(), false),
+            ),
+            Row::button("Export a file copy", Action::Copy(entry.clone(), true)),
+        ];
+        if entry.source == Source::Owned {
+            rows.push(Row::button(
+                "Remove from My Courses",
+                Action::Confirm(
+                    "Move this saved course to a recoverable backup?".into(),
+                    Request::Delete(entry.clone(), detail.digest.clone()),
+                ),
+            ));
+        }
+        rows
     }
 
     fn editor_rows(&self) -> Vec<Row> {
@@ -430,7 +523,11 @@ impl Studio {
         match action {
             Action::Page(page) => {
                 self.navigate(page);
+                if page == Page::Courses {
+                    self.queue(Request::Library);
+                }
                 if page == Page::Save {
+                    self.copy = None;
                     self.name.clear();
                 }
             }
@@ -441,6 +538,11 @@ impl Studio {
                     .take()
                     .map_or(Page::Editor, |(_, _, parent)| parent);
                 self.navigate(parent);
+            }
+            Action::Back if self.page == Page::Course => self.navigate(Page::Courses),
+            Action::Back if self.page == Page::Save && self.copy.is_some() => {
+                self.copy = None;
+                self.navigate(Page::Course);
             }
             Action::Back if matches!(self.page, Page::Objective | Page::Save) => {
                 self.navigate(Page::Editor)
@@ -483,9 +585,22 @@ impl Studio {
                 self.objective = index;
                 self.navigate(Page::Objective);
             }
+            Action::Course(entry) => {
+                self.detail = None;
+                self.navigate(Page::Course);
+                self.queue(Request::Inspect(entry));
+            }
+            Action::Copy(entry, export) => {
+                self.name.clear();
+                self.copy = Some((entry, export));
+                self.navigate(Page::Save);
+            }
             Action::Save => {
                 if let Err(error) = crate::authoring::validate_name(&self.name) {
                     self.post(Err(error));
+                } else if let Some((entry, export)) = self.copy.take() {
+                    self.queue(Request::Copy(entry, self.name.clone(), export));
+                    self.navigate(Page::Course);
                 } else {
                     self.queue(Request::author(&["export", &self.name]));
                     self.navigate(Page::Editor);

@@ -33,7 +33,7 @@ case "${1:-}" in
         mv -T "$staging" "$source"
       fi
       export GIT_CEILING_DIRECTORIES="$work"
-      for patch in "$PWD"/native/parkour-ai/{local-owner,world-save}.patch; do
+      for patch in "$PWD"/native/parkour-ai/{local-owner,world-save,studio-worlds}.patch; do
         if ! git -C "$source" apply --reverse --check "$patch" 2>/dev/null; then
           git -C "$source" apply "$patch"
         fi
