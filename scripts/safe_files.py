@@ -5,10 +5,10 @@ import stat
 
 MAX_COURSE_BYTES = 4 * 1024 * 1024
 
-def open_shared_read(path):
+def open_shared_read(path, *, binary=False):
     """Allow Windows atomic publishers to replace a file while it is read."""
     if os.name != "nt":
-        return open(path, encoding="utf-8")
+        return open(path, "rb") if binary else open(path, encoding="utf-8")
     import ctypes
     from ctypes import wintypes
     import msvcrt
@@ -21,7 +21,7 @@ def open_shared_read(path):
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
-    return os.fdopen(fd, encoding="utf-8")
+    return os.fdopen(fd, "rb") if binary else os.fdopen(fd, encoding="utf-8")
 
 def read_course_file(path):
     path = Path(path).absolute()

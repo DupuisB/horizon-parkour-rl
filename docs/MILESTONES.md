@@ -437,3 +437,13 @@ Use sprint-on and crouch-off requests at reset, charge requested sprint and
 crouch transitions, and require a fresh jump press. Default new custom runs to
 zero away and jump costs. Preserve versioned legacy controls and replay playback.
 [Implementation and bounded PPO evidence](M9A_CONTROLS_REWARDS.md).
+
+## R1a - Recoverable Windows live replay publication
+
+User-authorized focused implementation: bounded optional replay recovery,
+verified immutable retries, valid previous heads, visible disabled recording,
+continued PPO and cooperative final checkpoint, with required persistence
+failures remaining fatal. Preserve physics, schemas, defaults and archives.
+Command-line and bounded headless tests only; graphical acceptance NOT RUN.
+Implementation awaits user review and approval. See
+[R1a verification and limitations](R1A_REPLAY_RECOVERY.md).
