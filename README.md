@@ -47,3 +47,4 @@ fixed-seed evaluations, Horizon replays, and a standalone HTML report.
 For the migrated Windows installation, see [Windows setup and use](docs/WINDOWS.md).
 Run `C:\Users\benyo\Documents\MinecraftAI\launch-minecraft.ps1` to launch the
 already-built client. The Windows workflow does not require WSL.
+
