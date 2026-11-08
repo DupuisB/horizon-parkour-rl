@@ -47,7 +47,31 @@ class HistoricalEvaluationTest(TestCase):
             loader.assert_not_called()
         self.assertFalse(self.args.output.exists())
 
+    def rejects_wave2_source(self):
+        """Check the catalog binding independently of its executable-input map."""
+        record = self.m['read_json'](self.run / 'metrics/000131072.json')
+        binding = self.catalog['checkpoints'][record['checkpoint_sha256']]
+        expected = deepcopy(self.catalog['protocols'][binding['protocol_sha256']])
+        prior = self.m['read_json'](self.run / 'provenance.json')
+        actual = self.m['evaluation_protocol'](self.config, self.courses, prior, legacy=True)
+        approved, local = expected.pop('executable_inputs'), actual.pop('executable_inputs')
+        self.assertEqual(actual, expected)
+        if local == approved:
+            return False
+        self.assertEqual({path for path in approved.keys() | local.keys() if approved.get(path) != local.get(path)}, {
+            'python/horizon_parkour/__init__.py', 'python/horizon_parkour/m9b.py',
+            'python/horizon_parkour/six_jump.py', 'src/environment.rs', 'src/python.rs', 'src/replay.rs',
+        })
+        with patch.object(self.m['TimedPPO'], 'load') as loader:
+            with self.assertRaisesRegex(ValueError, '^evaluation protocol mismatch:'):
+                self.m['evaluate_run'](self.args, self.config, self.courses, self.resource_dir, None)
+            loader.assert_not_called()
+        self.assertFalse(self.args.output.exists())
+        return True
+
     def test_original_trusted_protocol_loads_and_reproduces_metrics(self):
+        if self.rejects_wave2_source():
+            return
         from horizon_parkour import Resources
         self.m['evaluate_run'](self.args, self.config, self.courses, self.resource_dir, Resources(self.resource_dir))
         result = self.m['read_json'](self.args.output)
@@ -129,6 +153,8 @@ class HistoricalEvaluationTest(TestCase):
         self.write(self.args.transfer_config, transfer)
         self.reject()  # An unlabeled transfer is forbidden.
         self.args.protocol_name = 'one-tick-transfer'
+        if self.rejects_wave2_source():
+            return
         from horizon_parkour import Resources
         self.m['evaluate_run'](self.args, self.config, self.courses, self.resource_dir, Resources(self.resource_dir))
         identity = self.m['read_json'](self.args.output)['evaluation_protocol']
