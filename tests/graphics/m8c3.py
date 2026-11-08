@@ -260,19 +260,20 @@ def main():
         control_dir.mkdir(parents=True)
         test_run = fixture / "runs" / run.name
         (test_run / "replays").mkdir(parents=True)
-        for file in ("config.json", "course.json", "state.json"):
+        for file in ("course.json", "state.json"):
             shutil.copyfile(run / file, test_run / file)
+        config = json.loads((run / "config.json").read_text())
+        config.pop("replay_retention", None)  # The isolated fixture uses the Wave 1 publisher.
+        write_json(test_run / "config.json", config)
         (test_run / "worker.lock").touch()
         write_json(control_dir / "latest.json", test_run.name)
-        rows = [row for line in (run / "replays.jsonl").read_text().splitlines()
-                if "live_best" in (row := json.loads(line))["roles"]]
+        best = json.loads((run / "latest-best.json").read_text())
         publisher = BestRecording(test_run, course, final["course_sha256"])
 
         def publish(n):
-            row = rows[min(n - 1, len(rows) - 1)]
-            source_id = row["id"]
-            trace = json.loads((run / row["trace"]).read_text())
-            row = {**row, "id": f"train-{n:08}"}
+            source_id = best["id"]
+            trace = json.loads((run / best["trace"]).read_text())
+            row = {**best, "id": f"train-{n:08}", "status": best["outcome"], "route_progress": best["progress"]}
             publisher.publish(n, row, trace)
             record("Test publisher generation", {"generation": n, "source_training_episode": source_id,
                                                  "ticks": row["ticks"]})

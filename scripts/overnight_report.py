@@ -1,7 +1,7 @@
 """Generate a standalone report from the durable overnight run files."""
 
 import process_lock as fcntl
-from collections import Counter
+from collections import Counter, deque
 from html import escape
 import json
 import os
@@ -42,17 +42,37 @@ def atomic_replace(source, destination):
 
 
 def write_text(path, contents, *, replace=True, replace_using=None):
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False) as file:
-        temp = Path(file.name)
-        try:
-            file.write(contents)
-            file.close()
-            if replace:
-                (replace_using or atomic_replace)(temp, path)
-            else:
-                os.link(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
+    write_bytes(path, contents.encode("utf-8"), replace=replace, replace_using=replace_using)
+
+
+def write_bytes(path, contents, *, replace=True, replace_using=None, staging=None):
+    try:
+        with tempfile.NamedTemporaryFile(dir=staging or path.parent,
+                                         prefix=path.name + "." if staging else None, delete=False) as file:
+            temp = Path(file.name)
+            try:
+                file.write(contents)
+                file.close()
+                if replace:
+                    (replace_using or atomic_replace)(temp, path)
+                elif os.name == "nt" and staging is not None:
+                    # Unlike POSIX rename, Windows rename fails if the destination exists.
+                    temp.rename(path)
+                else:
+                    os.link(temp, path)
+            finally:
+                temp.unlink(missing_ok=True)
+    except OSError as error:
+        if staging is not None and getattr(error, "winerror", None) != 1177:
+            # A retry may allocate a new temp only when cleanup succeeded. Keep
+            # the original exception (and WinError) for ordinary sharing races.
+            try:
+                with os.scandir(staging) as files:
+                    if next(files, None) is not None:
+                        raise OSError("staging still contains a temporary file or previous head")
+            except OSError as cleanup_error:
+                raise OSError(f"could not clear replay staging after {error}: {cleanup_error}") from error
+        raise
 
 
 def json_text(data, *, pretty=True):
@@ -69,12 +89,19 @@ def read_json(path):
 
 
 def read_rows(path):
-    if path.exists():
-        with path.open(encoding="utf-8") as file:
-            for line in file:
-                # A concurrent reader or interrupted writer can see a partial last line.
-                if line.endswith("\n"):
-                    yield json.loads(line)
+    try:
+        file = open_shared_read(path, binary=True)
+    except FileNotFoundError:
+        return
+    with file:
+        for number, line in enumerate(file, 1):
+            # Check framing before decoding, including a torn UTF-8 code point.
+            if not line.endswith(b"\n"):
+                break
+            try:
+                yield json.loads(line.decode("utf-8"))
+            except ValueError as error:
+                raise ValueError(f"{path}:{number}: malformed complete journal record: {error}") from error
 
 
 def run_status(run):
@@ -94,6 +121,28 @@ def run_status(run):
 
 PALETTE = ("#55c4ff", "#ffbd62", "#66dfa6", "#ed9cec", "#e3ec78", "#fa907d")
 PLATFORMS = ("Platform 1", "Platform 2", "Platform 3", "Platform 4", "Platform 5", "Finish")
+REPORT_ROWS = 512
+
+
+def chart_rows(rows, *, keep=None):
+    """Sample at a growing power-of-two stride, keeping both endpoints."""
+    stride = 1
+    sampled = []
+    selected = last = None
+    count = 0
+    for index, row in enumerate(rows):
+        count += 1
+        last = row
+        if keep is not None and row["checkpoint"] == keep:
+            selected = row
+        if index % stride == 0:
+            sampled.append(row)
+            if len(sampled) == REPORT_ROWS:
+                sampled = sampled[::2]
+                stride *= 2
+    if last is not None and sampled[-1] is not last:
+        sampled.append(last)
+    return sampled, selected, count
 
 
 def chart(title, series, elapsed, *, y_range=None, suffix=""):
@@ -162,23 +211,34 @@ def report_contents(run, root):
     def label(index):
         return ("—" if custom else "Start") if not index else platforms[index - 1]
 
-    updates = list(read_rows(run / "training-updates.jsonl"))
-    evaluations = list(read_rows(run / "evaluations.jsonl"))
-    checkpoints = list(read_rows(run / "checkpoints.jsonl"))
+    updates, _, update_count = chart_rows(read_rows(run / "training-updates.jsonl"))
+    evaluations, best_eval, evaluation_count = chart_rows(
+        read_rows(run / "evaluations.jsonl"), keep=state.get("best_checkpoint"))
+    checkpoints = deque(maxlen=REPORT_ROWS)
+    checkpoint_count = 0
+    for row in read_rows(run / "checkpoints.jsonl"):
+        checkpoints.append(row)
+        checkpoint_count += 1
     timeline = {}
+    timeline_trimmed = False
+    best_policy_checkpoints = set()
     for row in read_rows(run / "replays.jsonl"):
+        if "best_policy" in row["roles"]:
+            # Best policy improvements are emitted in chronological order.
+            best_policy_checkpoints = {row["checkpoint"]}
+        if row["id"] not in timeline and len(timeline) == REPORT_ROWS:
+            del timeline[next(iter(timeline))]
+            timeline_trimmed = True
         entry = timeline.setdefault(row["id"], {**row, "roles": []})
-        entry["roles"].extend(row["roles"])
+        entry["roles"] = list(dict.fromkeys([*entry["roles"], *row["roles"]]))
     elapsed = max([state.get("seconds", 0)] +
                   [rows[-1]["seconds"] for rows in (updates, evaluations, checkpoints) if rows] +
                   [row["seconds"] for row in timeline.values()])
     sampled = [(row["seconds"], row["summary"]["sampled"]) for row in evaluations]
     final_eval = evaluations[-1] if evaluations else None
-    best_eval = next((row for row in reversed(evaluations) if
-                      row["checkpoint"] == state.get("best_checkpoint")), None)
-    if best_eval is None:
-        selected = {row["checkpoint"] for row in timeline.values() if "best_policy" in row["roles"]}
-        best_eval = next((row for row in reversed(evaluations) if row["checkpoint"] in selected), None)
+    if best_eval is None and best_policy_checkpoints:
+        _, best_eval, _ = chart_rows(
+            read_rows(run / "evaluations.jsonl"), keep=next(iter(best_policy_checkpoints)))
 
     # Include all flushed episodes, including the tail of an interrupted rollout.
     counts = {"training": 0, "evaluation": 0}
@@ -273,13 +333,19 @@ def report_contents(run, root):
             suite = row["summary"]
             policies.append((name, row["trained_ticks"], row["checkpoint"], percent(suite["greedy"]["success_rate"]),
                              percent(suite["sampled"]["success_rate"]), label(suite["best_attempt_landed"]),
-                             percent(suite["best_attempt_progress"]), suite["best_attempt"]))
+                             percent(suite["best_attempt_progress"]),
+                             "Capture skipped" if suite.get("best_attempt_archived") is False else suite["best_attempt"]))
             for i, platform in enumerate(platforms):
                 sample = suite["sampled"]
                 platform_results.append((name, platform, percent(sample["reached_rates"][i]),
                                          percent(sample["landed_rates"][i])))
     comparison = table(("Policy", "Optimized ticks", "Checkpoint", "Greedy success", "Sampled success",
                         "Best landing", "Best progress", "Replay ID"), policies)
+    storage = ""
+    if "replay_retention" in config:
+        publication = state.get("replay_publication", {})
+        storage = "<h2>Replay storage</h2>" + table(
+            ("Publication metric", "Value"), sorted(publication.items()))
     coverage = table(("Policy", "Platform", "Sampled reach rate", "Sampled landing rate"), platform_results)
     diagnostics = ""
     if final_eval and "control_totals" in final_eval["summary"]["sampled"]:
@@ -292,8 +358,7 @@ def report_contents(run, root):
             ("Reward component", "Latest sampled evaluation mean per episode"),
             [(key.replace("_", " "), f"{value:.6g}") for key, value in sample["mean_reward_components"].items()],
         )
-    # The full timeline keeps every evaluation. Mark representative elapsed-time
-    # snapshots for a shorter morning viewing sequence.
+    # Mark representative elapsed-time snapshots for a shorter viewing sequence.
     periodic = [row for row in timeline.values() if "evaluation" in row["roles"]
                 and not {"initial_policy", "final_policy"}.intersection(row["roles"])]
     for name, fraction in (("Early", 0.25), ("Mid-run", 0.5), ("Late", 0.75)):
@@ -325,7 +390,7 @@ def report_contents(run, root):
     ])
     sources = ["config.json", "provenance.json", "train.log", "state.json", "training-episodes.jsonl",
                "training-updates.jsonl", "evaluation-episodes.jsonl", "evaluations.jsonl",
-               "checkpoints.jsonl", "replays.jsonl", "course.json", "latest-best.json"]
+               "checkpoints.jsonl", "replays.jsonl", "course.json", "latest-best.json", "latest-attempt.json"]
     links = " · ".join(f'<a href="{name}">{name}</a>' for name in sources if (run / name).exists())
     return f"""<!doctype html>
 <html lang="en">
@@ -355,6 +420,8 @@ svg {{ width: 100%; }} svg text {{ fill: #bbc8df; font-size: 12px; }}
 uses one greedy attempt and {config["evaluation"]["sampled_episodes"]} sampled attempts per policy.
 A reach records a native landing or a feet-center crossing above the block. Finish counts require native success.</p>
 <h2>Learning curves</h2>
+<p>Showing {len(updates)} of {update_count} training updates and {len(evaluations)}
+of {evaluation_count} evaluations. The source journals retain the full data.</p>
 <div class="gridset">{"".join(charts)}</div>
 <h2>Best and final policies</h2>
 {comparison}{coverage}
@@ -362,11 +429,14 @@ A reach records a native landing or a feet-center crossing above the block. Fini
 A training replay may span multiple PPO updates. Episode timings in the source files include physics ticks
 and simulated seconds at 20 ticks per second.</p>
 {diagnostics}
+{storage}
 <h2>Replay timeline</h2>
+{"<p>Showing a bounded subset of the replay journal.</p>" if timeline_trimmed else ""}
 <p>Run a command below with Horizon's prepared graphics resources and a display. The viewer opens paused.
 Use Space to play and Left or Right to step through native frames.</p>
 <div class="replays">{replays}</div>
 <h2>Checkpoint history</h2>
+<p>Showing {len(checkpoints)} of {checkpoint_count} checkpoints.</p>
 {checkpoint_table}
 <h2>Run files</h2>
 <p>{links}</p>

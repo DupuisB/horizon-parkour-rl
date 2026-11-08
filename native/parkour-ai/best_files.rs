@@ -37,6 +37,13 @@ struct Config {
     geometry_sha256: Option<String>,
     #[serde(default)]
     record_attempts: bool,
+    replay_retention: Option<Retention>,
+}
+
+#[derive(Deserialize)]
+struct Retention {
+    version: u32,
+    recent_attempts: u32,
 }
 
 #[derive(Deserialize)]
@@ -69,6 +76,8 @@ pub struct Manifest {
     geometry_sha256: String,
     trace: String,
     trace_sha256: String,
+    retired_through: Option<u64>,
+    available_attempts: Option<u32>,
 }
 
 pub struct Candidate {
@@ -173,6 +182,24 @@ fn validate_manifest(manifest: &Manifest, config: &Config) -> Result<(), String>
             Status::Success | Status::Fell | Status::Truncated
         )
         || manifest.success != (manifest.outcome == Status::Success)
+        || match (
+            &config.replay_retention,
+            manifest.retired_through,
+            manifest.available_attempts,
+        ) {
+            (None, None, None) => false,
+            (Some(policy), Some(retired), Some(mask)) => {
+                policy.version != 1
+                    || policy.recent_attempts != u32::BITS
+                    || retired
+                        != manifest
+                            .episode
+                            .saturating_sub(u64::from(policy.recent_attempts))
+                    || mask & 1 == 0
+                    || (manifest.episode < u64::from(u32::BITS) && mask >> manifest.episode != 0)
+            }
+            _ => true,
+        }
     {
         return Err("Invalid replay manifest or mismatched course hash.".into());
     }
@@ -265,6 +292,14 @@ fn candidates(
         let start = (known + 1).max(head.episode.saturating_sub(SWARM_READS as u64 - 1));
         batch.skipped = start - (known + 1);
         for episode in start..head.episode {
+            if head.retired_through.is_some_and(|cutoff| episode <= cutoff)
+                || head
+                    .available_attempts
+                    .is_some_and(|mask| mask & (1 << (head.episode - episode)) == 0)
+            {
+                batch.skipped += 1;
+                continue;
+            }
             batch.attempted += 1;
             let path = format!("{run}/attempts/train-{episode:08}.json");
             let candidate = (|| {
@@ -430,6 +465,31 @@ pub mod m8c3_tests {
         temp.put("latest-best.json", original.to_string());
         temp.put("course.json", COURSE.replace("cobblestone", "stone"));
         assert!(matches!(load(0), Err(e) if e.contains("course SHA-256")));
+    }
+
+    #[test]
+    fn swarm_distinguishes_managed_gaps_from_advertised_corruption() {
+        let temp = Temp::new();
+        fs::create_dir(temp.0.join(RUN).join("attempts")).unwrap();
+        let dir = ReplayDirectory::open(&temp.0).unwrap();
+        let mut head = manifest(40);
+        head["record_attempts"] = json!(true);
+        head["replay_retention"] = json!({"version": 1, "recent_attempts": 32});
+        head["retired_through"] = json!(8);
+        // Episode 38 was advertised but is missing. Episode 39 was dropped.
+        head["available_attempts"] = json!(0b101);
+        let config: Config = serde_json::from_value(head.clone()).unwrap();
+        temp.put("course.json", COURSE);
+        temp.put("latest-attempt.json", head.to_string());
+        temp.put("replays/train-00000040.json", TRACE);
+        let read = |known| candidates(&dir, RUN, &config, Mode::Swarm, known, HEIGHT, STANDING);
+        let batch = read(1).unwrap();
+        assert_eq!((batch.through, batch.attempted, batch.skipped), (40, 2, 38));
+        assert_eq!(batch.recordings.len(), 1);
+        assert!(batch.diagnostic.unwrap().contains("episode 38"));
+        let batch = read(38).unwrap();
+        assert_eq!((batch.attempted, batch.skipped), (1, 1));
+        assert!(batch.diagnostic.is_none());
     }
 
     #[test]

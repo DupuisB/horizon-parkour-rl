@@ -27,13 +27,14 @@ from horizon_parkour.six_jump import (
 from best_recording import BestRecording, OptionalReplayPublication, immutable_json
 from migration_paths import historical_path
 from overnight_report import read_json, write_json, atomic_replace
+from replay_retention import ManagedRecordings
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
 SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
                 "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
                 "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
                 "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
-                "scripts/migration_paths.py")
+                "scripts/migration_paths.py", "scripts/replay_retention.py")
 RESOURCE_FILES = ("horizon-resources.json", "attributes.json", "movement-properties.nbt",
                   "gameplay-facts.json", "cached-collision.nbt", "block-tags.json")
 
@@ -120,7 +121,9 @@ class History:
         self.best_training = None
         self.best_training_reward = None
         self.publisher = publisher
-        self.replay_publication = OptionalReplayPublication()
+        self.managed = isinstance(publisher, ManagedRecordings)
+        self.replay_publication = publisher.publication if self.managed else OptionalReplayPublication()
+        self.published_best = None
         self.highest_reached = self.highest_landed = 0
         self.max_progress = 0.0
         self.best_complete = None
@@ -130,6 +133,8 @@ class History:
         self.heartbeat = 0.0
         (run / "replays").mkdir()
         (run / "checkpoints").mkdir()
+        if self.managed:
+            publisher.start()
         self.logs = {name: stack.enter_context((run / f"{name}.jsonl").open("a", buffering=1, encoding="utf-8", newline="\n"))
                      for name in ("training-episodes", "training-updates", "evaluation-episodes",
                                   "evaluations", "checkpoints", "replays")}
@@ -152,7 +157,8 @@ class History:
             "highest_reached": self.highest_reached, "highest_landed": self.highest_landed,
             "max_progress": self.max_progress,
             "replay_publication": dict(self.replay_publication.diagnostics),
-            "best_replay": self.best["id"] if self.best else None,
+            "best_replay": ((f"train-{self.publisher.best:08}" if self.publisher.best else None)
+                            if self.managed else (self.best["id"] if self.best else None)),
             "latest_checkpoint": self.latest_checkpoint,
             "best_checkpoint": self.best_evaluation["checkpoint"] if self.best_evaluation else None,
             "latest_evaluation": None if self.latest_evaluation is None else {
@@ -168,6 +174,12 @@ class History:
         if not roles:
             return
         path = Path("replays") / f"{row['id']}.json"
+        if self.managed:
+            digest = self.publisher.archive_evaluation(row["id"], trace, roles)
+            if digest is None:
+                return
+            self.log("replays", **row, trace=path.as_posix(), roles=roles, trace_sha256=digest)
+            return True
         if row["stream"] == "training":
             if not self.replay_publication.run(
                     lambda: immutable_json(self.run / path, trace), self.training_episodes):
@@ -175,6 +187,7 @@ class History:
         elif not (self.run / path).exists():
             write_json(self.run / path, trace, pretty=False)
         self.log("replays", **row, trace=path.as_posix(), roles=roles)
+        return True
 
     def attempt(self, episode, frames, course, *, stream, trace_id, **extra):
         row = {
@@ -208,13 +221,24 @@ class History:
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
                 self.best_training_reward = row["reward"]
             best = self.best_training is None or rank(row) > rank(self.best_training)
-            self.replay_publication.run(
-                lambda: self.publisher.publish(self.training_episodes, row, trace, best=best),
-                self.training_episodes)
+            if self.managed:
+                publish_best = self.published_best is None or rank(row) > rank(self.published_best)
+                published, selected = self.publisher.publish(self.training_episodes, row, trace, best=publish_best)
+                if published and publish_best:
+                    self.published_best = row
+                if selected:
+                    path = f"replays/{row['id']}.json"
+                    self.log("replays", **row, trace=path, roles=[*roles, "selected_success"],
+                             trace_sha256=self.publisher.committed[0]["trace_sha256"])
+            else:
+                self.replay_publication.run(
+                    lambda: self.publisher.publish(self.training_episodes, row, trace, best=best),
+                    self.training_episodes)
             if best:
                 self.best_training = row
                 roles.append("live_best")
-        self.replay(row, trace, roles)
+        if not self.managed:
+            self.replay(row, trace, roles)
         return row, trace
 
     def checkpoint(self, model):
@@ -294,9 +318,11 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
     if final:
         roles.append("final_policy")
     row, trace = best
-    history.replay(row, trace, roles)
+    archived = history.replay(row, trace, roles)
     summary = {**episodes, "best_attempt": row["id"], "best_attempt_status": row["status"],
                "best_attempt_landed": row["highest_landed"], "best_attempt_progress": row["route_progress"]}
+    if history.managed:
+        summary["best_attempt_archived"] = bool(archived)
     entry = {
         "trained_ticks": history.trained_ticks, "env_ticks": history.ticks,
         "seconds": history.seconds, "summary": summary, "checkpoint": checkpoint["checkpoint"],
@@ -376,8 +402,10 @@ def train(run):
     reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards if custom else Rewards
     rewards = reward_type(**config["reward"])
     metadata = provenance(config, run)
-    publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"],
-                              record_attempts=config.get("record_attempts", False))
+    publisher_type = ManagedRecordings if "replay_retention" in config else BestRecording
+    policy = {"policy": config["replay_retention"]} if publisher_type is ManagedRecordings else {}
+    publisher = publisher_type(run, json.loads(definition), metadata["course_sha256"],
+                               record_attempts=config.get("record_attempts", False), **policy)
     if (publisher.course_sha256 != config["course_sha256"]
             or publisher.geometry_sha256 != config["geometry_sha256"]):
         raise ValueError("frozen course differs from its launch hashes")

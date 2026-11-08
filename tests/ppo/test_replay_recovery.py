@@ -1,5 +1,5 @@
 """Bounded foreground worker tests; no game, desktop or detached console."""
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import ExitStack, redirect_stdout, redirect_stderr
 import ctypes
 from functools import wraps
 from hashlib import sha256
@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import subprocess
 from tempfile import TemporaryDirectory
+from time import monotonic
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -23,6 +24,8 @@ import overnight_train
 from best_recording import geometry_hash
 from overnight import config_for, custom_config, parser_for_commands, worker
 from overnight_report import read_json, read_rows, write_json
+from reconcile_recordings import inspect_run
+from replay_retention import ManagedRecordings
 
 
 def isolated_worker(method):
@@ -204,6 +207,58 @@ class ReplayRecoveryTest(unittest.TestCase):
         self.assertIn("required training journal", final["error"])
         self.assertEqual(final["replay_publication"]["status"], "healthy")
         self.assertFalse(list(read_rows(run / "training-updates.jsonl")))
+
+    def test_checkpoint_boundaries_reconcile_without_promoting_files(self):
+        class Model:
+            num_timesteps = 0
+
+            def save(self, path):
+                path.write_bytes(b"disposable checkpoint")
+
+        for phase, expected_name, expected_status in (
+            ("temporary", "checkpoints/ticks-000000000000.tmp.zip", "temporary"),
+            ("journal", "checkpoints/ticks-000000000000.zip", "checkpoint_ahead_of_state"),
+        ):
+            with self.subTest(phase=phase):
+                run = self.prepare()
+                config = read_json(run / "config.json")
+                publisher = ManagedRecordings(run, read_json(run / "course.json"),
+                                              config["course_sha256"], config["replay_retention"],
+                                              record_attempts=True)
+                with ExitStack() as stack:
+                    history = overnight_train.History(run, stack, monotonic(), publisher)
+                    if phase == "temporary":
+                        stack.enter_context(patch("overnight_train.atomic_replace", side_effect=OSError("injected")))
+                    else:
+                        append = history.log
+
+                        def fail_after_append(name, **record):
+                            append(name, **record)
+                            raise OSError("injected after checkpoint journal append")
+
+                        stack.enter_context(patch.object(history, "log", side_effect=fail_after_append))
+                    with self.assertRaises(overnight_train.RequiredPersistenceError):
+                        history.checkpoint(Model())
+                    self.assertIsNone(history.latest_checkpoint)
+                findings = {}
+                inspect_run(run, lambda path, status, _: findings.update({path: status}))
+                self.assertEqual(findings[expected_name], expected_status)
+
+    @isolated_worker
+    def test_healthy_managed_headless_smoke(self):
+        run = self.prepare()
+        config = read_json(run / "config.json")
+        write_json(run / "config.json", {**config, "steps": 2048})
+        self.assertEqual(worker(run), 0)
+        state = read_json(run / "state.json")
+        self.assertEqual((state["status"], state["trained_ticks"]), ("completed", 2048))
+        self.assertEqual(state["replay_publication"]["status"], "healthy")
+        findings = {}
+        inspect_run(run, lambda path, status, _: findings.update({path: status}))
+        self.assertNotIn("corrupt", findings.values())
+        self.assertEqual(findings["latest-best.json"], "complete_head")
+        self.assertEqual(findings["latest-attempt.json"], "complete_head")
+        self.assertEqual(sum(status == "checkpoint_journaled" for status in findings.values()), 2)
 
 
 if __name__ == "__main__":
