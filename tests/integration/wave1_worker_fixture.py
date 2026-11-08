@@ -10,6 +10,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import overnight
 from overnight_report import read_json, write_json
 
+WORLD = "a" * 64
+
 
 def wait_for(path):
     deadline = monotonic() + 20
@@ -36,8 +38,9 @@ if __name__ == "__main__":
         args = overnight.parser_for_commands().parse_args([
             "start", "--root", str(base / "runs"), "--course-file", str(base / "course.json"),
             "--record-attempts", "--seconds", "60", "--steps", "6144", "--eval-samples", "2",
+            "--episode-ticks", "16",
         ])
-        controller = horizon_training.Controller(base / "runs", base / "control")
+        controller = horizon_training.Controller(base / "runs", base / "control", WORLD)
         print(controller.launch(args, overnight.sha256((base / "course.json").read_bytes()).hexdigest()))
     elif sys.argv[1] == "_windows_worker":
         run = Path(sys.argv[2])

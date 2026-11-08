@@ -143,6 +143,10 @@ class ManagedResumeTest(unittest.TestCase):
         self.change_checkpoint(change)
         self.reject("checkpoint PPO action, observation or reward semantics mismatch")
 
+    def test_experimental_v6_is_outside_managed_resume(self):
+        self.child.update(action_version=6, observation_version=5, reward_version="m1_goal_experiment_v5")
+        self.reject("unsupported reward version m1_goal_experiment_v5", before_load=True)
+
     def test_path_swap_at_sb3_boundary_loads_only_verified_bytes(self):
         load = worker.TimedPPO.load
         path = self.parent / self.rows[-1]["checkpoint"]

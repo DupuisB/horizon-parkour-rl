@@ -36,9 +36,9 @@ SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/o
                 "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
                 "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
                 "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
-                "scripts/migration_paths.py", "scripts/replay_retention.py")
-RESUME_SOURCE_FILES = ("scripts/resume_archive.py", "scripts/resume_ppo.py",
-                       "scripts/physics_provenance.py")
+                "scripts/migration_paths.py")
+MANIFEST_SOURCE_FILES = (*SOURCE_FILES, "scripts/resume_archive.py", "scripts/resume_ppo.py",
+                         "scripts/physics_provenance.py", "scripts/replay_retention.py")
 # Exact pre-Wave 2E implementations reviewed for legacy resume (LF and CRLF).
 LEGACY_SOURCE = {
     "scripts/overnight.py": (
@@ -74,7 +74,7 @@ def provenance(config, run, physics):
         "physics_manifest": physics,
         "physics_lineage": "manifest-v1",
         "native_sha256": digest(_native.__file__),
-        "source_sha256": {name: digest(name) for name in (*SOURCE_FILES, *RESUME_SOURCE_FILES)},
+        "source_sha256": {name: digest(name) for name in MANIFEST_SOURCE_FILES},
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],
@@ -452,8 +452,10 @@ def train(run):
         metadata = provenance(config, run, physics)
         resume = prepare_resume(config, metadata)
         resources = load_snapshot(Resources, snapshot)
-    publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"],
-                              record_attempts=config.get("record_attempts", False))
+    publisher_type = ManagedRecordings if "replay_retention" in config else BestRecording
+    policy = {"policy": config["replay_retention"]} if publisher_type is ManagedRecordings else {}
+    publisher = publisher_type(run, json.loads(definition), metadata["course_sha256"],
+                               record_attempts=config.get("record_attempts", False), **policy)
     if (publisher.course_sha256 != config["course_sha256"]
             or publisher.geometry_sha256 != config["geometry_sha256"]):
         raise ValueError("frozen course differs from its launch hashes")
