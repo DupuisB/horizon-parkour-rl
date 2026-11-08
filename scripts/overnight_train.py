@@ -29,13 +29,14 @@ from physics_provenance import LEGACY_FILES, load_snapshot, physics_snapshot
 from resume_archive import checkpoint_name, resume_record, verified_checkpoint
 from resume_ppo import make_model, semantics, verify_model
 from overnight_report import read_json, write_json, atomic_replace
+from replay_retention import ManagedRecordings
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
 SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
                 "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
                 "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
                 "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
-                "scripts/migration_paths.py")
+                "scripts/migration_paths.py", "scripts/replay_retention.py")
 RESUME_SOURCE_FILES = ("scripts/resume_archive.py", "scripts/resume_ppo.py",
                        "scripts/physics_provenance.py")
 # Exact pre-Wave 2E implementations reviewed for legacy resume (LF and CRLF).
@@ -138,7 +139,9 @@ class History:
         self.best_training = None
         self.best_training_reward = None
         self.publisher = publisher
-        self.replay_publication = OptionalReplayPublication()
+        self.managed = isinstance(publisher, ManagedRecordings)
+        self.replay_publication = publisher.publication if self.managed else OptionalReplayPublication()
+        self.published_best = None
         self.highest_reached = self.highest_landed = 0
         self.max_progress = 0.0
         self.best_complete = None
@@ -148,6 +151,8 @@ class History:
         self.heartbeat = 0.0
         (run / "replays").mkdir()
         (run / "checkpoints").mkdir()
+        if self.managed:
+            publisher.start()
         self.logs = {name: stack.enter_context((run / f"{name}.jsonl").open("a", buffering=1, encoding="utf-8", newline="\n"))
                      for name in ("training-episodes", "training-updates", "evaluation-episodes",
                                   "evaluations", "checkpoints", "replays")}
@@ -170,7 +175,8 @@ class History:
             "highest_reached": self.highest_reached, "highest_landed": self.highest_landed,
             "max_progress": self.max_progress,
             "replay_publication": dict(self.replay_publication.diagnostics),
-            "best_replay": self.best["id"] if self.best else None,
+            "best_replay": ((f"train-{self.publisher.best:08}" if self.publisher.best else None)
+                            if self.managed else (self.best["id"] if self.best else None)),
             "latest_checkpoint": self.latest_checkpoint,
             "best_checkpoint": self.best_evaluation["checkpoint"] if self.best_evaluation else None,
             "latest_evaluation": None if self.latest_evaluation is None else {
@@ -186,6 +192,12 @@ class History:
         if not roles:
             return
         path = Path("replays") / f"{row['id']}.json"
+        if self.managed:
+            digest = self.publisher.archive_evaluation(row["id"], trace, roles)
+            if digest is None:
+                return
+            self.log("replays", **row, trace=path.as_posix(), roles=roles, trace_sha256=digest)
+            return True
         if row["stream"] == "training":
             if not self.replay_publication.run(
                     lambda: immutable_json(self.run / path, trace), self.training_episodes):
@@ -193,6 +205,7 @@ class History:
         elif not (self.run / path).exists():
             write_json(self.run / path, trace, pretty=False)
         self.log("replays", **row, trace=path.as_posix(), roles=roles)
+        return True
 
     def attempt(self, episode, frames, course, *, stream, trace_id, **extra):
         row = {
@@ -226,13 +239,24 @@ class History:
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
                 self.best_training_reward = row["reward"]
             best = self.best_training is None or rank(row) > rank(self.best_training)
-            self.replay_publication.run(
-                lambda: self.publisher.publish(self.training_episodes, row, trace, best=best),
-                self.training_episodes)
+            if self.managed:
+                publish_best = self.published_best is None or rank(row) > rank(self.published_best)
+                published, selected = self.publisher.publish(self.training_episodes, row, trace, best=publish_best)
+                if published and publish_best:
+                    self.published_best = row
+                if selected:
+                    path = f"replays/{row['id']}.json"
+                    self.log("replays", **row, trace=path, roles=[*roles, "selected_success"],
+                             trace_sha256=self.publisher.committed[0]["trace_sha256"])
+            else:
+                self.replay_publication.run(
+                    lambda: self.publisher.publish(self.training_episodes, row, trace, best=best),
+                    self.training_episodes)
             if best:
                 self.best_training = row
                 roles.append("live_best")
-        self.replay(row, trace, roles)
+        if not self.managed:
+            self.replay(row, trace, roles)
         return row, trace
 
     def checkpoint(self, model):
@@ -313,9 +337,11 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
     if final:
         roles.append("final_policy")
     row, trace = best
-    history.replay(row, trace, roles)
+    archived = history.replay(row, trace, roles)
     summary = {**episodes, "best_attempt": row["id"], "best_attempt_status": row["status"],
                "best_attempt_landed": row["highest_landed"], "best_attempt_progress": row["route_progress"]}
+    if history.managed:
+        summary["best_attempt_archived"] = bool(archived)
     entry = {
         "trained_ticks": history.trained_ticks, "env_ticks": history.ticks,
         "seconds": history.seconds, "summary": summary, "checkpoint": checkpoint["checkpoint"],

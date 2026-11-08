@@ -8,12 +8,35 @@ import os
 import stat
 from time import sleep
 
-from overnight_report import json_text, windows_replace, write_json
+from overnight_report import json_text, windows_replace, write_bytes, write_json
 from safe_files import open_shared_read
 
 
 class ReplayConflict(ValueError):
     """An immutable name already contains different bytes; never adopt it."""
+
+
+def immutable_bytes(path, expected, *, staging=None):
+    try:
+        write_bytes(path, expected, replace=False, staging=staging)
+    except FileExistsError:
+        pass
+    else:
+        # The atomic create published exactly the bytes we serialized. Only
+        # an existing name needs read-back verification before adoption.
+        return
+    verify_immutable(path, expected)
+
+
+def verify_immutable(path, expected):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+        raise ReplayConflict(f"immutable replay is not a regular non-reparse file: {path}")
+    with open_shared_read(path, binary=True) as file:
+        if file.read(len(expected) + 1) != expected:
+            raise ReplayConflict(f"immutable replay content mismatch: {path}")
+        if os.fstat(file.fileno()).st_nlink != 1:
+            raise ReplayConflict(f"immutable replay has multiple links: {path}")
 
 
 def immutable_json(path, data):
@@ -22,16 +45,7 @@ def immutable_json(path, data):
         write_json(path, data, pretty=False, replace=False)
     except FileExistsError:
         pass
-    # Also verify newly created records before promoting a head. In particular,
-    # a failed earlier attempt may have left the name behind.
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
-        raise ReplayConflict(f"immutable replay is not a regular non-reparse file: {path}")
-    with open_shared_read(path, binary=True) as file:
-        if file.read() != expected:
-            raise ReplayConflict(f"immutable replay content mismatch: {path}")
-        if os.fstat(file.fileno()).st_nlink != 1:
-            raise ReplayConflict(f"immutable replay has multiple links: {path}")
+    verify_immutable(path, expected)
     return sha256(expected).hexdigest()
 
 
@@ -63,8 +77,8 @@ def replace_head(source, destination):
 class OptionalReplayPublication:
     """Bound I/O recovery without swallowing core persistence/programming errors.
 
-    Exhaustion disables recording for this run: record-all cannot skip a missing
-    sequential manifest and there must be no unbounded in-memory retry backlog.
+    Exhaustion disables recording for this run. Legacy feeds require contiguous
+    manifests, and managed feeds must stop when a storage failure leaves unknown state.
     """
     def __init__(self):
         self.diagnostics = {"status": "healthy", "failures": 0, "retries": 0}
@@ -94,6 +108,17 @@ class OptionalReplayPublication:
                 print(f"Optional live replay publication disabled at episode {episode}: {error}. "
                       "PPO and required persistence continue; replay heads may be stale.", flush=True)
                 return False
+
+
+def training_manifest(course, course_sha256, geometry_sha256, episode, row, replay_sha256):
+    return {
+        "version": 1, "stream": "training", "episode": episode, "id": row["id"],
+        "env_ticks": row["env_ticks"], "reward": row["reward"], "ticks": row["ticks"],
+        "outcome": row["status"], "success": row["status"] == "success",
+        "progress": row["route_progress"], "course_id": course["id"],
+        "course_sha256": course_sha256, "geometry_sha256": geometry_sha256,
+        "trace": f"replays/{row['id']}.json", "trace_sha256": replay_sha256,
+    }
 
 
 def geometry_hash(course):
@@ -165,14 +190,8 @@ class BestRecording:
         validate_recording(self.course, row, trace)
         relative = f"replays/{row['id']}.json"
         replay_sha256 = immutable_json(self.run / relative, trace)
-        manifest = {
-            "version": 1, "stream": "training", "episode": episode, "id": row["id"],
-            "env_ticks": row["env_ticks"], "reward": row["reward"], "ticks": row["ticks"],
-            "outcome": row["status"], "success": row["status"] == "success",
-            "progress": row["route_progress"], "course_id": self.course["id"],
-            "course_sha256": self.course_sha256, "geometry_sha256": self.geometry_sha256,
-            "trace": relative, "trace_sha256": replay_sha256,
-        }
+        manifest = training_manifest(self.course, self.course_sha256, self.geometry_sha256,
+                                     episode, row, replay_sha256)
         if self.record_attempts:
             # Readers can follow this cursor only after the trace and its
             # sequential manifest have both been committed.

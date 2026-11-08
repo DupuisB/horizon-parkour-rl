@@ -310,18 +310,21 @@ def main():
         control_dir.mkdir(parents=True)
         test_run = fixture / "runs" / run.name
         (test_run / "replays").mkdir(parents=True)
-        for file in ("config.json", "course.json", "state.json", "save-association.json"):
+        for file in ("course.json", "state.json", "save-association.json"):
             shutil.copyfile(run / file, test_run / file)
+        config = json.loads((run / "config.json").read_text())
+        config.pop("replay_retention", None)  # The isolated fixture uses the Wave 1 publisher.
+        write_json(test_run / "config.json", config)
         (test_run / "worker.lock").touch()
         write_json(control_dir / "latest.json", test_run.name)
         world_id = json.loads((test_run / "save-association.json").read_text())["world_id"]
         write_json(control_dir / f"world-{world_id}.json", test_run.name)
-        rows = [row for line in (run / "replays.jsonl").read_text().splitlines()
-                if "live_best" in (row := json.loads(line))["roles"]]
+        best = json.loads((run / "latest-best.json").read_text())
+        best_source = {**best, "status": best["outcome"], "route_progress": best["progress"]}
         publisher = BestRecording(test_run, course, final["course_sha256"], record_attempts=True)
 
         def publish(n, *, best=True, source=None):
-            row = source if source is not None else rows[min(n - 1, len(rows) - 1)]
+            row = source if source is not None else best_source
             source_id = row["id"]
             trace = json.loads((run / "replays" / f"{source_id}.json").read_text())
             row = {**row, "id": f"train-{n:08}"}
@@ -355,17 +358,18 @@ def main():
         best_status(r"Best ghost train-00000003")
         shot("boundary-best.png")
 
-        publish(4, best=False, source=rows[0])
+        publish(4, best=False)
         chat("/parkour latest loop", "Latest replay loop enabled")
         best_status(r"Latest ghost train-00000004")
         for n in (5, 6):
-            publish(n, best=False, source=rows[0])
+            publish(n, best=False)
         best_status(r"Latest ghost train-00000006")
         assert "-> train-00000005 " not in (output / "horizon-test-publisher.log").read_text(errors="replace")
 
         chat("/parkour latest swarm loop", "Latest swarm replay loop enabled")
         best_status(r"Latest swarm \| 1 ghosts")
-        short_attempts = [row for row in read_rows(run / "training-episodes.jsonl") if row["ticks"] <= 80]
+        short_attempts = [row for row in read_rows(run / "training-episodes.jsonl")
+                          if row["ticks"] <= 80 and (run / "replays" / f"{row['id']}.json").is_file()]
         assert len(short_attempts) >= 3
         for n, source in zip((7, 8, 9), short_attempts):
             publish(n, best=False, source=source)

@@ -23,6 +23,7 @@ from resume_archive import archive_bytes, archive_json, resume_source
 
 from best_recording import geometry_hash
 from overnight_report import read_json, read_rows, run_status, write_json, write_report
+from replay_retention import POLICY
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/six-jump"
@@ -136,6 +137,7 @@ def config_for(args):
     return {
         "schema": 1, "course_id": args.course or "six-jump",
         "record_attempts": args.record_attempts,
+        "replay_retention": POLICY.copy(),
         "seed": args.seed, "envs": args.envs,
         "episode": {"max_ticks": 200, "fall_below_y": 60.0},
         "ppo": {
@@ -177,7 +179,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
     fingerprint = sha256(definition).hexdigest()
     if course_sha256 is not None and fingerprint != course_sha256:
         raise ValueError(f"course changed after verification: {course}")
-    config.update(seconds=args.seconds, steps=args.steps, resume=source)
+    config.update(seconds=args.seconds, steps=args.steps, resume=source, replay_retention=POLICY.copy())
     resource_dir = Path(os.environ.get("HORIZON_RESOURCES") or
                         historical_path(config.get("resources", DEFAULT_RESOURCES))).resolve()
     if not (resource_dir / "horizon-resources.json").is_file():
@@ -312,9 +314,41 @@ def open_report(path):
 
 def watch(args, run):
     config = read_json(run / "config.json")
-    rows = list(read_rows(run / "replays.jsonl"))
-    row = next((row for row in reversed(rows) if args.attempt in row["roles"]
-                or args.attempt == Path(row["trace"]).stem), None)
+    row = None
+    for candidate in read_rows(run / "replays.jsonl"):
+        if args.attempt in candidate["roles"] or args.attempt == Path(candidate["trace"]).stem:
+            row = candidate
+    if config.get("replay_retention") == POLICY:
+        from reconcile_recordings import HEADS, TRAINING, read_manifest, verified_bytes
+        if row is None:
+            for name, aliases in zip(HEADS, ({"live_best", "deepest"}, {"live_latest"})):
+                try:
+                    head = read_manifest(run / name)
+                except FileNotFoundError:
+                    continue
+                if args.attempt == head["id"] or args.attempt in aliases:
+                    row = head
+                    break
+        if row is None and (match := TRAINING.fullmatch(args.attempt)):
+            episode = int(match[1])
+            if episode > 0 and args.attempt == f"train-{episode:08}":
+                try:
+                    head = read_manifest(run / "latest-attempt.json")
+                except FileNotFoundError:
+                    pass
+                else:
+                    offset = head["episode"] - episode
+                    if episode <= head["retired_through"]:
+                        raise ValueError(f"{args.attempt} is outside the retained attempt window")
+                    if 0 <= offset < POLICY["recent_attempts"] and head["available_attempts"] & (1 << offset):
+                        row = read_manifest(run / "attempts" / f"{args.attempt}.json")
+                        if row["id"] != args.attempt:
+                            raise ValueError("attempt manifest identity mismatch")
+        if row is not None:
+            path = f"replays/{row['id']}.json"
+            if row["trace"] != path or Path(path).name != f"{row['id']}.json":
+                raise ValueError("unexpected managed replay path")
+            verified_bytes(run / path, row["trace_sha256"], POLICY["trace_bytes"])
     if row is None:
         raise ValueError(f"no saved replay for {args.attempt!r} in {run}")
     env = {**os.environ, "HORIZON_RESOURCES": config["resources"]}
@@ -333,7 +367,7 @@ def parser_for_commands():
     course.add_argument("--course", choices=COURSES, help="named fixture (default six-jump)")
     course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
     start.add_argument("--episode-ticks", type=positive, default=600, help="custom course timeout")
-    start.add_argument("--record-attempts", action="store_true", help="save every training episode for live replay")
+    start.add_argument("--record-attempts", action="store_true", help="publish the bounded live attempt feed")
     start.add_argument("--custom-profile", choices=("m9a", "legacy", "reward-only"), default="m9a",
                        help="custom course controls and rewards (default m9a)")
     start.add_argument("--envs", type=positive, default=8)
@@ -350,6 +384,7 @@ def parser_for_commands():
         ("report", "regenerate the standalone HTML"), ("open", "open the report in the host browser"),
         ("resume", "start a new run from the source run's latest checkpoint"),
         ("watch", "play an archived attempt in Horizon"),
+        ("reconcile", "inspect artifacts of an inactive managed run without changing them"),
     ):
         command = sub.add_parser(name, help=help_text)
         command.add_argument("run", type=Path, nargs="?", help="run directory (defaults to newest)")
@@ -364,6 +399,9 @@ def parser_for_commands():
         if name == "watch":
             command.add_argument("--attempt", default="deepest", help="replay role or exact trace ID")
             command.add_argument("--snapshot", nargs=2, metavar=("TICK", "PNG"))
+        if name == "reconcile":
+            command.add_argument("--restore-missing-heads", action="store_true",
+                                 help="restore a missing head from its verified backup in an interrupted or failed run")
     for command in sub.choices.values():
         command.add_argument("--root", type=Path, default=DEFAULT_ROOT,
                              help="experiment directory (default artifacts/six-jump)")
@@ -421,6 +459,17 @@ def main():
                 return open_report(write_report(run, ROOT))
             case "watch":
                 return watch(args, run)
+            case "reconcile":
+                from reconcile_recordings import inspect_run
+                corrupt = False
+
+                def emit(path, status, detail):
+                    nonlocal corrupt
+                    corrupt |= status == "corrupt"
+                    print(json.dumps({"path": path, "status": status, "detail": detail}))
+
+                inspect_run(run, emit, restore_missing_heads=args.restore_missing_heads)
+                return int(corrupt)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"overnight: {error}", file=sys.stderr)
         return 1
