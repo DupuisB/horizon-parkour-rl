@@ -437,3 +437,11 @@ Use sprint-on and crouch-off requests at reset, charge requested sprint and
 crouch transitions, and require a fresh jump press. Default new custom runs to
 zero away and jump costs. Preserve versioned legacy controls and replay playback.
 [Implementation and bounded PPO evidence](M9A_CONTROLS_REWARDS.md).
+
+## R2a — Historical PPO evaluation integrity
+
+User-authorized Audit 3 A03-04 remediation: bind historical checkpoint evaluation
+to saved task, geometry, horizon, semantics and runtime inputs; reject changes
+before deserialization and label explicit transfers separately. Preserve trusted
+archives and managed worker/replay behavior. Implementation is ready for review;
+acceptance remains pending. [Compatibility and verification](R2A_EVALUATION_INTEGRITY.md).

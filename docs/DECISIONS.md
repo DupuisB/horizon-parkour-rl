@@ -314,3 +314,12 @@ New scientific text uses UTF-8 with LF on every platform. This reproduces frozen
 selection and checkpoint-evaluation evidence without editing historical files.
 Map only explicitly known historical Linux roots; preserve archive provenance
 and the strict resume compatibility gate. Record Windows runs separately.
+
+## R2a — Bind historical evaluation protocols (Audit 3 A03-04)
+
+Bind the historical evaluator to its checkpoint digest, task, course geometry,
+episode settings, semantic implementations and evaluation settings before loading
+models. Preserve trusted M6a archives through a reviewed compatibility catalog;
+require named protocols for intentional transfer. New bindings include native
+binary and package identity. This is a consistency gate for trusted artifacts,
+not a checkpoint sandbox. [Compatibility and evidence](R2A_EVALUATION_INTEGRITY.md).

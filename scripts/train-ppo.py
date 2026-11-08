@@ -142,6 +142,96 @@ def checkpoint(run, step):
     return path
 
 
+def object_digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+
+def executable_inputs():
+    # Bind semantic implementations, not just tensor dimensions. New protocols
+    # additionally bind the actual loaded native binary.
+    paths = sorted([*ROOT.glob("src/**/*.rs"), *ROOT.glob("python/horizon_parkour/*.py")])
+    paths += [ROOT / name for name in ("Cargo.lock", "uv.lock", "scripts/train-ppo.py")]
+    return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            for p in paths}
+
+
+def evaluation_protocol(config, courses, metadata, *, legacy=False):
+    protocol = {
+        "schema": 1, "config": config,
+        "courses": {key: object_digest(json.loads(value)) for key, value in courses.items()},
+        "task": config.get("task", LANDING_TASK),
+        "action_version": config["action_version"], "observation_version": OBSERVATION_VERSION,
+        "horizon_revision": HORIZON, "manifest_sha256": MANIFEST_SHA256,
+        "resources": metadata["resource_sha256"], "executable_inputs": executable_inputs(),
+        "evaluation_algorithm": "active_rows_greedy_and_sampled_v1",
+        "packages": {name: version(name) for name in ("torch", "stable-baselines3", "gymnasium", "numpy")},
+    }
+    if not legacy:
+        from horizon_parkour import _native
+        protocol["native_sha256"] = digest(Path(_native.__file__))
+    return protocol
+
+
+def validate_evaluation(run, step, config, courses, resource_dir):
+    """Validate every binding before any SB3/cloudpickle checkpoint loading."""
+    source = checkpoint(run, step)
+    record = read_json(run / "metrics" / f"{step:09d}.json")
+    prior = read_json(run / "provenance.json")
+    if (prior["observation_version"] != OBSERVATION_VERSION
+            or prior["action_version"] != config["action_version"]
+            or prior["resource_sha256"] != resource_hashes(resource_dir)
+            or prior["horizon_revision"] != HORIZON
+            or prior["manifest_sha256"] != MANIFEST_SHA256):
+        raise ValueError("evaluation environment differs from the recorded run")
+    catalog = read_json(ROOT / "fixtures/historical-evaluation-protocols.json")
+    binding = catalog["checkpoints"].get(record["checkpoint_sha256"])
+    if binding is not None:
+        # Known archives always use the reviewed catalog, even if a scratch
+        # metrics sidecar has acquired a self-declared replacement protocol.
+        binding = {**binding, "protocol": catalog["protocols"][binding["protocol_sha256"]]}
+        if binding["provenance_sha256"] != object_digest(prior):
+            raise ValueError("historical provenance differs from the trusted protocol")
+    else:
+        binding = record.get("evaluation_protocol")
+        if binding is None or binding.get("legacy", False):
+            raise ValueError("no trusted historical evaluation protocol for this checkpoint")
+    expected = evaluation_protocol(config, courses, prior, legacy=binding.get("legacy", False))
+    if (binding["step"] != step or binding["checkpoint_sha256"] != digest(source)
+            or binding["protocol"] != expected):
+        raise ValueError("evaluation protocol mismatch: configuration, geometry, semantics or executable inputs changed")
+    return source, binding
+
+
+def evaluate_run(args, config, courses, resource_dir, resources):
+    if args.output.exists():
+        raise FileExistsError(args.output)
+    source, binding = validate_evaluation(args.run, args.step, config, courses, resource_dir)
+    transfer = getattr(args, "transfer_config", None)
+    label = getattr(args, "protocol_name", None)
+    if bool(transfer) != bool(label):
+        raise ValueError("transfer evaluation requires both --transfer-config and --protocol-name")
+    protocol = binding["protocol"]
+    if transfer:
+        config = read_json(transfer)
+        if config["action_version"] != protocol["action_version"]:
+            raise ValueError("transfer cannot reinterpret the policy action semantics")
+        courses = load_courses(config, args.exporter.resolve())
+        protocol = evaluation_protocol(config, courses, read_json(args.run / "provenance.json"))
+    source_identity = object_digest(binding)
+    transfer_identity = object_digest({
+        "kind": "transfer", "name": label, "source_protocol_sha256": source_identity,
+        "step": args.step, "checkpoint_sha256": digest(source), "protocol": protocol,
+    }) if transfer else source_identity
+    identity = {"kind": "transfer" if transfer else "original", "name": label or "saved-evaluation",
+                "source_protocol_sha256": source_identity,
+                "protocol_sha256": transfer_identity, "protocol": protocol}
+    with ExitStack() as stack:
+        suites = evaluation_suites(stack, courses, config, resources)
+        model = TimedPPO.load(source, device="cpu")
+        write_json(args.output, {"step": args.step, "checkpoint_sha256": digest(source),
+                                "evaluation_protocol": identity, "evaluation": assess(model, suites, config)})
+
+
 def landing_finetune_source(run, config, metadata):
     prior = read_json(run / "config.json")
     if (prior.get("task") != TAKEOFF_TASK or config.get("task") != LANDING_TASK
@@ -168,7 +258,7 @@ def load_landing_checkpoint(source, env, step, seed, *, n_steps=None):
     return model
 
 
-def record(run, model, suites, config, training):
+def record(run, model, suites, config, training, courses):
     step = model.num_timesteps
     evaluation = assess(model, suites, config)
     path = run / "checkpoints" / f"{step:09d}.zip"
@@ -179,6 +269,11 @@ def record(run, model, suites, config, training):
         "step": step,
         "checkpoint_sha256": digest(path),
         "training": training,
+        "evaluation_protocol": {
+            "step": step, "checkpoint_sha256": digest(path),
+            "protocol": evaluation_protocol(config, courses,
+                                            read_json(run / "provenance.json")),
+        },
         "evaluation": evaluation,
     })
     print(f"{step}: " + ", ".join(
@@ -254,7 +349,7 @@ def train(args, config, courses, resource_dir, resources):
                 "MlpPolicy", env, seed=seed, device="cpu", **config["ppo"],
                 policy_kwargs={"net_arch": {"pi": layers, "vf": layers}, "activation_fn": nn.Tanh},
             )
-        record(args.output, model, suites, config, None)
+        record(args.output, model, suites, config, None, courses)
         while model.num_timesteps < target:
             before = model.num_timesteps
             steps = min(config["eval_interval"], target - before)
@@ -267,7 +362,7 @@ def train(args, config, courses, resource_dir, resources):
                     raise RuntimeError("landing fine-tuning encountered an invalid native player state")
                 if any(not isfinite(param).all() for param in model.policy.parameters()):
                     raise RuntimeError("landing fine-tuning produced nonfinite policy parameters")
-            record(args.output, model, suites, config, training)
+            record(args.output, model, suites, config, training, courses)
 
 
 def main():
@@ -285,6 +380,8 @@ def main():
     evaluation.add_argument("run", type=Path)
     evaluation.add_argument("step", type=int)
     evaluation.add_argument("output", type=Path)
+    evaluation.add_argument("--transfer-config", type=Path)
+    evaluation.add_argument("--protocol-name")
     args = parser.parse_args()
     configure_runtime()
 
@@ -308,22 +405,7 @@ def main():
     if args.command == "train":
         train(args, config, courses, resource_dir, resources)
     else:
-        if args.output.exists():
-            raise FileExistsError(args.output)
-        prior = read_json(args.run / "provenance.json")
-        if (prior["observation_version"] != OBSERVATION_VERSION
-                or prior["action_version"] != config["action_version"]
-                or prior["resource_sha256"] != resource_hashes(resource_dir)):
-            raise ValueError("evaluation environment differs from the recorded run")
-        source = checkpoint(args.run, args.step)
-        with ExitStack() as stack:
-            suites = evaluation_suites(stack, courses, config, resources)
-            model = TimedPPO.load(source, device="cpu")
-            write_json(args.output, {
-                "step": args.step,
-                "checkpoint_sha256": digest(source),
-                "evaluation": assess(model, suites, config),
-            })
+        evaluate_run(args, config, courses, resource_dir, resources)
 
 
 if __name__ == "__main__":
