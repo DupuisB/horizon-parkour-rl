@@ -139,8 +139,19 @@ mod tests {
 
     #[test]
     fn buffered_requests_use_the_existing_pose_replay_shape() {
-        let course =
-            Course::from_json(include_str!("../fixtures/courses/flat-platform.json")).unwrap();
+        let course = Course::from_json(
+            r#"{
+                "format_version": 1,
+                "id": "flat-platform",
+                "blocks": [
+                    {"position": {"x": 0, "y": 63, "z": 0}, "id": "minecraft:stone"},
+                    {"position": {"x": 0, "y": 63, "z": 2}, "id": "minecraft:cobblestone"}
+                ],
+                "spawn": {"position": [0.5, 64.0, 0.5], "yaw": 0.0, "pitch": 0.0},
+                "goal": {"min": {"x": 0, "y": 63, "z": 2}, "max": {"x": 0, "y": 63, "z": 2}}
+            }"#,
+        )
+        .unwrap();
         let mut trace = serde_json::json!({
             "course": "flat-platform",
             "action_version": 6,
