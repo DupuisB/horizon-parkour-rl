@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from uuid import uuid4
 from time import monotonic, sleep
 from safe_files import read_course_file
 from migration_paths import historical_path
@@ -28,6 +29,32 @@ COURSES = ("six-jump", "ceiling-two-jump")
 DEFAULT_RESOURCES = ROOT / ".local/m7a-graphics"
 VIEWER = ROOT / ("target/release/replay-viewer.exe" if os.name == "nt" else "target/release/replay-viewer")
 MAX_COURSE_BYTES = 4 * 1024 * 1024
+STARTUP_SECONDS = 15
+
+
+def windows_python():
+    # CPython's venv redirector starts another process without our creation flags.
+    # Use its underlying runtime and the same venv selection variable it sets.
+    executable = sys._base_executable
+    if not executable or not Path(executable).is_file():
+        raise RuntimeError("cannot locate the base Python interpreter")
+    env = {**os.environ, "__PYVENV_LAUNCHER__": sys.executable}
+    return executable, env
+
+
+def wait_windows_ready(child, run, launch_id, deadline):
+    while True:
+        if child.poll() is not None:
+            raise RuntimeError(f"training worker exited during startup: {run / 'train.log'}")
+        try:
+            ready = read_json(run / "worker.ready")
+        except FileNotFoundError:
+            ready = None
+        if ready == {"pid": child.pid, "launch_id": launch_id}:
+            return
+        if monotonic() >= deadline:
+            raise TimeoutError("training worker did not acknowledge its lifetime locks")
+        sleep(0.025)
 
 
 
@@ -176,7 +203,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
             (run / "course.json").write_bytes(definition)
             write_json(run / "state.json", {"status": "starting", "ticks": 0, "seconds": 0})
             write_json(run / "config.json", config)
-            if on_create is not None:
+            if on_create is not None and os.name != "nt":
                 on_create(run)
             fds = (lock.fileno(),)
             if lifetime_lock is not None:
@@ -185,25 +212,34 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
                 if os.name == "nt":
                     # Keep the controller transaction locked until the child owns
                     # both lifetime locks. Windows locks cannot be inherited.
+                    executable, env = windows_python()
+                    launch_id = uuid4().hex
+                    deadline = monotonic() + STARTUP_SECONDS
                     paths = [str(run / "worker.lock")]
                     fcntl.flock(lock, fcntl.LOCK_UN)
                     if lifetime_lock is not None:
                         paths.append(str(Path(lifetime_lock.name).resolve()))
                         fcntl.flock(lifetime_lock, fcntl.LOCK_UN)
                     child = subprocess.Popen(
-                        [sys.executable, "-u", __file__, "_windows_worker", str(run), *paths],
+                        [executable, "-u", __file__, "_windows_worker", str(run),
+                         launch_id, str(deadline), sys.prefix, *paths],
                         cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                        creationflags=0x00000208, close_fds=True,  # detached + new process group
+                        # Detached, new process group, outside the controller's job.
+                        # A job that forbids breakaway must fail rather than silently
+                        # tying training to its controller's lifetime.
+                        creationflags=0x01000208, close_fds=True, env=env,
                     )
-                    deadline = monotonic() + 15
-                    while not (run / "worker.ready").is_file():
-                        if child.poll() is not None:
-                            raise RuntimeError(f"training worker exited during startup: {run / 'train.log'}")
-                        if monotonic() >= deadline:
-                            # The child also enforces this deadline before training.
-                            (run / "stop.requested").touch(exist_ok=True)
-                            raise RuntimeError("training worker did not acknowledge its lifetime locks")
-                        sleep(0.025)
+                    try:
+                        wait_windows_ready(child, run, launch_id, deadline)
+                        if on_create is not None:
+                            on_create(run)
+                    except BaseException:
+                        (run / "stop.requested").touch(exist_ok=True)
+                        # This handle belongs to this launch, never a recorded PID.
+                        if child.poll() is None:
+                            child.terminate()
+                        child.wait(timeout=5)
+                        raise
                 else:
                     subprocess.Popen(
                         [sys.executable, "-u", __file__, "_worker", str(run), *map(str, fds)],
@@ -325,22 +361,30 @@ def parser_for_commands():
     return parser
 
 
-def windows_worker(run, paths):
+def windows_worker(run, launch_id, deadline, prefix, paths):
     from contextlib import ExitStack
-    with ExitStack() as stack:
-        for path in paths:
-            lock = stack.enter_context(Path(path).open("r+b"))
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        write_json(run / "worker.ready", {"pid": os.getpid()})
-        if (run / "stop.requested").exists():
-            write_json(run / "state.json", {"status": "stopped", "ticks": 0, "seconds": 0})
-            return 0
-        return worker(run)
+    try:
+        with ExitStack() as stack:
+            if Path(sys.prefix).resolve() != Path(prefix).resolve():
+                raise RuntimeError("detached worker did not preserve the Python environment")
+            cancelled = lambda: (run / "stop.requested").exists()
+            for path in paths:
+                lock = stack.enter_context(Path(path).open("r+b"))
+                fcntl.acquire_until(lock, deadline, cancelled)
+            if cancelled() or monotonic() >= deadline:
+                raise TimeoutError("worker startup cancelled or expired")
+            write_json(run / "worker.ready", {"pid": os.getpid(), "launch_id": launch_id})
+            return worker(run)
+    except BaseException as error:
+        traceback.print_exc()
+        state = read_json(run / "state.json")
+        write_json(run / "state.json", {**state, "status": "failed", "error": str(error)})
+        return 1
 
 
 def main():
-    if len(sys.argv) in (4, 5) and sys.argv[1] == "_windows_worker":
-        return windows_worker(Path(sys.argv[2]), sys.argv[3:])
+    if len(sys.argv) in (7, 8) and sys.argv[1] == "_windows_worker":
+        return windows_worker(Path(sys.argv[2]), sys.argv[3], float(sys.argv[4]), sys.argv[5], sys.argv[6:])
     if len(sys.argv) in (4, 5) and sys.argv[1] == "_worker":
         return worker(Path(sys.argv[2]), *map(int, sys.argv[3:]))
     args = parser_for_commands().parse_args()
