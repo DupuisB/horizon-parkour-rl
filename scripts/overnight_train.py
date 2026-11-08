@@ -25,7 +25,9 @@ from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
 from best_recording import BestRecording, OptionalReplayPublication, immutable_json
-from migration_paths import historical_path
+from physics_provenance import LEGACY_FILES, load_snapshot, physics_snapshot
+from resume_archive import checkpoint_name, resume_record, verified_checkpoint
+from resume_ppo import make_model, semantics, verify_model
 from overnight_report import read_json, write_json, atomic_replace
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
@@ -34,8 +36,23 @@ SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/o
                 "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
                 "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
                 "scripts/migration_paths.py")
-RESOURCE_FILES = ("horizon-resources.json", "attributes.json", "movement-properties.nbt",
-                  "gameplay-facts.json", "cached-collision.nbt", "block-tags.json")
+RESUME_SOURCE_FILES = ("scripts/resume_archive.py", "scripts/resume_ppo.py",
+                       "scripts/physics_provenance.py")
+# Exact pre-Wave 2E implementations reviewed for legacy resume (LF and CRLF).
+LEGACY_SOURCE = {
+    "scripts/overnight.py": (
+        "ce99b489938d5f50a7ff2a7dc5688028809554929df50a987ace3e81e6da6772",
+        "9c1984679f53e584f3881e4d301a7f25e021df0cf95f7b70cae62fddcf67527b",
+    ),
+    "scripts/overnight_train.py": (
+        "00c653c33bbf9b7aa2a4dbb68546b3f5a3b3657ad86d94a894ef4db3f134ee5c",
+        "700d20698bbae3da44807a2ca3a1f51d88ddd4a56cf7e6f68ef22329893f0704",
+    ),
+    "scripts/safe_files.py": (
+        "39e3d1d9bacbfd9ad96b026fc826ee7f2a5e244a3723db84ff4960a0d0c4a930",
+        "c57812e6850f7ccd8bfeb433fa22e5a08e2fa76b0e8610eb7a035f98eb955af6",
+    ),
+}
 
 
 def digest(path):
@@ -43,8 +60,7 @@ def digest(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def provenance(config, run):
-    resources = Path(config["resources"])
+def provenance(config, run, physics):
     reward_version = config.get("reward_version", REWARD_VERSION)
     action_version, observation_version = (goal_schemas(config) if reward_version in GOAL_REWARD_VERSIONS
                                            else (ACTION_VERSION, OBSERVATION_VERSION))
@@ -53,9 +69,11 @@ def provenance(config, run):
         "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
         "horizon_revision": HORIZON_REVISION, "minecraft_version": "26.3",
         "course_sha256": digest(run / "course.json"),
-        "resource_sha256": {name: digest(resources / name) for name in RESOURCE_FILES},
+        "resource_sha256": {name: physics["sha256"][name] for name in LEGACY_FILES},
+        "physics_manifest": physics,
+        "physics_lineage": "manifest-v1",
         "native_sha256": digest(_native.__file__),
-        "source_sha256": {name: digest(name) for name in SOURCE_FILES},
+        "source_sha256": {name: digest(name) for name in (*SOURCE_FILES, *RESUME_SOURCE_FILES)},
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],
@@ -218,10 +236,11 @@ class History:
         return row, trace
 
     def checkpoint(self, model):
-        relative = Path("checkpoints") / f"ticks-{self.trained_ticks:012}.zip"
+        relative = Path(checkpoint_name(self.trained_ticks))
         path = self.run / relative
         temp = path.with_suffix(".tmp.zip")
         try:
+            model.parkour_trained_ticks = self.trained_ticks
             model.save(temp)
             atomic_replace(temp, path)
             checkpoint = {
@@ -343,23 +362,51 @@ class Budget(BaseCallback):
         return self.num_timesteps == self.end_tick or self.reason() is None
 
 
-def restore(config, env, metadata):
+def prepare_resume(config, metadata):
     source = config["resume"]
     if source is None:
-        return TimedPPO("MlpPolicy", env, device="cpu", seed=config["seed"], **config["ppo"])
-    parent = historical_path(source["run"])
-    before = read_json(parent / "provenance.json")
-    for key in ("action_version", "observation_version", "reward_version", "source_sha256",
-                "native_sha256", "course_sha256", "resource_sha256", "packages", "training_settings"):
-        if before[key] != metadata[key]:
+        return None
+    parent, row, before = resume_record(source)
+    for key in ("action_version", "observation_version", "reward_version", "native_sha256",
+                "course_sha256", "geometry_sha256", "horizon_revision", "resource_sha256",
+                "packages", "training_settings"):
+        if before.get(key) != metadata[key]:
             raise ValueError(f"resume provenance mismatch: {key}")
-    path = parent / source["checkpoint"]
-    if digest(path) != source["sha256"]:
-        raise ValueError(f"checkpoint checksum mismatch: {path}")
-    model = TimedPPO.load(path, env=env, device="cpu", seed=config["seed"], force_reset=True)
-    if (model.num_timesteps != source["model_ticks"]
-            or (model.num_timesteps and not model.policy.optimizer.state)):
-        raise ValueError("checkpoint lacks the expected policy/optimizer state")
+
+    legacy = "physics_manifest" not in before
+    if legacy:
+        if source["allow_legacy"] is not True:
+            raise ValueError("source has partial physics provenance; --allow-legacy-physics is required")
+        hashes = before.get("source_sha256")
+        if (not isinstance(hashes, dict) or hashes.keys() != set(SOURCE_FILES)
+                or any(hashes[name] not in LEGACY_SOURCE.get(name, (metadata["source_sha256"][name],))
+                       for name in SOURCE_FILES)):
+            raise ValueError("resume provenance mismatch: legacy source_sha256")
+        metadata["physics_lineage"] = "legacy-partial"
+    else:
+        if type(before["physics_manifest"]) is not dict or type(before["physics_manifest"].get("schema")) is not int:
+            raise ValueError("resume provenance mismatch: physics_manifest")
+        for key in ("physics_manifest", "source_sha256"):
+            if before.get(key) != metadata[key]:
+                raise ValueError(f"resume provenance mismatch: {key}")
+        if before.get("physics_lineage") not in ("manifest-v1", "legacy-partial"):
+            raise ValueError("resume provenance mismatch: physics_lineage")
+        metadata["physics_lineage"] = before["physics_lineage"]
+    return parent, row, legacy
+
+
+def restore(config, env, metadata, resume):
+    if resume is None:
+        model = make_model(config, env)
+    else:
+        parent, row, legacy = resume
+        with verified_checkpoint(parent, row) as checkpoint:
+            expected = make_model(config, env)
+            # Passing env to SB3 load() overwrites the archived environment count.
+            model = TimedPPO.load(checkpoint, device="cpu", seed=config["seed"], force_reset=True)
+        verify_model(model, expected, row, metadata, legacy=legacy)
+        model.set_env(env, force_reset=True)
+    model.parkour_semantics = semantics(metadata)
     return model
 
 
@@ -375,7 +422,10 @@ def train(run):
     batch_type = GoalBatch if custom else SixJumpBatch
     reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards if custom else Rewards
     rewards = reward_type(**config["reward"])
-    metadata = provenance(config, run)
+    with physics_snapshot(config["resources"], scratch=run) as (snapshot, physics):
+        metadata = provenance(config, run, physics)
+        resume = prepare_resume(config, metadata)
+        resources = load_snapshot(Resources, snapshot)
     publisher = BestRecording(run, json.loads(definition), metadata["course_sha256"],
                               record_attempts=config.get("record_attempts", False))
     if (publisher.course_sha256 != config["course_sha256"]
@@ -385,7 +435,6 @@ def train(run):
     with ExitStack() as stack:
         history = History(run, stack, start, publisher, metadata["action_version"])
         history.state("starting")
-        resources = Resources(config["resources"])
         settings = config["evaluation"]
         kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
         if custom:
@@ -396,7 +445,7 @@ def train(run):
         stack.callback(env.close)
         evaluation = batch_type(definition, settings["sampled_episodes"], **kwargs)
         stack.callback(evaluation.close)
-        model = restore(config, env, metadata)
+        model = restore(config, env, metadata, resume)
         model.set_logger(configure(folder=str(run), format_strings=[]))
         print(f"Initialized PPO from {metadata['initialization']} with seed {config['seed']}.", flush=True)
         history.state()

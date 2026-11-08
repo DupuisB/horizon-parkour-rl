@@ -24,7 +24,7 @@ stops before the next batch would exceed the limit.
 ./scripts/overnight.sh open
 ./scripts/overnight.sh watch --attempt deepest
 ./scripts/overnight.sh watch --attempt final_policy
-./scripts/overnight.sh resume
+./scripts/overnight.sh resume --trust-local-archive
 ```
 
 These commands select the newest run by default. Pass the printed run
@@ -35,14 +35,22 @@ worker to finish safely. Wait for `"active": false` before resuming. An
 incomplete rollout is accounted for as applied ticks and discarded before
 optimization. Completed episodes from that rollout stay in the logs.
 
-`resume` creates a separate run and loads the latest logged checkpoint from
-the selected inactive run. It checks the checkpoint checksum and the training
-configuration, course, resources, code, native extension, and package versions.
-Use checkpoints from runs you trust. SB3 restores policy weights, Adam state
-and its counters. The new run uses the previous training seed plus one modulo
-2³², fresh native episodes at the original spawn, and an empty rollout buffer.
-The report distinguishes applied ticks in the new run from cumulative ticks in
-the restored model. Each invocation has its own time and additional-step budget.
+`resume --trust-local-archive` creates a separate run from an inactive local
+archive. It selects the latest published checkpoint by default. Use
+`--checkpoint-ticks N` to select an exact run-local optimized tick, including
+zero. Only attest trust for a run you control and whose checkpoint origin
+you know. SB3 deserialization can execute code, and the archive's SHA-256
+provides integrity checking within that trust boundary.
+
+The worker verifies the effective physics manifest, source and native
+identities, and restored PPO settings. Compatible pre-Wave 2E managed runs
+require `--allow-legacy-physics` because their resource coverage is partial.
+SB3 restores policy weights, Adam state, and inherited optimization counters.
+The worker advances the training seed by one modulo 2³² and starts with
+fresh native episodes and an empty rollout buffer. Applied ticks in the new
+run and cumulative model ticks are tracked separately. Each invocation
+has its own time and additional-step budget. See the
+[Wave 2E report](remediation/WAVE_2E_RESUME_PROVENANCE.md).
 
 `open` regenerates the report from disk and opens it with Windows Explorer
 dispatch under WSL or `xdg-open` under Linux. `report` regenerates it and prints

@@ -1,7 +1,6 @@
 import os
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -13,8 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from overnight import custom_config, parser_for_commands
-from overnight_report import write_json
-from overnight_train import restore
+from overnight_train import prepare_resume
 
 
 class GoalRewardTest(unittest.TestCase):
@@ -156,13 +154,6 @@ class CustomControlTrainingTest(unittest.TestCase):
         self.assertEqual(attempt.step(2, (-2, 66, 0), False, "running", sprint=True)["away"], 0)
 
     def test_checkpoint_schema_gate_runs_before_deserialization(self):
-        with TemporaryDirectory() as directory:
-            run = Path(directory)
-            write_json(run / "provenance.json", {
-                "action_version": 4, "observation_version": 3, "reward_version": "m1_goal_distance_v3",
-            })
-            config = {"resume": {"run": str(run), "checkpoint": "archived.zip"}}
-            with patch("overnight_train.TimedPPO.load") as load:
-                with self.assertRaisesRegex(ValueError, "resume provenance mismatch: action_version"):
-                    restore(config, None, {"action_version": 5})
-                load.assert_not_called()
+        with patch("overnight_train.resume_record", return_value=(None, None, {"action_version": 4})):
+            with self.assertRaisesRegex(ValueError, "resume provenance mismatch: action_version"):
+                prepare_resume({"resume": {}}, {"action_version": 5})

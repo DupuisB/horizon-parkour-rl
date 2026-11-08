@@ -19,6 +19,7 @@ from uuid import uuid4
 from time import monotonic, sleep
 from safe_files import read_course_file
 from migration_paths import historical_path
+from resume_archive import archive_bytes, archive_json, resume_source
 
 from best_recording import geometry_hash
 from overnight_report import read_json, read_rows, run_status, write_json, write_report
@@ -149,24 +150,22 @@ def config_for(args):
     }
 
 
-def find_run(path, root):
+def find_run(path, root, *, resolve=True):
     if path is None:
         path = max((p for p in root.glob("run-*") if (p / "config.json").is_file()), default=None)
     if path is None or not (path / "config.json").is_file():
         raise ValueError(f"no overnight run found at {path or root}")
-    return path.resolve()
+    return path.resolve() if resolve else path.absolute()
 
 
 def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha256=None, expected_course_id=None):
     if parent:
+        source = resume_source(parent, args.checkpoint_ticks, trusted=args.trust_local_archive,
+                               allow_legacy=args.allow_legacy_physics)
         status = run_status(parent)
         if status["active"]:
             raise ValueError("stop the source run and wait for it to exit before resuming")
-        checkpoints = list(read_rows(parent / "checkpoints.jsonl"))
-        if not checkpoints:
-            raise ValueError("the source run has no saved checkpoint")
-        config = read_json(parent / "config.json")
-        source = {"run": str(parent), **checkpoints[-1]}
+        config = archive_json(archive_bytes(parent, "config.json"))
         config["seed"] = (config["seed"] + 1) % (2**32)
         course = parent / "course.json"
     else:
@@ -186,7 +185,10 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
     config["resources"] = str(resource_dir)
     if not parent and args.course_file:
         from horizon_parkour import Resources
-        config.update(custom_config(args, definition, Resources(resource_dir), expected_course_id))
+        from physics_provenance import load_snapshot, physics_snapshot
+        with physics_snapshot(resource_dir) as (snapshot, _):
+            resources = load_snapshot(Resources, snapshot)
+        config.update(custom_config(args, definition, resources, expected_course_id))
     geometry = geometry_hash(json.loads(definition))
     if parent and (config.get("course_sha256", fingerprint) != fingerprint
                    or config.get("geometry_sha256", geometry) != geometry):
@@ -353,6 +355,12 @@ def parser_for_commands():
         command.add_argument("run", type=Path, nargs="?", help="run directory (defaults to newest)")
         if name == "resume":
             budget_flags(command)
+            command.add_argument("--trust-local-archive", action="store_true",
+                                 help="required: attest you trust the local archive and its executable SB3 checkpoint")
+            command.add_argument("--checkpoint-ticks", type=int,
+                                 help="select a checkpoint by trained ticks (default latest published)")
+            command.add_argument("--allow-legacy-physics", action="store_true",
+                                 help="allow a historical archive with only partial physics provenance")
         if name == "watch":
             command.add_argument("--attempt", default="deepest", help="replay role or exact trace ID")
             command.add_argument("--snapshot", nargs=2, metavar=("TICK", "PNG"))
@@ -393,7 +401,7 @@ def main():
         if args.command == "start":
             print(launch(args))
             return 0
-        run = find_run(args.run, args.root)
+        run = find_run(args.run, args.root, resolve=args.command != "resume")
         match args.command:
             case "resume":
                 print(launch(args, run))
