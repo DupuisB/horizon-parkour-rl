@@ -341,9 +341,6 @@ fn capture(selection: &Draft, level: LevelRef, host: &dyn Host) -> Result<Snapsh
         .height(host)
         .ok_or("The selected level is unavailable.")?;
     let region = selection.region(height)?;
-    crate::parkour_library::check_staging(host, selection, height, |cell| {
-        level.block_state(host, cell)
-    })?;
     let spawn = selection.spawn.ok_or("Set the starting block first.")?;
     let goal = selection.goal.ok_or("Set the finish block first.")?;
     let standing = Pose::Standing.dimensions(1.0);
