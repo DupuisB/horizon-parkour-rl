@@ -64,6 +64,8 @@ def snapshot(root, run, course, checkpoint, evaluation, replay):
     if replay["trace"] != f"replays/{snapshot_id}.json":
         raise ValueError("unexpected replay path")
     trajectory, episode = artifact(root, run / replay["trace"])
+    if "trace_sha256" in replay and replay["trace_sha256"] != trajectory["sha256"]:
+        raise ValueError("archived replay SHA-256 mismatch")
     frames = episode["frames"]
     action_version = episode.get("action_version")
     if action_version not in (None, 1, 2, 3, 4, 5) or (
@@ -123,6 +125,24 @@ def build_run(root, run, name, *, state=None):
             or (progress is not None and not 0 <= progress <= 1)):
         raise ValueError("invalid elapsed time or best route progress")
     warnings = []
+    warning_count = 0
+
+    def warn(message):
+        nonlocal warning_count
+        warning_count += 1
+        if len(warnings) < 32:
+            warnings.append(message)
+
+    replay_rows = {}
+    for row in read_rows(run / "replays.jsonl"):
+        if row["stream"] != "evaluation" or "evaluation" not in row["roles"]:
+            continue
+        replay_rows[row["id"]] = row
+        if len(replay_rows) > 1024:
+            raise ValueError("run exceeds 1,024 evaluation recordings")
+    best_path = state.get("best_checkpoint")
+    latest_path = (state.get("latest_checkpoint") or {}).get("checkpoint")
+    referenced = {best_path, latest_path, *(row["checkpoint"] for row in replay_rows.values())}
     checkpoints = {}
     for row in read_rows(run / "checkpoints.jsonl"):
         if trained is None or row["trained_ticks"] > trained or row["env_ticks"] > ticks:
@@ -132,16 +152,17 @@ def build_run(root, run, name, *, state=None):
             if checkpoint != f"checkpoints/ticks-{row['trained_ticks']:012}.zip":
                 raise ValueError("unexpected checkpoint path")
             relative = relative_file(root, run / checkpoint)
+            if "replay_retention" in config and checkpoint not in referenced:
+                continue
             with (run / checkpoint).open("rb") as file:
                 if file_digest(file, "sha256").hexdigest() != row["sha256"]:
                     raise ValueError("checkpoint SHA-256 mismatch")
         except (OSError, ValueError) as error:
-            warnings.append(f"{checkpoint}: {error}")
+            warn(f"{checkpoint}: {error}")
             continue
-        checkpoints[checkpoint] = relative, row["trained_ticks"]
+        if checkpoint in referenced:
+            checkpoints[checkpoint] = relative, row["trained_ticks"]
 
-    replay_rows = {row["id"]: row for row in read_rows(run / "replays.jsonl")
-                   if row["stream"] == "evaluation" and "evaluation" in row["roles"]}
     snapshots = []
     latest_evaluation = None
     last_eval_step = -1
@@ -157,20 +178,24 @@ def build_run(root, run, name, *, state=None):
             **{mode: complete_evaluation(row["summary"], mode) for mode in ("sampled", "greedy")},
         }
         snapshot_id = row["summary"]["best_attempt"]
+        if row["summary"].get("best_attempt_archived") is False:
+            if snapshot_id in replay_rows:
+                warn(f"{snapshot_id}: evaluation archive flag disagrees with replay journal")
+            continue
         try:
             checkpoint, checkpoint_step = checkpoints[row["checkpoint"]]
             if step != checkpoint_step:
                 raise ValueError("evaluation and checkpoint steps differ")
             entry = snapshot(root, run, course, checkpoint, row, replay_rows[snapshot_id])
         except (KeyError, IndexError, OSError, TypeError, ValueError) as error:
-            warnings.append(f"{snapshot_id}: unavailable recorded snapshot ({error})")
+            warn(f"{snapshot_id}: unavailable recorded snapshot ({error})")
             continue
         if row["phase"] == "initial":
             entry["tags"].append("early")
         snapshots.append(entry)
 
-    best = checkpoints.get(state.get("best_checkpoint"), (None, None))[0]
-    latest = checkpoints.get((state.get("latest_checkpoint") or {}).get("checkpoint"), (None, None))[0]
+    best = checkpoints.get(best_path, (None, None))[0]
+    latest = checkpoints.get(latest_path, (None, None))[0]
     for entry in snapshots:
         if entry["checkpoint"] == best:
             entry["tags"].append("best")
@@ -178,8 +203,8 @@ def build_run(root, run, name, *, state=None):
             entry["tags"].append("latest")
             if state["status"] in {"completed", "stopped"} and entry["checkpoint"] == latest:
                 entry["tags"].append("final")
-    if len(snapshots) > 1024:
-        raise ValueError("run exceeds 1,024 snapshots")
+    if warning_count > len(warnings):
+        warnings.append(f"{warning_count - len(warnings)} additional archive warnings omitted")
 
     def optional_file(name):
         try:

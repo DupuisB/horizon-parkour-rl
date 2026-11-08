@@ -115,6 +115,24 @@ class IndexRunsTest(unittest.TestCase):
         self.assertIn("SHA-256 mismatch", warnings[0])
         self.assertEqual(run["latest_evaluation"]["sampled"]["successes"], 3)
 
+    def test_managed_digest_and_intentional_omission(self):
+        replay_log = self.run / "replays.jsonl"
+        row = json.loads(replay_log.read_text())
+        self.journal("replays", {**row, "trace_sha256": "0" * 64})
+        run, warnings = self.index()
+        self.assertEqual(run["snapshots"], [])
+        self.assertIn("archived replay SHA-256 mismatch", warnings[0])
+
+        replay_log.unlink()
+        (self.run / self.trace).unlink()
+        (self.run / "evaluations.jsonl").unlink()
+        self.summary["best_attempt_archived"] = False
+        self.journal("evaluations", self.evaluation)
+        run, warnings = self.index()
+        self.assertEqual(warnings, [])
+        self.assertEqual(run["snapshots"], [])
+        self.assertEqual(run["latest_evaluation"]["sampled"]["successes"], 3)
+
     def test_rejects_outside_links_and_course_provenance_mismatch(self):
         (self.run / self.trace).unlink()
         (self.run / self.trace).symlink_to("/etc/passwd")
