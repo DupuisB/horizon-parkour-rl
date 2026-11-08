@@ -239,19 +239,25 @@ impl Authoring {
                 return Ok(format!("{corner} {cell:?}. {} {}", selection.status(exporting), selection.guidance()));
             }
             ["spawn"] => {
-                selection.spawn = Some(SpawnMarker::standing(player.position, player.yaw, player.pitch)?);
+                let mut next = selection.clone();
+                next.spawn = Some(SpawnMarker::standing(player.position, player.yaw, player.pitch)?);
+                next.update_auto_bounds(height)?;
+                *selection = next;
             }
             ["goal", x, y, z] => {
-                selection.goal = Some(parse_cell([x, y, z])?);
-                selection.goal_max = None;
+                let mut next = selection.clone();
+                next.goal = Some(parse_cell([x, y, z])?);
+                next.goal_max = None;
+                next.update_auto_bounds(height)?;
+                *selection = next;
             }
             ["studio-start"] => {
-                selection.region(height)?;
+                if !selection.auto_bounds { selection.region(height)?; }
                 selection.mode = Mode::ChangeStart;
                 return Ok(selection.guidance().into());
             }
             ["studio-finish"] => {
-                selection.region(height)?;
+                if !selection.auto_bounds { selection.region(height)?; }
                 if selection.spawn.is_none() {
                     return Err("Choose a start first.".into());
                 }
@@ -287,8 +293,11 @@ impl Authoring {
                 if selection.route.len() == MAX_ROUTE_TARGETS {
                     return Err(format!("A route can have at most {MAX_ROUTE_TARGETS} targets."));
                 }
-                selection.route.push(target);
-                selection.dirty = true;
+                let mut next = selection.clone();
+                next.route.push(target);
+                next.update_auto_bounds(height)?;
+                next.dirty = true;
+                *selection = next;
                 return Ok(format!("Route target {} added at {target:?}.", selection.route.len()));
             }
             ["route", "clear"] => {
@@ -321,6 +330,7 @@ impl Authoring {
             }
             _ => return Err("Use /parkour pos1 X Y Z, pos2 X Y Z, spawn, goal X Y Z, route add X Y Z, route clear, status, clear or export NAME.".into()),
         }
+        selection.update_auto_bounds(height)?;
         selection.dirty = true;
         Ok(selection.status(exporting))
     }

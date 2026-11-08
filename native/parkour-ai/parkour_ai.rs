@@ -5,7 +5,7 @@ use crate::{
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
     studio::{self, Profile, Request, Studio},
-    studio_editor::{Click, Mode, Step, wand_click},
+    studio_editor::{Click, Step, UNSAVED_DRAFT, wand_click},
     training::Training,
     world_identity,
 };
@@ -14,6 +14,7 @@ use horizon_client::mod_api::{
     HudEvent, InteractionKeyEvent, KeyEvent, LevelHost, LevelRef, ModsEvent, MouseButtonPreEvent,
     NativeAuthority, NativeServerPlayer, PerformCommandEvent, RegisterCommandsEvent,
     ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent,
+    ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent,
     ScreenRenderPostEvent, ServerTickEvent, ServerTickPhase, WorldLifecycleEvent, WorldPhase,
     WorldPrimitivesEvent, WorldSubmitEvent,
 };
@@ -46,14 +47,14 @@ fn status_rows(status: &str) -> Vec<String> {
 }
 
 impl ParkourAi {
-    fn pick(&self, host: &dyn Host, button: i32) -> bool {
+    fn pick(&self, host: &dyn Host, button: i32, shift: bool) -> bool {
         if !host.window() || !in_overworld(host) {
             return false;
         }
         let mut studio = self.studio.lock().unwrap();
         let held = host.held();
         let Some(click) = wand_click(
-            studio.armed && studio.owner.is_some(),
+            studio.armed && studio.owner.is_some() && !studio.preview_destination,
             host.playing(),
             held.as_ref().map(|(item, _, _)| item.as_str()),
             button,
@@ -63,6 +64,11 @@ impl ParkourAi {
         let target = host
             .raycast(5.0)
             .map(|hit| [hit.block_x, hit.block_y, hit.block_z]);
+        let click = if shift && click == Click::Left {
+            Click::Finish
+        } else {
+            click
+        };
         studio.queue(Request::Pick(click, target));
         true
     }
@@ -94,26 +100,31 @@ impl ParkourAi {
         let Some((player, level)) = owner else {
             let mut studio = self.studio.lock().unwrap();
             studio.owner = None;
-            studio.armed = false;
             studio.draft = Default::default();
             return;
         };
-        let left = matches!(request, Some(Request::Pick(Click::Left, _)));
-        let pick = matches!(request, Some(Request::Pick(..)));
-        let before = left.then(|| authoring.draft(player.uuid, level));
-        let restart = before.as_ref().is_some_and(|draft| {
-            draft.mode == Mode::Route && draft.step() == Step::CourseComplete && draft.dirty
-        });
+        let pick = match &request {
+            Some(Request::Pick(click, target)) => Some((*click, *target)),
+            _ => None,
+        };
         let result = request
             .map(|request| self.studio_request(host, &player, level, &mut authoring, request));
+        if let Some((Click::Left, Some(target))) = pick
+            && matches!(&result, Some(Err(message)) if message == UNSAVED_DRAFT)
+        {
+            self.studio.lock().unwrap().confirm_restart(target);
+            return;
+        }
+        let live_status = self.replay.lock().unwrap().live_hud();
         let mut studio = self.studio.lock().unwrap();
         studio.owner = Some(player.uuid);
         studio.draft = authoring.draft(player.uuid, level);
+        studio.live_status = live_status;
         if let Some(result) = result {
-            if restart || (left && result.is_ok() && studio.draft.step() == Step::CourseComplete) {
-                studio.open_editor(restart);
+            if pick.is_some() && result.is_ok() && studio.draft.step() == Step::CourseComplete {
+                studio.open_editor();
             }
-            if pick && (result.is_err() || studio.draft.dirty && studio.draft.goal.is_some()) {
+            if pick.is_some() {
                 host.action_bar(player.uuid, feedback(result.clone()));
             }
             studio.post(result);
@@ -151,11 +162,7 @@ impl ParkourAi {
         match request {
             Request::Author(words) => {
                 let args = words.iter().map(String::as_str).collect::<Vec<_>>();
-                let result = authoring.handle(host, player, &args);
-                if result.is_ok() && args == ["clear"] {
-                    self.studio.lock().unwrap().armed = false;
-                }
-                result
+                authoring.handle(host, player, &args)
             }
             Request::Pick(click, target) => authoring.pick(host, player, click, target),
             Request::Library => {
@@ -187,7 +194,6 @@ impl ParkourAi {
                 let mut studio = self.studio.lock().unwrap();
                 studio.placed.extend(placed.iter().copied());
                 studio.loaded = Some(entry.clone());
-                studio.armed = false;
                 studio.navigate(studio::Page::Editor);
                 Ok(format!(
                     "Loaded {}. Placed {} blocks. The editor has its start and finish.",
@@ -310,6 +316,52 @@ impl Hooks for ParkourAi {
         Flow::Continue
     }
 
+    fn screen_mouse_scrolled_pre(
+        &self,
+        host: &dyn Host,
+        event: &mut ScreenMouseScrolledPreEvent<'_>,
+    ) -> Flow {
+        if !Studio::owns(host, event.screen.id) {
+            return Flow::Continue;
+        }
+        self.studio
+            .lock()
+            .unwrap()
+            .scroll(event.screen.rect, event.scroll[1]);
+        Flow::Cancel
+    }
+
+    fn screen_mouse_dragged_pre(
+        &self,
+        host: &dyn Host,
+        event: &mut ScreenMouseDraggedPreEvent<'_>,
+    ) -> Flow {
+        if !Studio::owns(host, event.screen.id) {
+            return Flow::Continue;
+        }
+        if event.button == 0 {
+            self.studio
+                .lock()
+                .unwrap()
+                .drag_at(event.screen.rect, event.screen.mouse[1]);
+        }
+        Flow::Cancel
+    }
+
+    fn screen_mouse_button_released_pre(
+        &self,
+        host: &dyn Host,
+        event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
+    ) -> Flow {
+        if !Studio::owns(host, event.screen.id) {
+            return Flow::Continue;
+        }
+        if event.button == 0 {
+            self.studio.lock().unwrap().end_drag();
+        }
+        Flow::Cancel
+    }
+
     fn screen_key_pressed_pre(
         &self,
         host: &dyn Host,
@@ -332,7 +384,7 @@ impl Hooks for ParkourAi {
     }
 
     fn mouse_button_pre(&self, host: &mut dyn Host, event: &mut MouseButtonPreEvent) -> Flow {
-        if event.pressed && self.pick(host, event.button) {
+        if event.pressed && self.pick(host, event.button, event.modifiers & 1 != 0) {
             Flow::Cancel
         } else {
             Flow::Continue
@@ -340,7 +392,7 @@ impl Hooks for ParkourAi {
     }
 
     fn interaction_key(&self, host: &mut dyn Host, event: &mut InteractionKeyEvent<'_>) -> Flow {
-        if self.pick(host, event.button) {
+        if self.pick(host, event.button, false) {
             event.swing_hand = false;
             Flow::Cancel
         } else {
@@ -400,7 +452,13 @@ impl Hooks for ParkourAi {
         if event.context.authority == NativeAuthority::IntegratedServer {
             let mut studio = self.studio.lock().unwrap();
             match event.phase {
-                WorldPhase::WorldOpenReady => studio.reset_world(Some(event.context.epoch)),
+                WorldPhase::WorldOpenReady => {
+                    studio.reset_world(Some(event.context.epoch));
+                    studio.world_name = host.world_dir().and_then(|path| {
+                        path.file_name()
+                            .map(|name| name.to_string_lossy().into_owned())
+                    });
+                }
                 WorldPhase::WorldCloseFinal | WorldPhase::WorldCloseFailed
                     if studio.epoch == Some(event.context.epoch) =>
                 {
@@ -517,7 +575,14 @@ impl Hooks for ParkourAi {
                 "Course placement preview. Open Studio to return.".into(),
                 0x7bf5ee,
             ));
-        } else if studio.armed && !studio.hide_guidance && player.dimension == OVERWORLD {
+        } else if studio.armed
+            && studio.owner.is_some()
+            && !studio.hide_guidance
+            && player.dimension == OVERWORLD
+            && host
+                .held()
+                .is_some_and(|(item, _, _)| item == crate::studio_editor::WAND)
+        {
             labels.push((studio.draft.guidance().into(), 0xffdc85));
         }
         drop(studio);

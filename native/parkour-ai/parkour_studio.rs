@@ -64,8 +64,6 @@ impl Page {
 pub enum Action {
     Page(Page),
     Back,
-    Previous,
-    Next,
     ToggleGuidance,
     ToggleMarkers,
     Arm,
@@ -152,6 +150,8 @@ pub struct Studio {
     pub draft: Draft,
     pub entries: Vec<Entry>,
     pub runs: Vec<StudioRun>,
+    pub world_name: Option<String>,
+    pub live_status: Vec<String>,
     pub training_status: Vec<String>,
     pub replay_status: Vec<String>,
     profile: Profile,
@@ -171,6 +171,8 @@ pub struct Studio {
     open: bool,
     close: bool,
     offset: usize,
+    drag: Option<f32>,
+    wheel: f64,
     focus: Option<usize>,
 }
 
@@ -178,8 +180,6 @@ impl Studio {
     pub fn request_open(&mut self) {
         let page = if std::mem::take(&mut self.preview_destination) {
             Page::Course
-        } else if self.armed {
-            Page::Editor
         } else {
             Page::Home
         };
@@ -196,6 +196,7 @@ impl Studio {
         );
         *self = Self {
             epoch,
+            armed: epoch.is_some(),
             hide_guidance,
             hide_markers,
             settings_loaded,
@@ -218,20 +219,24 @@ impl Studio {
         }
     }
 
-    pub fn open_editor(&mut self, confirm_restart: bool) {
+    pub fn open_editor(&mut self) {
         self.navigate(Page::Editor);
         self.open = true;
-        if confirm_restart {
-            self.activate(Action::Confirm(
-                "Discard this unsaved course and start over?".into(),
-                Request::author(&["clear"]),
-            ));
-        }
+    }
+
+    pub fn confirm_restart(&mut self, target: Cell) {
+        self.open_editor();
+        self.activate(Action::Confirm(
+            format!("Replace the unsaved draft and start at {target:?}?"),
+            Request::Pick(Click::Restart, Some(target)),
+        ));
     }
 
     pub fn navigate(&mut self, page: Page) {
         self.page = page;
         self.offset = 0;
+        self.drag = None;
+        self.wheel = 0.0;
         self.focus = None;
     }
 
@@ -268,9 +273,7 @@ impl Studio {
     fn rows(&self) -> Vec<Row> {
         use Page::*;
         match self.page {
-            Home => [Courses, Editor, Training, Replays, Settings]
-                .map(|page| Row::button(page.title(), Action::Page(page)))
-                .into(),
+            Home => self.home_rows(),
             Courses => {
                 let mut rows = vec![
                     Row::button("Refresh library", Action::Request(Request::Library)),
@@ -343,7 +346,6 @@ impl Studio {
                 Row::label("New world > World > Superflat > Customize > Presets"),
                 Row::label("Void Parkour World has a small stone staging pad."),
                 Row::label("Sandstone Workshop has a sandstone staging pad."),
-                Row::label("Both pads are at X/Z -42 to -38. Build away from them."),
                 Row::button(
                     if self.hide_guidance {
                         "Show editor guidance"
@@ -362,6 +364,34 @@ impl Studio {
                 ),
             ],
         }
+    }
+
+    fn home_rows(&self) -> Vec<Row> {
+        let world = self.world_name.as_deref().unwrap_or("No local save");
+        let course = self
+            .loaded
+            .as_ref()
+            .map_or("None", |entry| entry.name.as_str());
+        let draft = match self.draft.step() {
+            Step::Region | Step::WaitingForStart => "Waiting for a start",
+            Step::AddingObjectives => "Route in progress",
+            Step::CourseComplete if self.draft.dirty => "Ready to save",
+            Step::CourseComplete => "Ready to edit",
+        };
+        let mut rows = vec![
+            Row::label(format!("World   {world}")),
+            Row::label(format!("Loaded course   {course}")),
+            Row::label(format!(
+                "Editor   {draft}  |  {} objectives",
+                self.draft.route.len()
+            )),
+        ];
+        if self.live_status.is_empty() {
+            rows.push(Row::label("Training   No associated run"));
+        } else {
+            rows.extend(self.live_status.iter().map(Row::label));
+        }
+        rows
     }
 
     fn course_rows(&self) -> Vec<Row> {
@@ -605,28 +635,18 @@ impl Studio {
             )];
         }
         let draft = &self.draft;
-        let mut rows = vec![Row::label(draft.guidance())];
+        let mut rows = vec![
+            Row::label("Hold a stick. Left-click a start, right-click objectives."),
+            Row::label("Shift+left-click the finish. Bounds add 2 blocks per side."),
+            Row::button("Return to world with wand enabled", Action::Arm),
+            Row::label(draft.guidance()),
+        ];
         if let Ok(region) = draft.region((-64, 384)) {
+            let (min, max) = region.bounds();
             let [x, y, z] = region.dimensions();
             rows.push(Row::label(format!(
-                "Bounds {x} × {y} × {z}  |  {} cells",
-                x * y * z
+                "Bounds {min:?} to {max:?}  |  {x} × {y} × {z}"
             )));
-        }
-        rows.push(command("Set pos1 at your feet", &["pos1"]));
-        rows.push(command("Set pos2 at your feet", &["pos2"]));
-        if let Some(a) = draft.pos1 {
-            rows.push(Row::label(format!("Pos1  {a:?}")));
-        }
-        if let Some(b) = draft.pos2 {
-            rows.push(Row::label(format!("Pos2  {b:?}")));
-        }
-        if draft.step() != Step::Region {
-            rows.push(Row::button(
-                "Return to world with wand capture",
-                Action::Arm,
-            ));
-            rows.push(Row::label("Hold a stick. Other tools build normally."));
         }
         if let Some(start) = draft.start_cell() {
             rows.push(Row::label(format!("Start  {start:?}")));
@@ -672,7 +692,10 @@ impl Studio {
             ),
         ));
         if self.armed {
-            rows.push(Row::button("Cancel editing mode", Action::CancelEditing));
+            rows.push(Row::button(
+                "Disable stick wand for this session",
+                Action::CancelEditing,
+            ));
         }
         rows.extend(draft.route.iter().enumerate().map(|(i, cell)| {
             Row::button(
@@ -718,6 +741,10 @@ impl Studio {
             0xffffff,
             true,
         );
+        if let Some(scroll) = self.scrollbar(layout) {
+            host.fill(event.batch, scroll.track, 0xff17191d);
+            host.fill(event.batch, scroll.thumb, 0xff7e9c9d);
+        }
         let widgets = self.widgets(layout);
         for (index, widget) in widgets.iter().enumerate() {
             let focused = self.focus == Some(index) || widget.contains(event.screen.mouse);
@@ -764,6 +791,21 @@ impl Studio {
     pub fn click(&mut self, event: &ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
         if event.button == 0 {
             let [_, _, w, h] = event.screen.rect;
+            let layout = Layout::new(w, h);
+            let mouse = event.screen.mouse;
+            self.drag = None;
+            if let Some(scroll) = self.scrollbar(layout)
+                && inside(scroll.track, mouse)
+            {
+                let grab = if inside(scroll.thumb, mouse) {
+                    mouse[1] - scroll.thumb[1]
+                } else {
+                    scroll.thumb[3] / 2.0
+                };
+                self.drag = Some(grab);
+                self.drag_scroll(layout, mouse[1]);
+                return Flow::Cancel;
+            }
             if let Some(action) = self
                 .widgets(Layout::new(w, h))
                 .into_iter()
@@ -776,10 +818,76 @@ impl Studio {
         Flow::Cancel
     }
 
+    pub fn scroll(&mut self, rect: [f32; 4], amount: f64) {
+        let [_, _, w, h] = rect;
+        self.wheel -= amount * 3.0;
+        let rows = self.wheel.trunc() as isize;
+        self.wheel -= rows as f64;
+        if rows != 0 {
+            self.scroll_by(Layout::new(w, h), rows);
+        }
+    }
+
+    pub fn drag_at(&mut self, rect: [f32; 4], y: f32) {
+        let [_, _, w, h] = rect;
+        self.drag_scroll(Layout::new(w, h), y);
+    }
+
+    pub fn end_drag(&mut self) {
+        self.drag = None;
+    }
+
+    fn scroll_by(&mut self, layout: Layout, delta: isize) {
+        let max = self.rows().len().saturating_sub(layout.capacity);
+        self.offset = self.offset.min(max).saturating_add_signed(delta).min(max);
+        self.focus = None;
+    }
+
+    fn drag_scroll(&mut self, layout: Layout, y: f32) {
+        if let (Some(grab), Some(scroll)) = (self.drag, self.scrollbar(layout)) {
+            let distance = scroll.track[3] - scroll.thumb[3];
+            let ratio = ((y - scroll.track[1] - grab) / distance).clamp(0.0, 1.0);
+            self.offset = (ratio * scroll.max as f32).round() as usize;
+            self.focus = None;
+        }
+    }
+
+    fn scrollbar(&self, layout: Layout) -> Option<Scrollbar> {
+        let count = self.rows().len();
+        let max = count.saturating_sub(layout.capacity);
+        if max == 0 || layout.capacity == 0 {
+            return None;
+        }
+        let [x, y, w, _] = layout.panel;
+        let height = layout.capacity as f32 * 20.0 - 2.0;
+        if height <= 8.0 {
+            return None;
+        }
+        let thumb = (height * layout.capacity as f32 / count as f32).max(8.0);
+        let top = y + 54.0;
+        let left = x + w - 16.0;
+        Some(Scrollbar {
+            track: [left, top, 8.0, height],
+            thumb: [
+                left,
+                top + (height - thumb) * self.offset.min(max) as f32 / max as f32,
+                8.0,
+                thumb,
+            ],
+            max,
+        })
+    }
+
     pub fn key(&mut self, event: &ScreenKeyPressedPreEvent<'_>) -> Flow {
         if !event.repeat {
             let [_, _, w, h] = event.screen.rect;
-            let widgets = self.widgets(Layout::new(w, h));
+            let layout = Layout::new(w, h);
+            match event.key {
+                "key.keyboard.page.up" => self.scroll_by(layout, -(layout.capacity as isize)),
+                "key.keyboard.page.down" => self.scroll_by(layout, layout.capacity as isize),
+                _ => {}
+            }
+            let widgets = self.widgets(layout);
             self.key_action(event.key, event.modifiers & 1 != 0, &widgets);
         }
         Flow::Cancel
@@ -866,14 +974,6 @@ impl Studio {
                 self.navigate(Page::Editor)
             }
             Action::Back => self.navigate(Page::Home),
-            Action::Previous => {
-                self.offset = self.offset.saturating_sub(1);
-                self.focus = None;
-            }
-            Action::Next => {
-                self.offset += 1;
-                self.focus = None;
-            }
             Action::ToggleGuidance => {
                 self.hide_guidance = !self.hide_guidance;
                 self.settings_dirty = true;
@@ -913,7 +1013,6 @@ impl Studio {
             Action::Watch => self.close = true,
             Action::WorldPreview => {
                 self.preview_destination = true;
-                self.armed = false;
                 self.close = true;
             }
             Action::TrainCourse => {
@@ -967,56 +1066,88 @@ impl Studio {
         let [x, y, w, h] = layout.panel;
         let rows = self.rows();
         let offset = self.offset.min(rows.len().saturating_sub(layout.capacity));
-        let mut widgets = rows
+        let tabs = [
+            ("Home", Page::Home),
+            ("Courses", Page::Courses),
+            ("Editor", Page::Editor),
+            ("Training", Page::Training),
+            ("Replays", Page::Replays),
+            ("Settings", Page::Settings),
+        ];
+        let tab_width = (w - 20.0) / tabs.len() as f32;
+        let mut widgets = tabs
             .into_iter()
-            .skip(offset)
-            .take(layout.capacity + 1)
             .enumerate()
-            .map(|(i, row)| Widget {
-                row,
-                rect: [x + 10.0, y + 23.0 + i as f32 * 20.0, w - 20.0, 18.0],
+            .map(|(i, (label, page))| Widget {
+                row: Row::button(label, Action::Page(page)),
+                rect: [
+                    x + 10.0 + i as f32 * tab_width,
+                    y + 22.0,
+                    tab_width - 2.0,
+                    19.0,
+                ],
+                selected: self.active_tab() == page,
             })
             .collect::<Vec<_>>();
-        let more = widgets.len() > layout.capacity;
-        widgets.truncate(layout.capacity);
-        let footer = y + h - 24.0;
-        let column = (w - 24.0) / 3.0;
-        for (index, (label, action, enabled)) in [
-            ("Previous", Action::Previous, offset > 0),
-            (
+        widgets.extend(
+            rows.into_iter()
+                .skip(offset)
+                .take(layout.capacity)
+                .enumerate()
+                .map(|(i, row)| Widget {
+                    row,
+                    rect: [x + 10.0, y + 54.0 + i as f32 * 20.0, w - 34.0, 18.0],
+                    selected: false,
+                }),
+        );
+        widgets.push(Widget {
+            row: Row::button(
                 if self.page == Page::Home {
                     "Close"
                 } else {
                     "Back"
                 },
                 Action::Back,
-                true,
             ),
-            ("Next", Action::Next, more),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            widgets.push(Widget {
-                row: Row {
-                    label: label.into(),
-                    action: enabled.then_some(action),
-                },
-                rect: [
-                    x + 10.0 + index as f32 * (column + 2.0),
-                    footer,
-                    column,
-                    18.0,
-                ],
-            });
-        }
+            rect: [x + w - 70.0, y + h - 24.0, 60.0, 18.0],
+            selected: false,
+        });
         widgets
     }
+
+    fn active_tab(&self) -> Page {
+        let page = if self.page == Page::Confirm {
+            self.confirm
+                .as_ref()
+                .map_or(Page::Editor, |(_, _, page)| *page)
+        } else {
+            self.page
+        };
+        match page {
+            Page::Course => Page::Courses,
+            Page::TrainingCourse => Page::Training,
+            Page::Run => Page::Replays,
+            Page::Save if self.copy.is_some() => Page::Courses,
+            Page::Save | Page::Objective => Page::Editor,
+            page => page,
+        }
+    }
+}
+
+struct Scrollbar {
+    track: [f32; 4],
+    thumb: [f32; 4],
+    max: usize,
+}
+
+fn inside([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> bool {
+    (x..x + w).contains(&px) && (y..y + h).contains(&py)
 }
 
 struct Widget {
     row: Row,
     rect: [f32; 4],
+    selected: bool,
 }
 
 impl Widget {
@@ -1026,6 +1157,7 @@ impl Widget {
     }
 
     fn draw(&self, host: &dyn Host, batch: &mut HudBatch, focus: bool) {
+        let focus = focus || self.selected;
         let enabled = self.row.action.is_some();
         if enabled {
             let sprite = if focus {
@@ -1076,11 +1208,11 @@ struct Layout {
 
 impl Layout {
     fn new(width: f32, height: f32) -> Self {
-        let w = (width - 12.0).clamp(1.0, 348.0);
+        let w = (width - 12.0).clamp(1.0, 460.0);
         let h = (height - 12.0).clamp(1.0, 330.0);
         Self {
             panel: [(width - w) / 2.0, (height - h) / 2.0, w, h],
-            capacity: ((h - 73.0) / 20.0).max(0.0) as usize,
+            capacity: ((h - 104.0) / 20.0).max(0.0) as usize,
         }
     }
 }
@@ -1133,10 +1265,41 @@ mod m8_studio_tests {
         studio.queue(Request::author(&["pos2"]));
         assert!(studio.request.is_some());
         studio.reset_world(Some(NativeWorldEpoch::new(2)));
-        assert!(!studio.armed);
+        assert!(studio.armed);
         assert!(studio.owner.is_none() && studio.request.is_none());
         assert_eq!(studio.draft, Draft::default());
         assert!(studio.hide_guidance);
+    }
+
+    #[test]
+    fn scroll_wheel_and_thumb_reach_the_end_of_the_list() {
+        let mut studio = Studio {
+            page: Page::Courses,
+            ..Studio::default()
+        };
+        for i in 0..30 {
+            studio.entries.push(Entry {
+                source: Source::Owned,
+                name: format!("course-{i}"),
+            });
+        }
+        let rect = [0.0, 0.0, 400.0, 270.0];
+        let layout = Layout::new(rect[2], rect[3]);
+        let scroll = studio.scrollbar(layout).unwrap();
+        studio.scroll(rect, -1.0);
+        assert_eq!(studio.offset, 3);
+        studio.drag = Some(scroll.thumb[3] / 2.0);
+        studio.drag_at(rect, scroll.track[1] + scroll.track[3]);
+        assert_eq!(studio.offset, scroll.max);
+        assert!(
+            studio
+                .widgets(layout)
+                .iter()
+                .any(|w| w.row.label.contains("course-29"))
+        );
+        studio.end_drag();
+        studio.scroll(rect, 100.0);
+        assert_eq!(studio.offset, 0);
     }
 
     #[test]
@@ -1161,6 +1324,7 @@ mod m8_studio_tests {
                     x >= ox + ow || ox >= x + w || y >= oy + oh || oy >= y + h
                 }));
             }
+            studio.key_action("key.keyboard.tab", false, &widgets);
             studio.key_action("key.keyboard.tab", false, &widgets);
             studio.key_action("key.keyboard.enter", false, &widgets);
             assert_eq!(studio.page, Page::Courses);

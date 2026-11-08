@@ -4,11 +4,14 @@ use horizon_client::world_primitives::WorldPrimitives;
 use std::collections::{HashSet, VecDeque};
 
 pub const WAND: &str = "minecraft:stick";
+pub const UNSAVED_DRAFT: &str = "Confirm replacing this unsaved draft.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Click {
     Left,
     Right,
+    Finish,
+    Restart,
 }
 
 pub fn wand_click(armed: bool, playing: bool, held: Option<&str>, button: i32) -> Option<Click> {
@@ -54,29 +57,32 @@ pub struct Draft {
     pub goal_max: Option<Cell>,
     pub route: Vec<Cell>,
     pub dirty: bool,
+    pub auto_bounds: bool,
     pub mode: Mode,
     pub platform: Vec<Cell>,
 }
 
 impl Draft {
     pub fn step(&self) -> Step {
-        match (self.pos1.zip(self.pos2), self.spawn, self.goal) {
-            (None, _, _) => Step::Region,
-            (_, None, _) => Step::WaitingForStart,
-            (_, _, None) => Step::AddingObjectives,
-            _ => Step::CourseComplete,
+        match (self.spawn, self.goal) {
+            (Some(_), Some(_)) => Step::CourseComplete,
+            (Some(_), None) => Step::AddingObjectives,
+            _ if self.pos1.zip(self.pos2).is_some() => Step::WaitingForStart,
+            _ => Step::Region,
         }
     }
 
     pub fn guidance(&self) -> &'static str {
         match (self.mode, self.step()) {
-            (_, Step::Region) => "Set both region corners in Course Editor.",
-            (Mode::ChangeStart, _) | (_, Step::WaitingForStart) => "Left-click the starting block.",
-            (Mode::ChangeFinish, _) => "Left-click the final block.",
+            (Mode::ChangeStart, _) => "Left-click a new start.",
+            (Mode::ChangeFinish, _) => "Left-click a new finish.",
             (_, Step::AddingObjectives) => {
-                "Right-click intermediate platforms. Left-click the final block."
+                "Right-click objectives. Shift+left-click finish. Left-click to restart."
             }
-            (_, Step::CourseComplete) => "Course complete. Open Studio to preview, edit or save.",
+            (_, Step::CourseComplete) => {
+                "Course complete. Open Studio to save, or left-click a new start."
+            }
+            _ => "Hold a stick and left-click a starting block.",
         }
     }
 
@@ -101,6 +107,7 @@ impl Draft {
         } else {
             self.pos2 = Some(cell)
         };
+        self.auto_bounds = false;
         self.dirty = true;
         Ok(())
     }
@@ -120,59 +127,122 @@ impl Draft {
         height: (i32, i32),
         read: impl Fn(Cell) -> Option<String>,
     ) -> Result<String, String> {
-        if self.mode == Mode::Route && self.step() == Step::CourseComplete && click == Click::Left {
-            if self.dirty {
-                return Err("Unsaved course. Confirm Restart in Course Editor.".into());
+        let target = target.ok_or("Aim at a stone or cobblestone landing block within reach.")?;
+        if click == Click::Restart || click == Click::Left && self.mode == Mode::Route {
+            let point = Region::new(target, target, height)?;
+            check_support(&point, target, height, &read)?;
+            if click != Click::Restart && self.needs_restart_confirmation(click) {
+                return Err(UNSAVED_DRAFT.into());
             }
-            *self = Self::default();
-            return Ok(self.guidance().into());
+            *self = Self {
+                spawn: Some(SpawnMarker::standing(center(target, 1.0), yaw, 0.0)?),
+                dirty: true,
+                auto_bounds: true,
+                ..Self::default()
+            };
+            return Ok(format!("Start {target:?}. {}", self.guidance()));
         }
-        let region = self.region(height)?;
-        let choose_start = self.mode == Mode::ChangeStart || self.step() == Step::WaitingForStart;
-        if click == Click::Right
-            && (choose_start || self.mode != Mode::Route || self.goal.is_some())
+
+        let start = self
+            .start_cell()
+            .ok_or("Left-click a starting block first.")?;
+        let mut next = self.clone();
+        let finish =
+            click == Click::Finish || click == Click::Left && self.mode == Mode::ChangeFinish;
+        let changing_start = click == Click::Left && self.mode == Mode::ChangeStart;
+        if !(finish
+            || changing_start
+            || click == Click::Right && self.mode == Mode::Route && self.goal.is_none())
         {
             return Err(self.guidance().into());
         }
-        let target = target.ok_or("Aim at a stone or cobblestone landing block within reach.")?;
-        check_support(&region, target, height, &read)?;
-        if self.route.contains(&target) {
-            return Err(format!("A route objective already uses {target:?}."));
+
+        let point = Region::new(target, target, height)?;
+        check_support(&point, target, height, &read)?;
+        if self.route.contains(&target)
+            || (!changing_start && start == target)
+            || (changing_start && self.goal_contains(target))
+        {
+            return Err(format!("Block {target:?} is already a route marker."));
         }
-        let message = if choose_start {
-            if self.goal_contains(target) {
-                return Err(format!("Start overlaps the finish at {target:?}."));
-            }
-            self.spawn = Some(SpawnMarker::standing(center(target, 1.0), yaw, 0.0)?);
-            format!("Start {target:?}. {}", self.guidance())
+        let message = if changing_start {
+            next.spawn = Some(SpawnMarker::standing(center(target, 1.0), yaw, 0.0)?);
+            format!("Start moved to {target:?}.")
+        } else if finish {
+            next.goal = Some(target);
+            next.goal_max = None;
+            format!(
+                "Finish {target:?}. {} intermediate objectives.",
+                self.route.len()
+            )
         } else {
-            if self.start_cell() == Some(target) {
-                return Err(format!("Target {target:?} is already the start."));
+            if next.route.len() >= MAX_ROUTE_TARGETS {
+                return Err(format!(
+                    "At most {MAX_ROUTE_TARGETS} objectives are supported."
+                ));
             }
-            if click == Click::Left {
-                self.goal = Some(target);
-                self.goal_max = None;
-                format!(
-                    "Finish {target:?}. {} intermediate objectives.",
-                    self.route.len()
-                )
-            } else {
-                if self.route.len() >= MAX_ROUTE_TARGETS {
-                    return Err(format!(
-                        "At most {MAX_ROUTE_TARGETS} objectives are supported."
-                    ));
-                }
-                self.platform = surface(&region, target, height, &read);
-                self.route.push(target);
-                format!(
-                    "Objective {} at {target:?} (exact landing cell).",
-                    self.route.len()
-                )
-            }
+            next.route.push(target);
+            format!("Objective {} at {target:?}.", next.route.len())
         };
-        self.mode = Mode::Route;
-        self.dirty = true;
+
+        let region = if next.auto_bounds {
+            let region = next.marker_bounds(height)?;
+            if next.goal.is_some() {
+                let (min, max) = region.bounds();
+                next.pos1 = Some(min);
+                next.pos2 = Some(max);
+            }
+            region
+        } else {
+            let region = next.region(height)?;
+            check_support(&region, target, height, &read)?;
+            region
+        };
+        if click == Click::Right {
+            next.platform = surface(&region, target, height, &read);
+        }
+        next.mode = Mode::Route;
+        next.dirty = true;
+        *self = next;
         Ok(message)
+    }
+
+    fn needs_restart_confirmation(&self, click: Click) -> bool {
+        click == Click::Left && self.mode == Mode::Route && self.dirty && self.spawn.is_some()
+    }
+
+    pub fn update_auto_bounds(&mut self, height: (i32, i32)) -> Result<(), String> {
+        if self.auto_bounds && self.goal.is_some() {
+            let (min, max) = self.marker_bounds(height)?.bounds();
+            self.pos1 = Some(min);
+            self.pos2 = Some(max);
+        }
+        Ok(())
+    }
+
+    fn marker_bounds(&self, height: (i32, i32)) -> Result<Region, String> {
+        let start = self
+            .start_cell()
+            .ok_or("Left-click a starting block first.")?;
+        let (mut min, mut max) = (start, start);
+        for cell in self
+            .route
+            .iter()
+            .copied()
+            .chain(self.goal)
+            .chain(self.goal_max)
+        {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(cell[axis]);
+                max[axis] = max[axis].max(cell[axis]);
+            }
+        }
+        Region::new(
+            min.map(|v| v.saturating_sub(2)),
+            max.map(|v| v.saturating_add(2)),
+            height,
+        )
+        .map_err(|error| format!("Automatic bounds need a two-block margin. {error}"))
     }
 
     pub fn undo(&mut self) -> Result<(), String> {
@@ -359,30 +429,27 @@ mod m8_editor_tests {
     }
 
     #[test]
-    fn validates_clicks_and_keeps_exact_order_and_unsaved_work() {
+    fn wand_starts_immediately_and_finishes_with_two_blocks_of_margin() {
         let mut draft = Draft::default();
-        draft.set_corner(true, [5, 64, 0], HEIGHT).unwrap();
-        draft.set_corner(false, [0, 63, 0], HEIGHT).unwrap();
-        assert_eq!(draft.region(HEIGHT).unwrap().dimensions(), [6, 2, 1]);
-        assert!(draft.set_corner(false, [-100, 63, 0], HEIGHT).is_err());
-        assert_eq!(draft.step(), Step::WaitingForStart);
         let pick = |d: &mut Draft, click, target| d.pick(click, target, 270.0, HEIGHT, read);
         assert!(pick(&mut draft, Click::Left, None).is_err());
-        assert!(pick(&mut draft, Click::Left, Some([1, 63, 0])).is_err());
         assert!(pick(&mut draft, Click::Right, Some([0, 63, 0])).is_err());
         pick(&mut draft, Click::Left, Some([0, 63, 0])).unwrap();
         assert_eq!(draft.spawn.unwrap().yaw, -90.0);
+        assert!(draft.pos1.is_none() && draft.pos2.is_none());
         pick(&mut draft, Click::Right, Some([3, 63, 0])).unwrap();
-        assert_eq!(draft.platform, [[3, 63, 0], [2, 63, 0]]);
         pick(&mut draft, Click::Right, Some([2, 63, 0])).unwrap();
         assert_eq!(draft.route, [[3, 63, 0], [2, 63, 0]]);
-        assert!(pick(&mut draft, Click::Left, Some([2, 63, 0])).is_err());
-        pick(&mut draft, Click::Left, Some([5, 63, 0])).unwrap();
+        assert!(pick(&mut draft, Click::Finish, Some([2, 63, 0])).is_err());
+        pick(&mut draft, Click::Finish, Some([5, 63, 0])).unwrap();
         assert_eq!(draft.step(), Step::CourseComplete);
-        assert!(pick(&mut draft, Click::Left, None).is_err());
-        assert_eq!(draft.step(), Step::CourseComplete);
-        draft.dirty = false;
-        pick(&mut draft, Click::Left, None).unwrap();
-        assert_eq!(draft.step(), Step::Region);
+        assert_eq!(
+            draft.region(HEIGHT).unwrap().bounds(),
+            ([-2, 61, -2], [7, 65, 2])
+        );
+        assert!(pick(&mut draft, Click::Left, Some([3, 63, 0])).is_err());
+        pick(&mut draft, Click::Restart, Some([3, 63, 0])).unwrap();
+        assert_eq!(draft.start_cell(), Some([3, 63, 0]));
+        assert!(draft.route.is_empty() && draft.goal.is_none());
     }
 }
