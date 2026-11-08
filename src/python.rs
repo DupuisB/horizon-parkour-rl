@@ -1,8 +1,9 @@
 use crate::{
     course::Course,
     environment::{
-        BatchError, EnvironmentError, EnvironmentSpec, EpisodeConfig, EpisodeStatus, Failure,
-        HorizonResources, ParkourEnvironmentSet, PlayerAction, StepResult,
+        BatchError, ControlAdapter, EnvironmentError, EnvironmentSpec, EpisodeConfig,
+        EpisodeStatus, Failure, HorizonResources, JUMP_BUFFER_TICKS, JumpGate,
+        ParkourEnvironmentSet, PlayerAction, StepResult,
     },
     reachability::candidate_headings,
 };
@@ -53,6 +54,7 @@ const YAW_CHOICES: usize = 7;
 const TURNS_V4: [f32; 7] = [-15.0, -6.0, -2.0, 0.0, 2.0, 6.0, 15.0];
 const HEADINGS_V3: [f32; 5] = [0.0, -22.5, -45.0, 22.5, 45.0];
 const CONTROL_OBSERVATION_WIDTH: usize = 3;
+const BUFFERED_OBSERVATION_WIDTH: usize = 10;
 type Movement = (
     Py<PyBytes>,
     Vec<bool>,
@@ -76,6 +78,7 @@ struct NativeBatch {
     headings: Vec<Vec<f32>>,
     relative: bool,
     requested_controls: bool,
+    extended_controls: bool,
     current_yaws: Vec<f32>,
     track_position: bool,
     track_movement: bool,
@@ -139,8 +142,9 @@ impl NativeBatch {
         results: Vec<StepResult>,
     ) -> Frames {
         let count = results.len();
-        let width =
-            observation::WIDTH + usize::from(self.requested_controls) * CONTROL_OBSERVATION_WIDTH;
+        let width = observation::WIDTH
+            + usize::from(self.requested_controls) * CONTROL_OBSERVATION_WIDTH
+            + usize::from(self.extended_controls) * BUFFERED_OBSERVATION_WIDTH;
         let mut bytes = Vec::with_capacity(count * width * size_of::<f32>());
         let mut rewards = Vec::with_capacity(count);
         let mut statuses = Vec::with_capacity(count);
@@ -165,6 +169,40 @@ impl NativeBatch {
                     [!keys.sprint, keys.shift, keys.jump]
                         .into_iter()
                         .flat_map(|state| f32::from(state).to_le_bytes()),
+                );
+            }
+            if self.extended_controls {
+                use horizon_client_lib::pose::Pose;
+                let (ready, delay, pending, pose) = self.set.borrow_dependent().control_state(id);
+                let values = [
+                    f32::from(ready),
+                    delay as f32 / 10.0,
+                    f32::from(pending) / f32::from(JUMP_BUFFER_TICKS),
+                    f32::from(result.observation.supporting_block.is_some()),
+                    f32::from(pose == Pose::Crouching),
+                    f32::from(pose == Pose::Swimming),
+                    f32::from(!matches!(
+                        pose,
+                        Pose::Standing | Pose::Crouching | Pose::Swimming
+                    )),
+                ];
+                bytes.extend(values.into_iter().flat_map(f32::to_le_bytes));
+                // Signed logarithmic compression preserves direction and distinguishes
+                // far offsets that saturate the historical channels.
+                bytes.extend(
+                    result
+                        .observation
+                        .goal_offset
+                        .into_iter()
+                        .flat_map(|offset| {
+                            let encoded = if offset.is_finite() {
+                                offset.signum() * offset.abs().ln_1p()
+                                    / (1.0 + f64::from(u32::MAX)).ln()
+                            } else {
+                                0.0
+                            };
+                            (encoded.clamp(-1.0, 1.0) as f32).to_le_bytes()
+                        }),
                 );
             }
             rewards.push(result.reward);
@@ -220,7 +258,8 @@ impl NativeBatch {
 #[pymethods]
 impl NativeBatch {
     #[new]
-    #[pyo3(signature = (resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version=2))]
+    #[pyo3(signature = (resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version=2, controls=None))]
+    #[allow(clippy::too_many_arguments)] // Preserve the positional Python constructor.
     fn new(
         resources: PyRef<'_, Resources>,
         definitions: Vec<String>,
@@ -229,6 +268,7 @@ impl NativeBatch {
         track_position: bool,
         track_movement: bool,
         action_version: u8,
+        controls: Option<(u8, bool, bool, bool)>,
     ) -> PyResult<Self> {
         let config = EpisodeConfig {
             max_ticks,
@@ -261,18 +301,48 @@ impl NativeBatch {
                 })
                 .collect(),
             3 => vec![HEADINGS_V3.to_vec(); courses.len()],
-            4 | 5 => vec![Vec::new(); courses.len()],
+            4..=6 => vec![Vec::new(); courses.len()],
             _ => return Err(PyValueError::new_err("unsupported action version")),
         };
-        let requested_controls = action_version == 5;
+        let adapter = match (action_version, controls) {
+            (6, settings) => {
+                let (jump, sprint_at_reset, force_sprint_off, double_tap) =
+                    settings.unwrap_or((2, true, true, false));
+                if force_sprint_off && double_tap {
+                    return Err(PyValueError::new_err(
+                        "double-tap sprint requires key-release semantics",
+                    ));
+                }
+                let jump = match jump {
+                    0 => JumpGate::Level,
+                    1 => JumpGate::Edge,
+                    2 => JumpGate::Buffered,
+                    _ => return Err(PyValueError::new_err("invalid jump gate")),
+                };
+                Some(ControlAdapter {
+                    jump,
+                    sprint_at_reset,
+                    force_sprint_off,
+                    double_tap,
+                })
+            }
+            (_, Some(_)) => {
+                return Err(PyValueError::new_err(
+                    "experimental controls require action v6",
+                ));
+            }
+            (5, None) => Some(ControlAdapter::default()),
+            (_, None) => None,
+        };
         let set = OwnedSet::try_new(Rc::clone(&resources.0), |resources| {
-            ParkourEnvironmentSet::with_requested_controls(resources, &specs, requested_controls)
+            ParkourEnvironmentSet::with_controls(resources, &specs, adapter)
         })
         .map_err(environment_error)?;
         Ok(Self {
             set,
             relative: action_version >= 4,
-            requested_controls,
+            requested_controls: adapter.is_some(),
+            extended_controls: action_version == 6,
             current_yaws: courses
                 .iter()
                 .map(|course| course.spawn.yaw as f32)
@@ -370,6 +440,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("YAW_CHOICES_V3", HEADINGS_V3.len() + 1)?;
     module.add("YAW_CHOICES_V4", TURNS_V4.len())?;
     module.add("CONTROL_OBSERVATION_WIDTH", CONTROL_OBSERVATION_WIDTH)?;
+    module.add("BUFFERED_OBSERVATION_WIDTH", BUFFERED_OBSERVATION_WIDTH)?;
+    module.add("JUMP_BUFFER_TICKS", JUMP_BUFFER_TICKS)?;
     Ok(())
 }
 
@@ -393,6 +465,7 @@ mod tests {
                 true,
                 true,
                 2,
+                None,
             )
             .unwrap();
             batch

@@ -75,7 +75,7 @@ impl Replay {
                 || frame
                     .heading
                     .is_some_and(|heading| index == 0 || heading > 6 || frame.yaw.is_none())
-                || (episode.action_version == Some(5)
+                || (matches!(episode.action_version, Some(5 | 6))
                     && (frame.yaw.is_none()
                         || (index > 0) != frame.heading.is_some()
                         || (index > 0) != frame.crouch.is_some()))
@@ -131,4 +131,38 @@ pub fn orientation(course: &Course) -> [f32; 2] {
         if yaw == 180.0 { -180.0 } else { yaw },
         course.spawn.pitch as f32,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buffered_requests_use_the_existing_pose_replay_shape() {
+        let course =
+            Course::from_json(include_str!("../fixtures/courses/flat-platform.json")).unwrap();
+        let mut trace = serde_json::json!({
+            "course": "flat-platform",
+            "action_version": 6,
+            "frames": [
+                {"tick": 0, "position": [0.5, 64.0, 0.5], "status": "running", "yaw": 0.0},
+                {"tick": 1, "position": [0.5, 64.0, 0.5], "status": "truncated", "yaw": 0.0,
+                 "action": [0, 0, 1, 0], "heading": 3, "crouch": false, "jumped": false}
+            ]
+        });
+        for version in [5, 6] {
+            trace["action_version"] = version.into();
+            let episode = serde_json::from_value(trace.clone()).unwrap();
+            assert_eq!(
+                Replay::new(&course, episode).unwrap().last().jumped,
+                Some(false)
+            );
+        }
+        trace["frames"][1].as_object_mut().unwrap().remove("crouch");
+        let episode = serde_json::from_value(trace.clone()).unwrap();
+        assert!(Replay::new(&course, episode).is_err());
+        trace["action_version"] = 4.into();
+        let episode = serde_json::from_value(trace).unwrap();
+        assert!(Replay::new(&course, episode).is_ok());
+    }
 }
