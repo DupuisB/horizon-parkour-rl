@@ -48,21 +48,22 @@ class TrainingControllerTest(unittest.TestCase):
 from pathlib import Path
 import sys
 from time import monotonic, sleep
-run = Path(sys.argv[2])
-if sys.platform == "win32":
-    sys.path.insert(0, str(Path.cwd() / "scripts"))
-    import process_lock
-    locks = [open(path, "r+b") for path in sys.argv[3:]]
-    for lock in locks:
-        process_lock.flock(lock, process_lock.LOCK_EX | process_lock.LOCK_NB)
-    (run / "worker.ready").write_text("ready")
-deadline = monotonic() + 4
-while not (run / "stop.requested").exists() and monotonic() < deadline:
-    sleep(0.02)
-if (run / "stop.requested").exists():
-    state = run / "stopped.tmp"
-    state.write_text('{"status":"stopped","ticks":8,"seconds":1}')
-    state.replace(run / "state.json")
+sys.path.insert(0, str(Path.cwd() / "scripts"))
+import overnight
+
+def stand_in(run, *fds):
+    deadline = monotonic() + 4
+    while not (run / "stop.requested").exists() and monotonic() < deadline:
+        sleep(0.02)
+    if (run / "stop.requested").exists():
+        overnight.write_json(run / "state.json", {"status":"stopped","ticks":8,"seconds":1})
+    for fd in fds:
+        import os
+        os.close(fd)
+    return 0
+
+overnight.worker = stand_in
+sys.exit(overnight.main())
 """)
         def spawn(*args, **kwargs):
             child = subprocess.Popen(*args, **kwargs)

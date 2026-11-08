@@ -4,6 +4,24 @@ import os
 import time
 
 LOCK_EX, LOCK_NB, LOCK_UN = 2, 4, 8
+
+
+def acquire_until(lock, deadline, cancelled):
+    """Acquire ownership despite transient exclusive liveness probes.
+
+    Windows observers (including the native HUD) briefly lock the same range.
+    Their successful probe is not lifetime ownership and must not abort startup.
+    """
+    while True:
+        if cancelled() or time.monotonic() >= deadline:
+            raise TimeoutError("worker lock handoff cancelled or expired")
+        try:
+            flock(lock, LOCK_EX | LOCK_NB)
+            return
+        except BlockingIOError:
+            time.sleep(0.025)
+
+
 if os.name != "nt":
     from fcntl import flock, LOCK_EX, LOCK_NB, LOCK_UN
 else:
