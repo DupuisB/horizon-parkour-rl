@@ -50,7 +50,9 @@ try {
         New-Item -ItemType Directory -Force $control | Out-Null
         Copy-Item -LiteralPath "$Root\migration\linux-controller\latest.json" -Destination "$control\latest.json"
     }
-    if (!(Test-Path "$env:HORIZON_RESOURCES\horizon-resources.json")) { throw 'The migrated Minecraft 26.3 resource bundle is missing.' }
+    if (!(Test-Path -LiteralPath "$env:HORIZON_RESOURCES\horizon-resources.json" -PathType Leaf)) {
+        throw "Copy the full prepared Minecraft 26.3 bundle to '$env:HORIZON_RESOURCES' and rerun setup. See docs/HORIZON_INTEGRATION.md."
+    }
     if (!$SkipBuild) { & "$PSScriptRoot\build-windows.ps1" }
     Write-Host 'Native Windows setup passed.'
 } finally { Pop-Location }

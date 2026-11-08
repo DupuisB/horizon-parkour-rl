@@ -1,4 +1,8 @@
-use crate::authoring::{Cell, Region, Snapshot, SpawnMarker, validate_name};
+use crate::{
+    authoring::{Cell, Region, Snapshot, SpawnMarker, validate_name},
+    training::LAUNCH_GUIDANCE,
+    world_identity,
+};
 use horizon_client::{
     mod_api::{
         Flow, Host, LevelRef, NativeAuthority, NativeCommand, NativeServerPlayer, NativeWorldEpoch,
@@ -12,6 +16,7 @@ use std::{
     collections::HashMap,
     env,
     io::Write,
+    path::Path,
     process::{Command, Stdio},
     thread::{self, JoinHandle},
 };
@@ -44,11 +49,15 @@ impl Selection {
             )
         });
         format!(
-            "pos1 {} | pos2 {} | spawn {} | goal {}{}",
+            "pos1 {} | pos2 {} | spawn {} | goal {}{}{}",
             cell(self.pos1),
             cell(self.pos2),
             spawn,
             cell(self.goal),
+            self.pos1.zip(self.pos2).map_or(String::new(), |(a, b)| {
+                let [x, y, z] = std::array::from_fn(|i| i64::from(a[i].abs_diff(b[i])) + 1);
+                format!(" | {x}×{y}×{z} blocks")
+            }),
             if exporting { " | export pending" } else { "" },
         )
     }
@@ -63,6 +72,7 @@ struct Pending {
 #[derive(Default)]
 pub struct Authoring {
     epoch: Option<NativeWorldEpoch>,
+    world: Option<String>,
     selections: HashMap<(u128, LevelRef), Selection>,
     pending: Option<Pending>,
 }
@@ -76,19 +86,21 @@ impl Authoring {
         );
     }
 
-    pub fn lifecycle(&mut self, event: &WorldLifecycleEvent<'_>) {
+    pub fn lifecycle(&mut self, event: &WorldLifecycleEvent<'_>, world: Option<String>) {
         if event.context.authority != NativeAuthority::IntegratedServer {
             return;
         }
         match event.phase {
             WorldPhase::WorldOpenReady => {
                 self.epoch = Some(event.context.epoch);
+                self.world = world;
                 self.selections.clear();
             }
             WorldPhase::WorldCloseFinal | WorldPhase::WorldCloseFailed
                 if self.epoch == Some(event.context.epoch) =>
             {
                 self.epoch = None;
+                self.world = None;
                 self.selections.clear();
             }
             _ => {}
@@ -167,8 +179,21 @@ impl Authoring {
                 let (Some(pos1), Some(pos2), Some(spawn), Some(goal)) =
                     (selection.pos1, selection.pos2, selection.spawn, selection.goal)
                 else {
-                    return Err(format!("Selection incomplete. {}", selection.status(false)));
+                    let missing = [
+                        ("pos1", selection.pos1.is_none()),
+                        ("pos2", selection.pos2.is_none()),
+                        ("spawn", selection.spawn.is_none()),
+                        ("goal", selection.goal.is_none()),
+                    ]
+                    .into_iter()
+                    .filter_map(|(name, missing)| missing.then_some(name))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                    return Err(format!("Set missing selection markers with /parkour: {missing}."));
                 };
+                let directory = world_identity::export_dir(
+                    self.world.as_deref().ok_or(world_identity::UNAVAILABLE)?,
+                )?;
                 let height = level.height(host).ok_or("The selected level is unavailable.")?;
                 let region = Region::new(pos1, pos2, height)?;
                 let standing = Pose::Standing.dimensions(1.0);
@@ -182,7 +207,7 @@ impl Authoring {
                 let id = name.to_string();
                 let worker = thread::Builder::new()
                     .name("parkour-export".into())
-                    .spawn(move || write_export(&id, &snapshot))
+                    .spawn(move || write_export(&directory, &id, &snapshot))
                     .map_err(|error| format!("Could not start export: {error}"))?;
                 self.pending = Some(Pending {
                     epoch: level.epoch(),
@@ -212,9 +237,8 @@ pub fn feedback(result: Result<String, String>) -> Text {
     }
 }
 
-fn write_export(name: &str, snapshot: &Snapshot) -> Result<String, String> {
-    let binary = env::var_os("PARKOUR_EXPORTER").ok_or("Launch via scripts/native-client.sh.")?;
-    let directory = env::var_os("PARKOUR_EXPORT_DIR").ok_or("Missing PARKOUR_EXPORT_DIR.")?;
+fn write_export(directory: &Path, name: &str, snapshot: &Snapshot) -> Result<String, String> {
+    let binary = env::var_os("PARKOUR_EXPORTER").ok_or(LAUNCH_GUIDANCE)?;
     let payload = serde_json::to_vec(snapshot).map_err(|error| error.to_string())?;
     let mut child = Command::new(binary)
         .arg(directory)
@@ -223,19 +247,32 @@ fn write_export(name: &str, snapshot: &Snapshot) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Could not start the course writer: {error}"))?;
+        .map_err(|error| {
+            log::warn!("Could not start the Parkour course writer: {error}");
+            LAUNCH_GUIDANCE.to_owned()
+        })?;
     let sent = child.stdin.take().unwrap().write_all(&payload);
     let output = child
         .wait_with_output()
         .map_err(|error| error.to_string())?;
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "Export failed: {} ({})",
-            error.trim(),
-            output.status
-        ));
+        log::warn!(
+            "Parkour export {name} failed ({}): {}",
+            output.status,
+            error.trim()
+        );
+        if error.contains("already exists. Choose a different name.") {
+            return Err(format!(
+                "Export {name}.json already exists. Choose a new name."
+            ));
+        }
+        return Err(format!("Could not save {name}.json. See the Horizon log."));
     }
     sent.map_err(|error| format!("Could not send the course snapshot: {error}"))?;
-    Ok(String::from_utf8_lossy(&output.stdout).trim().into())
+    log::info!("{}", String::from_utf8_lossy(&output.stdout).trim());
+    Ok(format!(
+        "Saved {} blocks to {name}.json in this save's exports.",
+        snapshot.blocks.len()
+    ))
 }

@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import horizon_training as training
 import overnight
 
+WORLD_A = "a" * 64
+WORLD_B = "b" * 64
+
 
 class TrainingControllerTest(unittest.TestCase):
     def setUp(self):
@@ -22,6 +27,7 @@ class TrainingControllerTest(unittest.TestCase):
         self.root = self.base / "runs"
         self.control = self.base / "control"
         self.controller = training.Controller(self.root, self.control)
+        self.resources = Path(os.environ.get("HORIZON_RESOURCES", ""))
         self.hash = json.loads(training.PRESETS.read_text())["six-jump-smoke"]["sha256"]
         (self.base / "horizon-resources.json").touch()
         env = patch.dict(os.environ, HORIZON_RESOURCES=str(self.base))
@@ -41,7 +47,7 @@ class TrainingControllerTest(unittest.TestCase):
                     self.assertEqual(training.main(["refresh"]), 0)
                 controller.assert_called_once_with(self.root.resolve(), self.control.resolve())
 
-    def start_worker(self):
+    def start_worker(self, controller=None, *, custom=False):
         # Real overnight launcher and lock handoff, with a bounded stand-in worker.
         worker = self.base / "worker.py"
         worker.write_text("""
@@ -73,13 +79,15 @@ sys.exit(overnight.main())
         with patch.object(overnight, "__file__", str(worker)), patch.object(overnight, "subprocess") as process:
             process.Popen.side_effect = spawn
             process.DEVNULL = subprocess.DEVNULL
-            message = self.controller.start("six-jump-smoke", self.hash)
+            controller = controller or self.controller
+            message = (controller.start_custom("six-jump", self.hash) if custom
+                       else controller.start("six-jump-smoke", self.hash))
         run = self.controller.latest()
         self.assertIn(training.experiment_id(run), message)
-        return run
+        return run, message
 
     def test_detached_lock_recovery_cooperative_stop_and_unique_runs(self):
-        run = self.start_worker()
+        run, _ = self.start_worker()
         # Recreate the controller as a new client process would.
         restarted = training.Controller(self.root, self.control)
         self.assertTrue(restarted.status()["active"])
@@ -88,14 +96,14 @@ sys.exit(overnight.main())
         self.assertIn("Stop requested", restarted.stop())
         self.wait(lambda: not restarted.status()["active"])
         self.assertEqual(restarted.status()["run"]["status"], "stopped")
-        second = self.start_worker()
+        second, _ = self.start_worker()
         self.assertNotEqual(run, second)
         restarted.stop()
         self.wait(lambda: not restarted.status()["active"])
         self.assertEqual(len(restarted.refresh()["index"]["runs"]), 2)
 
     def test_missing_active_directory_keeps_guard_until_worker_exits(self):
-        run = self.start_worker()
+        run, _ = self.start_worker()
         moved = self.base / "moved"
         if os.name == "nt":
             # NTFS refuses a rename while a lock handle pins a file below it.
@@ -145,7 +153,7 @@ sys.exit(overnight.main())
         (self.base / "link.json").symlink_to(self.base / "safe.json")
         (self.base / "hard.json").hardlink_to(self.base / "safe.json")
         with patch.dict(os.environ, PARKOUR_EXPORT_DIR=str(self.base)):
-            with self.assertRaisesRegex(ValueError, "Invalid exported"):
+            with self.assertRaisesRegex(ValueError, "Invalid export"):
                 self.controller.start_custom("../safe", self.hash)
             with self.assertRaises(OSError):
                 self.controller.start_custom("link", self.hash)
@@ -165,6 +173,125 @@ sys.exit(overnight.main())
         state = {"ticks": 16, "seconds": 4}
         self.assertEqual(training.last_reward(self.base, state, 1),
                          {"mean": 2.0, "ticks": 8, "age": 3})
+
+    def fixture(self, tag, *, world=None, state="stopped", course_id="six-jump"):
+        run = self.root / f"run-20261107T053840.721748Z-{tag}"
+        run.mkdir(parents=True)
+        self.control.mkdir(exist_ok=True)
+        course = json.loads((training.ROOT / "fixtures/courses/six-jump.json").read_text())
+        course["id"] = course_id
+        training.write_json(run / "course.json", course)
+        config = {"schema": 1, "course_id": course_id,
+                  "course_sha256": overnight.sha256((run / "course.json").read_bytes()).hexdigest()}
+        training.write_json(run / "config.json", config)
+        (run / "worker.lock").touch()
+        training.write_json(run / "state.json", {"status": state, "ticks": 400, "trained_ticks": 384,
+                                                "seconds": 7, "training_successes": 0})
+        if world:
+            training.write_json(run / training.ASSOCIATION, {
+                "run": run.name, "world_id": world, "course_sha256": config["course_sha256"],
+            })
+            training.write_json(self.control / f"world-{world}.json", run.name)
+        training.write_json(self.control / "latest.json", run.name)
+        return run
+
+    def test_new_save_does_not_inherit_a_legacy_run_or_its_metrics(self):
+        legacy = self.fixture("legacy")
+        scoped = training.Controller(self.root, self.control, WORLD_A)
+        status = scoped.status()
+        self.assertIsNone(status["run"])
+        self.assertIn("no save association", status["background"])
+        self.assertIn("No stop sent", scoped.stop())
+        self.assertFalse((legacy / "stop.requested").exists())
+        self.assertEqual(self.controller.status()["run"]["env_ticks"], 400)
+        self.assertEqual(len(scoped.refresh()["index"]["runs"]), 1)
+
+    def test_reopening_same_save_ignores_other_saves_latest_run(self):
+        a = self.fixture("a", world=WORLD_A, course_id="course-a")
+        b = self.fixture("b", world=WORLD_B, course_id="course-b", state="failed")
+        first = training.Controller(self.root, self.control, WORLD_A)
+        reopened = training.Controller(self.root, self.control, WORLD_A)
+        second = training.Controller(self.root, self.control, WORLD_B)
+        self.assertEqual(first.status()["run"]["id"], training.experiment_id(a))
+        self.assertEqual(reopened.status()["run"]["course_id"], "course-a")
+        status = second.status()
+        self.assertEqual(status["run"]["course_id"], "course-b")
+        self.assertEqual(status["run"]["status"], "failed")
+        self.assertEqual(status["optimized_ticks"], 384)
+        training.write_json(self.control / first.world_pointer(), b.name)
+        with self.assertRaisesRegex(training.ChatError, "does not match this save"):
+            reopened.stop()
+        self.assertFalse((b / "stop.requested").exists())
+
+    def test_scoped_stop_targets_only_its_own_active_worker_and_reports_staleness(self):
+        a = training.Controller(self.root, self.control, WORLD_A)
+        b = training.Controller(self.root, self.control, WORLD_B)
+        run, _ = self.start_worker(a)
+        self.assertIn("belongs to another save", b.status()["background"])
+        self.assertIsNone(b.status()["run"])
+        self.assertIn("No stop sent", b.stop())
+        self.assertFalse((run / "stop.requested").exists())
+        with patch.object(training, "time", return_value=(run / "state.json").stat().st_mtime + 11):
+            self.assertTrue(a.status()["stale"])
+        reopened = training.Controller(self.root, self.control, WORLD_A)
+        self.assertIn(training.experiment_id(run), reopened.stop())
+        self.wait(lambda: not reopened.status()["active"])
+        self.assertEqual(reopened.status()["run"]["status"], "stopped")
+        other, _ = self.start_worker(b)
+        self.assertEqual(reopened.status()["run"]["id"], training.experiment_id(run))
+        self.assertIn("belongs to another save", reopened.stop())
+        self.assertFalse((other / "stop.requested").exists())
+        self.assertIn(training.experiment_id(other), b.stop())
+        self.wait(lambda: not b.status()["active"])
+
+    def test_same_export_name_in_two_saves_resolves_to_different_bytes(self):
+        a = training.Controller(self.root, self.control, WORLD_A)
+        b = training.Controller(self.root, self.control, WORLD_B)
+        with patch.dict(os.environ, PARKOUR_EXPORT_DIR=str(self.base)):
+            for controller, data in [(a, b"course in A"), (b, b"course in B")]:
+                export = self.base / controller.world_id / "gap.json"
+                export.parent.mkdir()
+                export.write_bytes(data)
+                with patch.object(controller, "launch", side_effect=lambda args, *_: args.course_file.read_bytes()):
+                    self.assertEqual(controller.start_custom("gap", self.hash), data)
+            with self.assertRaisesRegex(training.ChatError, "Export missing in this save"):
+                b.start_custom("missing", self.hash)
+
+    def test_custom_start_and_status_report_effective_m9a_from_frozen_config(self):
+        if not (self.resources / "horizon-resources.json").is_file():
+            self.skipTest("prepared HORIZON_RESOURCES needed for native course validation")
+        controller = training.Controller(self.root, self.control, WORLD_A)
+        exports = self.base / "courses"
+        (exports / WORLD_A).mkdir(parents=True)
+        shutil.copyfile(training.ROOT / "fixtures/courses/six-jump.json", exports / WORLD_A / "six-jump.json")
+        with patch.dict(os.environ, PARKOUR_EXPORT_DIR=str(exports), HORIZON_RESOURCES=str(self.resources)):
+            run, message = self.start_worker(controller, custom=True)
+        config = training.read_json(run / "config.json")
+        self.assertEqual(config["action_version"], 5)
+        self.assertEqual(config["observation_version"], 4)
+        self.assertEqual(config["reward_version"], "m1_goal_distance_v4")
+        self.assertEqual(config["reward"]["away"], 0.0)
+        profile = "M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4"
+        self.assertIn("six-jump", message)
+        self.assertIn(profile, message)
+        self.assertEqual(controller.status()["profile"], profile)
+        controller.stop()
+        self.wait(lambda: not controller.status()["active"])
+
+    def test_scoped_start_errors_keep_diagnostic_paths_out_of_chat(self):
+        log = self.base / "long path" / "train.log"
+        for error, guidance in [
+            (ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle"),
+             "Install the prepared Minecraft 26.3 bundle"),
+            (RuntimeError(f"training worker exited during startup: {log}"),
+             "Worker could not start. See the Horizon log"),
+        ]:
+            with self.subTest(error=error), patch.object(training.Controller, "start", side_effect=error):
+                with redirect_stdout(StringIO()) as chat, redirect_stderr(StringIO()) as detail:
+                    self.assertEqual(training.main(["--world", WORLD_A, "start", "six-jump-smoke", self.hash]), 1)
+                self.assertIn(guidance, chat.getvalue())
+                self.assertNotIn(str(log), chat.getvalue())
+                self.assertIn(str(error), detail.getvalue())
 
 
 if __name__ == "__main__":

@@ -4,13 +4,14 @@ use crate::{
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
     training::Training,
+    world_identity,
 };
 use horizon_client::mod_api::{
-    BlockChangedEvent, ClientTickPostEvent, Corner, Flow, Hooks, Host, HudEvent, LevelHost,
-    PerformCommandEvent, RegisterCommandsEvent, ServerTickEvent, WorldLifecycleEvent,
-    WorldPrimitivesEvent, WorldSubmitEvent,
+    BlockChangedEvent, ClientTickPostEvent, Corner, Corners, Flow, Hooks, Host, HudEvent,
+    LevelHost, NativeAuthority, PerformCommandEvent, RegisterCommandsEvent, ServerTickEvent,
+    WorldLifecycleEvent, WorldPhase, WorldPrimitivesEvent, WorldSubmitEvent,
 };
-use std::sync::Mutex;
+use std::{path::Path, sync::Mutex};
 
 pub fn hooks() -> Box<dyn Hooks> {
     Box::<ParkourAi>::default()
@@ -53,12 +54,15 @@ impl Hooks for ParkourAi {
                     self.replay
                         .lock()
                         .unwrap()
-                        .level_for(host, event.player)
-                        .and_then(|level| {
-                            self.training
-                                .lock()
-                                .unwrap()
-                                .command(host, event.player, level, &args)
+                        .training_context(host, event.player)
+                        .and_then(|(level, world)| {
+                            self.training.lock().unwrap().command(
+                                host,
+                                event.player,
+                                level,
+                                world.as_deref(),
+                                &args,
+                            )
                         })
                 }
             } else {
@@ -80,9 +84,27 @@ impl Hooks for ParkourAi {
         self.authoring.lock().unwrap().command(host, event)
     }
 
-    fn world_lifecycle(&self, _: &mut dyn Host, event: &mut WorldLifecycleEvent<'_>) {
-        self.authoring.lock().unwrap().lifecycle(event);
-        self.replay.lock().unwrap().lifecycle(event);
+    fn world_lifecycle(&self, host: &mut dyn Host, event: &mut WorldLifecycleEvent<'_>) {
+        let identity = if event.context.authority == NativeAuthority::IntegratedServer
+            && matches!(event.phase, WorldPhase::WorldOpenReady)
+        {
+            host.parkour_save_root().and_then(|save| {
+                match world_identity::identify(Path::new(&save)) {
+                    Ok(id) => Some(id),
+                    Err(error) => {
+                        log::warn!("Parkour save identity at {save}: {error}");
+                        None
+                    }
+                }
+            })
+        } else {
+            None
+        };
+        self.authoring
+            .lock()
+            .unwrap()
+            .lifecycle(event, identity.clone());
+        self.replay.lock().unwrap().lifecycle(event, identity);
     }
 
     fn server_tick(&self, host: &mut dyn Host, event: &mut ServerTickEvent<'_>) {
@@ -139,20 +161,151 @@ impl Hooks for ParkourAi {
             "Parkour AI loaded | XYZ {:.2} / {:.2} / {:.2}",
             player.x, player.y, player.z
         );
-        hud_line(host, event, &label, 0xffffff);
+        let mut labels = vec![(label, 0xffffff)];
         if player.dimension == OVERWORLD {
             let replay = self.replay.lock().unwrap();
-            for line in replay.hud().into_iter().flatten().chain(replay.live_hud()) {
-                hud_line(host, event, &line, 0x8affff);
+            labels.extend(
+                replay
+                    .live_hud()
+                    .into_iter()
+                    .chain(replay.hud().into_iter().flatten())
+                    .map(|line| (line, 0x8affff)),
+            );
+        }
+        let (width, height) = (event.batch.width, event.batch.height);
+        let (bounds, rows) = hud_panel(width, height, event.corners, labels, |line| {
+            host.text_width(line)
+        });
+        if !rows.is_empty() {
+            let [x, y, _, _] = bounds;
+            host.fill(event.batch, bounds, 0xb0000000);
+            for (row, (label, color)) in rows.iter().enumerate() {
+                host.text(
+                    event.batch,
+                    label,
+                    [x + PAD, y + PAD + row as f32 * ROW],
+                    *color,
+                    true,
+                );
             }
         }
     }
 }
 
-fn hud_line(host: &mut dyn Host, event: &mut HudEvent<'_>, label: &str, color: u32) {
-    let width = host.text_width(label) + 8.0;
-    let height = 15.0;
-    let (x, y) = event.corners.place(Corner::TopLeft, width, height);
-    host.fill(event.batch, [x, y, width, height], 0xb0000000);
-    host.text(event.batch, label, [x + 4.0, y + 4.0], color, true);
+// The pinned tutorial toast slides in from the right and is 160 GUI pixels
+// wide in every slot. Reserve its full column regardless of animation state.
+const TOAST_WIDTH: f32 = 160.0;
+const GUTTER: f32 = 6.0;
+const PAD: f32 = 4.0;
+const ROW: f32 = 11.0;
+
+type HudRow = (String, u32);
+
+fn hud_panel(
+    width: f32,
+    height: f32,
+    corners: &mut Corners,
+    labels: Vec<HudRow>,
+    measure: impl Fn(&str) -> f32,
+) -> ([f32; 4], Vec<HudRow>) {
+    let available = width - TOAST_WIDTH - GUTTER - 2.0 * PAD;
+    if available < 16.0 {
+        return ([0.0; 4], Vec::new());
+    }
+    let mut rows = Vec::new();
+    for (label, color) in labels {
+        let mut line = String::new();
+        for word in label.split_whitespace() {
+            let joined = if line.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{line} {word}")
+            };
+            if measure(&joined) <= available {
+                line = joined;
+                continue;
+            }
+            if !line.is_empty() {
+                rows.push((std::mem::take(&mut line), color));
+            }
+            // Long unbroken IDs still fit at the smallest supported GUI scale.
+            for ch in word.chars() {
+                line.push(ch);
+                if measure(&line) > available {
+                    line.pop();
+                    if !line.is_empty() {
+                        rows.push((std::mem::take(&mut line), color));
+                    }
+                    line.push(ch);
+                }
+            }
+        }
+        if !line.is_empty() {
+            rows.push((line, color));
+        }
+    }
+    let box_width = rows
+        .iter()
+        .map(|(line, _)| measure(line))
+        .fold(0.0, f32::max)
+        + 2.0 * PAD;
+    let (x, y) = corners.place(
+        Corner::TopLeft,
+        box_width,
+        rows.len() as f32 * ROW + 2.0 * PAD,
+    );
+    rows.truncate(((height - y - 2.0 * PAD - 2.0) / ROW) as usize);
+    let box_height = rows.len() as f32 * ROW + 2.0 * PAD;
+    ([x, y, box_width, box_height], rows)
+}
+
+#[cfg(test)]
+mod m8_tests {
+    use super::*;
+    use horizon_client::mod_api::HudBatch;
+
+    #[test]
+    fn live_hud_stays_in_bounds_left_of_the_toast_at_audit_sizes() {
+        let labels = [
+            "Parkour AI loaded | XYZ -115.22 / 65.00 / 1003.50",
+            "Training long-course-name | running | 10.0s",
+            "Applied 1048576 ticks | Optimized 1046528 ticks",
+            "Native completions 0 / 200 episodes",
+            "Best shaped return -0.125 | Grounded goal proximity 99.0%",
+            "Eval success at 1046528 optimized | Sampled 33% | Greedy 100%",
+            "Latest swarm | 8 ghosts | Playback 20/40 | 16 queued | 10 skipped",
+            "Ghost episodes 150, 151, 152, 153, 154, 155, 156, 157",
+        ];
+        let measure = |text: &str| text.chars().count() as f32 * 6.0;
+        for (w, h) in [(800, 540), (960, 640), (1280, 720)] {
+            for dpi in [1, 2] {
+                let batch = HudBatch::new([w * dpi, h * dpi]);
+                let (width, height) = (batch.width, batch.height);
+                let mut corners = Corners::new(width, height, 0.0);
+                let ([x, y, w, h], rows) = hud_panel(
+                    width,
+                    height,
+                    &mut corners,
+                    labels
+                        .iter()
+                        .map(|label| ((*label).into(), 0xffffff))
+                        .collect(),
+                    measure,
+                );
+                assert!(x >= 0.0 && y >= 0.0 && y + h <= height);
+                assert!(x + w < width - TOAST_WIDTH);
+                assert!(
+                    rows.iter()
+                        .all(|(label, _)| measure(label) + 2.0 * PAD <= w)
+                );
+                assert_eq!(
+                    rows.iter()
+                        .map(|(line, _)| line.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                    labels.join(" "),
+                );
+            }
+        }
+    }
 }

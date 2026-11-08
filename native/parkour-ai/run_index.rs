@@ -294,6 +294,18 @@ impl Run {
             completions(evaluation.greedy.as_ref())
         )
     }
+
+    pub fn evaluation_summary(&self) -> String {
+        let Some(evaluation) = &self.latest_evaluation else {
+            return "Evaluation success rate unavailable".into();
+        };
+        format!(
+            "Evaluation success rate at {} optimized ticks | Sampled {} | Greedy {}",
+            evaluation.training_ticks,
+            completions(evaluation.sampled.as_ref()),
+            completions(evaluation.greedy.as_ref())
+        )
+    }
 }
 
 impl Artifact {

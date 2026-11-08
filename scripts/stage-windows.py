@@ -24,9 +24,10 @@ if not SOURCE.exists():
         file.extractall(SOURCE, filter="data")
     archive.unlink()
 env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORK)}
-patch = ROOT / "native/parkour-ai/local-owner.patch"
-if subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=SOURCE, env=env, capture_output=True).returncode:
-    subprocess.run(["git", "apply", str(patch)], cwd=SOURCE, env=env, check=True)
+for name in ("local-owner.patch", "world-save.patch"):
+    patch = ROOT / "native/parkour-ai" / name
+    if subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=SOURCE, env=env, capture_output=True).returncode:
+        subprocess.run(["git", "apply", str(patch)], cwd=SOURCE, env=env, check=True)
 files = [*ROOT.glob("native/parkour-ai/*.rs"), ROOT / "native/parkour-ai/training-presets.json"]
 files += [ROOT / f"src/{name}.rs" for name in ("authoring", "course", "replay")]
 files += [ROOT / f"fixtures/courses/{name}.json" for name in ("six-jump", "ceiling-two-jump")]

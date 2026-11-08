@@ -5,6 +5,7 @@ use crate::{
     replay_files::ReplayDirectory,
     replay_geometry::ReplayGeometry,
     run_index::{Index, Run, load_snapshot},
+    world_identity,
 };
 use horizon_client::mod_api::{
     Host, LevelRef, NativeCommand, NativeServerPlayer, NativeWorldEpoch, RegisterCommandsEvent,
@@ -15,12 +16,18 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     env,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Stdio},
     thread::{self, JoinHandle},
 };
 
 const PRESETS: &str = include_str!("training-presets.json");
+#[cfg(windows)]
+pub const LAUNCH_GUIDANCE: &str =
+    "Relaunch with launch-minecraft.ps1. If needed, run setup-windows.ps1 and build-windows.ps1.";
+#[cfg(not(windows))]
+pub const LAUNCH_GUIDANCE: &str =
+    "Relaunch with scripts/native-client.sh launch. If needed, run its build command.";
 const USAGES: [&str; 6] = [
     "presets",
     "start <name:word>",
@@ -65,6 +72,7 @@ impl Training {
         host: &dyn Host,
         player: &NativeServerPlayer,
         level: LevelRef,
+        world: Option<&str>,
         args: &[&str],
     ) -> Result<String, String> {
         let presets = || {
@@ -85,7 +93,8 @@ impl Training {
         if self.pending.is_some() {
             return Err("A training request is already running. Wait for its result.".into());
         }
-        let words = match args {
+        let world = world.ok_or(world_identity::UNAVAILABLE)?;
+        let operation = match args {
             ["start", name] if presets()?.contains_key(*name) => {
                 let presets = presets()?;
                 let preset = presets
@@ -113,7 +122,7 @@ impl Training {
                         |cell| level.is_loaded(host, cell),
                         |cell| level.block_state(host, cell),
                     )
-                    .map_err(|error| format!("Course {}: {error}", preset.course))?;
+                    .map_err(|error| format!("Restore {} in this save. {error}", preset.course))?;
                 vec![
                     "start".to_owned(),
                     (*name).to_owned(),
@@ -121,15 +130,24 @@ impl Training {
                 ]
             }
             ["start", name] | ["start", "custom", name] => {
-                validate_name(name)
-                    .map_err(|error| format!("Unknown preset or invalid export. {error}"))?;
-                let directory =
-                    env::var_os("PARKOUR_EXPORT_DIR").ok_or("Missing PARKOUR_EXPORT_DIR.")?;
-                let definition = ReplayDirectory::open(Path::new(&directory))
+                validate_name(name)?;
+                let directory = world_identity::export_dir(world)?;
+                let filename = format!("{name}.json");
+                if !directory.join(&filename).is_file() {
+                    return Err(format!(
+                        "Export {name} in this save with /parkour export {name} first."
+                    ));
+                }
+                let definition = ReplayDirectory::open(&directory)
                     .and_then(|dir| dir.read(&format!("{name}.json")))
-                    .map_err(|error| format!("Exported course {name} unavailable: {error}"))?;
-                let course = Course::from_json(&definition)
-                    .map_err(|error| format!("Invalid M1 course {name}: {error}"))?;
+                    .map_err(|error| {
+                        log::warn!("Parkour export {name} unavailable: {error}");
+                        format!("Cannot read {filename}. Check the export and the Horizon log.")
+                    })?;
+                let course = Course::from_json(&definition).map_err(|error| {
+                    log::warn!("Invalid Parkour M1 course {name}: {error}");
+                    format!("Invalid course {filename}. Export the selection with a new name.")
+                })?;
                 if course.id.0 != *name {
                     return Err(format!(
                         "Export ID must match the selected course name {name}."
@@ -149,7 +167,7 @@ impl Training {
                     |cell| level.is_loaded(host, cell),
                     |cell| level.block_state(host, cell),
                 )
-                .map_err(|error| format!("Course {name}: {error}"))?;
+                .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
                 vec![
                     "start-custom".into(),
                     (*name).into(),
@@ -163,11 +181,14 @@ impl Training {
                 );
             }
         };
+        let mut words = vec!["--world".into(), world.to_owned()];
+        let status = operation[0] == "status";
+        words.extend(operation);
         let worker = thread::Builder::new()
             .name("parkour-training".into())
             .spawn(move || {
                 let output = helper(&words)?;
-                if words[0] == "status" {
+                if status {
                     describe_status(&output)
                 } else {
                     Ok(output)
@@ -212,24 +233,33 @@ impl Training {
 }
 
 pub fn helper(words: &[impl AsRef<std::ffi::OsStr>]) -> Result<String, String> {
-    let python =
-        env::var_os("PARKOUR_TRAIN_PYTHON").ok_or("Launch via scripts/native-client.sh.")?;
-    let helper =
-        env::var_os("PARKOUR_TRAIN_HELPER").ok_or("Launch via scripts/native-client.sh.")?;
+    let python = env::var_os("PARKOUR_TRAIN_PYTHON").ok_or(LAUNCH_GUIDANCE)?;
+    let helper = env::var_os("PARKOUR_TRAIN_HELPER").ok_or(LAUNCH_GUIDANCE)?;
     let output = Command::new(python)
         .arg(helper)
         .args(words)
         .stdin(Stdio::null())
         .output()
         .map_err(|error| {
-            format!("Could not run the training helper. Check the repository's .venv: {error}")
+            log::warn!("Could not run the Parkour training helper: {error}");
+            LAUNCH_GUIDANCE.to_owned()
         })?;
     if !output.status.success() {
-        return Err(format!(
-            "Training helper failed ({}) {}",
+        log::warn!(
+            "Parkour training helper failed ({}): {}",
             output.status,
-            clean_line(&String::from_utf8_lossy(&output.stderr), 300)
-        ));
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        let message = clean_line(&String::from_utf8_lossy(&output.stdout), 155);
+        return Err(if message.is_empty() {
+            "Training request failed. See the Horizon log.".into()
+        } else {
+            message
+        });
+    }
+    let details = String::from_utf8_lossy(&output.stderr);
+    if !details.trim().is_empty() {
+        log::info!("{}", details.trim());
     }
     let message = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
     Ok(message.trim_end().into())
@@ -271,23 +301,55 @@ fn describe_status(data: &str) -> Result<String, String> {
     }
     #[derive(Deserialize)]
     struct Status {
-        run: serde_json::Value,
+        run: Option<serde_json::Value>,
+        notice: Option<String>,
+        background: Option<String>,
+        #[serde(default)]
         active: bool,
+        #[serde(default)]
         heartbeat_age: f64,
+        #[serde(default)]
         stop_requested: bool,
+        #[serde(default)]
+        stale: bool,
+        profile: Option<String>,
+        optimized_ticks: Option<u64>,
+        native_successes: Option<u64>,
+        training_episodes: Option<u64>,
+        best_return: Option<f64>,
+        training_proximity: Option<f64>,
+        #[serde(default)]
+        custom_course: bool,
         reward: Option<Reward>,
         error: Option<String>,
         warning: Option<String>,
     }
     let status: Status =
         serde_json::from_str(data).map_err(|error| format!("Invalid training status: {error}"))?;
-    let mut run =
-        Index::parse(&serde_json::json!({"version": 1, "runs": [status.run]}).to_string())?
-            .runs
-            .remove(0);
-    if let Some(root) = managed_root() {
-        let directory = ReplayDirectory::open(&root)?;
-        validate_snapshots(&directory, &mut run);
+    let Some(entry) = status.run else {
+        return Ok([status
+            .notice
+            .unwrap_or_else(|| "No training run for this save.".into())]
+        .into_iter()
+        .chain(status.background)
+        .collect::<Vec<_>>()
+        .join("\n"));
+    };
+    let mut run = Index::parse(&serde_json::json!({"version": 1, "runs": [entry]}).to_string())?
+        .runs
+        .remove(0);
+    if !run.snapshots.is_empty()
+        && let Some(root) = managed_root()
+    {
+        match ReplayDirectory::open(&root) {
+            Ok(directory) => {
+                validate_snapshots(&directory, &mut run);
+            }
+            Err(error) => {
+                log::warn!("Could not verify Parkour status replays: {error}");
+                run.snapshots.clear();
+            }
+        }
     }
     let latest_snapshot = run
         .snapshots
@@ -304,9 +366,29 @@ fn describe_status(data: &str) -> Result<String, String> {
             reward.mean, reward.ticks, reward.age
         )
     });
-    let activity = if status.active { "active" } else { "inactive" };
+    let activity = if status.stale {
+        "stale"
+    } else if status.active {
+        "active"
+    } else {
+        "inactive"
+    };
+    let count = crate::run_index::ticks;
+    let proximity = if status.custom_course {
+        "Grounded goal proximity"
+    } else {
+        "Route progress"
+    };
     let mut lines = vec![
-        run.summary(),
+        format!("{} | {} | {}", run.id, run.course_id, run.status.label()),
+        status
+            .profile
+            .unwrap_or_else(|| "Training profile unavailable".into()),
+        format!(
+            "Applied ticks {} | Optimized ticks {}",
+            count(run.env_ticks),
+            count(status.optimized_ticks)
+        ),
         format!(
             "Worker {activity} | Heartbeat {:.1}s old{}",
             status.heartbeat_age,
@@ -316,16 +398,78 @@ fn describe_status(data: &str) -> Result<String, String> {
                 ""
             }
         ),
-        format!("Mean training reward {reward}"),
-        run.completion_summary(),
-        format!("Checkpoint {latest_checkpoint}"),
-        format!("Latest replay {latest_snapshot}"),
+        format!(
+            "Native completions {} / {} episodes | {proximity} {}",
+            count(status.native_successes),
+            count(status.training_episodes),
+            status
+                .training_proximity
+                .map_or("—".into(), |p| format!("{:.1}%", 100.0 * p))
+        ),
+        format!(
+            "Best shaped return {} | Mean training reward {reward}",
+            status
+                .best_return
+                .map_or("—".into(), |value| format!("{value:.3}"))
+        ),
+        run.evaluation_summary(),
+        format!("Checkpoint {latest_checkpoint} | Latest replay {latest_snapshot}"),
     ];
-    lines.extend(
-        [status.error, status.warning]
-            .into_iter()
-            .flatten()
-            .map(|line| clean_line(&line, 240)),
-    );
+    for diagnostic in [status.error.as_ref(), status.warning.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        log::warn!("Parkour training {}: {diagnostic}", run.id);
+    }
+    if status.stale {
+        lines.push("Heartbeat is stale. Check /parkour train logs.".into());
+    } else if run.status.label() == "interrupted" {
+        lines.push("Worker exited before finalizing. Check /parkour train logs.".into());
+    } else if status.error.is_some() || status.warning.is_some() || run.status.label() == "failed" {
+        lines.push("Check /parkour train logs for worker details.".into());
+    }
+    lines.extend(status.background);
     Ok(lines.join("\n"))
+}
+
+#[cfg(test)]
+mod m8_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn chat_reports_effective_profile_and_lifecycle_without_confusing_metrics() {
+        let mut data = json!({
+            "run": {
+                "id": "horizon-20261107t053840-721748z-abc",
+                "archive_id": "run-20261107T053840.721748Z-abc",
+                "course_id": "course-a",
+                "course": {"path":"run/course.json", "sha256":"a".repeat(64)},
+                "status": "running",
+                "env_ticks": 4120,
+                "metrics": [],
+                "snapshots": [],
+            },
+            "profile": "M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4",
+            "active": true, "stale": true, "heartbeat_age": 11,
+            "optimized_ticks": 4096, "native_successes": 0, "training_episodes": 8,
+            "training_proximity": 0.99, "custom_course": true,
+        });
+        let status = describe_status(&data.to_string()).unwrap();
+        assert!(status.contains("course-a | running"));
+        assert!(status.contains("M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4"));
+        assert!(status.contains("Applied ticks 4120 | Optimized ticks 4096"));
+        assert!(
+            status.contains("Native completions 0 / 8 episodes | Grounded goal proximity 99.0%")
+        );
+        assert!(status.contains("Heartbeat is stale. Check /parkour train logs."));
+
+        data["run"]["status"] = json!("interrupted");
+        data["active"] = json!(false);
+        data["stale"] = json!(false);
+        data["error"] = json!(r"C:\hidden\path\train.log");
+        let status = describe_status(&data.to_string()).unwrap();
+        assert!(status.contains("Worker exited before finalizing"));
+        assert!(!status.contains(r"C:\hidden"));
+    }
 }

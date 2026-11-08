@@ -20,12 +20,38 @@ RUNS = ROOT / "artifacts/horizon-training"
 CONTROL = ROOT / ".local/m8c2-training"
 RUN_NAME = re.compile(r"run-\d{8}T\d{6}\.\d{6}Z-[a-z0-9_]+")
 COURSE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+WORLD_ID = re.compile(r"[a-f0-9]{64}")
+STALE_SECONDS = 10
+ASSOCIATION = "save-association.json"
 RECENT_RUNS = 8
 TAIL_BYTES = 64 * 1024
 
 
 def experiment_id(run):
     return "horizon-" + run.name.removeprefix("run-").lower().replace(".", "-")
+
+
+class ChatError(ValueError):
+    """A short actionable error safe to return to the native chat client."""
+
+
+def profile(config):
+    # The original preset schema omits the versions. It uses the six-jump
+    # contract. Custom runs freeze all three versions in config.json.
+    reward = config.get("reward_version", "six_jump_route_v1")
+    label = {
+        "six_jump_route_v1": "Six-jump route",
+        "m1_goal_distance_v4": "M9a",
+    }.get(reward, "Custom course")
+    observation = 3 if reward.startswith("m1_goal_distance_") else 2
+    return {"name": label, "action": config.get("action_version", 3),
+            "observation": config.get("observation_version", observation), "reward": reward}
+
+
+def profile_line(config):
+    info = profile(config)
+    return (f"{info['name']} | Action v{info['action']} | Observation v{info['observation']}\n"
+            f"Reward {info['reward']}")
 
 
 def tail(path, limit):
@@ -59,9 +85,12 @@ def last_reward(run, state, age):
 
 
 class Controller:
-    def __init__(self, root, control):
+    def __init__(self, root, control, world_id=None):
         self.root = root
         self.control = control
+        if world_id is not None and not WORLD_ID.fullmatch(world_id):
+            raise ChatError("World identity is invalid. Reopen the save and try again.")
+        self.world_id = world_id
 
     @contextmanager
     def transaction(self):
@@ -70,22 +99,71 @@ class Controller:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 
-    def latest(self):
+    def pointer(self, filename):
         try:
-            name = read_json(self.control / "latest.json")
+            name = read_json(self.control / filename)
         except FileNotFoundError:
-            raise ValueError("No Horizon training run recorded. Use /parkour train presets.") from None
+            return None
         if not isinstance(name, str) or not RUN_NAME.fullmatch(name):
-            raise ValueError("Invalid local training metadata.")
+            raise ChatError("Invalid local training metadata.")
         run = self.root / name
         if not run.is_dir() or run.resolve() != run:
-            raise ValueError(f"Experiment directory is missing or unavailable: {run}")
+            raise ChatError(f"Experiment directory is missing or unavailable for {experiment_id(run)}.")
         return run
+
+    def latest(self):
+        run = self.pointer("latest.json")
+        if run is None:
+            raise ChatError("No Horizon training run recorded. Use /parkour train presets.")
+        return run
+
+    def world_pointer(self):
+        return f"world-{self.world_id}.json"
+
+    @staticmethod
+    def bound_world(run):
+        try:
+            binding = read_json(run / ASSOCIATION)
+        except FileNotFoundError:
+            return None
+        if (binding["run"] != run.name or not WORLD_ID.fullmatch(binding["world_id"])
+                or not WORLD_ID.fullmatch(binding["course_sha256"])
+                or binding["course_sha256"] != read_json(run / "config.json")["course_sha256"]):
+            raise ChatError("Run association metadata is invalid.")
+        return binding["world_id"]
+
+    def associated(self):
+        if self.world_id is None:
+            return self.latest()
+        run = self.pointer(self.world_pointer())
+        if run is not None and self.bound_world(run) != self.world_id:
+            raise ChatError("Run association does not match this save. Check controller metadata.")
+        return run
+
+    def background(self, own):
+        try:
+            run = self.pointer("latest.json")
+            if run is None or run == own:
+                return None
+            world = self.bound_world(run)
+            state = run_status(run)
+        except (KeyError, OSError, TypeError, ValueError) as error:
+            print(f"Training background run unavailable: {error}", file=sys.stderr)
+            return "Background run metadata unavailable"
+        if own is not None and not state["active"]:
+            return None
+        if world == self.world_id:
+            label = "Latest run has no verified save association"
+        elif world:
+            label = "Run belongs to another save"
+        else:
+            label = "Legacy or CLI run has no save association"
+        return f"{label} | {experiment_id(run)} | {state['status']}"
 
     def start(self, name, expected_hash):
         preset = read_json(PRESETS).get(name)
         if preset is None or preset["sha256"] != expected_hash:
-            raise ValueError("Unknown or incompatible preset. Rebuild the client and use /parkour train presets.")
+            raise ChatError("Unknown or incompatible preset. Rebuild the client and use /parkour train presets.")
         args = parser_for_commands().parse_args([
             "start", "--root", str(self.root), "--course", preset["course"],
             "--record-attempts",
@@ -96,42 +174,69 @@ class Controller:
 
     def start_custom(self, name, expected_hash):
         if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
-            raise ValueError("Invalid exported course name or fingerprint.")
+            raise ChatError("Invalid export name. Use lowercase letters, digits, hyphens or underscores.")
         directory = os.environ.get("PARKOUR_EXPORT_DIR")
         if not directory:
-            raise ValueError("PARKOUR_EXPORT_DIR is unavailable.")
+            raise ChatError("Course export directory is unavailable. Relaunch Parkour AI.")
+        directory = Path(directory)
+        if self.world_id is not None:
+            directory = directory / self.world_id
+        course = directory / f"{name}.json"
+        if self.world_id is not None and not course.is_file():
+            raise ChatError(f"Export {name} in this save with /parkour export {name} first.")
         args = parser_for_commands().parse_args([
-            "start", "--root", str(self.root), "--course-file", str(Path(directory) / f"{name}.json"),
+            "start", "--root", str(self.root), "--course-file", str(course),
             "--record-attempts",
             "--seconds", "600", "--steps", "1048576", "--eval-samples", "3",
         ])
         return self.launch(args, expected_hash, name)
 
     def launch(self, args, expected_hash, expected_course_id=None):
+        def publish(run):
+            if self.world_id is not None:
+                write_json(run / ASSOCIATION, {"run": run.name, "world_id": self.world_id,
+                                               "course_sha256": expected_hash})
+                write_json(self.control / self.world_pointer(), run.name)
+            write_json(self.control / "latest.json", run.name)
+
         with self.transaction(), (self.control / "active.lock").open("ab") as active:
             try:
                 fcntl.flock(active, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise ValueError("A Horizon training worker is already active. Check /parkour train status.") from None
+                notice = self.background(self.associated()) if self.world_id is not None else None
+                if notice:
+                    notice = notice.split(" | ", 1)[0]
+                raise ChatError(f"A worker is already active. Check /parkour train status."
+                                + (f" {notice}." if notice else "")) from None
             run = launch(args, lifetime_lock=active, course_sha256=expected_hash,
-                         expected_course_id=expected_course_id,
-                         on_create=lambda run: write_json(self.control / "latest.json", run.name))
-        return f"Training started: {experiment_id(run)}. Use /parkour train status."
+                         expected_course_id=expected_course_id, on_create=publish)
+            config = read_json(run / "config.json")
+        return (f"Training started: {experiment_id(run)}\n"
+                f"{config['course_id']} | starting | {profile_line(config)}")
 
     def stop(self):
         with self.transaction():
-            run = self.latest()
+            run = self.associated()
+            if run is None:
+                notice = self.background(None)
+                return "No worker for this save. No stop sent." + (f"\n{notice}" if notice else "")
             state = run_status(run)
             if state["status"] in {"starting", "running", "finalizing"} and request_stop(run):
                 return f"Stop requested for {experiment_id(run)}. Check status for finalization."
-            return f"{experiment_id(run)} is {state['status']}. No stop needed."
+            notice = self.background(run) if self.world_id is not None else None
+            return (f"{experiment_id(run)} is {state['status']}. No stop needed."
+                    + (f"\n{notice}" if notice else ""))
 
     def status(self):
         with self.transaction():
-            run = self.latest()
+            run = self.associated()
+            background = self.background(run) if self.world_id is not None else None
+            if run is None:
+                return {"run": None, "notice": "No training run for this save.", "background": background}
             # A concurrent atomic replacement can only make this age conservative.
             modified = (run / "state.json").stat().st_mtime
             state = run_status(run)
+            config = read_json(run / "config.json")
         age = max(0, time() - modified)
         entry, warnings = build_run(self.root, run, experiment_id(run), state=state)
         return {
@@ -140,16 +245,32 @@ class Controller:
             "error": state.get("error"),
             "reward": last_reward(run, state, age),
             "warning": warnings[-1] if warnings else None,
+            "profile": profile_line(config),
+            "optimized_ticks": state.get("trained_ticks"),
+            "native_successes": state.get("training_successes"),
+            "training_episodes": state.get("training_episodes"),
+            "best_return": state.get("best_training_reward"),
+            "training_proximity": state.get("best_training_progress"),
+            "custom_course": config.get("reward_version", "").startswith("m1_goal_distance_"),
+            "stale": state["active"] and age >= STALE_SECONDS,
+            "background": background,
         }
 
     def logs(self):
         with self.transaction():
-            run = self.latest()
+            run = self.associated()
+            if run is None:
+                return "No training log for this save. Check /parkour train status."
         path = run / "train.log"
         try:
             rows = tail(path, 4096)
         except FileNotFoundError:
             rows = []
+        if self.world_id is not None:
+            print(f"Parkour worker log: {path}", file=sys.stderr)
+            for line in rows[-4:]:
+                print(line.decode(errors="replace")[-240:], file=sys.stderr)
+            return f"Worker log for {experiment_id(run)} is in the Horizon log."
         lines = [line.decode(errors="replace")[-240:] for line in rows[-4:]]
         return "\n".join([f"Training log: {path}", *(lines or ["No complete log lines yet."])])
 
@@ -169,11 +290,18 @@ class Controller:
 
 
 def main(words):
-    controller = Controller(
-        Path(os.environ.get("PARKOUR_TRAIN_DIR", RUNS)).resolve(),
-        Path(os.environ.get("PARKOUR_TRAIN_CONTROL", CONTROL)).resolve(),
-    )
+    scoped = words[:1] == ["--world"]
     try:
+        world = None
+        if scoped:
+            if len(words) < 3:
+                raise ChatError("Missing save identity. Reopen the save and try again.")
+            world, *words = words[1:]
+        controller = Controller(
+            Path(os.environ.get("PARKOUR_TRAIN_DIR", RUNS)).resolve(),
+            Path(os.environ.get("PARKOUR_TRAIN_CONTROL", CONTROL)).resolve(),
+            *([world] if scoped else []),
+        )
         match words:
             case ["start", preset, sha256]:
                 result = controller.start(preset, sha256)
@@ -196,6 +324,19 @@ def main(words):
         return 0
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
         print(f"Training: {error}", file=sys.stderr)
+        if scoped:
+            if isinstance(error, ChatError):
+                message = str(error)
+            elif words[0] in {"start", "start-custom"}:
+                if "prepared Minecraft 26.3 bundle" in str(error):
+                    message = "Install the prepared Minecraft 26.3 bundle, then relaunch. See docs/HORIZON_INTEGRATION.md."
+                elif "changed after verification" in str(error):
+                    message = "The export changed. Verify the course and start it again."
+                else:
+                    message = "Worker could not start. See the Horizon log for details."
+            else:
+                message = "Training data is unavailable. See the Horizon log for details."
+            print(message)
         return 1
 
 

@@ -3,11 +3,39 @@ param([string]$World = 'Parkour-Windows', [string[]]$ClientArguments = @())
 $binary = Join-Path $Project '.local\windows\target\fast\horizon-client.exe'
 $python = Join-Path $Project '.venv\Scripts\python.exe'
 $exporter = Join-Path $Project 'target\debug\parkour-export.exe'
-foreach ($path in @($binary,$python,$exporter,"$env:HORIZON_RESOURCES\horizon-resources.json")) {
-    if (!(Test-Path $path)) { throw "Missing $path. Run setup-windows.ps1 and build-windows.ps1." }
-}
 $game = Join-Path $Project '.local\windows\game'
-New-Item -ItemType Directory -Force $game | Out-Null
+$resources = $env:HORIZON_RESOURCES
+$logHome = $null
+$playerDir = $null
+for ($i = 0; $i -lt $ClientArguments.Count - 1; $i++) {
+    switch -CaseSensitive ($ClientArguments[$i]) {
+        '--game-dir' { $game = $ClientArguments[++$i] }
+        '--gameDir' { $game = $ClientArguments[++$i] }
+        '--home' {
+            $i++
+            if ($null -eq $logHome) { $logHome = $ClientArguments[$i] }
+        }
+        '--player-dir' {
+            $i++
+            if ($null -eq $playerDir) { $playerDir = $ClientArguments[$i] }
+        }
+        '--resources' { $resources = $ClientArguments[++$i] }
+    }
+}
+function Resolve-LaunchPath([string]$Path) {
+    if (![IO.Path]::IsPathRooted($Path)) { $Path = Join-Path $Project $Path }
+    return [IO.Path]::GetFullPath($Path)
+}
+$resources = Resolve-LaunchPath $resources
+if (!(Test-Path -LiteralPath (Join-Path $resources 'horizon-resources.json') -PathType Leaf)) {
+    throw "Missing Minecraft 26.3 resource bundle. Copy the full prepared bundle to '$resources' or pass --resources with its folder in -ClientArguments. See docs/HORIZON_INTEGRATION.md."
+}
+foreach ($path in @($binary,$python,$exporter)) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Run setup-windows.ps1 and build-windows.ps1. Required file is missing: $path"
+    }
+}
+$env:HORIZON_RESOURCES = $resources
 $env:PARKOUR_EXPORTER = $exporter
 $env:PARKOUR_EXPORT_DIR = Join-Path $Project 'artifacts\courses'
 $env:PARKOUR_REPLAY_DIR = Join-Path $Project 'artifacts\replays'
@@ -17,7 +45,14 @@ $env:PARKOUR_TRAIN_DIR = Join-Path $Project 'artifacts\horizon-training'
 $env:PARKOUR_TRAIN_CONTROL = Join-Path $Project '.local\m8c2-training'
 $env:PARKOUR_EXPERIMENT_DIR = Join-Path $Project 'artifacts'
 New-Item -ItemType Directory -Force $env:PARKOUR_EXPORT_DIR,$env:PARKOUR_REPLAY_DIR | Out-Null
-$arguments = @('--resources',$env:HORIZON_RESOURCES,'--game-dir',$game,'--home',$game,'--world',$World,'--seed','42','--creative','--render-distance','4') + $ClientArguments
-Write-Host "Launching native Horizon. Log: $game\logs\latest.log"
+$arguments = @('--resources',$resources,'--game-dir',$game,'--world',$World,'--seed','42','--creative','--render-distance','4')
+if ($null -eq $logHome) {
+    $logHome = $game
+    $arguments += @('--home',(Resolve-LaunchPath $logHome))
+}
+$arguments += $ClientArguments
+$logRoot = if ($null -ne $playerDir) { $playerDir } else { $logHome }
+$logPath = Join-Path (Resolve-LaunchPath $logRoot) 'logs\latest.log'
+Write-Host "Launching native Horizon. Log: $logPath"
 Push-Location $Project
 try { Run $binary $arguments } finally { Pop-Location }

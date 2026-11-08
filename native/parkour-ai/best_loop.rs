@@ -1,5 +1,5 @@
 use crate::{
-    best_files::{self, Candidate, Metrics, Mode},
+    best_files::{self, Candidate, Discovery, Metrics, Mode},
     replay::Frame,
     replay_geometry::ReplayGeometry,
 };
@@ -275,7 +275,7 @@ struct Loop {
 struct Poll {
     request: u64,
     boundary: Option<u64>,
-    worker: JoinHandle<Result<best_files::Sample, String>>,
+    worker: JoinHandle<Result<Discovery, String>>,
 }
 
 #[derive(Default)]
@@ -285,7 +285,8 @@ pub struct BestLoop {
     next_poll: Option<Instant>,
     poll: Option<Poll>,
     tried_boundary: Option<u64>,
-    metrics: Option<(String, String, Metrics)>,
+    metrics: Option<(String, String, bool, Metrics)>,
+    background: Option<String>,
     player: Option<u128>,
 }
 
@@ -325,7 +326,7 @@ impl BestLoop {
             Mode::Swarm => "Latest swarm",
         };
         Ok(format!(
-            "{label} replay loop enabled for the latest managed experiment."
+            "{label} replay loop enabled for this save's training run."
         ))
     }
 
@@ -338,7 +339,7 @@ impl BestLoop {
 
     // Keep at most one worker, including across stop/restart. A stale result is
     // joined and dropped here, releasing its whole bounded batch without adoption.
-    fn complete_poll(&mut self) -> Option<(Option<u64>, Result<best_files::Sample, String>)> {
+    fn complete_poll(&mut self) -> Option<(Option<u64>, Result<Discovery, String>)> {
         if !self
             .poll
             .as_ref()
@@ -404,8 +405,8 @@ impl BestLoop {
                     crate::training::experiment_id(run)
                 ));
             }
-            if let Some(error) = &mode.error {
-                lines.push(error.clone());
+            if mode.error.is_some() {
+                lines.push("Live recording needs attention. See the Horizon log.".into());
             }
         } else {
             lines.push("Replay loop is off.".into());
@@ -421,7 +422,7 @@ impl BestLoop {
             value.map_or("—".into(), |n| format!("{n:.precision$}"))
         }
         let mut lines = Vec::new();
-        if let Some((_, course, m)) = &self.metrics {
+        if let Some((_, course, custom, m)) = &self.metrics {
             // M1 IDs are validated ASCII, so truncation stays on a character boundary.
             let course = if course.len() > 25 {
                 format!("{}…", &course[..24])
@@ -430,18 +431,42 @@ impl BestLoop {
             };
             let stale = if m.stale { " | stale" } else { "" };
             lines.push(format!(
-                "PPO {course} | {} | {} ticks | {}s{stale}",
+                "Training {course} | {} | {}s{stale}",
                 m.status,
-                count(m.ticks),
                 number(m.seconds, 1),
             ));
             lines.push(format!(
-                "Episodes {} | Successes {} | Best reward {} | Progress {}%",
-                count(m.training_episodes),
-                count(m.training_successes),
-                number(m.best_training_reward, 3),
-                number(m.best_training_progress.map(|p| p * 100.0), 1),
+                "Applied {} ticks | Optimized {} ticks",
+                count(m.ticks),
+                count(m.trained_ticks),
             ));
+            lines.push(format!(
+                "Native completions {} / {} episodes",
+                count(m.training_successes),
+                count(m.training_episodes),
+            ));
+            let proximity = if *custom {
+                "Grounded goal proximity"
+            } else {
+                "Route progress"
+            };
+            lines.push(format!(
+                "Best shaped return {} | {proximity} {}",
+                number(m.best_training_reward, 3),
+                m.best_training_progress
+                    .map_or("—".into(), |p| format!("{:.1}%", p * 100.0)),
+            ));
+            if let Some(eval) = &m.latest_evaluation {
+                lines.push(format!(
+                    "Eval success at {} optimized | Sampled {:.0}% | Greedy {:.0}%",
+                    eval.trained_ticks,
+                    eval.sampled_success_rate * 100.0,
+                    eval.greedy_success_rate * 100.0,
+                ));
+            }
+        }
+        if let Some(background) = &self.background {
+            lines.push(background.clone());
         }
         if let Some(mode) = &self.mode {
             let kind = mode.playback.kind;
@@ -450,15 +475,23 @@ impl BestLoop {
                 let (tick, end) = playback.longest().map_or((0, 0), |run| {
                     (run.replay.current().tick, run.replay.last_tick())
                 });
+                let episodes = playback
+                    .current
+                    .iter()
+                    .map(|run| run.manifest.episode.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 lines.push(format!(
-                    "Latest swarm | {} ghosts | {tick}/{end} | {} queued | {} skipped (through {})",
+                    "Latest swarm | {} ghosts | Playback {tick}/{end} | {} queued | {} skipped",
                     playback.current.len(),
                     playback.queued.len(),
                     playback.skipped,
-                    playback.seen
                 ));
-                if let Some(error) = &mode.error {
-                    lines.push(crate::training::clean_line(error, 90));
+                if !episodes.is_empty() {
+                    lines.push(format!("Ghost episodes {episodes}"));
+                }
+                if mode.error.is_some() {
+                    lines.push("Swarm recording unavailable. See Horizon log.".into());
                 }
             } else if let Some(run) = mode.playback.current.first() {
                 let m = &run.manifest;
@@ -469,43 +502,65 @@ impl BestLoop {
                         " | New attempt queued"
                     }
                 } else if mode.error.is_some() {
-                    " | Latest unavailable"
+                    " | New recording unavailable"
                 } else {
                     ""
                 };
                 lines.push(format!(
-                    "{}Ghost {} @ {} env ticks | {}/{}{queued}",
-                    if kind == Mode::Latest { "Latest " } else { "" },
+                    "{} ghost {} | Playback {}/{}{queued}",
+                    if kind == Mode::Latest {
+                        "Latest"
+                    } else {
+                        "Best"
+                    },
                     m.id,
-                    m.env_ticks,
                     run.replay.current().tick,
                     m.ticks
                 ));
+                let proximity = if self
+                    .metrics
+                    .as_ref()
+                    .is_some_and(|(_, _, custom, _)| *custom)
+                {
+                    "Grounded goal proximity"
+                } else {
+                    "Route progress"
+                };
                 lines.push(format!(
-                    "Ghost {:?} | Reward {:.3} | Progress {:.1}%",
+                    "Native {:?} | Return {:.3} | {proximity} {:.1}%",
                     m.outcome,
                     m.reward,
                     m.progress * 100.0
                 ));
             } else {
-                let message = mode
-                    .error
-                    .as_deref()
-                    .unwrap_or("Waiting for a complete training recording.");
+                let message = if mode.run.is_none() {
+                    "Waiting for this save's run"
+                } else if mode.error.is_some() {
+                    "Recording unavailable. See Horizon log."
+                } else {
+                    "Waiting for a complete recording"
+                };
                 lines.push(format!(
                     "{} ghost | {}",
                     if kind == Mode::Best { "Best" } else { "Latest" },
-                    crate::training::clean_line(message, 90)
+                    message
                 ));
             }
         }
         lines
     }
 
-    pub fn server_tick(&mut self, host: &dyn Host, level: LevelRef, owner: Option<u128>) {
+    pub fn server_tick(
+        &mut self,
+        host: &dyn Host,
+        level: LevelRef,
+        owner: Option<u128>,
+        world: &str,
+    ) {
         if self.player != owner {
             self.stop();
             self.metrics = None;
+            self.background = None;
             self.player = owner;
         }
         if owner.is_none() {
@@ -534,13 +589,15 @@ impl BestLoop {
         {
             let standing = horizon_client::pose::Pose::Standing.dimensions(1.0);
             let selected = self.mode.as_ref().and_then(|mode| mode.run.clone());
+            let world = world.to_owned();
             let known = self.mode.as_ref().map_or(0, |mode| mode.playback.known());
             let kind = self.mode.as_ref().map(|mode| mode.playback.kind);
             let worker = thread::Builder::new()
                 .name("parkour-live-training".into())
                 .spawn(move || {
                     best_files::sample(
-                        selected,
+                        &world,
+                        selected.as_deref(),
                         kind,
                         known,
                         height,
@@ -567,17 +624,23 @@ impl BestLoop {
         host: &dyn Host,
         level: LevelRef,
         boundary: Option<u64>,
-        result: Result<best_files::Sample, String>,
+        result: Result<Discovery, String>,
     ) {
         match result {
-            Ok(sample) => {
+            Ok(Discovery::Associated(sample)) => {
+                self.background = sample.background;
                 match sample.metrics {
                     Ok(metrics) => {
-                        self.metrics = Some((sample.run.clone(), sample.course, metrics))
+                        self.metrics = Some((
+                            sample.run.clone(),
+                            sample.course,
+                            sample.custom_course,
+                            metrics,
+                        ))
                     }
                     Err(error) => {
                         log::debug!("Parkour training metrics unavailable: {error}");
-                        if let Some((run, _, metrics)) = &mut self.metrics {
+                        if let Some((run, _, _, metrics)) = &mut self.metrics {
                             if *run == sample.run {
                                 metrics.stale = true;
                             } else {
@@ -587,22 +650,44 @@ impl BestLoop {
                     }
                 }
                 if let Some(mode) = &mut self.mode {
+                    if mode.run.as_ref() != Some(&sample.run) {
+                        mode.playback = Playback {
+                            kind: mode.playback.kind,
+                            ..Playback::default()
+                        };
+                        self.tried_boundary = None;
+                    }
                     mode.run = Some(sample.run);
                     match sample.candidates {
                         Ok(batch) => {
                             mode.error = batch.diagnostic.clone();
                             mode.playback.ingest(batch);
                         }
-                        Err(error) => mode.error = Some(error),
+                        Err(error) => {
+                            log::warn!("Parkour recording unavailable: {error}");
+                            mode.error = Some(error);
+                        }
                     }
                 }
             }
-            Err(error) => {
-                if let Some((_, _, metrics)) = &mut self.metrics {
-                    metrics.stale = true;
-                }
+            other => {
+                self.metrics = None;
+                self.background = match other {
+                    Ok(Discovery::Unassociated(notice)) => notice,
+                    Err(error) => {
+                        log::debug!("Parkour save association unavailable: {error}");
+                        Some("Training status unavailable. See Horizon log.".into())
+                    }
+                    Ok(Discovery::Associated(_)) => unreachable!(),
+                };
                 if let Some(mode) = &mut self.mode {
-                    mode.error = Some(error);
+                    mode.run = None;
+                    mode.playback = Playback {
+                        kind: mode.playback.kind,
+                        ..Playback::default()
+                    };
+                    mode.error = None;
+                    self.tried_boundary = None;
                 }
             }
         }
@@ -624,6 +709,50 @@ impl BestLoop {
 mod m8c3_tests {
     use super::*;
     use crate::best_files::m8c3_tests::example;
+
+    #[test]
+    fn live_labels_distinguish_worker_outcomes_and_ghost_modes() {
+        let metrics = serde_json::from_str(r#"{
+            "status":"failed","ticks":4120,"trained_ticks":4096,"training_episodes":10,
+            "training_successes":0,"best_training_reward":-0.25,"best_training_progress":0.99,
+            "latest_evaluation":{"trained_ticks":4096,"sampled_success_rate":0.25,"greedy_success_rate":0.0}
+        }"#).unwrap();
+        let mut live = BestLoop {
+            metrics: Some(("run-a".into(), "course-a".into(), true, metrics)),
+            ..BestLoop::default()
+        };
+        let text = live.hud().join("\n");
+        assert!(text.contains("course-a | failed"));
+        assert!(text.contains("Applied 4120 ticks | Optimized 4096 ticks"));
+        assert!(text.contains("Native completions 0 / 10 episodes"));
+        assert!(text.contains("Best shaped return -0.250 | Grounded goal proximity 99.0%"));
+        assert!(text.contains("Sampled 25% | Greedy 0%"));
+
+        for (kind, label) in [
+            (Mode::Best, "Best ghost train-00000001"),
+            (Mode::Latest, "Latest ghost train-00000001"),
+            (Mode::Swarm, "Latest swarm | 1 ghosts"),
+        ] {
+            let mut playback = Playback {
+                kind,
+                ..Playback::default()
+            };
+            playback.queue(example(1));
+            playback.restart(|_| Ok(())).unwrap();
+            live.mode = Some(Loop {
+                run: Some("run-a".into()),
+                playback,
+                hold: 0,
+                error: None,
+            });
+            let text = live.hud().join("\n");
+            assert!(text.contains(label));
+            assert!(text.contains("Playback 0/2"));
+            if kind == Mode::Swarm {
+                assert!(text.contains("Ghost episodes 1"));
+            }
+        }
+    }
 
     fn visible(playback: &Playback) -> (u64, u32) {
         let current = playback.current.first().unwrap();
@@ -880,16 +1009,18 @@ mod m8c3_tests {
             boundary: None,
             worker: thread::spawn(move || {
                 wait.recv().unwrap();
-                Ok(best_files::Sample {
+                Ok(Discovery::Associated(best_files::Sample {
                     run: "run-stopped".into(),
                     course: "native-test".into(),
+                    custom_course: false,
+                    background: None,
                     metrics: Err("fixture".into()),
                     candidates: Ok(best_files::Batch {
                         recordings: vec![candidate],
                         through: 1,
                         ..best_files::Batch::default()
                     }),
-                })
+                }))
             }),
         });
         live.stop();
