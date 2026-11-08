@@ -48,8 +48,8 @@ Home.
 | Phase | Left | Right | Shift + left |
 | --- | --- | --- | --- |
 | Ready | Mark the start | Prompt for a start | Prompt for a start |
-| Editing | Start over after confirming unsaved work | Append an objective | Mark the finish and calculate bounds |
-| Complete | Mark a fresh start, with confirmation for unsaved work | Show the current instruction | Move the finish |
+| Editing | Start over after confirming unsaved work | Append an objective | Set the finish or promote an objective |
+| Complete | Mark a fresh start, with confirmation for unsaved work | Show the current instruction | Promote an objective or replace the draft on a new block |
 
 The raw mouse hook consumes the click while the local Creative player
 holds the wand. A missed or invalid target preserves the draft. The

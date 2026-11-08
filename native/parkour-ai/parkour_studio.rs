@@ -646,7 +646,8 @@ impl Studio {
         let draft = &self.draft;
         let mut rows = vec![
             Row::label("Hold a stick. Left-click a start, right-click objectives."),
-            Row::label("Shift+left-click the finish. Bounds add 2 blocks per side."),
+            Row::label("Shift+left-click a finish or promote an objective."),
+            Row::label("After finishing, Shift+left-click a new block to start over."),
             Row::button("Return to world with wand enabled", Action::Arm),
             Row::label(draft.guidance()),
         ];

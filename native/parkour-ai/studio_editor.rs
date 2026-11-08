@@ -80,7 +80,7 @@ impl Draft {
                 "Right-click objectives. Shift+left-click finish. Left-click to restart."
             }
             (_, Step::CourseComplete) => {
-                "Course complete. Open Studio to save, or left-click a new start."
+                "Course complete. Shift+left-click a new block to replace this draft."
             }
             _ => "Hold a stick and left-click a starting block.",
         }
@@ -128,7 +128,14 @@ impl Draft {
         read: impl Fn(Cell) -> Option<String>,
     ) -> Result<String, String> {
         let target = target.ok_or("Aim at a stone or cobblestone landing block within reach.")?;
-        if click == Click::Restart || click == Click::Left && self.mode == Mode::Route {
+        let objective = self.route.iter().position(|&cell| cell == target);
+        let restart = click == Click::Finish
+            && self.mode == Mode::Route
+            && self.step() == Step::CourseComplete
+            && objective.is_none()
+            && self.start_cell() != Some(target)
+            && !self.goal_contains(target);
+        if restart || click == Click::Restart || click == Click::Left && self.mode == Mode::Route {
             let point = Region::new(target, target, height)?;
             check_support(&point, target, height, &read)?;
             if click != Click::Restart && self.needs_restart_confirmation(click) {
@@ -159,7 +166,7 @@ impl Draft {
 
         let point = Region::new(target, target, height)?;
         check_support(&point, target, height, &read)?;
-        if self.route.contains(&target)
+        if (objective.is_some() && !finish)
             || (!changing_start && start == target)
             || (changing_start && self.goal_contains(target))
         {
@@ -169,11 +176,18 @@ impl Draft {
             next.spawn = Some(SpawnMarker::standing(center(target, 1.0), yaw, 0.0)?);
             format!("Start moved to {target:?}.")
         } else if finish {
+            if click == Click::Finish && self.mode == Mode::Route && self.goal_contains(target) {
+                return Ok("This block is already the finish.".into());
+            }
+            if let Some(index) = objective {
+                next.route.remove(index);
+            }
+            next.platform.clear();
             next.goal = Some(target);
             next.goal_max = None;
             format!(
                 "Finish {target:?}. {} intermediate objectives.",
-                self.route.len()
+                next.route.len()
             )
         } else {
             if next.route.len() >= MAX_ROUTE_TARGETS {
@@ -429,6 +443,33 @@ mod m8_editor_tests {
     }
 
     #[test]
+    fn shift_click_promotes_an_objective_and_restarts_only_on_a_new_valid_block() {
+        let mut draft = Draft::default();
+        let pick = |d: &mut Draft, click, x| d.pick(click, Some([x, 63, 0]), 0.0, HEIGHT, read);
+        pick(&mut draft, Click::Left, 0).unwrap();
+        for x in [2, 3] {
+            pick(&mut draft, Click::Right, x).unwrap();
+        }
+        pick(&mut draft, Click::Finish, 2).unwrap();
+        assert_eq!(draft.goal, Some([2, 63, 0]));
+        assert_eq!(draft.route, [[3, 63, 0]]);
+        assert!(draft.platform.is_empty());
+        pick(&mut draft, Click::Finish, 3).unwrap();
+        assert_eq!(draft.goal, Some([3, 63, 0]));
+        assert!(draft.route.is_empty());
+
+        let finished = draft.clone();
+        pick(&mut draft, Click::Finish, 3).unwrap();
+        assert!(pick(&mut draft, Click::Finish, 0).is_err());
+        assert!(pick(&mut draft, Click::Finish, 1).is_err());
+        assert_eq!(draft, finished);
+        pick(&mut draft, Click::Finish, 5).unwrap();
+        assert_eq!(draft.start_cell(), Some([5, 63, 0]));
+        assert_eq!(draft.step(), Step::AddingObjectives);
+        assert!(draft.goal.is_none() && draft.pos1.is_none() && draft.pos2.is_none());
+    }
+
+    #[test]
     fn wand_starts_immediately_and_finishes_with_two_blocks_of_margin() {
         let mut draft = Draft::default();
         let pick = |d: &mut Draft, click, target| d.pick(click, target, 270.0, HEIGHT, read);
@@ -440,7 +481,6 @@ mod m8_editor_tests {
         pick(&mut draft, Click::Right, Some([3, 63, 0])).unwrap();
         pick(&mut draft, Click::Right, Some([2, 63, 0])).unwrap();
         assert_eq!(draft.route, [[3, 63, 0], [2, 63, 0]]);
-        assert!(pick(&mut draft, Click::Finish, Some([2, 63, 0])).is_err());
         pick(&mut draft, Click::Finish, Some([5, 63, 0])).unwrap();
         assert_eq!(draft.step(), Step::CourseComplete);
         assert_eq!(

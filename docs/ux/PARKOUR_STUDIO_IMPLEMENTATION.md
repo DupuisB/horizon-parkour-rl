@@ -183,9 +183,10 @@ scrollbar moves the list. Page Up and Page Down provide keyboard scrolling.
 
 A stick works directly in local Creative gameplay. Left-click starts a new
 draft, with confirmation if a draft has unsaved work. Right-click appends
-objectives and Shift+left-click sets the finish. Studio derives the
-selection from the outermost route markers with two blocks of margin on
-all axes. Editing a completed draft updates those bounds. The pos commands
+objectives and Shift+left-click sets the finish or promotes a clicked
+objective to finish. With a finish set, Shift+left-click on a new valid
+landing block replaces the draft immediately. Studio derives the selection
+from the outermost route markers with two blocks of margin on all axes. Editing a completed draft updates those bounds. The pos commands
 remain available as explicit overrides.
 
 New Void Parkour World and Sandstone Workshop saves put the 5×5 platform

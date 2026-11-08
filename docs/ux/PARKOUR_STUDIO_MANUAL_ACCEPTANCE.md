@@ -32,6 +32,10 @@ historical ghosts. Studio reads that archive in place.
   finish. Check that all blocks stay intact, markers show in order and
   the automatic bounds extend two blocks past the outermost markers on
   every axis. Try an invalid target and verify the draft is preserved.
+- [ ] Shift+left-click an existing objective to make it the finish. Check
+  that the other objectives keep their order. With a finish set, return
+  to gameplay and Shift+left-click a new landing block. Check that it
+  becomes the start of a fresh draft immediately.
 - [ ] Left-click a new start with unsaved work. Cancel once, then confirm
   and check that the clicked block becomes the new start. Switch to a
   different tool and check normal block interactions.
