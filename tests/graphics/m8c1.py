@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import re
 import socket
@@ -226,8 +227,10 @@ def main():
     command("tp @s 0.5 64 0.5 0 0")
     wait(lambda: call("status")["player"]["position"] == [0.5, 64.0, 0.5])
     chat("/parkour spawn", "spawn [0.5, 64.0, 0.5]")
-    exported = chat("/parkour export m8c1-six-jump", "Saved 8 blocks to")
-    path = Path(exported.split("Saved 8 blocks to", 1)[1].strip())
+    name = f"m8c1-six-jump-{time.time_ns()}"
+    chat(f"/parkour export {name}", "Saved 8 blocks to")
+    exports = Path(os.environ.get("PARKOUR_EXPORT_DIR", Path(__file__).resolve().parents[2] / "artifacts/courses"))
+    (path,) = exports.glob(f"*/{name}.json")
     data = load_json(path)
     assert data["blocks"] == course["blocks"] and data["spawn"] == course["spawn"] and data["goal"] == course["goal"]
     chat("/parkour clear", "Selection cleared.")

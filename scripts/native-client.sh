@@ -32,11 +32,12 @@ case "${1:-}" in
         git -C "$horizon" archive "$revision" | tar -x -C "$staging"
         mv -T "$staging" "$source"
       fi
-      owner_patch="$PWD/native/parkour-ai/local-owner.patch"
       export GIT_CEILING_DIRECTORIES="$work"
-      if ! git -C "$source" apply --reverse --check "$owner_patch" 2>/dev/null; then
-        git -C "$source" apply "$owner_patch"
-      fi
+      for patch in "$PWD"/native/parkour-ai/{local-owner,world-save}.patch; do
+        if ! git -C "$source" apply --reverse --check "$patch" 2>/dev/null; then
+          git -C "$source" apply "$patch"
+        fi
+      done
       unset GIT_CEILING_DIRECTORIES
       for file in native/parkour-ai/{*.rs,training-presets.json} src/{authoring,course,replay}.rs \
         fixtures/courses/{six-jump,ceiling-two-jump}.json; do

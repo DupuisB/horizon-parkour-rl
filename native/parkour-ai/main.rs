@@ -19,6 +19,7 @@ mod replay_session;
 mod run_browser;
 mod run_index;
 mod training;
+mod world_identity;
 
 #[global_allocator]
 static ALLOCATOR: horizon_threads::Allocator = horizon_threads::ALLOCATOR;

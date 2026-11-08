@@ -7,6 +7,7 @@ use crate::{
     replay_files::{Metadata, ReplayDirectory},
     replay_geometry::ReplayGeometry,
     run_browser::{Browser, Loaded, SnapshotLabel},
+    world_identity,
 };
 use horizon_client::{
     mod_api::{
@@ -32,6 +33,7 @@ const USAGES: [&str; 8] = [
 #[derive(Default)]
 pub struct ReplaySession {
     epoch: Option<NativeWorldEpoch>,
+    world: Option<String>,
     active: Option<Active>,
     invalidated: Option<u128>,
     browser: Browser,
@@ -116,7 +118,7 @@ impl ReplaySession {
         );
     }
 
-    pub fn lifecycle(&mut self, event: &WorldLifecycleEvent<'_>) {
+    pub fn lifecycle(&mut self, event: &WorldLifecycleEvent<'_>, world: Option<String>) {
         if event.context.authority != NativeAuthority::IntegratedServer {
             return;
         }
@@ -124,6 +126,7 @@ impl ReplaySession {
             WorldPhase::WorldOpenReady => {
                 *self = Self {
                     epoch: Some(event.context.epoch),
+                    world,
                     ..Self::default()
                 };
             }
@@ -134,6 +137,15 @@ impl ReplaySession {
             }
             _ => {}
         }
+    }
+
+    pub fn training_context(
+        &self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+    ) -> Result<(LevelRef, Option<String>), String> {
+        self.level_for(host, player)
+            .map(|level| (level, self.world.clone()))
     }
 
     pub(crate) fn level_for(
@@ -179,6 +191,9 @@ impl ReplaySession {
             }
             return match (group, args) {
                 (_, ["loop"]) | ("latest", ["swarm", "loop"]) => {
+                    if self.world.is_none() {
+                        return Err(world_identity::UNAVAILABLE.into());
+                    }
                     self.check_owner(player.uuid)?;
                     let kind = match (group, args) {
                         ("best", _) => Mode::Best,
@@ -360,9 +375,10 @@ impl ReplaySession {
         {
             return;
         }
-        if let Some(level) = host
-            .level(OVERWORLD)
-            .filter(|level| self.epoch == Some(level.epoch()))
+        if let Some(world) = &self.world
+            && let Some(level) = host
+                .level(OVERWORLD)
+                .filter(|level| self.epoch == Some(level.epoch()))
         {
             let owner = host
                 .server_players()
@@ -374,7 +390,7 @@ impl ReplaySession {
                         && player.dimension == OVERWORLD
                 })
                 .map(|player| player.uuid);
-            self.best.server_tick(host, level, owner);
+            self.best.server_tick(host, level, owner, world);
         }
         if let Some(owner) = self.invalidated.take() {
             host.tell(owner, feedback(Err("Replay cleared because the course geometry changed. Load it again to revalidate.".into())));

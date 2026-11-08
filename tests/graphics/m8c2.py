@@ -142,8 +142,8 @@ def main():
         command("tp @s 6.5 64 8.5 74.744881 24.682490")
         wait(lambda: call("status")["player"]["position"] == [6.5, 64.0, 8.5])
         chat("/parkour train presets", "ceiling-two-jump", "six-jump-smoke", typed=True)
-        chat("/parkour train start ../six-jump", "Unknown preset", typed=True)
-        chat("/parkour train start ceiling-two-jump", "Course ceiling-two-jump: Replay geometry mismatch")
+        chat("/parkour train start ../six-jump", "1–64 character name", typed=True)
+        chat("/parkour train start ceiling-two-jump", "Restore ceiling-two-jump in this save")
         command("setblock 0 64 4 minecraft:stone")
         chat("/parkour train start six-jump-smoke", "expected minecraft:air, found minecraft:stone")
         command("setblock 0 64 4 minecraft:air")
@@ -161,7 +161,7 @@ def main():
 
         wait(lambda: state()["ticks"] >= 16_384, 22)
         chat("/parkour train status", f"{experiment}.*running", r"Mean training reward [-0-9]",
-             r"Full-course completion at step \d+", r"Checkpoint ticks-\d+\.zip",
+             r"Evaluation success rate at \d+ optimized ticks", r"Checkpoint ticks-\d+\.zip",
              r"Latest replay eval-", r"Heartbeat [0-9.]+s old", typed=True)
         shot("live-training.png", show_chat=True)
         assert active()
@@ -205,7 +205,7 @@ def main():
         start_client("reopened")
         chat("/parkour train status", f"{experiment}.*running", "Worker active", typed=True)
         assert state()["ticks"] > before_quit
-        chat("/parkour train logs", "Training log:", "Evaluated", typed=True)
+        chat("/parkour train logs", "Worker log for .* is in the Horizon log", typed=True)
         chat("/parkour train stop", f"Stop requested for {experiment}", typed=True)
         wait(lambda: not active(), 20)
         stopped = state()

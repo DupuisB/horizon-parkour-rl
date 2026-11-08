@@ -4,7 +4,7 @@ use crate::{
     replay::{Replay, Status},
     replay_files::{ReplayDirectory, parse_recording, validate_path},
     replay_geometry::ReplayGeometry,
-    training::managed_root,
+    training::{LAUNCH_GUIDANCE, managed_root},
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -33,6 +33,7 @@ pub enum Mode {
 #[derive(Deserialize)]
 struct Config {
     course_id: String,
+    reward_version: Option<String>,
     course_sha256: Option<String>,
     geometry_sha256: Option<String>,
     #[serde(default)]
@@ -40,16 +41,63 @@ struct Config {
 }
 
 #[derive(Deserialize)]
+struct Association {
+    run: String,
+    world_id: String,
+    course_sha256: String,
+}
+
+fn bound_world(
+    root: &Path,
+    directory: &ReplayDirectory,
+    run: &str,
+    config: &Config,
+) -> Result<Option<String>, String> {
+    let file = format!("{run}/save-association.json");
+    if !root
+        .join(&file)
+        .try_exists()
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(None);
+    }
+    let binding: Association = read_json(directory, &file)?;
+    let is_digest = |value: &str| {
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    };
+    if binding.run != run
+        || !is_digest(&binding.world_id)
+        || !is_digest(&binding.course_sha256)
+        || config.course_sha256.as_deref() != Some(&binding.course_sha256)
+    {
+        return Err("Invalid save association metadata.".into());
+    }
+    Ok(Some(binding.world_id))
+}
+
+#[derive(Deserialize)]
 pub struct Metrics {
     pub status: String,
     pub ticks: Option<u64>,
+    pub trained_ticks: Option<u64>,
     pub seconds: Option<f64>,
     pub training_episodes: Option<u64>,
     pub training_successes: Option<u64>,
     pub best_training_reward: Option<f64>,
     pub best_training_progress: Option<f64>,
+    pub latest_evaluation: Option<Evaluation>,
     #[serde(skip)]
     pub stale: bool,
+}
+
+#[derive(Deserialize)]
+pub struct Evaluation {
+    pub trained_ticks: u64,
+    pub sampled_success_rate: f64,
+    pub greedy_success_rate: f64,
 }
 
 #[derive(Deserialize)]
@@ -92,8 +140,15 @@ pub struct Batch {
 pub struct Sample {
     pub run: String,
     pub course: String,
+    pub custom_course: bool,
+    pub background: Option<String>,
     pub metrics: Result<Metrics, String>,
     pub candidates: Result<Batch, String>,
+}
+
+pub enum Discovery {
+    Associated(Sample),
+    Unassociated(Option<String>),
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(
@@ -104,11 +159,20 @@ fn read_json<T: serde::de::DeserializeOwned>(
         .map_err(|error| format!("{file}: {error}"))
 }
 
-fn latest() -> Result<String, String> {
-    let control =
-        env::var_os("PARKOUR_TRAIN_CONTROL").ok_or("Launch via scripts/native-client.sh.")?;
-    let control = ReplayDirectory::open(Path::new(&control))?;
-    read_json(&control, "latest.json").map_err(|error| format!("No readable managed run. {error}"))
+fn pointer(control: &Path, file: &str) -> Result<Option<String>, String> {
+    if !control
+        .join(file)
+        .try_exists()
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(None);
+    }
+    let run: String = read_json(&ReplayDirectory::open(control)?, file)?;
+    validate_path(&run)?;
+    if !run.starts_with("run-") || run.contains('/') {
+        return Err("Invalid managed run directory.".into());
+    }
+    Ok(Some(run))
 }
 
 fn digest(data: impl AsRef<[u8]>) -> String {
@@ -122,13 +186,17 @@ fn geometry_hash(course: &Course) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-fn metrics(directory: &ReplayDirectory, run: &str) -> Result<Metrics, String> {
+fn worker_active(directory: &ReplayDirectory, run: &str) -> Result<bool, String> {
     let lock = directory.open_file(&format!("{run}/worker.lock"))?;
-    let active = match lock.try_lock() {
-        Ok(()) => false,
-        Err(TryLockError::WouldBlock) => true,
-        Err(TryLockError::Error(error)) => return Err(error.to_string()),
-    };
+    match lock.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(error)) => Err(error.to_string()),
+    }
+}
+
+fn metrics(directory: &ReplayDirectory, run: &str) -> Result<Metrics, String> {
+    let active = worker_active(directory, run)?;
     let state = format!("{run}/state.json");
     let mut metrics: Metrics = read_json(directory, &state)?;
     let freshness = directory
@@ -150,6 +218,11 @@ fn metrics(directory: &ReplayDirectory, run: &str) -> Result<Metrics, String> {
         || metrics
             .best_training_progress
             .is_some_and(|value| !(0.0..=1.0).contains(&value))
+        || metrics.latest_evaluation.as_ref().is_some_and(|eval| {
+            ![eval.sampled_success_rate, eval.greedy_success_rate]
+                .into_iter()
+                .all(|rate| (0.0..=1.0).contains(&rate))
+        })
     {
         return Err("Invalid training metrics.".into());
     }
@@ -306,35 +379,101 @@ fn candidates(
 }
 
 pub fn sample(
-    selected: Option<String>,
+    world: &str,
+    previous: Option<&str>,
     mode: Option<Mode>,
     known: u64,
     height: (i32, i32),
     standing: [f64; 2],
-) -> Result<Sample, String> {
-    let run = match selected {
-        Some(run) => run,
-        None => latest()?,
+) -> Result<Discovery, String> {
+    let control = env::var_os("PARKOUR_TRAIN_CONTROL").ok_or(LAUNCH_GUIDANCE)?;
+    let root = managed_root().ok_or(LAUNCH_GUIDANCE)?;
+    discover(
+        Path::new(&control),
+        &root,
+        world,
+        previous,
+        mode,
+        known,
+        height,
+        standing,
+    )
+}
+
+fn discover(
+    control: &Path,
+    root: &Path,
+    world: &str,
+    previous: Option<&str>,
+    mode: Option<Mode>,
+    known: u64,
+    height: (i32, i32),
+    standing: [f64; 2],
+) -> Result<Discovery, String> {
+    let own = pointer(control, &format!("world-{world}.json"))?;
+    let latest = match pointer(control, "latest.json") {
+        Ok(run) => run,
+        Err(error) => {
+            log::warn!("Parkour background pointer unavailable: {error}");
+            None
+        }
     };
-    validate_path(&run)?;
-    if !run.starts_with("run-") || run.contains('/') {
-        return Err("Invalid managed run directory.".into());
+    if own.is_none() && latest.is_none() {
+        return Ok(Discovery::Unassociated(None));
     }
-    let root = managed_root().ok_or("Missing PARKOUR_TRAIN_DIR.")?;
-    let directory = ReplayDirectory::open(&root)?;
+    let directory = ReplayDirectory::open(root)?;
+    let background = latest
+        .filter(|run| Some(run) != own.as_ref())
+        .and_then(|run| {
+            let config: Config = read_json(&directory, &format!("{run}/config.json")).ok()?;
+            let owner = bound_world(root, &directory, &run, &config).ok()?;
+            let active = worker_active(&directory, &run).unwrap_or(false);
+            if own.is_some() && !active {
+                return None;
+            }
+            Some(
+                match (owner.as_deref(), active) {
+                    (Some(owner), _) if owner == world => {
+                        "Latest run has no verified save association"
+                    }
+                    (Some(_), true) => "Worker active in another save",
+                    (Some(_), false) => "Latest run belongs to another save",
+                    (None, true) => "Active worker has no save association",
+                    (None, false) => "Latest run has no save association",
+                }
+                .to_owned(),
+            )
+        });
+    let Some(run) = own else {
+        return Ok(Discovery::Unassociated(background));
+    };
     let config: Config = read_json(&directory, &format!("{run}/config.json"))?;
+    if bound_world(root, &directory, &run, &config)?.as_deref() != Some(world) {
+        return Ok(Discovery::Unassociated(Some(
+            "Run association does not match this save".into(),
+        )));
+    }
     validate_name(&config.course_id)?;
     let metrics = metrics(&directory, &run);
+    let known = if previous == Some(run.as_str()) {
+        known
+    } else {
+        0
+    };
     let candidates = mode.map_or_else(
         || Ok(Batch::default()),
         |mode| candidates(&directory, &run, &config, mode, known, height, standing),
     );
-    Ok(Sample {
+    Ok(Discovery::Associated(Sample {
         run,
         course: config.course_id,
+        custom_course: config
+            .reward_version
+            .is_some_and(|reward| reward.starts_with("m1_goal_distance_")),
+        background,
         metrics,
         candidates,
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -397,6 +536,61 @@ pub mod m8c3_tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn live_discovery_requires_a_matching_save_binding_even_for_a_valid_recording() {
+        let temp = Temp::new();
+        let control = temp.0.join("control");
+        fs::create_dir(&control).unwrap();
+        let world_a = "a".repeat(64);
+        let world_b = "b".repeat(64);
+        let head = json!(RUN).to_string();
+        fs::write(control.join("latest.json"), &head).unwrap();
+        let load = |world: &str| {
+            discover(
+                &control,
+                &temp.0,
+                world,
+                None,
+                Some(Mode::Best),
+                200,
+                HEIGHT,
+                STANDING,
+            )
+            .unwrap()
+        };
+        let mut config = manifest(1);
+        config["record_attempts"] = json!(true);
+        temp.put("config.json", config.to_string());
+        temp.put("worker.lock", "");
+        temp.put("state.json", r#"{"status":"stopped","ticks":16}"#);
+        temp.put("course.json", COURSE);
+        temp.put("latest-best.json", manifest(1).to_string());
+        temp.put("replays/train-00000001.json", TRACE);
+        assert!(
+            matches!(load(&world_a), Discovery::Unassociated(Some(msg)) if msg.contains("no save association"))
+        );
+        temp.put(
+            "save-association.json",
+            json!({
+                "run": RUN, "world_id": world_a, "course_sha256": digest(COURSE),
+            })
+            .to_string(),
+        );
+        fs::write(control.join(format!("world-{world_a}.json")), &head).unwrap();
+        assert!(
+            matches!(load(&world_b), Discovery::Unassociated(Some(msg)) if msg.contains("another save"))
+        );
+        fs::write(control.join(format!("world-{world_b}.json")), &head).unwrap();
+        assert!(
+            matches!(load(&world_b), Discovery::Unassociated(Some(msg)) if msg.contains("does not match"))
+        );
+        let Discovery::Associated(sample) = load(&world_a) else {
+            panic!("own save did not reconnect")
+        };
+        assert_eq!(sample.metrics.unwrap().ticks, Some(16));
+        assert_eq!(sample.candidates.unwrap().recordings[0].manifest.episode, 1);
     }
 
     #[test]
@@ -582,6 +776,16 @@ pub mod m8c3_tests {
         assert_eq!(active.status, "running");
         assert_eq!(active.ticks, Some(8));
         assert_eq!(active.best_training_reward, None);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(temp.0.join(RUN).join("state.json"))
+            .unwrap()
+            .set_times(
+                fs::FileTimes::new()
+                    .set_modified(SystemTime::now() - std::time::Duration::from_secs(11)),
+            )
+            .unwrap();
+        assert!(metrics(&dir, RUN).unwrap().stale);
         drop(lock);
         assert_eq!(metrics(&dir, RUN).unwrap().status, "interrupted");
         temp.put("state.json", r#"{"status":"stopped","ticks":16}"#);

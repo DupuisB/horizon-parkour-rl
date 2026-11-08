@@ -1,0 +1,32 @@
+diff --git a/native-hooks.json b/native-hooks.json
+--- a/native-hooks.json
++++ b/native-hooks.json
+@@ -56,6 +56,10 @@
+       "name": "server_players",
+       "target": "horizon_client::game::native_server::Game<'_>::native_server_players"
+     },
++    {
++      "name": "parkour_save_root",
++      "target": "horizon_client::game::native_server::Game<'_>::native_parkour_save_root"
++    },
+     {
+       "name": "tell",
+       "target": "horizon_client::game::native_server::Game<'_>::native_tell"
+diff --git a/crates/horizon-client/src/game/native_server.rs b/crates/horizon-client/src/game/native_server.rs
+--- a/crates/horizon-client/src/game/native_server.rs
++++ b/crates/horizon-client/src/game/native_server.rs
+@@ -229,6 +235,14 @@
+     pub(super) fn native_tell(&mut self, uuid: u128, line: Text) -> bool {
+         self.native_send(uuid, system_chat(&line))
+     }
++    /// Parkour staging extension for durable save identity on WorldOpenReady.
++    pub(super) fn native_parkour_save_root(&self) -> Option<String> {
++        if self.options.execution_role != super::execution_role::ExecutionRole::IntegratedServer {
++            return None;
++        }
++        self.save.root.to_str().map(str::to_owned)
++    }
++
+     /// A line over that player's hotbar (the action bar), also inside a
+     /// player's hook for the acting player; false when they aren't on. API 21.
+     pub(super) fn native_action_bar(&mut self, uuid: u128, line: Text) -> bool {

@@ -214,7 +214,7 @@ def main():
         chat("/parkour spawn", r"spawn .*33.5, 111.0, 32.5.*yaw 22.50 pitch -8.00", typed=True)
         chat("/parkour goal 33 110 41", r"goal .*33, 110, 41", typed=True)
         chat(f"/parkour export {name}", "Saved 33 blocks", typed=True)
-        export = Path(os.environ["PARKOUR_EXPORT_DIR"]) / f"{name}.json"
+        (export,) = Path(os.environ["PARKOUR_EXPORT_DIR"]).glob(f"*/{name}.json")
         definition = export.read_bytes()
         course = json.loads(definition)
         assert course["spawn"] == {"position": [33.5, 111.0, 32.5], "yaw": 22.5, "pitch": -8.0}
@@ -248,8 +248,8 @@ def main():
         assert before == {path.name for path in runs.glob("run-*")}
         wait(lambda: (run / "latest-best.json").exists(), 20)
         record("First observed published training best", check_files())
-        best_status(r"PPO .*running.*[1-9][0-9]+ ticks", r"Best reward -?[0-9]",
-                    r"Ghost train-.* @ [0-9]+ env ticks")
+        best_status(r"Training .*running", r"Applied [1-9][0-9]+ ticks",
+                    r"Best shaped return -?[0-9]", r"Best ghost train-.*Playback")
         shot("live-best.png")
         start = call("status")["player"]["position"]
         native_input("keydown", "s")
@@ -259,7 +259,7 @@ def main():
         finally:
             native_input("keyup", "s")
         record("Real player moved while best replay loop was enabled", {"before": start, "after": end})
-        best_status(r"Ghost train-")
+        best_status(r"Best ghost train-")
 
         before_quit = state()["ticks"]
         quit_client()
@@ -268,7 +268,7 @@ def main():
         record("Worker advanced with Horizon closed", {"before": before_quit, "after": advanced})
         start_client("reopened")
         chat("/parkour best loop", "Best replay loop enabled", typed=True)
-        best_status(experiment, r"PPO .*running", r"Ghost train-")
+        best_status(experiment, r"Training .*running", r"Best ghost train-")
         chat("/parkour train stop", "Stop requested", typed=True)
         wait(lambda: not active(), 40)
         assert state()["status"] == "stopped", state()
@@ -280,10 +280,10 @@ def main():
         ]
         record("All completed training episodes published", {"episodes": episode_count})
         record("Cooperative stop", state())
-        best_status(r"PPO .*stopped", r"Ghost train-")
+        best_status(r"Training .*stopped", r"Best ghost train-")
         shot("stopped-best.png")
         final = check_files()
-        best_status(rf"Ghost {final['id']} @", timeout=35)
+        best_status(rf"Best ghost {final['id']} .*Playback", timeout=35)
         assert (run / "report.html").is_file()
         latest = state()["latest_checkpoint"]
         assert sha256((run / latest["checkpoint"]).read_bytes()).hexdigest() == latest["sha256"]
@@ -310,10 +310,12 @@ def main():
         control_dir.mkdir(parents=True)
         test_run = fixture / "runs" / run.name
         (test_run / "replays").mkdir(parents=True)
-        for file in ("config.json", "course.json", "state.json"):
+        for file in ("config.json", "course.json", "state.json", "save-association.json"):
             shutil.copyfile(run / file, test_run / file)
         (test_run / "worker.lock").touch()
         write_json(control_dir / "latest.json", test_run.name)
+        world_id = json.loads((test_run / "save-association.json").read_text())["world_id"]
+        write_json(control_dir / f"world-{world_id}.json", test_run.name)
         rows = [row for line in (run / "replays.jsonl").read_text().splitlines()
                 if "live_best" in (row := json.loads(line))["roles"]]
         publisher = BestRecording(test_run, course, final["course_sha256"], record_attempts=True)
@@ -336,12 +338,12 @@ def main():
         start_client("test-publisher", fixture)
         chat("/parkour best loop", "Best replay loop enabled", typed=True)
         wait(lambda: adoption("test-publisher"))
-        best_status(rf"Ghost train-00000001 @ \d+ env ticks \| {first['ticks']}/")
-        best_status(r"Ghost train-00000001 @ \d+ env ticks \| [0-9]/")
+        best_status(rf"Best ghost train-00000001 \| Playback {first['ticks']}/")
+        best_status(r"Best ghost train-00000001 \| Playback [0-9]/")
         record("Unchanged best replay looped back to the start", {"id": "train-00000001"})
         # Corrupt metadata must leave the current complete replay usable.
         write_text(test_run / "latest-best.json", "{broken")
-        best_status(r"Ghost train-00000001", r"latest-best.json")
+        best_status(r"Best ghost train-00000001", r"New recording unavailable")
         publish(2)
         publish(3)
         adopted = wait(lambda: next((event for event in adoption("test-publisher")
@@ -350,15 +352,15 @@ def main():
         assert all(event[1] != "train-00000002" for event in adoption("test-publisher"))
         record("Test publisher switched to newest at the previous terminal tick",
                {"previous": adopted[0], "current": adopted[1], "start_tick": 0, "total_ticks": int(adopted[2])})
-        best_status(r"Ghost train-00000003")
+        best_status(r"Best ghost train-00000003")
         shot("boundary-best.png")
 
         publish(4, best=False, source=rows[0])
         chat("/parkour latest loop", "Latest replay loop enabled")
-        best_status(r"Latest Ghost train-00000004")
+        best_status(r"Latest ghost train-00000004")
         for n in (5, 6):
             publish(n, best=False, source=rows[0])
-        best_status(r"Latest Ghost train-00000006")
+        best_status(r"Latest ghost train-00000006")
         assert "-> train-00000005 " not in (output / "horizon-test-publisher.log").read_text(errors="replace")
 
         chat("/parkour latest swarm loop", "Latest swarm replay loop enabled")
@@ -374,7 +376,7 @@ def main():
         shot("latest-swarm.png")
 
         chat("/parkour best loop", "Best replay loop enabled")
-        best_status(r"Ghost train-00000003")
+        best_status(r"Best ghost train-00000003")
         chat("/parkour latest stop", "ghost cleared")
         chat("/parkour latest status", "loop is off")
         quit_client()
