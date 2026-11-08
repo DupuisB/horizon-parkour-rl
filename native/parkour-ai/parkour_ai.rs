@@ -554,7 +554,7 @@ impl Hooks for ParkourAi {
                         }
                         return Ok("Run archive refreshed.".into());
                     }
-                    Ok(message)
+                    Ok("Recording loaded. Choose Watch in World to begin.".into())
                 }));
             }
         }
