@@ -1,6 +1,6 @@
 use crate::{
     best_files::Mode,
-    best_loop::BestLoop,
+    best_loop::{BestLoop, ReplayView, TrainingView},
     commands::feedback,
     course::Course,
     replay::{Frame, Replay},
@@ -46,6 +46,7 @@ pub struct ReplaySession {
 
 struct Active {
     name: String,
+    course: String,
     owner: u128,
     level: LevelRef,
     geometry: ReplayGeometry,
@@ -305,6 +306,7 @@ impl ReplaySession {
         self.best.stop();
         self.active = Some(Active {
             name,
+            course: course.id.0,
             owner,
             level,
             geometry,
@@ -486,8 +488,40 @@ impl ReplaySession {
             .chain(self.best.poses())
     }
 
-    pub fn live_hud(&self) -> Vec<String> {
-        self.best.hud()
+    pub fn training_view(&self) -> Option<TrainingView> {
+        self.best.training_view()
+    }
+
+    pub fn replay_view(&self) -> Option<ReplayView> {
+        let Some(active) = &self.active else {
+            return self.best.replay_view();
+        };
+        let replay = &active.playback.replay;
+        let cursor = replay.current().tick;
+        let end = replay.last_tick();
+        let (source, run, recording, model_ticks) = match &active.source {
+            Source::Experiment(label) => (
+                "Archive",
+                Some(label.run.clone()),
+                label.id.clone(),
+                Some(label.training_ticks),
+            ),
+            Source::Standalone(_) => ("Replay", None, active.name.clone(), None),
+        };
+        Some(ReplayView {
+            source,
+            run,
+            course: Some(active.course.clone()),
+            recording: Some(recording),
+            model_ticks,
+            state: if cursor == end && !active.playback.playing {
+                "Finished"
+            } else {
+                active.playback.state()
+            },
+            cursor: Some((cursor, end)),
+            outcome: Some(replay.last().status),
+        })
     }
 
     pub fn hud(&self) -> Option<[String; 2]> {
@@ -602,6 +636,7 @@ mod m8b_tests {
         let mut session = ReplaySession {
             active: Some(Active {
                 name: "test".into(),
+                course: "native-test".into(),
                 owner: 42,
                 level: LevelRef::new(NativeWorldEpoch::new(1), OVERWORLD),
                 geometry,
@@ -614,6 +649,10 @@ mod m8b_tests {
             ..ReplaySession::default()
         };
         let [summary, telemetry] = session.hud().unwrap();
+        let view = session.replay_view().unwrap();
+        assert_eq!(view.course.as_deref(), Some("native-test"));
+        assert_eq!(view.cursor, Some((0, 2)));
+        assert_eq!(view.outcome, Some(Status::Success));
         assert_eq!(summary, "Replay test | Playing 0/2 | Native Success");
         assert_eq!(
             telemetry,
@@ -633,6 +672,7 @@ mod m8b_tests {
         session.block_changed([0, 64, 1]);
         assert!(session.pose().is_none());
         assert!(session.hud().is_none());
+        assert!(session.replay_view().is_none());
         assert_eq!(session.invalidated, Some(42));
     }
 }

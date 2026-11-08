@@ -18,7 +18,7 @@ use horizon_client::mod_api::{
     ScreenRenderPostEvent, ServerTickEvent, ServerTickPhase, WorldLifecycleEvent, WorldPhase,
     WorldPrimitivesEvent, WorldSubmitEvent,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 pub fn hooks() -> Box<dyn Hooks> {
     Box::<ParkourAi>::default()
@@ -84,7 +84,7 @@ impl ParkourAi {
             if studio.epoch != Some(event.context.epoch) {
                 return;
             }
-            studio.request.take()
+            studio.take_request()
         };
         let mut authoring = self.authoring.lock().unwrap();
         let owner = host
@@ -101,29 +101,55 @@ impl ParkourAi {
             });
         let Some((player, level)) = owner else {
             let mut studio = self.studio.lock().unwrap();
+            studio.finish_request();
+            if matches!(request, Some(Request::SaveDraft(_) | Request::Copy(..))) {
+                studio.finish_save(Err(
+                    "Return to the local Overworld to save the course.".into()
+                ));
+            }
             studio.owner = None;
             studio.creative = false;
             studio.draft = Default::default();
+            studio.training_view = None;
+            studio.replay_view = None;
             return;
         };
         let pick = match &request {
             Some(Request::Pick(click, target)) => Some((*click, *target)),
             _ => None,
         };
+        let draft_save = matches!(&request, Some(Request::SaveDraft(_)));
+        let copy_save = matches!(&request, Some(Request::Copy(..)));
+        let pending = draft_save
+            || matches!(
+                &request,
+                Some(
+                    Request::Train(_)
+                        | Request::Start(..)
+                        | Request::Replay("runs" | "best" | "latest", _)
+                )
+            );
         let result = request
             .map(|request| self.studio_request(host, &player, level, &mut authoring, request));
         if let Some((Click::Left, Some(target))) = pick
             && matches!(&result, Some(Err(message)) if message == UNSAVED_DRAFT)
         {
-            self.studio.lock().unwrap().confirm_restart(target);
+            let mut studio = self.studio.lock().unwrap();
+            studio.finish_request();
+            studio.confirm_restart(target);
             return;
         }
-        let live_status = self.replay.lock().unwrap().live_hud();
+        let (training_view, replay_view) = {
+            let replay = self.replay.lock().unwrap();
+            (replay.training_view(), replay.replay_view())
+        };
         let mut studio = self.studio.lock().unwrap();
+        studio.finish_request();
         studio.owner = Some(player.uuid);
         studio.creative = player.game_mode == 1;
         studio.draft = authoring.draft(player.uuid, level);
-        studio.live_status = live_status;
+        studio.training_view = training_view;
+        studio.replay_view = replay_view;
         if let Some(result) = result {
             if pick.is_some() && result.is_ok() && studio.draft.step() == Step::CourseComplete {
                 studio.open_editor();
@@ -131,7 +157,13 @@ impl ParkourAi {
             if pick.is_some() {
                 host.action_bar(player.uuid, feedback(result.clone()));
             }
-            studio.post(result);
+            if copy_save || (draft_save && result.is_err()) {
+                studio.finish_save(result);
+            } else if pending && let Ok(message) = result {
+                studio.working(message);
+            } else {
+                studio.post(result);
+            }
         }
     }
     fn training_command(
@@ -174,17 +206,12 @@ impl ParkourAi {
             Request::Pick(click, target) => authoring.pick(host, player, click, target),
             Request::Library => {
                 self.studio.lock().unwrap().entries = parkour_library::entries(authoring.world()?)?;
-                let _ = self
-                    .replay
-                    .lock()
-                    .unwrap()
-                    .command(host, player, "runs", &["list"]);
                 Ok("Course library updated.".into())
             }
             Request::Inspect(entry) => {
                 let detail = Detail::read(entry, authoring.world()?)?;
-                self.studio.lock().unwrap().detail = Some(Arc::new(detail));
-                Ok("Preview the original world coordinates before loading.".into())
+                self.studio.lock().unwrap().course_inspected(detail);
+                Ok("Course validated. Preview or load it into this world.".into())
             }
             Request::Load(entry, digest) => {
                 let detail = Detail::read(entry.clone(), authoring.world()?)?;
@@ -201,13 +228,14 @@ impl ParkourAi {
                 let mut studio = self.studio.lock().unwrap();
                 studio.placed.extend(placed.iter().copied());
                 studio.loaded = Some(entry.clone());
-                studio.navigate(studio::Page::Editor);
+                studio.course_loaded();
                 Ok(format!(
                     "Loaded {}. Placed {} blocks. The editor has its start and finish.",
                     entry.name,
                     placed.len()
                 ))
             }
+            Request::SaveDraft(name) => authoring.handle(host, player, &["export", &name]),
             Request::Copy(entry, name, export) => {
                 let world = authoring.world()?;
                 let result = parkour_library::copy(&entry, world, &name, export)?;
@@ -227,8 +255,7 @@ impl ParkourAi {
                 let entries = parkour_library::entries(world)?;
                 let mut studio = self.studio.lock().unwrap();
                 studio.entries = entries;
-                studio.detail = None;
-                studio.navigate(studio::Page::Courses);
+                studio.course_removed();
                 Ok(result)
             }
             Request::Train(words) => {
@@ -266,10 +293,15 @@ impl ParkourAi {
             }
             Request::Replay(group, words) => {
                 let args = words.iter().map(String::as_str).collect::<Vec<_>>();
-                self.replay
+                let result = self
+                    .replay
                     .lock()
                     .unwrap()
-                    .command(host, player, group, &args)
+                    .command(host, player, group, &args)?;
+                if matches!(group, "best" | "latest") && args.last() == Some(&"loop") {
+                    return Ok("Checking this save for a recording…".into());
+                }
+                Ok(result)
             }
             Request::Playback(action) => {
                 let result = self
@@ -482,11 +514,26 @@ impl Hooks for ParkourAi {
     }
 
     fn server_tick(&self, host: &mut dyn Host, event: &mut ServerTickEvent<'_>) {
-        let export = self.authoring.lock().unwrap().finish_export(host, event);
-        if let Some((player, result)) = export {
+        let export = {
+            let mut authoring = self.authoring.lock().unwrap();
+            authoring
+                .finish_export(host, event)
+                .map(|(player, result)| {
+                    let entries = if result.is_ok() {
+                        authoring.world().and_then(parkour_library::entries).ok()
+                    } else {
+                        None
+                    };
+                    (player, result, entries)
+                })
+        };
+        if let Some((player, result, entries)) = export {
             let mut studio = self.studio.lock().unwrap();
             if studio.owner == Some(player) {
-                studio.post(result);
+                if let Some(entries) = entries {
+                    studio.entries = entries;
+                }
+                studio.finish_save(result);
             }
         }
         self.studio_tick(host, event);
@@ -500,7 +547,15 @@ impl Hooks for ParkourAi {
             let mut studio = self.studio.lock().unwrap();
             if studio.owner == Some(player) {
                 studio.runs = runs;
-                studio.post(result);
+                studio.post(result.and_then(|message| {
+                    if message.starts_with("Experiment index ready") {
+                        if let Some((_, warning)) = message.split_once(" Warning: ") {
+                            return Err(format!("Archive refresh: {warning}"));
+                        }
+                        return Ok("Run archive refreshed.".into());
+                    }
+                    Ok(message)
+                }));
             }
         }
         let training = self.training.lock().unwrap().finish(host, event);
@@ -510,7 +565,11 @@ impl Hooks for ParkourAi {
                 studio.training_status = match &result {
                     Ok(status) | Err(status) => status_rows(status),
                 };
-                studio.post(result);
+                if result.as_deref() == Ok("No training run for this save.") {
+                    studio.clear_notice();
+                } else {
+                    studio.post(result);
+                }
             }
         }
     }
@@ -565,84 +624,160 @@ impl Hooks for ParkourAi {
             let [x, y, z] = frame.position;
             event
                 .primitives
-                .text([x, y + 2.05, z], "REPLAY GHOST", 0xff5bffff, 0.8)
+                .text([x, y + 2.05, z], "Ghost", 0xffb8dbe4, 0.75)
                 .background();
         }
     }
 
     fn hud(&self, host: &mut dyn Host, event: &mut HudEvent<'_>) {
         let Some(player) = host.player() else { return };
-        if host.mod_screen() == Some(studio::ID) {
+        if player.dimension != OVERWORLD || host.mod_screen() == Some(studio::ID) {
             return;
         }
-        let mut labels = Vec::new();
-        let studio = self.studio.lock().unwrap();
-        if studio.preview_destination && player.dimension == OVERWORLD {
-            labels.push((
-                "Course placement preview. Open Studio to return.".into(),
-                0x7bf5ee,
-            ));
-        } else if studio.armed
-            && studio.creative
-            && !studio.hide_guidance
-            && player.dimension == OVERWORLD
-            && host
-                .held()
-                .is_some_and(|(item, _, _)| item == crate::studio_editor::WAND)
-        {
-            labels.push((studio.draft.guidance().into(), 0xffdc85));
-        }
-        drop(studio);
-        if player.dimension == OVERWORLD {
+
+        let notice = {
+            let studio = self.studio.lock().unwrap();
+            if studio.preview_destination {
+                let mut body = Vec::new();
+                if let Some(detail) = &studio.detail {
+                    body.push(detail.entry.name.clone());
+                }
+                body.push("Open Studio to review placement.".into());
+                Some(HudNotice::new("Placement preview", HUD_GOLD, body))
+            } else if studio.armed
+                && studio.creative
+                && !studio.hide_guidance
+                && host
+                    .held()
+                    .is_some_and(|(item, _, _)| item == crate::studio_editor::WAND)
+            {
+                Some(HudNotice::new(
+                    studio.draft.step_label(),
+                    HUD_MOSS,
+                    studio.draft.world_instructions(),
+                ))
+            } else {
+                None
+            }
+        };
+        let notice = notice.or_else(|| {
             let replay = self.replay.lock().unwrap();
-            labels.extend(
-                replay
-                    .live_hud()
-                    .into_iter()
-                    .chain(replay.hud().into_iter().flatten())
-                    .map(|line| (line, 0x8affff)),
-            );
-        }
+            let ghost = replay.replay_view();
+            let training = replay.training_view();
+            playback_or_training_notice(ghost.as_ref(), training.as_ref())
+        });
+        let Some(notice) = notice else { return };
+
         let (width, height) = (event.batch.width, event.batch.height);
-        let (bounds, rows) = hud_panel(width, height, event.corners, labels, |line| {
+        let (bounds, rows) = hud_panel(width, height, event.corners, notice, |line| {
             host.text_width(line)
         });
-        if !rows.is_empty() {
-            let [x, y, _, _] = bounds;
-            host.fill(event.batch, bounds, 0xb0000000);
-            for (row, (label, color)) in rows.iter().enumerate() {
-                host.text(
-                    event.batch,
-                    label,
-                    [x + PAD, y + PAD + row as f32 * ROW],
-                    *color,
-                    true,
-                );
-            }
+        if rows.is_empty() {
+            return;
+        }
+
+        let [x, y, _, h] = bounds;
+        host.fill(event.batch, bounds, HUD_SURFACE);
+        host.fill(event.batch, [x, y, 2.0, h], rows[0].1 | 0xff000000);
+        for (row, (label, color)) in rows.iter().enumerate() {
+            host.text(
+                event.batch,
+                label,
+                [x + HUD_PAD, y + HUD_PAD + row as f32 * HUD_ROW],
+                *color,
+                true,
+            );
         }
     }
 }
 
-// The pinned tutorial toast slides in from the right and is 160 GUI pixels
-// wide in every slot. Reserve its full column regardless of animation state.
+// The pinned tutorial toast is 160 GUI pixels wide even during animation.
 const TOAST_WIDTH: f32 = 160.0;
-const GUTTER: f32 = 6.0;
-const PAD: f32 = 4.0;
-const ROW: f32 = 11.0;
+const TOAST_GAP: f32 = 8.0;
+const HUD_MAX_WIDTH: f32 = 230.0;
+const HUD_PAD: f32 = 6.0;
+const HUD_ROW: f32 = 11.0;
+const HUD_SURFACE: u32 = 0xe821251f;
+const HUD_TEXT: u32 = 0xf3f1e8;
+const HUD_MOSS: u32 = 0xb8d792;
+const HUD_GOLD: u32 = 0xf4ca83;
+const HUD_BLUE: u32 = 0xb8dbe4;
 
 type HudRow = (String, u32);
+
+struct HudNotice {
+    title: String,
+    accent: u32,
+    body: Vec<String>,
+}
+
+impl HudNotice {
+    fn new(title: impl Into<String>, accent: u32, body: Vec<String>) -> Self {
+        Self {
+            title: title.into(),
+            accent,
+            body,
+        }
+    }
+}
+
+fn playback_or_training_notice(
+    ghost: Option<&crate::best_loop::ReplayView>,
+    training: Option<&crate::best_loop::TrainingView>,
+) -> Option<HudNotice> {
+    if let Some(ghost) = ghost
+        && let Some((tick, end)) = ghost.cursor
+    {
+        let title = match ghost.source {
+            "Best" => "Best ghost",
+            "Latest" => "Latest ghost",
+            "Swarm" => "Latest swarm",
+            "Archive" => "Archived ghost",
+            _ => "Replay ghost",
+        };
+        let mut body = vec![format!("{}  ·  Tick {tick}/{end}", ghost.state)];
+        if ghost.outcome.is_some() {
+            body.push(ghost.outcome_label().into());
+        }
+        body.push("Open Studio for controls.".into());
+        return Some(HudNotice::new(title, HUD_BLUE, body));
+    }
+    let run = training.filter(|run| run.active())?;
+    let status = if run.stale {
+        "Updates delayed"
+    } else {
+        run.status_label()
+    };
+    let mut body = Vec::new();
+    if let Some(ticks) = run.optimized_ticks {
+        body.push(format!("{ticks} optimized ticks"));
+    }
+    if let (Some(successes), Some(episodes)) = (run.native_successes, run.episodes) {
+        body.push(format!("{successes}/{episodes} native completions"));
+    }
+    if body.is_empty() {
+        body.push("Waiting for the first update.".into());
+    }
+    Some(HudNotice::new(
+        format!("Training  ·  {status}"),
+        if run.stale { HUD_GOLD } else { HUD_MOSS },
+        body,
+    ))
+}
 
 fn hud_panel(
     width: f32,
     height: f32,
     corners: &mut Corners,
-    labels: Vec<HudRow>,
+    notice: HudNotice,
     measure: impl Fn(&str) -> f32,
 ) -> ([f32; 4], Vec<HudRow>) {
-    let available = width - TOAST_WIDTH - GUTTER - 2.0 * PAD;
+    let available = (width - TOAST_WIDTH - TOAST_GAP).min(HUD_MAX_WIDTH) - 2.0 * HUD_PAD;
     if available < 16.0 {
         return ([0.0; 4], Vec::new());
     }
+    let labels = std::iter::once((notice.title, notice.accent))
+        .chain(notice.body.into_iter().map(|line| (line, HUD_TEXT)));
     let mut rows = Vec::new();
     for (label, color) in labels {
         let mut line = String::new();
@@ -659,7 +794,7 @@ fn hud_panel(
             if !line.is_empty() {
                 rows.push((std::mem::take(&mut line), color));
             }
-            // Long unbroken IDs still fit at the smallest supported GUI scale.
+            // Course IDs can be longer than the available width.
             for ch in word.chars() {
                 line.push(ch);
                 if measure(&line) > available {
@@ -679,14 +814,14 @@ fn hud_panel(
         .iter()
         .map(|(line, _)| measure(line))
         .fold(0.0, f32::max)
-        + 2.0 * PAD;
+        + 2.0 * HUD_PAD;
     let (x, y) = corners.place(
         Corner::TopLeft,
         box_width,
-        rows.len() as f32 * ROW + 2.0 * PAD,
+        rows.len() as f32 * HUD_ROW + 2.0 * HUD_PAD,
     );
-    rows.truncate(((height - y - 2.0 * PAD - 2.0) / ROW) as usize);
-    let box_height = rows.len() as f32 * ROW + 2.0 * PAD;
+    rows.truncate(((height - y - 2.0 * HUD_PAD - 2.0) / HUD_ROW) as usize);
+    let box_height = rows.len() as f32 * HUD_ROW + 2.0 * HUD_PAD;
     ([x, y, box_width, box_height], rows)
 }
 
@@ -696,45 +831,40 @@ mod m8_tests {
     use horizon_client::mod_api::HudBatch;
 
     #[test]
-    fn live_hud_stays_in_bounds_left_of_the_toast_at_audit_sizes() {
-        let labels = [
-            "Parkour AI loaded | XYZ -115.22 / 65.00 / 1003.50",
-            "Training long-course-name | running | 10.0s",
-            "Applied 1048576 ticks | Optimized 1046528 ticks",
-            "Native completions 0 / 200 episodes",
-            "Best shaped return -0.125 | Grounded goal proximity 99.0%",
-            "Eval success at 1046528 optimized | Sampled 33% | Greedy 100%",
-            "Latest swarm | 8 ghosts | Playback 20/40 | 16 queued | 10 skipped",
-            "Ghost episodes 150, 151, 152, 153, 154, 155, 156, 157",
+    fn route_hud_stays_left_of_the_toast_at_audit_sizes() {
+        let title = "2 / 3   Mark the route";
+        let instructions = [
+            "31 objectives marked",
+            "Right-click to add an objective.",
+            "Shift+left-click to set the finish.",
         ];
         let measure = |text: &str| text.chars().count() as f32 * 6.0;
-        for (w, h) in [(800, 540), (960, 640), (1280, 720)] {
+        for (width, height) in [(800, 540), (960, 640), (1280, 720), (1600, 900)] {
             for dpi in [1, 2] {
-                let batch = HudBatch::new([w * dpi, h * dpi]);
+                let batch = HudBatch::new([width * dpi, height * dpi]);
                 let (width, height) = (batch.width, batch.height);
                 let mut corners = Corners::new(width, height, 0.0);
                 let ([x, y, w, h], rows) = hud_panel(
                     width,
                     height,
                     &mut corners,
-                    labels
-                        .iter()
-                        .map(|label| ((*label).into(), 0xffffff))
-                        .collect(),
+                    HudNotice::new(title, HUD_MOSS, instructions.map(str::to_owned).into()),
                     measure,
                 );
                 assert!(x >= 0.0 && y >= 0.0 && y + h <= height);
-                assert!(x + w < width - TOAST_WIDTH);
+                assert!(x + w < width - TOAST_WIDTH && w <= HUD_MAX_WIDTH);
                 assert!(
                     rows.iter()
-                        .all(|(label, _)| measure(label) + 2.0 * PAD <= w)
+                        .all(|(line, _)| measure(line) + 2.0 * HUD_PAD <= w)
                 );
                 assert_eq!(
                     rows.iter()
-                        .map(|(line, _)| line.as_str())
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                    labels.join(" "),
+                        .flat_map(|(line, _)| line.split_whitespace())
+                        .collect::<Vec<_>>(),
+                    std::iter::once(title)
+                        .chain(instructions)
+                        .flat_map(str::split_whitespace)
+                        .collect::<Vec<_>>(),
                 );
             }
         }

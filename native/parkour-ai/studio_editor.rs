@@ -5,6 +5,9 @@ use std::collections::{HashSet, VecDeque};
 
 pub const WAND: &str = "minecraft:stick";
 pub const UNSAVED_DRAFT: &str = "Confirm replacing this unsaved draft.";
+const START_MARKER: u32 = 0xffb8d792;
+const OBJECTIVE_MARKER: u32 = 0xffb8dbe4;
+const FINISH_MARKER: u32 = 0xfff4ca83;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Click {
@@ -77,12 +80,46 @@ impl Draft {
             (Mode::ChangeStart, _) => "Left-click a new start.",
             (Mode::ChangeFinish, _) => "Left-click a new finish.",
             (_, Step::AddingObjectives) => {
-                "Right-click objectives. Shift+left-click finish. Left-click to restart."
+                "Right-click to add an objective. Shift+left-click to set the finish."
             }
-            (_, Step::CourseComplete) => {
-                "Course complete. Shift+left-click a new block to replace this draft."
-            }
+            (_, Step::CourseComplete) => "Open Studio to review the finished route.",
             _ => "Hold a stick and left-click a starting block.",
+        }
+    }
+
+    pub fn step_label(&self) -> &'static str {
+        match (self.mode, self.step()) {
+            (Mode::ChangeStart, _) => "Move the start",
+            (Mode::ChangeFinish, _) => "Move the finish",
+            (_, Step::Region | Step::WaitingForStart) => "1 / 3   Mark the start",
+            (_, Step::AddingObjectives) => "2 / 3   Mark the route",
+            (_, Step::CourseComplete) => "3 / 3   Review & save",
+        }
+    }
+
+    pub fn objective_count(&self) -> String {
+        let count = self.route.len();
+        let plural = if count == 1 { "" } else { "s" };
+        format!("{count} objective{plural}")
+    }
+
+    pub fn world_instructions(&self) -> Vec<String> {
+        match (self.mode, self.step()) {
+            (Mode::ChangeStart | Mode::ChangeFinish, _) => {
+                vec![
+                    "Left-click a landing block.".into(),
+                    "Open Studio for options.".into(),
+                ]
+            }
+            (_, Step::Region | Step::WaitingForStart) => {
+                vec!["Left-click the starting block.".into()]
+            }
+            (_, Step::AddingObjectives) => vec![
+                format!("{} marked", self.objective_count()),
+                "Right-click to add an objective.".into(),
+                "Shift+left-click to set the finish.".into(),
+            ],
+            (_, Step::CourseComplete) => vec!["Open Studio to review your route.".into()],
         }
     }
 
@@ -147,7 +184,7 @@ impl Draft {
                 auto_bounds: true,
                 ..Self::default()
             };
-            return Ok(format!("Start {target:?}. {}", self.guidance()));
+            return Ok(format!("Start marked at {target:?}."));
         }
 
         let start = self
@@ -185,10 +222,7 @@ impl Draft {
             next.platform.clear();
             next.goal = Some(target);
             next.goal_max = None;
-            format!(
-                "Finish {target:?}. {} intermediate objectives.",
-                next.route.len()
-            )
+            format!("Finish marked. {}.", next.objective_count())
         } else {
             if next.route.len() >= MAX_ROUTE_TARGETS {
                 return Err(format!(
@@ -297,23 +331,23 @@ impl Draft {
     pub fn draw(&self, primitives: &mut WorldPrimitives) {
         if let Ok(region) = self.region((-64, 384)) {
             let (min, max) = region.bounds();
-            outline(primitives, min, max, 0x99f8dc7d);
+            outline(primitives, min, max, 0x70f4ca83);
         }
         for &cell in &self.platform {
-            outline(primitives, cell, cell, 0x7761d8ff);
+            outline(primitives, cell, cell, 0x66b8dbe4);
         }
         let mut previous = None;
         let markers = self
             .start_cell()
-            .map(|c| (c, "START".into(), 0xff70ec77))
+            .map(|c| (c, "START".into(), START_MARKER))
             .into_iter()
             .chain(
                 self.route
                     .iter()
                     .enumerate()
-                    .map(|(i, &c)| (c, (i + 1).to_string(), 0xff61d8ff)),
+                    .map(|(i, &c)| (c, (i + 1).to_string(), OBJECTIVE_MARKER)),
             )
-            .chain(self.goal.map(|c| (c, "FINISH".into(), 0xfffa625d)));
+            .chain(self.goal.map(|c| (c, "FINISH".into(), FINISH_MARKER)));
         for (cell, text, color) in markers {
             let end = if self.goal == Some(cell) {
                 self.goal_max.unwrap_or(cell)
@@ -326,7 +360,7 @@ impl Draft {
                 .text(center(cell, 1.5), text, color, 0.85)
                 .background();
             if let Some(from) = previous {
-                primitives.line(from, at, 0xcc61d8ff, 2.0);
+                primitives.line(from, at, 0xa0b8dbe4, 1.5);
             }
             previous = Some(at);
         }
