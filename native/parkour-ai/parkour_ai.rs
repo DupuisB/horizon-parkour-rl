@@ -4,8 +4,8 @@ use crate::{
     parkour_library::{self, Detail},
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
-    studio::{self, Request, Studio},
-    studio_editor::wand_click,
+    studio::{self, Profile, Request, Studio},
+    studio_editor::{Click, Mode, Step, wand_click},
     training::Training,
     world_identity,
 };
@@ -38,6 +38,14 @@ struct ParkourAi {
 fn in_overworld(host: &dyn Host) -> bool {
     host.player()
         .is_some_and(|player| player.dimension == OVERWORLD)
+}
+
+fn status_rows(status: &str) -> Vec<String> {
+    status
+        .lines()
+        .flat_map(|line| line.split(" | "))
+        .map(str::to_owned)
+        .collect()
 }
 
 impl ParkourAi {
@@ -93,19 +101,48 @@ impl ParkourAi {
             studio.draft = Default::default();
             return;
         };
+        let left = matches!(request, Some(Request::Pick(Click::Left, _)));
         let pick = matches!(request, Some(Request::Pick(..)));
+        let before = left.then(|| authoring.draft(player.uuid, level));
+        let restart = before.as_ref().is_some_and(|draft| {
+            draft.mode == Mode::Route && draft.step() == Step::CourseComplete && draft.dirty
+        });
         let result = request
             .map(|request| self.studio_request(host, &player, level, &mut authoring, request));
         let mut studio = self.studio.lock().unwrap();
         studio.owner = Some(player.uuid);
         studio.draft = authoring.draft(player.uuid, level);
         if let Some(result) = result {
+            if restart || (left && result.is_ok() && studio.draft.step() == Step::CourseComplete) {
+                studio.open_editor(restart);
+            }
             if pick && (result.is_err() || studio.draft.dirty && studio.draft.goal.is_some()) {
                 host.action_bar(player.uuid, feedback(result.clone()));
             }
             studio.post(result);
         }
     }
+    fn training_command(
+        &self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+        args: &[&str],
+        expected_digest: Option<&str>,
+    ) -> Result<String, String> {
+        if !player.local_owner || player.permission < 4 || player.game_mode != 1 {
+            return Err("Training requires the local Creative owner with commands enabled.".into());
+        }
+        let (level, world) = self.replay.lock().unwrap().training_context(host, player)?;
+        self.training.lock().unwrap().command(
+            host,
+            player,
+            level,
+            world.as_deref(),
+            args,
+            expected_digest,
+        )
+    }
+
     fn studio_request(
         &self,
         host: &mut dyn Host,
@@ -126,6 +163,11 @@ impl ParkourAi {
             Request::Pick(click, target) => authoring.pick(host, player, click, target),
             Request::Library => {
                 self.studio.lock().unwrap().entries = parkour_library::entries(authoring.world()?)?;
+                let _ = self
+                    .replay
+                    .lock()
+                    .unwrap()
+                    .command(host, player, "runs", &["list"]);
                 Ok("Course library updated.".into())
             }
             Request::Inspect(entry) => {
@@ -178,6 +220,55 @@ impl ParkourAi {
                 studio.detail = None;
                 studio.navigate(studio::Page::Courses);
                 Ok(result)
+            }
+            Request::Train(words) => {
+                let args = words.iter().map(String::as_str).collect::<Vec<_>>();
+                self.training_command(host, player, &args, None)
+            }
+            Request::Start(entry, digest, profile, seconds) => {
+                if player.permission < 4 {
+                    return Err(
+                        "Training requires the local Creative owner with commands enabled.".into(),
+                    );
+                }
+                if profile == Profile::Legacy {
+                    if entry.source != parkour_library::Source::BuiltIn || entry.name != "six-jump"
+                    {
+                        return Err(
+                            "Select the original built-in six-jump course for this preset.".into(),
+                        );
+                    }
+                    return self.training_command(host, player, &["start", "six-jump-smoke"], None);
+                }
+                let mode = if profile == Profile::Route {
+                    "route"
+                } else {
+                    "custom"
+                };
+                let verified =
+                    parkour_library::prepare_training(&entry, authoring.world()?, &digest)?;
+                self.training_command(
+                    host,
+                    player,
+                    &["start", mode, &entry.name, &seconds.to_string()],
+                    Some(&verified),
+                )
+            }
+            Request::Replay(group, words) => {
+                let args = words.iter().map(String::as_str).collect::<Vec<_>>();
+                self.replay
+                    .lock()
+                    .unwrap()
+                    .command(host, player, group, &args)
+            }
+            Request::Playback(action) => {
+                let result = self
+                    .replay
+                    .lock()
+                    .unwrap()
+                    .studio_controls(host, player, action)?;
+                self.studio.lock().unwrap().replay_status = status_rows(&result);
+                Ok("Ghost controls updated.".into())
             }
         }
     }
@@ -274,26 +365,7 @@ impl Hooks for ParkourAi {
         {
             let args = words.collect::<Vec<_>>();
             let result = if group == "train" {
-                if !event.player.local_owner
-                    || event.player.permission < 4
-                    || event.player.game_mode != 1
-                {
-                    Err("Training requires the local Creative owner with commands enabled.".into())
-                } else {
-                    self.replay
-                        .lock()
-                        .unwrap()
-                        .training_context(host, event.player)
-                        .and_then(|(level, world)| {
-                            self.training.lock().unwrap().command(
-                                host,
-                                event.player,
-                                level,
-                                world.as_deref(),
-                                &args,
-                            )
-                        })
-                }
+                self.training_command(host, event.player, &args, None)
             } else {
                 self.replay
                     .lock()
@@ -357,8 +429,29 @@ impl Hooks for ParkourAi {
             }
         }
         self.studio_tick(host, event);
-        self.replay.lock().unwrap().server_tick(host, event);
-        self.training.lock().unwrap().finish(host, event);
+        let replay = {
+            let mut replay = self.replay.lock().unwrap();
+            replay
+                .server_tick(host, event)
+                .map(|(player, result)| (player, result, replay.studio_runs()))
+        };
+        if let Some((player, result, runs)) = replay {
+            let mut studio = self.studio.lock().unwrap();
+            if studio.owner == Some(player) {
+                studio.runs = runs;
+                studio.post(result);
+            }
+        }
+        let training = self.training.lock().unwrap().finish(host, event);
+        if let Some((player, result)) = training {
+            let mut studio = self.studio.lock().unwrap();
+            if studio.owner == Some(player) {
+                studio.training_status = match &result {
+                    Ok(status) | Err(status) => status_rows(status),
+                };
+                studio.post(result);
+            }
+        }
     }
 
     fn block_changed(&self, _: &dyn LevelHost, event: &mut BlockChangedEvent) {
@@ -373,7 +466,9 @@ impl Hooks for ParkourAi {
 
     fn client_tick_post(&self, host: &mut dyn Host, _: &mut ClientTickPostEvent) {
         self.studio.lock().unwrap().tick(host);
-        self.replay.lock().unwrap().client_tick(in_overworld(host));
+        if host.mod_screen() != Some(studio::ID) {
+            self.replay.lock().unwrap().client_tick(in_overworld(host));
+        }
     }
 
     fn world_submit(&self, host: &dyn Host, event: &mut WorldSubmitEvent<'_>) {
@@ -394,7 +489,14 @@ impl Hooks for ParkourAi {
 
     fn world_primitives(&self, host: &dyn Host, event: &mut WorldPrimitivesEvent<'_>) {
         if in_overworld(host) {
-            self.studio.lock().unwrap().draft.draw(event.primitives);
+            let studio = self.studio.lock().unwrap();
+            if studio.preview_destination
+                && let Some(detail) = &studio.detail
+            {
+                detail.draw_destination(event.primitives);
+            } else if !studio.hide_markers {
+                studio.draft.draw(event.primitives);
+            }
         }
         if in_overworld(host)
             && let Some((frame, _)) = self.replay.lock().unwrap().pose()
@@ -414,7 +516,12 @@ impl Hooks for ParkourAi {
         }
         let mut labels = Vec::new();
         let studio = self.studio.lock().unwrap();
-        if studio.armed && !studio.hide_guidance && player.dimension == OVERWORLD {
+        if studio.preview_destination && player.dimension == OVERWORLD {
+            labels.push((
+                "Course placement preview. Open Studio to return.".into(),
+                0x7bf5ee,
+            ));
+        } else if studio.armed && !studio.hide_guidance && player.dimension == OVERWORLD {
             labels.push((studio.draft.guidance().into(), 0xffdc85));
         }
         drop(studio);

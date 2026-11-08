@@ -269,6 +269,7 @@ struct Loop {
     run: Option<String>,
     playback: Playback,
     hold: u32,
+    paused: bool,
     error: Option<String>,
 }
 
@@ -318,6 +319,7 @@ impl BestLoop {
                 ..Playback::default()
             },
             hold,
+            paused: false,
             error: None,
         });
         let label = match kind {
@@ -369,6 +371,45 @@ impl BestLoop {
         }
     }
 
+    pub fn active(&self) -> bool {
+        self.mode.is_some()
+    }
+
+    pub fn control(
+        &mut self,
+        host: &dyn Host,
+        level: LevelRef,
+        action: &str,
+    ) -> Result<String, String> {
+        let mode = self.mode.as_mut().ok_or("Start a live ghost first.")?;
+        if let Some(error) = mode.playback.invalidate(|geometry| {
+            geometry.validate(|p| level.is_loaded(host, p), |p| level.block_state(host, p))
+        }) {
+            mode.error = Some(error.clone());
+            return Err(error);
+        }
+        match action {
+            "play" => mode.paused = false,
+            "pause" => mode.paused = true,
+            "reset" | "restart" => {
+                mode.paused = action == "reset";
+                mode.playback.rewind();
+            }
+            "step" => {
+                mode.paused = true;
+                mode.playback.first_tick = false;
+                if let Some(current) = mode.playback.longest() {
+                    let tick = (current.replay.current().tick + 1).min(current.replay.last_tick());
+                    for run in &mut mode.playback.current {
+                        run.replay.seek(tick);
+                    }
+                }
+            }
+            _ => return Err("Choose Play, Pause, Reset or Step.".into()),
+        }
+        Ok(self.status())
+    }
+
     pub fn is_swarm(&self) -> bool {
         self.mode
             .as_ref()
@@ -376,7 +417,10 @@ impl BestLoop {
     }
 
     pub fn client_tick(&mut self, in_overworld: bool) {
-        if in_overworld && let Some(mode) = &mut self.mode {
+        if in_overworld
+            && let Some(mode) = &mut self.mode
+            && !mode.paused
+        {
             mode.playback.tick(mode.hold);
         }
     }
@@ -399,6 +443,14 @@ impl BestLoop {
             ));
         }
         if let Some(mode) = &self.mode {
+            lines.push(
+                if mode.paused {
+                    "Ghost playback paused"
+                } else {
+                    "Ghost playback playing"
+                }
+                .into(),
+            );
             if let Some(run) = &mode.run {
                 lines.push(format!(
                     "Experiment {}",
@@ -583,6 +635,7 @@ impl BestLoop {
         let boundary = self
             .mode
             .as_ref()
+            .filter(|mode| !mode.paused)
             .and_then(|mode| mode.playback.boundary(mode.hold))
             .filter(|cycle| Some(*cycle) != self.tried_boundary);
         let now = Instant::now();
@@ -695,7 +748,9 @@ impl BestLoop {
             }
         }
         if let Some(mode) = &mut self.mode
-            && mode.playback.ready(boundary, mode.hold)
+            && mode
+                .playback
+                .ready(if mode.paused { None } else { boundary }, mode.hold)
             && let Err(error) = mode.playback.restart(|geometry| {
                 geometry.validate(
                     |cell| level.is_loaded(host, cell),
@@ -746,6 +801,7 @@ mod m8c3_tests {
                 run: Some("run-a".into()),
                 playback,
                 hold: 0,
+                paused: false,
                 error: None,
             });
             let text = live.hud().join("\n");

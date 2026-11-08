@@ -1,7 +1,7 @@
 use crate::{
     authoring::{Cell, Snapshot, SpawnMarker, validate_name},
     course::MAX_ROUTE_TARGETS,
-    studio_editor::{Click, Draft, Mode, check_support},
+    studio_editor::{Click, Draft, Mode, ObjectiveEdit, check_support},
     training::LAUNCH_GUIDANCE,
     world_identity,
 };
@@ -84,6 +84,7 @@ pub struct Authoring {
 
 impl Authoring {
     pub fn register(event: &mut RegisterCommandsEvent<'_>) {
+        event.commands.push(NativeCommand::new("parkour"));
         event.commands.extend(
             USAGES
                 .iter()
@@ -264,22 +265,15 @@ impl Authoring {
                 selection.dirty = true;
                 return Ok(selection.guidance().into());
             }
-            ["studio-undo"] => {
-                selection.route.pop().ok_or("There are no intermediate objectives.")?;
-                selection.platform.clear();
-            }
-            ["studio-remove", index] | ["studio-up", index] | ["studio-down", index] => {
+            ["studio-undo"] => selection.undo()?,
+            [operation @ ("studio-remove" | "studio-up" | "studio-down"), index] => {
                 let index = index.parse::<usize>().map_err(|_| "Invalid objective number.")?;
-                if index >= selection.route.len() {
-                    return Err("Select an existing objective.".into());
-                }
-                match args[0] {
-                    "studio-remove" => { selection.route.remove(index); }
-                    "studio-up" if index > 0 => selection.route.swap(index, index - 1),
-                    "studio-down" if index + 1 < selection.route.len() => selection.route.swap(index, index + 1),
-                    _ => return Err("The objective is already at that end of the route.".into()),
-                }
-                selection.platform.clear();
+                let action = match *operation {
+                    "studio-up" => ObjectiveEdit::Up,
+                    "studio-down" => ObjectiveEdit::Down,
+                    _ => ObjectiveEdit::Remove,
+                };
+                selection.edit_objective(index, action)?;
             }
             ["studio-preview"] => {
                 let snapshot = capture(selection, level, host)?;
@@ -337,6 +331,7 @@ fn capture(selection: &Draft, level: LevelRef, host: &dyn Host) -> Result<Snapsh
         .height(host)
         .ok_or("The selected level is unavailable.")?;
     let region = selection.region(height)?;
+    crate::parkour_library::check_staging(host, selection, height)?;
     let spawn = selection.spawn.ok_or("Set the starting block first.")?;
     let goal = selection.goal.ok_or("Set the finish block first.")?;
     let standing = Pose::Standing.dimensions(1.0);

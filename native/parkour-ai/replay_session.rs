@@ -6,7 +6,7 @@ use crate::{
     replay::{Frame, Replay},
     replay_files::{Metadata, ReplayDirectory},
     replay_geometry::ReplayGeometry,
-    run_browser::{Browser, Loaded, SnapshotLabel},
+    run_browser::{Browser, Loaded, SnapshotLabel, StudioRun},
     world_identity,
 };
 use horizon_client::{
@@ -330,8 +330,11 @@ impl ReplaySession {
         let level = self.level_for(host, &player)?;
         self.check_owner(owner)?;
         let name = format!(
-            "{} | Step {} | {}",
-            selection.label.run, selection.label.training_ticks, selection.label.id
+            "{} | {} | Step {} | {}",
+            selection.course.id.0,
+            selection.label.run,
+            selection.label.training_ticks,
+            selection.label.id
         );
         self.activate(
             host,
@@ -358,6 +361,36 @@ impl ReplaySession {
         )
     }
 
+    pub fn studio_runs(&self) -> Vec<StudioRun> {
+        self.browser.studio_runs()
+    }
+
+    pub fn studio_controls(
+        &mut self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+        control: &str,
+    ) -> Result<String, String> {
+        if control == "status" {
+            self.level_for(host, player)?;
+            return Ok(self
+                .hud()
+                .into_iter()
+                .flatten()
+                .chain(self.best.status().lines().map(str::to_owned))
+                .collect::<Vec<_>>()
+                .join("\n"));
+        }
+        if self.best.active() && control != "stop" {
+            let level = self.level_for(host, player)?;
+            if !player.local_owner {
+                return Err("The local owner controls live ghosts.".into());
+            }
+            return self.best.control(host, level, control);
+        }
+        self.command(host, player, "replay", &[control])
+    }
+
     pub fn clear_studio(&mut self) {
         self.browser.cancel_selection();
         self.active = None;
@@ -373,11 +406,15 @@ impl ReplaySession {
         }
     }
 
-    pub fn server_tick(&mut self, host: &mut dyn Host, event: &ServerTickEvent<'_>) {
+    pub fn server_tick(
+        &mut self,
+        host: &mut dyn Host,
+        event: &ServerTickEvent<'_>,
+    ) -> Option<(u128, Result<String, String>)> {
         if self.epoch != Some(event.context.epoch)
             || !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
         {
-            return;
+            return None;
         }
         if let Some(world) = &self.world
             && let Some(level) = host
@@ -399,10 +436,11 @@ impl ReplaySession {
         if let Some(owner) = self.invalidated.take() {
             host.tell(owner, feedback(Err("Replay cleared because the course geometry changed. Load it again to revalidate.".into())));
         }
-        if let Some((owner, result)) = self.browser.finish() {
+        let finished = self.browser.finish().map(|(owner, result)| {
             let result = result.and_then(|loaded| self.finish_experiment(host, owner, loaded));
-            host.tell(owner, feedback(result));
-        }
+            host.tell(owner, feedback(result.clone()));
+            (owner, result)
+        });
         if let Some(active) = &self.active
             && let Err(error) = active
                 .geometry
@@ -414,6 +452,7 @@ impl ReplaySession {
             );
             self.active = None;
         }
+        finished
     }
 
     pub fn client_tick(&mut self, in_overworld: bool) {

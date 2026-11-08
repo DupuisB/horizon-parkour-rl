@@ -1,6 +1,7 @@
 use crate::{
     authoring::Cell,
     parkour_library::{Detail, Entry, Source},
+    run_browser::StudioRun,
     studio_editor::{Click, Draft, Step},
 };
 use horizon_client::mod_api::{
@@ -31,7 +32,9 @@ pub enum Page {
     Course,
     Editor,
     Training,
+    TrainingCourse,
     Replays,
+    Run,
     Settings,
     Objective,
     Save,
@@ -46,7 +49,9 @@ impl Page {
             Self::Course => "Course Preview",
             Self::Editor => "Course Editor",
             Self::Training => "AI Training",
+            Self::TrainingCourse => "Choose a Training Course",
             Self::Replays => "Replays & Ghosts",
+            Self::Run => "Archived Episodes",
             Self::Settings => "Settings",
             Self::Objective => "Route Objective",
             Self::Save => "Save a Course Copy",
@@ -62,6 +67,7 @@ pub enum Action {
     Previous,
     Next,
     ToggleGuidance,
+    ToggleMarkers,
     Arm,
     CancelEditing,
     PickMode(&'static str),
@@ -70,6 +76,14 @@ pub enum Action {
     Objective(usize),
     Course(Entry),
     Copy(Entry, bool),
+    TrainCourse,
+    ChooseTrainingCourse(Entry),
+    CycleDuration,
+    Profile(Profile),
+    BrowseCourseReplays,
+    WorldPreview,
+    Watch,
+    Run(String),
     Save,
 }
 
@@ -82,7 +96,21 @@ pub enum Request {
     Load(Entry, String),
     Copy(Entry, String, bool),
     Delete(Entry, String),
+    Train(Vec<String>),
+    Start(Entry, String, Profile, u64),
+    Replay(&'static str, Vec<String>),
+    Playback(&'static str),
 }
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Profile {
+    #[default]
+    M9a,
+    Route,
+    Legacy,
+}
+
+const DURATIONS: [u64; 4] = [30, 60, 180, 600];
 
 impl Request {
     fn author(words: &[&str]) -> Self {
@@ -115,14 +143,25 @@ impl Row {
 pub struct Studio {
     pub page: Page,
     pub hide_guidance: bool,
+    pub hide_markers: bool,
+    settings_loaded: bool,
+    settings_dirty: bool,
     pub message: String,
     pub epoch: Option<NativeWorldEpoch>,
     pub owner: Option<u128>,
     pub draft: Draft,
     pub entries: Vec<Entry>,
+    pub runs: Vec<StudioRun>,
+    pub training_status: Vec<String>,
+    pub replay_status: Vec<String>,
+    profile: Profile,
+    duration: usize,
+    run: Option<String>,
+    replay_filter: Option<String>,
     pub detail: Option<Arc<Detail>>,
     pub loaded: Option<Entry>,
     pub placed: std::collections::HashSet<Cell>,
+    pub preview_destination: bool,
     copy: Option<(Entry, bool)>,
     pub armed: bool,
     pub request: Option<Request>,
@@ -137,15 +176,30 @@ pub struct Studio {
 
 impl Studio {
     pub fn request_open(&mut self) {
-        self.navigate(if self.armed { Page::Editor } else { Page::Home });
+        let page = if std::mem::take(&mut self.preview_destination) {
+            Page::Course
+        } else if self.armed {
+            Page::Editor
+        } else {
+            Page::Home
+        };
+        self.navigate(page);
         self.open = true;
     }
 
     pub fn reset_world(&mut self, epoch: Option<NativeWorldEpoch>) {
-        let hide_guidance = self.hide_guidance;
+        let (hide_guidance, hide_markers, settings_loaded, settings_dirty) = (
+            self.hide_guidance,
+            self.hide_markers,
+            self.settings_loaded,
+            self.settings_dirty,
+        );
         *self = Self {
             epoch,
             hide_guidance,
+            hide_markers,
+            settings_loaded,
+            settings_dirty,
             close: true,
             ..Self::default()
         };
@@ -164,6 +218,17 @@ impl Studio {
         }
     }
 
+    pub fn open_editor(&mut self, confirm_restart: bool) {
+        self.navigate(Page::Editor);
+        self.open = true;
+        if confirm_restart {
+            self.activate(Action::Confirm(
+                "Discard this unsaved course and start over?".into(),
+                Request::author(&["clear"]),
+            ));
+        }
+    }
+
     pub fn navigate(&mut self, page: Page) {
         self.page = page;
         self.offset = 0;
@@ -171,6 +236,26 @@ impl Studio {
     }
 
     pub fn tick(&mut self, host: &mut dyn Host) {
+        if !host.window() {
+            return;
+        }
+        if !self.settings_loaded {
+            self.hide_guidance = host.setting(ID, "hide-guidance").as_deref() == Some("true");
+            self.hide_markers = host.setting(ID, "hide-markers").as_deref() == Some("true");
+            self.settings_loaded = true;
+        }
+        if std::mem::take(&mut self.settings_dirty) {
+            host.set_setting(
+                ID,
+                "hide-guidance",
+                if self.hide_guidance { "true" } else { "false" },
+            );
+            host.set_setting(
+                ID,
+                "hide-markers",
+                if self.hide_markers { "true" } else { "false" },
+            );
+        }
         if std::mem::take(&mut self.close) {
             host.mod_screen_close(ID);
         }
@@ -240,8 +325,19 @@ impl Studio {
                         Row::button("Confirm", Action::Request(request.clone())),
                     ]
                 }),
-            Training => vec![Row::label("Standard custom training (M9a)")],
-            Replays => vec![Row::label("Browse runs and choose an episode.")],
+            Training => self.training_rows(),
+            TrainingCourse => self
+                .entries
+                .iter()
+                .map(|entry| {
+                    Row::button(
+                        format!("{}  |  {}", entry.source.label(), entry.name),
+                        Action::ChooseTrainingCourse(entry.clone()),
+                    )
+                })
+                .collect(),
+            Replays => self.replay_rows(),
+            Run => self.run_rows(),
             Settings => vec![
                 Row::label("Change the Studio key in Options > Mods."),
                 Row::label("New world > World > Superflat > Customize > Presets"),
@@ -256,20 +352,37 @@ impl Studio {
                     },
                     Action::ToggleGuidance,
                 ),
+                Row::button(
+                    if self.hide_markers {
+                        "Show world markers"
+                    } else {
+                        "Hide world markers"
+                    },
+                    Action::ToggleMarkers,
+                ),
             ],
         }
     }
 
     fn course_rows(&self) -> Vec<Row> {
         let Some(detail) = &self.detail else {
-            return vec![Row::label("Reading course definition…")];
+            return vec![Row::label(if self.request.is_some() {
+                "Reading course definition…"
+            } else {
+                "Select a valid course from My Courses."
+            })];
         };
         let entry = &detail.entry;
         let course = &detail.course;
-        let (min, max) = crate::parkour_library::draft(course, (-64, 384))
+        let bounds = detail
+            .destination
+            .as_ref()
             .ok()
-            .and_then(|draft| draft.pos1.zip(draft.pos2))
-            .unwrap_or_default();
+            .and_then(|draft| draft.pos1.zip(draft.pos2));
+        let destination = match bounds {
+            Some((min, max)) => format!("Destination  {min:?} to {max:?}"),
+            None => "Course exceeds Studio placement bounds.".into(),
+        };
         let [x, y, z] = course.spawn.position;
         let goal = crate::parkour_library::cell(course.goal.min);
         let count = course.route.as_ref().map_or(0, |route| route.targets.len());
@@ -284,20 +397,37 @@ impl Studio {
                 "Start  [{x:.2}, {y:.2}, {z:.2}]  |  Finish  {goal:?}"
             )),
             Row::label(format!("{count} intermediate objectives")),
-            Row::label(format!("Destination  {min:?} to {max:?}")),
-            Row::button(
-                "Load into World / Edit",
-                Action::Confirm(
-                    "Place missing blocks at this destination and replace the editor draft?".into(),
-                    Request::Load(entry.clone(), detail.digest.clone()),
-                ),
-            ),
+            Row::label(destination),
+            Row {
+                label: "Preview destination in world".into(),
+                action: bounds.map(|_| Action::WorldPreview),
+            },
+            Row {
+                label: "Load into World / Edit".into(),
+                action: bounds.map(|_| {
+                    Action::Confirm(
+                        "Place missing blocks here and replace the editor draft?".into(),
+                        Request::Load(entry.clone(), detail.digest.clone()),
+                    )
+                }),
+            },
             Row::button(
                 "Duplicate in My Courses",
                 Action::Copy(entry.clone(), false),
             ),
             Row::button("Export a file copy", Action::Copy(entry.clone(), true)),
+            Row::button("Train this course", Action::TrainCourse),
+            Row::button("View course replays", Action::BrowseCourseReplays),
         ];
+        let runs = self
+            .runs
+            .iter()
+            .filter(|run| run.course == entry.name)
+            .count();
+        rows.insert(
+            3,
+            Row::label(format!("Indexed runs for this course ID  {runs}")),
+        );
         if entry.source == Source::Owned {
             rows.push(Row::button(
                 "Remove from My Courses",
@@ -307,6 +437,162 @@ impl Studio {
                 ),
             ));
         }
+        rows
+    }
+
+    fn training_rows(&self) -> Vec<Row> {
+        let mut rows = vec![
+            Row::button("Choose course", Action::Page(Page::TrainingCourse)),
+            Row::button(
+                "Refresh training status",
+                Action::Request(Request::Train(vec!["status".into()])),
+            ),
+            Row::button(
+                "Stop this save's worker",
+                Action::Confirm(
+                    "Request a cooperative stop for the worker owned by this save?".into(),
+                    Request::Train(vec!["stop".into()]),
+                ),
+            ),
+        ];
+        rows.extend(self.training_status.iter().map(Row::label));
+        let Some(detail) = &self.detail else {
+            return rows;
+        };
+        let route = detail.course.route.is_some();
+        let legacy = detail.entry.source == Source::BuiltIn && detail.entry.name == "six-jump";
+        rows.push(Row::label(format!(
+            "Selected course  {}",
+            detail.entry.name
+        )));
+        for (profile, label, enabled) in [
+            (Profile::M9a, "Standard custom training (M9a)", true),
+            (Profile::Route, "Classic six-jump-style route", route),
+            (Profile::Legacy, "Original six-jump smoke preset", legacy),
+        ] {
+            rows.push(Row {
+                label: format!(
+                    "{}{}",
+                    if profile == self.profile { "> " } else { "" },
+                    label
+                ),
+                action: enabled.then_some(Action::Profile(profile)),
+            });
+        }
+        let (action, obs, reward) = match self.profile {
+            Profile::M9a => (5, 4, "m1_goal_distance_v4"),
+            Profile::Route => (3, 2, "m1_ordered_route_v1"),
+            Profile::Legacy => (3, 2, "six_jump_route_v1"),
+        };
+        rows.push(Row::label(format!(
+            "Action v{action}  |  Observation v{obs}"
+        )));
+        rows.push(Row::label(format!("Reward  {reward}")));
+        let seconds = if self.profile == Profile::Legacy {
+            60
+        } else {
+            DURATIONS[self.duration]
+        };
+        rows.push(Row {
+            label: format!("Duration  {seconds}s"),
+            action: (self.profile != Profile::Legacy).then_some(Action::CycleDuration),
+        });
+        rows.push(Row::button(
+            "Start fresh run",
+            Action::Confirm(
+                format!("Start a fresh {seconds}s run on {}?", detail.entry.name),
+                Request::Start(
+                    detail.entry.clone(),
+                    detail.digest.clone(),
+                    self.profile,
+                    seconds,
+                ),
+            ),
+        ));
+        rows.push(Row::button(
+            "Open run archive & replays",
+            Action::BrowseCourseReplays,
+        ));
+        rows
+    }
+
+    fn replay_rows(&self) -> Vec<Row> {
+        let replay = |label, group, args: &[&str]| {
+            Row::button(
+                label,
+                Action::Request(Request::Replay(
+                    group,
+                    args.iter().map(|s| (*s).into()).collect(),
+                )),
+            )
+        };
+        let control =
+            |label, action| Row::button(label, Action::Request(Request::Playback(action)));
+        let mut rows = vec![
+            Row::button("Watch in world", Action::Watch),
+            replay("Best from this save", "best", &["loop"]),
+            replay("Latest from this save", "latest", &["loop"]),
+            replay("Latest swarm", "latest", &["swarm", "loop"]),
+            control("Pause", "pause"),
+            control("Play / Resume", "play"),
+            control("Step one tick", "step"),
+            control("Reset replay", "reset"),
+            control("Clear ghosts", "stop"),
+            control("Show playback status", "status"),
+            replay("Refresh archived runs", "runs", &["refresh"]),
+        ];
+        rows.extend(self.replay_status.iter().map(Row::label));
+        if let Some(course) = &self.replay_filter {
+            rows.push(Row::label(format!("Showing indexed runs for {course}")));
+        }
+        let mut archived = self
+            .runs
+            .iter()
+            .filter(|run| {
+                self.replay_filter
+                    .as_ref()
+                    .is_none_or(|course| &run.course == course)
+            })
+            .peekable();
+        if archived.peek().is_none() {
+            rows.push(Row::label("No indexed runs available here."));
+        }
+        rows.extend(archived.map(|run| {
+            Row::button(
+                format!("{}  |  {}  |  {}", run.course, run.id, run.status),
+                Action::Run(run.id.clone()),
+            )
+        }));
+        rows
+    }
+
+    fn run_rows(&self) -> Vec<Row> {
+        let Some(run) = self
+            .runs
+            .iter()
+            .find(|run| Some(&run.id) == self.run.as_ref())
+        else {
+            return vec![Row::label("This run is unavailable. Refresh the archive.")];
+        };
+        let mut rows = vec![
+            Row::label(format!("{}  |  {}", run.course, run.id)),
+            Row::button("Watch in world", Action::Watch),
+        ];
+        if run.snapshots.is_empty() {
+            rows.push(Row::label("No retained episodes."));
+        }
+        rows.extend(run.snapshots.iter().map(|snapshot| {
+            Row::button(
+                format!(
+                    "{:?}  |  Step {}  |  {}",
+                    snapshot.outcome, snapshot.ticks, snapshot.id
+                ),
+                Action::Request(Request::Replay(
+                    "runs",
+                    vec!["play".into(), run.id.clone(), snapshot.id.clone()],
+                )),
+            )
+        }));
         rows
     }
 
@@ -442,13 +728,37 @@ impl Studio {
         } else {
             &self.message
         };
-        draw_label(
-            host,
-            event.batch,
-            status,
-            [x + 10.0, y + h - 38.0, w - 20.0, 10.0],
-            0xd2dbdc,
-        );
+        let mut line = String::new();
+        let mut row = 0;
+        for word in status.split_whitespace() {
+            if !line.is_empty() && host.text_width(&format!("{line} {word}")) > w - 28.0 {
+                draw_label(
+                    host,
+                    event.batch,
+                    &line,
+                    [x + 10.0, y + h - 48.0 + row as f32 * 10.0, w - 20.0, 10.0],
+                    0xd2dbdc,
+                );
+                row += 1;
+                line.clear();
+                if row == 2 {
+                    break;
+                }
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        if row < 2 {
+            draw_label(
+                host,
+                event.batch,
+                &line,
+                [x + 10.0, y + h - 48.0 + row as f32 * 10.0, w - 20.0, 10.0],
+                0xd2dbdc,
+            );
+        }
     }
 
     pub fn click(&mut self, event: &ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
@@ -523,8 +833,14 @@ impl Studio {
         match action {
             Action::Page(page) => {
                 self.navigate(page);
-                if page == Page::Courses {
-                    self.queue(Request::Library);
+                match page {
+                    Page::Courses | Page::TrainingCourse => self.queue(Request::Library),
+                    Page::Training => self.queue(Request::Train(vec!["status".into()])),
+                    Page::Replays => {
+                        self.replay_filter = None;
+                        self.queue(Request::Replay("runs", vec!["refresh".into()]));
+                    }
+                    _ => {}
                 }
                 if page == Page::Save {
                     self.copy = None;
@@ -539,6 +855,8 @@ impl Studio {
                     .map_or(Page::Editor, |(_, _, parent)| parent);
                 self.navigate(parent);
             }
+            Action::Back if self.page == Page::Run => self.navigate(Page::Replays),
+            Action::Back if self.page == Page::TrainingCourse => self.navigate(Page::Training),
             Action::Back if self.page == Page::Course => self.navigate(Page::Courses),
             Action::Back if self.page == Page::Save && self.copy.is_some() => {
                 self.copy = None;
@@ -556,7 +874,14 @@ impl Studio {
                 self.offset += 1;
                 self.focus = None;
             }
-            Action::ToggleGuidance => self.hide_guidance = !self.hide_guidance,
+            Action::ToggleGuidance => {
+                self.hide_guidance = !self.hide_guidance;
+                self.settings_dirty = true;
+            }
+            Action::ToggleMarkers => {
+                self.hide_markers = !self.hide_markers;
+                self.settings_dirty = true;
+            }
             Action::Arm => {
                 if self.owner.is_some() {
                     self.armed = true;
@@ -585,7 +910,36 @@ impl Studio {
                 self.objective = index;
                 self.navigate(Page::Objective);
             }
+            Action::Watch => self.close = true,
+            Action::WorldPreview => {
+                self.preview_destination = true;
+                self.armed = false;
+                self.close = true;
+            }
+            Action::TrainCourse => {
+                self.profile = Profile::default();
+                self.navigate(Page::Training);
+                self.queue(Request::Train(vec!["status".into()]));
+            }
+            Action::ChooseTrainingCourse(entry) => {
+                self.profile = Profile::default();
+                self.detail = None;
+                self.navigate(Page::Training);
+                self.queue(Request::Inspect(entry));
+            }
+            Action::CycleDuration => self.duration = (self.duration + 1) % DURATIONS.len(),
+            Action::Profile(profile) => self.profile = profile,
+            Action::BrowseCourseReplays => {
+                self.replay_filter = self.detail.as_ref().map(|detail| detail.entry.name.clone());
+                self.navigate(Page::Replays);
+                self.queue(Request::Replay("runs", vec!["refresh".into()]));
+            }
+            Action::Run(id) => {
+                self.run = Some(id);
+                self.navigate(Page::Run);
+            }
             Action::Course(entry) => {
+                self.profile = Profile::default();
                 self.detail = None;
                 self.navigate(Page::Course);
                 self.queue(Request::Inspect(entry));
@@ -726,7 +1080,7 @@ impl Layout {
         let h = (height - 12.0).clamp(1.0, 330.0);
         Self {
             panel: [(width - w) / 2.0, (height - h) / 2.0, w, h],
-            capacity: ((h - 64.0) / 20.0).max(0.0) as usize,
+            capacity: ((h - 73.0) / 20.0).max(0.0) as usize,
         }
     }
 }
@@ -734,6 +1088,56 @@ impl Layout {
 #[cfg(test)]
 mod m8_studio_tests {
     use super::*;
+
+    #[test]
+    fn training_start_and_stop_require_an_explicit_confirmation() {
+        let mut studio = Studio {
+            page: Page::Training,
+            owner: Some(7),
+            ..Studio::default()
+        };
+        let entry = Entry {
+            source: Source::BuiltIn,
+            name: "six-jump".into(),
+        };
+        let start = Request::Start(entry, "preview-digest".into(), Profile::M9a, 30);
+        studio.activate(Action::Confirm("Start?".into(), start.clone()));
+        assert_eq!(studio.page, Page::Confirm);
+        assert!(studio.request.is_none());
+        studio.activate(Action::Back);
+        assert_eq!(studio.page, Page::Training);
+        assert!(studio.request.is_none());
+        studio.activate(Action::Confirm("Start?".into(), start.clone()));
+        studio.activate(Action::Request(start));
+        assert!(matches!(
+            studio.request.take(),
+            Some(Request::Start(_, _, Profile::M9a, 30))
+        ));
+        let stop = Request::Train(vec!["stop".into()]);
+        studio.activate(Action::Confirm("Stop?".into(), stop.clone()));
+        assert!(studio.request.is_none());
+        studio.activate(Action::Request(stop));
+        assert!(matches!(studio.request.take(), Some(Request::Train(words)) if words == ["stop"]));
+    }
+
+    #[test]
+    fn switching_worlds_clears_capture_draft_and_queued_work() {
+        let mut studio = Studio {
+            owner: Some(7),
+            epoch: Some(NativeWorldEpoch::new(1)),
+            armed: true,
+            hide_guidance: true,
+            ..Studio::default()
+        };
+        studio.draft.pos1 = Some([0, 64, 0]);
+        studio.queue(Request::author(&["pos2"]));
+        assert!(studio.request.is_some());
+        studio.reset_world(Some(NativeWorldEpoch::new(2)));
+        assert!(!studio.armed);
+        assert!(studio.owner.is_none() && studio.request.is_none());
+        assert_eq!(studio.draft, Draft::default());
+        assert!(studio.hide_guidance);
+    }
 
     #[test]
     fn layout_and_keyboard_navigation_at_audit_sizes() {

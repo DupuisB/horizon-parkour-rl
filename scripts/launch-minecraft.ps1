@@ -1,4 +1,9 @@
-param([string]$World = 'Parkour-Windows', [string[]]$ClientArguments = @())
+param(
+    [string]$World = 'Parkour-Windows',
+    [string[]]$ClientArguments = @(),
+    [switch]$Title,
+    [string]$ArchiveRoot
+)
 . "$PSScriptRoot\windows-common.ps1"
 $binary = Join-Path $Project '.local\windows\target\fast\horizon-client.exe'
 $python = Join-Path $Project '.venv\Scripts\python.exe'
@@ -43,9 +48,14 @@ $env:PARKOUR_TRAIN_PYTHON = $python
 $env:PARKOUR_TRAIN_HELPER = Join-Path $Project 'scripts\horizon_training.py'
 $env:PARKOUR_TRAIN_DIR = Join-Path $Project 'artifacts\horizon-training'
 $env:PARKOUR_TRAIN_CONTROL = Join-Path $Project '.local\m8c2-training'
-$env:PARKOUR_EXPERIMENT_DIR = Join-Path $Project 'artifacts'
-New-Item -ItemType Directory -Force $env:PARKOUR_EXPORT_DIR,$env:PARKOUR_REPLAY_DIR | Out-Null
-$arguments = @('--resources',$resources,'--game-dir',$game,'--world',$World,'--seed','42','--creative','--render-distance','4')
+$env:PARKOUR_EXPERIMENT_DIR = if ($ArchiveRoot) {
+    Resolve-LaunchPath $ArchiveRoot
+} else { Join-Path $Project 'artifacts' }
+$imports = Join-Path $env:PARKOUR_EXPORT_DIR '_imports'
+$exports = Join-Path $env:PARKOUR_EXPORT_DIR '_exports'
+New-Item -ItemType Directory -Force $imports,$exports,$env:PARKOUR_REPLAY_DIR | Out-Null
+$arguments = @('--resources',$resources,'--game-dir',$game,'--render-distance','4')
+if (!$Title) { $arguments += @('--world',$World,'--seed','42','--creative') }
 if ($null -eq $logHome) {
     $logHome = $game
     $arguments += @('--home',(Resolve-LaunchPath $logHome))

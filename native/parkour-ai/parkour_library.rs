@@ -1,5 +1,5 @@
 use crate::{
-    authoring::{Cell, Region, SpawnMarker, is_air, validate_name},
+    authoring::{Cell, MAX_BLOCKS, Region, SpawnMarker, is_air, validate_name},
     course::{BlockPos, Course},
     replay_files::ReplayDirectory,
     replay_geometry::ReplayGeometry,
@@ -44,17 +44,39 @@ pub struct Detail {
     pub entry: Entry,
     pub course: Course,
     pub digest: String,
+    pub destination: Result<Draft, String>,
 }
 
 impl Detail {
     pub fn read(entry: Entry, world: &str) -> Result<Self, String> {
         let (bytes, course) = entry.read(world)?;
         let digest = format!("{:x}", Sha256::digest(bytes));
+        let destination = draft(&course, (-64, 384));
         Ok(Self {
             entry,
             course,
             digest,
+            destination,
         })
+    }
+    pub fn draw_destination(
+        &self,
+        primitives: &mut horizon_client::world_primitives::WorldPrimitives,
+    ) {
+        if let Ok(draft) = &self.destination {
+            draft.draw(primitives);
+            if self.course.blocks.len() <= 256 {
+                for block in &self.course.blocks {
+                    let pos = cell(block.position).map(f64::from);
+                    primitives.box_outline(
+                        pos.map(|v| v - 0.01),
+                        pos.map(|v| v + 1.01),
+                        0x997bf5ee,
+                        1.0,
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -178,6 +200,30 @@ pub fn copy(entry: &Entry, world: &str, name: &str, export: bool) -> Result<Stri
     ))
 }
 
+/// The managed worker freezes a file from this save's export root.
+pub fn prepare_training(entry: &Entry, world: &str, digest: &str) -> Result<String, String> {
+    let (bytes, course) = entry.read(world)?;
+    if format!("{:x}", Sha256::digest(&bytes)) != digest {
+        return Err("Course changed since preview. Select it again.".into());
+    }
+    if entry.source == Source::Owned {
+        return Ok(digest.into());
+    }
+    let owned = Entry {
+        source: Source::Owned,
+        name: entry.name.clone(),
+    };
+    let directory = world_identity::export_dir(world)?;
+    if !directory.join(format!("{}.json", entry.name)).exists() {
+        save_copy(&directory, &entry.name, &bytes)?;
+    }
+    let (copied, actual) = owned.read(world)?;
+    if actual != course {
+        return Err("A different course uses this name in My Courses. Duplicate this course under a new name.".into());
+    }
+    Ok(format!("{:x}", Sha256::digest(copied)))
+}
+
 fn save_copy(destination: &Path, name: &str, bytes: &str) -> Result<(), String> {
     let binary = std::env::var_os("PARKOUR_EXPORTER").ok_or(crate::training::LAUNCH_GUIDANCE)?;
     let mut child = Command::new(binary)
@@ -209,6 +255,11 @@ pub fn cell(pos: BlockPos) -> Cell {
 }
 
 pub fn draft(course: &Course, height: (i32, i32)) -> Result<Draft, String> {
+    if course.blocks.len() > MAX_BLOCKS {
+        return Err(format!(
+            "Studio supports at most {MAX_BLOCKS} course blocks."
+        ));
+    }
     let first = course.blocks.first().ok_or("Course has no blocks.")?;
     let (mut min, mut max) = (cell(first.position), cell(first.position));
     for block in &course.blocks {
@@ -357,6 +408,36 @@ fn bulk(changes: &[Change], rollback: bool) -> NativeBlockEdit {
     edit
 }
 
+/// Keep a reserved horizontal corridor around the dedicated worlds' spawn pad.
+pub fn check_staging(host: &dyn Host, draft: &Draft, height: (i32, i32)) -> Result<(), String> {
+    use horizon_client::flatgen::{PARKOUR_PAD_MAX, PARKOUR_PAD_MIN};
+    const BUFFER: i32 = 32;
+    let (min, max) = draft.region(height)?.bounds();
+    if [0, 2]
+        .into_iter()
+        .any(|axis| max[axis] < PARKOUR_PAD_MIN - BUFFER || min[axis] > PARKOUR_PAD_MAX + BUFFER)
+    {
+        return Ok(());
+    }
+    let settings = host
+        .parkour_save_root()
+        .and_then(|root| horizon_client::save::world_gen_settings(Path::new(&root)));
+    let staging = settings
+        .as_ref()
+        .and_then(|tag| tag.get("dimensions"))
+        .and_then(|tag| tag.get("minecraft:overworld"))
+        .and_then(|tag| tag.get("generator"))
+        .and_then(|tag| tag.get("settings"))
+        .and_then(|tag| horizon_client::save::text(tag.get("parkour_staging")));
+    if matches!(
+        staging.as_deref(),
+        Some("minecraft:stone" | "minecraft:sandstone")
+    ) {
+        return Err("Course is too close to the staging pad. Keep at least 32 blocks of horizontal clearance.".into());
+    }
+    Ok(())
+}
+
 pub fn place(
     course: &Course,
     host: &mut dyn Host,
@@ -367,6 +448,7 @@ pub fn place(
         .height(host)
         .ok_or("The destination world is unavailable.")?;
     let draft = draft(course, height)?;
+    check_staging(host, &draft, height)?;
     let plan = Placement::plan(
         course,
         height,
@@ -455,6 +537,75 @@ mod m8_placement_tests {
                 .changes
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn dedicated_flat_worlds_have_an_isolated_pad_and_no_floor_under_six_jump() {
+        use horizon_client::{chunk::LevelShape, flatgen::FlatTerrain, streaming::ChunkGenerator};
+        use horizon_world::nbt::Tag;
+        let Some(root) = std::env::var_os("HORIZON_TEST_RESOURCES")
+            .or_else(|| std::env::var_os("HORIZON_RESOURCES"))
+        else {
+            eprintln!("Set HORIZON_TEST_RESOURCES to test the dedicated terrain presets.");
+            return;
+        };
+        let root = Path::new(&root);
+        let registry = horizon_client::assets::Assets::load(root).unwrap().registry;
+        let biomes = horizon_client::biome::Biomes::load(root).unwrap();
+        for material in ["minecraft:stone", "minecraft:sandstone"] {
+            let settings = Tag::compound([
+                ("biome", Tag::String("minecraft:the_void".into())),
+                ("features", Tag::Byte(0)),
+                ("lakes", Tag::Byte(0)),
+                (
+                    "layers",
+                    Tag::List(vec![Tag::compound([
+                        ("block", Tag::String("minecraft:air".into())),
+                        ("height", Tag::Int(1)),
+                    ])]),
+                ),
+                ("parkour_staging", Tag::String(material.into())),
+            ]);
+            let data = Tag::compound([(
+                "dimensions",
+                Tag::compound([(
+                    "minecraft:overworld",
+                    Tag::compound([(
+                        "generator",
+                        Tag::compound([
+                            ("type", Tag::String("minecraft:flat".into())),
+                            ("settings", settings),
+                        ]),
+                    )]),
+                )]),
+            )]);
+            let flat = FlatTerrain::from_settings(&data, registry, &biomes, LevelShape::OVERWORLD)
+                .unwrap();
+            assert_eq!(flat.parkour_staging_spawn(), Some(((-3, -3), -60)));
+            let pad = flat.finish(flat.proto(&mut (), -3, -3));
+            let state = |x, y, z| registry.state(pad.block(x, y, z)).unwrap().name.as_str();
+            for x in -48..-32 {
+                for z in -48..-32 {
+                    let support = if (-42..=-38).contains(&x) && (-42..=-38).contains(&z) {
+                        material
+                    } else {
+                        "minecraft:air"
+                    };
+                    assert_eq!(state(x, -61, z), support);
+                    assert_eq!(state(x, -60, z), "minecraft:air");
+                    assert_eq!(state(x, -64, z), "minecraft:air");
+                }
+            }
+            for cz in [0, 1] {
+                let course = flat.finish(flat.proto(&mut (), 0, cz));
+                for y in -64..320 {
+                    assert_eq!(
+                        registry.state(course.block(0, y, cz * 16)).unwrap().name,
+                        "minecraft:air"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -71,6 +71,21 @@ enum Work {
     Snapshot(Box<Selection>),
 }
 
+#[derive(Clone)]
+pub struct StudioRun {
+    pub id: String,
+    pub course: String,
+    pub status: &'static str,
+    pub snapshots: Vec<StudioSnapshot>,
+}
+
+#[derive(Clone)]
+pub struct StudioSnapshot {
+    pub id: String,
+    pub ticks: u64,
+    pub outcome: Status,
+}
+
 impl Browser {
     pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         event.commands.extend(
@@ -78,6 +93,41 @@ impl Browser {
                 .iter()
                 .map(|usage| NativeCommand::op(&format!("parkour runs {usage}"), 2)),
         );
+    }
+
+    pub fn studio_runs(&self) -> Vec<StudioRun> {
+        let mut runs = [self.catalog.as_ref(), self.managed.as_ref()]
+            .into_iter()
+            .flatten()
+            .flat_map(|catalog| &catalog.index.runs)
+            .collect::<Vec<_>>();
+        runs.sort_by_key(|run| (run.course_id != "six-jump", &run.id));
+        runs.dedup_by(|a, b| a.id == b.id);
+        runs.into_iter()
+            .map(|run| {
+                let mut snapshots = run
+                    .snapshots
+                    .iter()
+                    .map(|snapshot| StudioSnapshot {
+                        id: snapshot.id.clone(),
+                        ticks: snapshot.training_ticks,
+                        outcome: snapshot.outcome,
+                    })
+                    .collect::<Vec<_>>();
+                snapshots.sort_by_key(|snapshot| {
+                    (
+                        snapshot.outcome != Status::Success,
+                        std::cmp::Reverse(snapshot.ticks),
+                    )
+                });
+                StudioRun {
+                    id: run.id.clone(),
+                    course: run.course_id.clone(),
+                    status: run.status.label(),
+                    snapshots,
+                }
+            })
+            .collect()
     }
 
     pub fn command(&mut self, player: u128, owner: bool, args: &[&str]) -> Result<String, String> {

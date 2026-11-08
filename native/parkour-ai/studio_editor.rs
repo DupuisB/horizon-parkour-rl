@@ -38,6 +38,13 @@ pub enum Step {
     CourseComplete,
 }
 
+#[derive(Clone, Copy)]
+pub enum ObjectiveEdit {
+    Remove,
+    Up,
+    Down,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft {
     pub pos1: Option<Cell>,
@@ -166,6 +173,34 @@ impl Draft {
         self.mode = Mode::Route;
         self.dirty = true;
         Ok(message)
+    }
+
+    pub fn undo(&mut self) -> Result<(), String> {
+        let index = self
+            .route
+            .len()
+            .checked_sub(1)
+            .ok_or("There are no intermediate objectives.")?;
+        self.edit_objective(index, ObjectiveEdit::Remove)
+    }
+
+    pub fn edit_objective(&mut self, index: usize, action: ObjectiveEdit) -> Result<(), String> {
+        if index >= self.route.len() {
+            return Err("Select an existing objective.".into());
+        }
+        match action {
+            ObjectiveEdit::Remove => {
+                self.route.remove(index);
+            }
+            ObjectiveEdit::Up if index > 0 => self.route.swap(index, index - 1),
+            ObjectiveEdit::Down if index + 1 < self.route.len() => {
+                self.route.swap(index, index + 1)
+            }
+            _ => return Err("The objective is already at that end of the route.".into()),
+        }
+        self.platform.clear();
+        self.dirty = true;
+        Ok(())
     }
 
     pub fn goal_contains(&self, [x, y, z]: Cell) -> bool {
@@ -302,6 +337,25 @@ mod m8_editor_tests {
         assert_eq!(wand_click(true, true, Some(WAND), 2), None);
         assert_eq!(wand_click(true, true, Some(WAND), 0), Some(Click::Left));
         assert_eq!(wand_click(true, true, Some(WAND), 1), Some(Click::Right));
+    }
+
+    #[test]
+    fn edits_keep_order_and_invalid_requests_leave_the_draft_intact() {
+        let mut draft = Draft {
+            route: vec![[1, 63, 0], [2, 63, 0], [3, 63, 0]],
+            platform: vec![[3, 63, 0]],
+            ..Draft::default()
+        };
+        let initial = draft.clone();
+        assert!(draft.edit_objective(0, ObjectiveEdit::Up).is_err());
+        assert!(draft.edit_objective(3, ObjectiveEdit::Remove).is_err());
+        assert_eq!(draft, initial);
+        draft.edit_objective(2, ObjectiveEdit::Up).unwrap();
+        assert_eq!(draft.route, [[1, 63, 0], [3, 63, 0], [2, 63, 0]]);
+        draft.edit_objective(0, ObjectiveEdit::Down).unwrap();
+        draft.undo().unwrap();
+        assert_eq!(draft.route, [[3, 63, 0], [1, 63, 0]]);
+        assert!(draft.dirty && draft.platform.is_empty());
     }
 
     #[test]

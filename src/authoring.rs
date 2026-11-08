@@ -6,7 +6,7 @@ pub type Cell = [i32; 3];
 
 const MAX_SIDE: i64 = 64;
 const MAX_CELLS: i64 = 16_384;
-const MAX_BLOCKS: usize = 8_192;
+pub const MAX_BLOCKS: usize = 8_192;
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct SpawnMarker {

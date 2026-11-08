@@ -75,6 +75,7 @@ impl Training {
         level: LevelRef,
         world: Option<&str>,
         args: &[&str],
+        expected_digest: Option<&str>,
     ) -> Result<String, String> {
         let presets = || {
             serde_json::from_str::<BTreeMap<String, Preset>>(PRESETS)
@@ -131,8 +132,19 @@ impl Training {
                     preset.sha256.clone(),
                 ]
             }
-            ["start", name] | ["start", "custom" | "route", name] => {
-                let route = matches!(args, ["start", "route", _]);
+            ["start", name] | ["start", "custom" | "route", name, ..] => {
+                let route = args.get(1) == Some(&"route");
+                let seconds = match args.get(3..) {
+                    None | Some([]) => None,
+                    Some([seconds]) => Some(
+                        seconds
+                            .parse::<u64>()
+                            .ok()
+                            .filter(|value| (15..=600).contains(value))
+                            .ok_or("Use a training duration of 15 to 600 seconds.")?,
+                    ),
+                    _ => return Err("Enter one training duration in seconds.".into()),
+                };
                 validate_name(name)?;
                 let directory = world_identity::export_dir(world)?;
                 let filename = format!("{name}.json");
@@ -147,6 +159,10 @@ impl Training {
                         log::warn!("Parkour export {name} unavailable: {error}");
                         format!("Cannot read {filename}. Check the export and the Horizon log.")
                     })?;
+                let digest = format!("{:x}", Sha256::digest(&definition));
+                if expected_digest.is_some_and(|expected| expected != digest) {
+                    return Err("Course changed since preview. Select it again.".into());
+                }
                 let course = Course::from_json(&definition).map_err(|error| {
                     log::warn!("Invalid Parkour M1 course {name}: {error}");
                     format!("Invalid course {filename}. Export the selection with a new name.")
@@ -174,12 +190,11 @@ impl Training {
                     |cell| level.block_state(host, cell),
                 )
                 .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
-                let mut operation = vec![
-                    "start-custom".into(),
-                    (*name).into(),
-                    format!("{:x}", Sha256::digest(definition)),
-                ];
-                if route {
+                let mut operation = vec!["start-custom".into(), (*name).into(), digest];
+                if let Some(seconds) = seconds {
+                    operation.push(if route { "six-jump-route" } else { "m9a" }.into());
+                    operation.push(seconds.to_string());
+                } else if route {
                     operation.push("six-jump-route".into());
                 }
                 operation
@@ -213,14 +228,18 @@ impl Training {
         Ok("Checking training request…".into())
     }
 
-    pub fn finish(&mut self, host: &mut dyn Host, event: &ServerTickEvent<'_>) {
+    pub fn finish(
+        &mut self,
+        host: &mut dyn Host,
+        event: &ServerTickEvent<'_>,
+    ) -> Option<(u128, Result<String, String>)> {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
             || !self
                 .pending
                 .as_ref()
                 .is_some_and(|pending| pending.worker.is_finished())
         {
-            return;
+            return None;
         }
         let pending = self.pending.take().unwrap();
         let result = pending
@@ -228,17 +247,19 @@ impl Training {
             .join()
             .unwrap_or_else(|_| Err("Training request failed.".into()));
         if pending.epoch == event.context.epoch {
-            match result {
+            match &result {
                 Ok(message) => {
                     for line in message.lines() {
                         host.tell(pending.player, feedback(Ok(line.into())));
                     }
                 }
                 Err(error) => {
-                    host.tell(pending.player, feedback(Err(error)));
+                    host.tell(pending.player, feedback(Err(error.clone())));
                 }
             }
+            return Some((pending.player, result));
         }
+        None
     }
 }
 
