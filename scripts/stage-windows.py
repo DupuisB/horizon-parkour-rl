@@ -24,9 +24,19 @@ if not SOURCE.exists():
         file.extractall(SOURCE, filter="data")
     archive.unlink()
 env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORK)}
-for name in ("local-owner.patch", "world-save.patch", "studio-worlds.patch"):
-    patch = ROOT / "native/parkour-ai" / name
-    if subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=SOURCE, env=env, capture_output=True).returncode:
+def applied(patch):
+    return subprocess.run(["git", "apply", "--reverse", "--check", str(patch)],
+                          cwd=SOURCE, env=env, capture_output=True).returncode == 0
+
+patch_root = ROOT / "native/parkour-ai"
+patches = [patch_root / name for name in ("local-owner.patch", "world-save.patch")]
+origin = patch_root / "studio-origin.patch"
+# The origin patch extends hunks from the first preset patch, so the older
+# hunks no longer reverse cleanly once both are present.
+if not applied(origin):
+    patches.extend((patch_root / "studio-worlds.patch", origin))
+for patch in patches:
+    if not applied(patch):
         subprocess.run(["git", "apply", str(patch)], cwd=SOURCE, env=env, check=True)
 files = [*ROOT.glob("native/parkour-ai/*.rs"), ROOT / "native/parkour-ai/training-presets.json"]
 files += [ROOT / f"src/{name}.rs" for name in ("authoring", "course", "replay")]

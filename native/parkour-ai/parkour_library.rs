@@ -409,31 +409,53 @@ fn bulk(changes: &[Change], rollback: bool) -> NativeBlockEdit {
 }
 
 /// Keep a reserved horizontal corridor around the dedicated worlds' spawn pad.
-pub fn check_staging(host: &dyn Host, draft: &Draft, height: (i32, i32)) -> Result<(), String> {
-    use horizon_client::flatgen::{PARKOUR_PAD_MAX, PARKOUR_PAD_MIN};
+pub fn check_staging(
+    host: &dyn Host,
+    draft: &Draft,
+    height: (i32, i32),
+    read: impl Fn(Cell) -> Option<String>,
+) -> Result<(), String> {
+    use horizon_client::flatgen::parkour_pad_bounds;
     const BUFFER: i32 = 32;
-    let (min, max) = draft.region(height)?.bounds();
-    if [0, 2]
-        .into_iter()
-        .any(|axis| max[axis] < PARKOUR_PAD_MIN - BUFFER || min[axis] > PARKOUR_PAD_MAX + BUFFER)
-    {
-        return Ok(());
-    }
+    let region = draft.region(height)?;
+    let (min, max) = region.bounds();
     let settings = host
         .world_dir()
         .and_then(|root| horizon_client::save::world_gen_settings(&root));
-    let staging = settings
+    let Some(settings) = settings
         .as_ref()
         .and_then(|tag| tag.get("dimensions"))
         .and_then(|tag| tag.get("minecraft:overworld"))
         .and_then(|tag| tag.get("generator"))
         .and_then(|tag| tag.get("settings"))
-        .and_then(|tag| horizon_client::save::text(tag.get("parkour_staging")));
-    if matches!(
+    else {
+        return Ok(());
+    };
+    let staging = horizon_client::save::text(settings.get("parkour_staging"));
+    if !matches!(
         staging.as_deref(),
         Some("minecraft:stone" | "minecraft:sandstone")
     ) {
-        return Err("Course is too close to the staging pad. Keep at least 32 blocks of horizontal clearance.".into());
+        return Ok(());
+    }
+    let at_origin = horizon_client::save::number(settings.get("parkour_staging_origin")) == Some(1);
+    let (pad_min, pad_max) = parkour_pad_bounds(at_origin, height.0);
+    if [0, 2]
+        .into_iter()
+        .any(|axis| max[axis] < pad_min[axis] - BUFFER || min[axis] > pad_max[axis] + BUFFER)
+        || (region.contains(pad_min) && region.contains(pad_max))
+    {
+        return Ok(());
+    }
+    for x in pad_min[0]..=pad_max[0] {
+        for z in pad_min[2]..=pad_max[2] {
+            let cell = [x, pad_min[1], z];
+            if !read(cell).is_some_and(|state| is_air(&state)) {
+                return Err(format!(
+                    "Staging pad at {cell:?} could catch a fall. Fly clear of it and remove the pad, or build farther away."
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -448,7 +470,7 @@ pub fn place(
         .height(host)
         .ok_or("The destination world is unavailable.")?;
     let draft = draft(course, height)?;
-    check_staging(host, &draft, height)?;
+    check_staging(host, &draft, height, |cell| level.block_state(host, cell))?;
     let plan = Placement::plan(
         course,
         height,
@@ -540,7 +562,7 @@ mod m8_placement_tests {
     }
 
     #[test]
-    fn dedicated_flat_worlds_have_an_isolated_pad_and_no_floor_under_six_jump() {
+    fn dedicated_flat_worlds_generate_the_versioned_pad_and_surrounding_void() {
         use horizon_client::{chunk::LevelShape, flatgen::FlatTerrain, streaming::ChunkGenerator};
         use horizon_world::nbt::Tag;
         let Some(root) = std::env::var_os("HORIZON_TEST_RESOURCES")
@@ -552,7 +574,7 @@ mod m8_placement_tests {
         let root = Path::new(&root);
         let registry = horizon_client::assets::Assets::load(root).unwrap().registry;
         let biomes = horizon_client::biome::Biomes::load(root).unwrap();
-        for material in ["minecraft:stone", "minecraft:sandstone"] {
+        for (material, at_origin) in [("minecraft:stone", false), ("minecraft:sandstone", true)] {
             let settings = Tag::compound([
                 ("biome", Tag::String("minecraft:the_void".into())),
                 ("features", Tag::Byte(0)),
@@ -565,6 +587,7 @@ mod m8_placement_tests {
                     ])]),
                 ),
                 ("parkour_staging", Tag::String(material.into())),
+                ("parkour_staging_origin", Tag::Byte(i8::from(at_origin))),
             ]);
             let data = Tag::compound([(
                 "dimensions",
@@ -581,29 +604,44 @@ mod m8_placement_tests {
             )]);
             let flat = FlatTerrain::from_settings(&data, registry, &biomes, LevelShape::OVERWORLD)
                 .unwrap();
-            assert_eq!(flat.parkour_staging_spawn(), Some(((-3, -3), -60)));
-            let pad = flat.finish(flat.proto(&mut (), -3, -3));
-            let state = |x, y, z| registry.state(pad.block(x, y, z)).unwrap().name.as_str();
-            for x in -48..-32 {
-                for z in -48..-32 {
-                    let support = if (-42..=-38).contains(&x) && (-42..=-38).contains(&z) {
-                        material
-                    } else {
-                        "minecraft:air"
-                    };
-                    assert_eq!(state(x, -61, z), support);
-                    assert_eq!(state(x, -60, z), "minecraft:air");
-                    assert_eq!(state(x, -64, z), "minecraft:air");
+            use horizon_client::flatgen::parkour_pad_bounds;
+            let (min, max) = parkour_pad_bounds(at_origin, -64);
+            let spawn = if at_origin {
+                ((0, 0), 1)
+            } else {
+                ((-3, -3), -60)
+            };
+            assert_eq!(flat.parkour_staging_spawn(), Some(spawn));
+            for cx in (min[0] >> 4)..=(max[0] >> 4) {
+                for cz in (min[2] >> 4)..=(max[2] >> 4) {
+                    let pad = flat.finish(flat.proto(&mut (), cx, cz));
+                    for x in cx * 16..cx * 16 + 16 {
+                        for z in cz * 16..cz * 16 + 16 {
+                            let expected = if (min[0]..=max[0]).contains(&x)
+                                && (min[2]..=max[2]).contains(&z)
+                            {
+                                material
+                            } else {
+                                "minecraft:air"
+                            };
+                            assert_eq!(
+                                registry.state(pad.block(x, min[1], z)).unwrap().name,
+                                expected
+                            );
+                            assert_eq!(
+                                registry.state(pad.block(x, min[1] + 1, z)).unwrap().name,
+                                "minecraft:air"
+                            );
+                        }
+                    }
                 }
             }
-            for cz in [0, 1] {
-                let course = flat.finish(flat.proto(&mut (), 0, cz));
-                for y in -64..320 {
-                    assert_eq!(
-                        registry.state(course.block(0, y, cz * 16)).unwrap().name,
-                        "minecraft:air"
-                    );
-                }
+            let outside = flat.finish(flat.proto(&mut (), 1, 1));
+            for y in -64..320 {
+                assert_eq!(
+                    registry.state(outside.block(16, y, 16)).unwrap().name,
+                    "minecraft:air"
+                );
             }
         }
     }
@@ -648,12 +686,34 @@ mod m8_placement_tests {
             ..Draft::default()
         };
         assert!(
-            check_staging(&host, &near, HEIGHT)
+            check_staging(&host, &near, HEIGHT, |_| Some("minecraft:sandstone".into()))
                 .unwrap_err()
-                .contains("staging pad")
+                .contains("Staging pad")
         );
         let course = Course::from_json(include_str!("six-jump.json")).unwrap();
-        check_staging(&host, &draft(&course, HEIGHT).unwrap(), HEIGHT).unwrap();
+        check_staging(&host, &draft(&course, HEIGHT).unwrap(), HEIGHT, |_| None).unwrap();
+        write_world_gen_settings_with(
+            &root,
+            42,
+            WorldGen {
+                preset: WorldPreset::Flat,
+                ..WorldGen::default()
+            },
+            Some(Tag::compound([
+                ("parkour_staging", Tag::String("minecraft:sandstone".into())),
+                ("parkour_staging_origin", Tag::Byte(1)),
+            ])),
+            None,
+        )
+        .unwrap();
+        let six_jump = draft(&course, HEIGHT).unwrap();
+        assert!(
+            check_staging(&host, &six_jump, HEIGHT, |_| Some(
+                "minecraft:sandstone".into()
+            ))
+            .is_err()
+        );
+        check_staging(&host, &six_jump, HEIGHT, |_| Some("minecraft:air".into())).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 

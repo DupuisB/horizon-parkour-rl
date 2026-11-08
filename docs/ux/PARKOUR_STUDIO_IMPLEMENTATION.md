@@ -36,11 +36,11 @@ accept a floored current position or three absolute integers. Existing
 `spawn`, `goal`, `route`, `status`, `clear`, `export`, `train`, `runs`,
 `replay`, `best` and `latest` commands still use their original roles.
 
-The editor validates inclusive region bounds, then guides the player through
-start, intermediate objectives and finish. A stick only captures attack and
-use while the player has armed editing in the current local session. Client
-raycasts provide the target and the server checks loaded blocks, material and
-clearance. Start centers the feet on the support with the player's yaw and
+The editor guides the player through start, intermediate objectives and
+finish, then calculates inclusive bounds. A stick captures attack and use in
+the local Creative Overworld unless the player disables the wand for the
+session. Client raycasts provide the target and the server checks loaded
+blocks, material and clearance. Start centers the feet on the support with the player's yaw and
 level pitch. A complete draft opens the editor summary. A click to replace a
 dirty draft asks for confirmation. Undo, removal, reordering, independent
 start and finish picks, preview and a named immutable export are available in
@@ -54,10 +54,9 @@ The design describes the separate region schema and reward version.
 The Windows launcher accepts `-Title` to reach Singleplayer world creation.
 In the native Superflat preset list, **Void Parkour World** generates a stone
 pad and **Sandstone Workshop** generates a sandstone pad. Both pads are 5×5
-at X/Z −42 through −38 and Y −61 in the standard Overworld. The rest of the
-Overworld generates air. The new-world spawn search starts in the pad chunk.
-Studio preview validation, capture and import reserve a 32-block horizontal
-buffer around the pad when a course approaches it. The staged patch uses the
+and centered at (0, 0, 0) for new saves. The rest of the Overworld generates
+air. The new-world spawn search starts in the pad chunk. Studio checks a
+32-block horizontal buffer for an occupied pad outside the course geometry. The staged patch uses the
 new save's own settings and the existing flat generator.
 
 My Courses lists built-ins, save-owned exports and files dropped into
@@ -175,6 +174,31 @@ regressions cover opening before chunk storage exists, preserving a legacy
 identity and rejecting ambiguous markers, and reading staging settings
 before the chunk directory exists. The graphical retest is pending.
 Restart the client and reopen the same save to exercise My Courses.
+
+## Dashboard, wand and origin-pad revision
+
+J opens Home with the current world, loaded course, draft progress and live
+worker metrics. The top tabs stay fixed while the mouse wheel or right
+scrollbar moves the list. Page Up and Page Down provide keyboard scrolling.
+
+A stick works directly in local Creative gameplay. Left-click starts a new
+draft, with confirmation if a draft has unsaved work. Right-click appends
+objectives and Shift+left-click sets the finish. Studio derives the
+selection from the outermost route markers with two blocks of margin on
+all axes. Editing a completed draft updates those bounds. The pos commands
+remain available as explicit overrides.
+
+New Void Parkour World and Sandstone Workshop saves put the 5×5 platform
+at block (0, 0, 0). A saved preset without the new layout marker retains
+its original pad. Before capturing or placing a nearby course, Studio
+checks whether the pad remains outside the selected geometry. Use an
+earlier off-origin save to import the original six-jump without clearing
+the pad, or remove the origin pad while flying in a disposable save.
+
+The staged Windows fast build and its m8 suite passed, with 44 tests.
+Git Bash ran project setup, the base verifier and the launcher syntax check.
+Windows staging succeeded twice on the same directory. Graphical retest
+remains pending.
 
 ## Remaining scope
 

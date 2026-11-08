@@ -21,18 +21,20 @@ authoring, training and replay services.
 
 ## Screens
 
-Home leads to My Courses, Course Editor, AI Training, Replays & Ghosts and
-Settings. Each screen has Back. Escape steps back or closes Home. Buttons
-fit the measured GUI size, with paging for overflow and a keyboard focus
-order matching the visible actions. Studio shows operation feedback and
-keeps live ghost playback independent of menu navigation.
+The J menu opens a Home dashboard with the current world, the loaded
+course, draft progress and live training status. The top tabs lead to My
+Courses, Course Editor, AI Training, Replays & Ghosts and Settings. Lists
+scroll with the mouse wheel, a draggable right scrollbar and Page Up or
+Page Down. Tab and arrows move keyboard focus. Escape goes back or closes
+Home.
 
 - My Courses lists bundled, save-owned and imported M1 courses. Selecting a
   course shows geometry, destination and the available actions. Load is an
   explicit transaction. Existing conflicting blocks cause a coordinate error.
 - Editor shows the current step, selection details, marker list, preview,
   save and route controls. Editing in the world uses a plain stick as the
-  wand while the explicit capture toggle is on.
+  wand by default in the local Creative Overworld. The editor can disable it
+  for the session.
 - AI Training selects a course and a supported profile and duration. It
   reuses world verification, the detached worker, and the per-save pointer.
 - Replays & Ghosts exposes the associated live heads and the indexed
@@ -42,21 +44,20 @@ keeps live ghost playback independent of menu navigation.
 
 ## Editor transitions
 
-| Phase | Left | Right |
-| --- | --- | --- |
-| Select region | Set corners through the editor or pos commands | Ordinary interaction |
-| Waiting for start | Validate support and record centered feet with current yaw | Consume and show current instruction |
-| Adding objectives | Validate and record finish | Append a validated landing target |
-| Complete | Open replacement confirmation if dirty, otherwise restart selection | Consume and show current instruction |
+| Phase | Left | Right | Shift + left |
+| --- | --- | --- | --- |
+| Ready | Mark the start | Prompt for a start | Prompt for a start |
+| Editing | Start over after confirming unsaved work | Append an objective | Mark the finish and calculate bounds |
+| Complete | Mark a fresh start, with confirmation for unsaved work | Show the current instruction | Move the finish |
 
-Capture only the active local session, while playing, with the wand held.
-Use the cancellable interaction key before attack/use dispatch and the
-pinned raycast for a target. The server checks region, loaded state,
-material and two-block clearance. A missed or invalid target leaves the
-draft intact. Start and finish can be reselected independently. Undo,
-remove and reorder operate on the explicitly ordered list. Selections are
-isolated by player, dimension and epoch. Closing a screen keeps the draft.
-Closing the world discards volatile state, and saved courses can be reopened.
+The raw mouse hook consumes the click while the local Creative player
+holds the wand. A missed or invalid target preserves the draft. The
+server validates material and two-block clearance. At finish, the outermost
+marked supports define an inclusive box with two extra blocks on every
+side. The box must fit the course volume and world limits. Objective and
+endpoint edits keep the calculated bounds current. Explicit pos commands
+remain available for manual overrides. Drafts remain isolated by player,
+dimension and epoch.
 
 Discover a bounded same-height contiguous landing surface for visual
 feedback. Mark the clicked cell distinctly. Route v1 serializes that cell
@@ -73,9 +74,11 @@ test for both schemas. Studio writes route v1 today.
 ## Worlds and placement
 
 Use the native flat-world creation flow, with two named presets. Both
-generate air except for an isolated staging island. The workshop changes
-the island material to sandstone and uses the same floor-free layout.
-Build away from the island. Creation must allocate a new save.
+generate air except for a 5×5 staging pad centered at (0, 0, 0) in newly
+created saves. The workshop uses sandstone. Earlier saves retain their
+original pad position. A pad under the flight area can catch falls that
+the simulator would treat as failures. Studio checks for a nearby pad
+outside the selected geometry before placing or exporting a course.
 
 Place courses at their original coordinates to preserve source identity.
 Preview the bounding box, verify loaded chunks and clearance, and preflight

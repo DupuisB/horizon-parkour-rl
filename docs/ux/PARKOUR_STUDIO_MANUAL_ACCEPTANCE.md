@@ -16,31 +16,33 @@ historical ghosts. Studio reads that archive in place.
 - [ ] In Singleplayer, select Create New World, choose Creative with commands
   enabled, then open World → Superflat → Customize → Presets. Select
   **Void Parkour World (recommended)**, finish creation under a new name,
-  and check that the player spawns safely on a small stone pad with air around
+  and check that the player spawns safely on a small stone pad centered at (0, 0, 0), with air around
   and below the course area. Fly away from the staging pad.
 - [ ] Repeat with **Sandstone Workshop** and a different save name. Confirm
   that sandstone is confined to the staging pad and that the workspace has
   open void below it. Confirm both saves remain independently selectable.
 - [ ] Press **J** and open **/parkour** from chat. Check the cursor releases,
   mouse hover and click work, and Tab, Shift+Tab, arrows, Enter and Escape
-  move focus and return to gameplay. Check mouse look after closing. Change
+  move focus and return to gameplay. Switch tabs and check the Home summary
+  shows the loaded course, draft state and live training. Check mouse look after closing. Change
   the binding in Options → Mods and test the new key.
-- [ ] In the Void save, build a short sequence of stone/cobblestone platforms
-  away from the staging pad. Set both corners in Course Editor or with
-  `/parkour pos1` and `/parkour pos2`. Try reversed corners and explicit
-  coordinates. Confirm the box, inclusive dimensions and volume.
-- [ ] Hold a stick and enable wand capture. Aim at air and a blocked target
-  before choosing the start. Left-click a valid start, right-click intermediate
-  supports on different platforms, then left-click the finish. Check the
-  green start, numbered objectives, route lines and red finish. Check that
-  wand clicks leave blocks intact. With another tool or capture disabled,
-  check normal break and place in a disposable part of the world.
+- [ ] In the Void save, build a short stone/cobblestone course away from
+  the staging pad. Hold a stick and left-click its start directly from
+  gameplay. Right-click objectives in order, then Shift+left-click the
+  finish. Check that all blocks stay intact, markers show in order and
+  the automatic bounds extend two blocks past the outermost markers on
+  every axis. Try an invalid target and verify the draft is preserved.
+- [ ] Left-click a new start with unsaved work. Cancel once, then confirm
+  and check that the clicked block becomes the new start. Switch to a
+  different tool and check normal block interactions.
 - [ ] Open an objective and reorder, remove or undo it. Change the start and
   finish independently. Validate and save under a new name. Confirm that a
   restart of a dirty draft prompts, and Escape cancels that prompt.
 - [ ] In a clear area near original course coordinates, select the bundled
-  six-jump in My Courses. Fly near X/Z 0 and Y 64. Check Preview Destination
-  in World, return to Studio, cancel placement once, then
+  six-jump in My Courses. Use an earlier off-origin-pad save, or fly and
+  clear the origin pad in a disposable new save first. The pad below the
+  archived coordinates could catch a fall. Fly near X/Z 0 and Y 64. Check
+  Preview Destination in World, return to Studio, cancel placement once, then
   confirm and inspect the automatically placed blocks and restored markers.
   Try a second course with a clear footprint or use a fresh save. For
   overlapping geometry, place a conflicting block and verify the coordinate
@@ -61,6 +63,6 @@ historical ghosts. Studio reads that archive in place.
   then load its saved course back into the editor. Open the other world and
   verify it has its own selection and run association.
 - [ ] At **800×540**, **960×640** and **1280×720**, repeat opening and closing
-  Studio, browse a paged list, type a course name, use a confirmation
+  Studio, scroll a long list with the mouse wheel and drag the right scrollbar, type a course name, use a confirmation
   dialog, and inspect editor and replay HUD text with a tutorial toast
   visible. Check pointer hit boxes and focus at each size.
