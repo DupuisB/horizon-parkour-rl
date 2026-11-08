@@ -13,21 +13,25 @@ from safe_files import open_shared_read
 from migration_paths import historical_path
 
 
+def windows_replace(source, destination, backup=None):
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    replace = kernel.ReplaceFileW
+    replace.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                        wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    replace.restype = wintypes.BOOL
+    if not replace(str(destination), str(source), str(backup) if backup else None, 0, None, None):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 def atomic_replace(source, destination):
     # NTFS replacement stays atomic. Never unlink the previous manifest.
     deadline = monotonic() + 5
     while True:
         try:
             if os.name == "nt" and destination.exists():
-                import ctypes
-                from ctypes import wintypes
-                kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-                replace = kernel.ReplaceFileW
-                replace.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
-                                    wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
-                replace.restype = wintypes.BOOL
-                if not replace(str(destination), str(source), None, 0, None, None):
-                    raise ctypes.WinError(ctypes.get_last_error())
+                windows_replace(source, destination)
             else:
                 source.replace(destination)
             return
@@ -37,22 +41,26 @@ def atomic_replace(source, destination):
             sleep(0.01)
 
 
-def write_text(path, contents, *, replace=True):
+def write_text(path, contents, *, replace=True, replace_using=None):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False) as file:
         temp = Path(file.name)
         try:
             file.write(contents)
             file.close()
             if replace:
-                atomic_replace(temp, path)
+                (replace_using or atomic_replace)(temp, path)
             else:
                 os.link(temp, path)
         finally:
             temp.unlink(missing_ok=True)
 
 
-def write_json(path, data, *, pretty=True, replace=True):
-    write_text(path, json.dumps(data, indent=2 if pretty else None, allow_nan=False) + "\n", replace=replace)
+def json_text(data, *, pretty=True):
+    return json.dumps(data, indent=2 if pretty else None, allow_nan=False) + "\n"
+
+
+def write_json(path, data, *, pretty=True, replace=True, replace_using=None):
+    write_text(path, json_text(data, pretty=pretty), replace=replace, replace_using=replace_using)
 
 
 def read_json(path):

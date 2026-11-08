@@ -24,7 +24,7 @@ from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
-from best_recording import BestRecording
+from best_recording import BestRecording, OptionalReplayPublication, immutable_json
 from migration_paths import historical_path
 from overnight_report import read_json, write_json, atomic_replace
 
@@ -102,6 +102,10 @@ def statistics(episodes, platform_count=FINISH):
     }
 
 
+class RequiredPersistenceError(RuntimeError):
+    error_kind = "required_persistence"
+
+
 class History:
     def __init__(self, run, stack, start, publisher, action_version=ACTION_VERSION):
         self.action_version = action_version
@@ -116,6 +120,7 @@ class History:
         self.best_training = None
         self.best_training_reward = None
         self.publisher = publisher
+        self.replay_publication = OptionalReplayPublication()
         self.highest_reached = self.highest_landed = 0
         self.max_progress = 0.0
         self.best_complete = None
@@ -146,6 +151,7 @@ class History:
             "best_training_progress": self.best_training["route_progress"] if self.best_training else None,
             "highest_reached": self.highest_reached, "highest_landed": self.highest_landed,
             "max_progress": self.max_progress,
+            "replay_publication": dict(self.replay_publication.diagnostics),
             "best_replay": self.best["id"] if self.best else None,
             "latest_checkpoint": self.latest_checkpoint,
             "best_checkpoint": self.best_evaluation["checkpoint"] if self.best_evaluation else None,
@@ -162,7 +168,11 @@ class History:
         if not roles:
             return
         path = Path("replays") / f"{row['id']}.json"
-        if not (self.run / path).exists():
+        if row["stream"] == "training":
+            if not self.replay_publication.run(
+                    lambda: immutable_json(self.run / path, trace), self.training_episodes):
+                return
+        elif not (self.run / path).exists():
             write_json(self.run / path, trace, pretty=False)
         self.log("replays", **row, trace=path.as_posix(), roles=roles)
 
@@ -198,7 +208,9 @@ class History:
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
                 self.best_training_reward = row["reward"]
             best = self.best_training is None or rank(row) > rank(self.best_training)
-            self.publisher.publish(self.training_episodes, row, trace, best=best)
+            self.replay_publication.run(
+                lambda: self.publisher.publish(self.training_episodes, row, trace, best=best),
+                self.training_episodes)
             if best:
                 self.best_training = row
                 roles.append("live_best")
@@ -209,14 +221,17 @@ class History:
         relative = Path("checkpoints") / f"ticks-{self.trained_ticks:012}.zip"
         path = self.run / relative
         temp = path.with_suffix(".tmp.zip")
-        model.save(temp)
-        atomic_replace(temp, path)
-        checkpoint = {
-            "checkpoint": relative.as_posix(), "sha256": digest(path),
-            "trained_ticks": self.trained_ticks, "model_ticks": model.num_timesteps,
-            "env_ticks": self.ticks, "seconds": self.seconds,
-        }
-        self.log("checkpoints", **checkpoint)
+        try:
+            model.save(temp)
+            atomic_replace(temp, path)
+            checkpoint = {
+                "checkpoint": relative.as_posix(), "sha256": digest(path),
+                "trained_ticks": self.trained_ticks, "model_ticks": model.num_timesteps,
+                "env_ticks": self.ticks, "seconds": self.seconds,
+            }
+            self.log("checkpoints", **checkpoint)
+        except Exception as error:
+            raise RequiredPersistenceError(f"required checkpoint publication failed: {path}: {error}") from error
         self.latest_checkpoint = checkpoint
         return checkpoint
 

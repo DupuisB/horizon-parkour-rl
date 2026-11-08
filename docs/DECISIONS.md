@@ -323,3 +323,17 @@ models. Preserve trusted M6a archives through a reviewed compatibility catalog;
 require named protocols for intentional transfer. New bindings include native
 binary and package identity. This is a consistency gate for trusted artifacts,
 not a checkpoint sandbox. [Compatibility and evidence](R2A_EVALUATION_INTEGRITY.md).
+
+## R1a — Bound optional replay failure separately from required persistence
+
+Keep existing complete-episode validation, immutable records and independent
+Latest/Best heads. Verify exact bytes before adopting an existing immutable
+name. Retry only identified transient Windows errors, at most three attempts;
+exhaustion disables optional training recordings for the run with a durable
+diagnostic. This preserves sequential-feed integrity without an unbounded
+backlog. Required journals, state and checkpoints remain fail-visible.
+
+Use ReplaceFileW with a unique backup for live heads to preserve shared-reader
+semantics and recover the documented 1177 partial state. Do not blindly retry
+1176/1177 or treat all I/O failures as transient. A background writer and
+retention are separate work. See [R1a evidence and limitations](R1A_REPLAY_RECOVERY.md).

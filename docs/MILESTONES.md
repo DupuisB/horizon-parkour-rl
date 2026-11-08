@@ -445,3 +445,13 @@ to saved task, geometry, horizon, semantics and runtime inputs; reject changes
 before deserialization and label explicit transfers separately. Preserve trusted
 archives and managed worker/replay behavior. Implementation is ready for review;
 acceptance remains pending. [Compatibility and verification](R2A_EVALUATION_INTEGRITY.md).
+
+## R1a - Recoverable Windows live replay publication
+
+User-authorized focused implementation: bounded optional replay recovery,
+verified immutable retries, valid previous heads, visible disabled recording,
+continued PPO and cooperative final checkpoint, with required persistence
+failures remaining fatal. Preserve physics, schemas, defaults and archives.
+Command-line and bounded headless tests only; graphical acceptance NOT RUN.
+Implementation awaits user review and approval. See
+[R1a verification and limitations](R1A_REPLAY_RECOVERY.md).

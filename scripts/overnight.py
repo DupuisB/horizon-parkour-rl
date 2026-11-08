@@ -284,7 +284,8 @@ def worker(run, *lock_fds):
     except BaseException as error:
         traceback.print_exc()
         state = read_json(state_path)
-        write_json(state_path, {**state, "status": "failed", "error": str(error)})
+        write_json(state_path, {**state, "status": "failed", "error": str(error),
+                                "error_kind": getattr(error, "error_kind", "worker_failure")})
         try:
             write_report(run, ROOT)
         except Exception:
