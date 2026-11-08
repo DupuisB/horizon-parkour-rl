@@ -12,6 +12,16 @@ use std::{env, fs::TryLockError, path::Path};
 
 const METADATA_BYTES: u64 = 16 * 1024;
 
+// Fixed live-display budgets, independent of archive size. See docs/R4A_SWARM.md.
+pub const SWARM_READS: usize = 8;
+pub const SWARM_TRACE_BYTES: u64 = 1024 * 1024;
+pub const SWARM_QUEUED: usize = 16;
+pub const SWARM_VISIBLE: usize = 8;
+pub const SWARM_RETAINED_BYTES: usize = 16 * 1024 * 1024;
+pub const SWARM_RETAINED_FRAMES: usize = 16_384;
+pub const SWARM_VALIDATION_CELLS: usize = 65_536;
+pub const SWARM_GEOMETRY_RETRIES: u8 = 3;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
@@ -65,13 +75,25 @@ pub struct Candidate {
     pub manifest: Manifest,
     pub replay: Replay,
     pub geometry: ReplayGeometry,
+    pub source_bytes: usize,
+    pub geometry_retries: u8,
+}
+
+#[derive(Default)]
+pub struct Batch {
+    pub recordings: Vec<Candidate>,
+    // Cursor includes skipped records, even when no candidate survived validation.
+    pub through: u64,
+    pub skipped: u64,
+    pub attempted: usize,
+    pub diagnostic: Option<String>,
 }
 
 pub struct Sample {
     pub run: String,
     pub course: String,
     pub metrics: Result<Metrics, String>,
-    pub candidates: Result<Vec<Candidate>, String>,
+    pub candidates: Result<Batch, String>,
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(
@@ -162,9 +184,10 @@ fn read_candidate(
     run: &str,
     course: &Course,
     manifest: Manifest,
+    max_bytes: u64,
     geometry_for: impl FnOnce(&Replay) -> Result<ReplayGeometry, String>,
 ) -> Result<Candidate, String> {
-    let trace = directory.read(&format!("{run}/{}", manifest.trace))?;
+    let trace = directory.read_bounded(&format!("{run}/{}", manifest.trace), max_bytes)?;
     if digest(&trace) != manifest.trace_sha256 {
         return Err(format!("{} replay SHA-256 mismatch.", manifest.id));
     }
@@ -183,6 +206,8 @@ fn read_candidate(
         manifest,
         replay,
         geometry,
+        source_bytes: trace.len(),
+        geometry_retries: 0,
     })
 }
 
@@ -194,7 +219,7 @@ fn candidates(
     known: u64,
     height: (i32, i32),
     standing: [f64; 2],
-) -> Result<Vec<Candidate>, String> {
+) -> Result<Batch, String> {
     let path = if mode == Mode::Best {
         format!("{run}/latest-best.json")
     } else {
@@ -209,7 +234,7 @@ fn candidates(
     let head: Manifest = read_json(directory, &path)?;
     validate_manifest(&head, config)?;
     if head.episode <= known {
-        return Ok(Vec::new());
+        return Ok(Batch::default());
     }
     let definition = directory.read(&format!("{run}/course.json"))?;
     if digest(&definition) != head.course_sha256 {
@@ -222,23 +247,61 @@ fn candidates(
     }
     let course_geometry = ReplayGeometry::live_course(&course, height)?;
     let load = |manifest| {
-        read_candidate(directory, run, &course, manifest, |replay| {
+        let limit = if mode == Mode::Swarm {
+            SWARM_TRACE_BYTES
+        } else {
+            4 * 1024 * 1024
+        };
+        read_candidate(directory, run, &course, manifest, limit, |replay| {
             course_geometry.with_live_clearance(&course, Some(replay), height, standing)
         })
     };
-    let mut batch = Vec::new();
+    let mut batch = Batch {
+        through: head.episode,
+        ..Batch::default()
+    };
     if mode == Mode::Swarm && known > 0 {
-        for episode in known + 1..head.episode {
+        // Coalesce overload into the newest bounded window. Never enumerate the gap.
+        let start = (known + 1).max(head.episode.saturating_sub(SWARM_READS as u64 - 1));
+        batch.skipped = start - (known + 1);
+        for episode in start..head.episode {
+            batch.attempted += 1;
             let path = format!("{run}/attempts/train-{episode:08}.json");
-            let manifest: Manifest = read_json(directory, &path)?;
-            validate_manifest(&manifest, config)?;
-            if manifest.episode != episode {
-                return Err(format!("{path} has the wrong episode number."));
+            let candidate = (|| {
+                let manifest: Manifest = read_json(directory, &path)?;
+                validate_manifest(&manifest, config)?;
+                if manifest.episode != episode {
+                    return Err(format!("{path} has the wrong episode number."));
+                }
+                load(manifest)
+            })();
+            match candidate {
+                Ok(candidate) => batch.recordings.push(candidate),
+                Err(error) => {
+                    batch.skipped += 1;
+                    log::warn!("Parkour swarm skipped episode {episode}: {error}");
+                    batch.diagnostic = Some(format!("Skipped episode {episode}: {error}"));
+                }
             }
-            batch.push(load(manifest)?);
         }
     }
-    batch.push(load(head)?);
+    batch.attempted += 1;
+    match load(head) {
+        Ok(candidate) => batch.recordings.push(candidate),
+        Err(error) if mode == Mode::Swarm => {
+            batch.skipped += 1;
+            log::warn!("Parkour swarm skipped head {}: {error}", batch.through);
+            batch.diagnostic = Some(error);
+        }
+        Err(error) => return Err(error),
+    }
+    if batch.skipped > 0 {
+        log::warn!(
+            "Parkour swarm skipped {} records through {}",
+            batch.skipped,
+            batch.through
+        );
+    }
     Ok(batch)
 }
 
@@ -263,7 +326,7 @@ pub fn sample(
     validate_name(&config.course_id)?;
     let metrics = metrics(&directory, &run);
     let candidates = mode.map_or_else(
-        || Ok(Vec::new()),
+        || Ok(Batch::default()),
         |mode| candidates(&directory, &run, &config, mode, known, height, standing),
     );
     Ok(Sample {
@@ -307,6 +370,8 @@ pub mod m8c3_tests {
             geometry: ReplayGeometry::for_live(&course, Some(&replay), HEIGHT, STANDING).unwrap(),
             manifest: serde_json::from_value(manifest(episode)).unwrap(),
             replay,
+            source_bytes: TRACE.len(),
+            geometry_retries: 0,
         }
     }
 
@@ -351,12 +416,12 @@ pub mod m8c3_tests {
         temp.put("replays/train-00000001.json", "{");
         assert!(matches!(load(0), Err(e) if e.contains("replay SHA-256")));
         temp.put("replays/train-00000001.json", TRACE);
-        let mut recordings = load(0).unwrap();
+        let mut recordings = load(0).unwrap().recordings;
         assert_eq!(recordings.len(), 1);
         let recording = recordings.pop().unwrap();
         assert_eq!(recording.replay.current().tick, 0);
         assert_eq!(recording.replay.last().status, Status::Success);
-        assert!(load(1).unwrap().is_empty());
+        assert!(load(1).unwrap().recordings.is_empty());
 
         let mut wrong = original.clone();
         wrong["geometry_sha256"] = json!("wrong");
@@ -368,7 +433,7 @@ pub mod m8c3_tests {
     }
 
     #[test]
-    fn latest_reads_only_the_head_while_swarm_reads_the_entire_unseen_range() {
+    fn latest_reads_only_the_head_while_swarm_skips_invalid_intermediates() {
         let temp = Temp::new();
         let dir = ReplayDirectory::open(&temp.0).unwrap();
         let mut config: Config = serde_json::from_value(manifest(1)).unwrap();
@@ -394,6 +459,7 @@ pub mod m8c3_tests {
         let episodes = |mode, known| {
             load(&config, mode, known)
                 .unwrap()
+                .recordings
                 .into_iter()
                 .map(|r| r.manifest.episode)
                 .collect::<Vec<_>>()
@@ -404,9 +470,101 @@ pub mod m8c3_tests {
         assert_eq!(episodes(Mode::Swarm, 1), [2, 3, 4]);
         assert!(episodes(Mode::Swarm, 4).is_empty());
         temp.put("attempts/train-00000003.json", manifest(2).to_string());
-        assert!(
-            matches!(load(&config, Mode::Swarm, 1), Err(error) if error.contains("wrong episode"))
+        let recovered = load(&config, Mode::Swarm, 1).unwrap();
+        assert_eq!(recovered.through, 4);
+        assert_eq!(recovered.skipped, 1);
+        assert!(recovered.diagnostic.unwrap().contains("wrong episode"));
+        assert_eq!(
+            recovered
+                .recordings
+                .iter()
+                .map(|c| c.manifest.episode)
+                .collect::<Vec<_>>(),
+            [2, 4]
         );
+        temp.put("replays/train-00000004.json", "corrupt");
+        assert!(
+            matches!(load(&config, Mode::Latest, 1), Err(error) if error.contains("SHA-256 mismatch"))
+        );
+        // Best's different head still resolves to its original single recording.
+        assert_eq!(episodes(Mode::Best, 0), [1]);
+    }
+
+    #[test]
+    fn swarm_bounds_ten_thousand_references_and_advances_past_missing_and_corrupt_records() {
+        let temp = Temp::new();
+        let dir = ReplayDirectory::open(&temp.0).unwrap();
+        let mut config: Config = serde_json::from_value(manifest(1)).unwrap();
+        config.record_attempts = true;
+        fs::create_dir(temp.0.join(RUN).join("attempts")).unwrap();
+        temp.put("course.json", COURSE);
+        // Real lightweight references; only the final bounded window needs traces.
+        for episode in 1..=10_000 {
+            temp.put(
+                &format!("attempts/train-{episode:08}.json"),
+                manifest(episode).to_string(),
+            );
+        }
+        for episode in 9_993..=10_000 {
+            temp.put(&format!("replays/train-{episode:08}.json"), TRACE);
+        }
+        fs::remove_file(temp.0.join(RUN).join("attempts/train-00009994.json")).unwrap();
+        temp.put("replays/train-00009996.json", "corrupt");
+        temp.put("latest-attempt.json", manifest(10_000).to_string());
+        let load =
+            |known| candidates(&dir, RUN, &config, Mode::Swarm, known, HEIGHT, STANDING).unwrap();
+        let batch = load(1);
+        assert_eq!(batch.attempted, SWARM_READS);
+        assert_eq!(batch.through, 10_000);
+        assert_eq!(batch.skipped, 9_991 + 2);
+        assert_eq!(
+            batch
+                .recordings
+                .iter()
+                .map(|c| c.manifest.episode)
+                .collect::<Vec<_>>(),
+            [9_993, 9_995, 9_997, 9_998, 9_999, 10_000]
+        );
+        assert!(
+            batch
+                .recordings
+                .iter()
+                .map(|c| c.source_bytes)
+                .sum::<usize>()
+                <= SWARM_READS * SWARM_TRACE_BYTES as usize
+        );
+        assert!(
+            batch
+                .recordings
+                .iter()
+                .map(|c| c.replay.frames().len())
+                .sum::<usize>()
+                <= SWARM_READS * 1201
+        );
+        assert_eq!(load(batch.through).attempted, 0); // Failed range is never reread.
+        for head in [20_000, 30_000, 40_000] {
+            temp.put("latest-attempt.json", manifest(head).to_string());
+            temp.put(&format!("replays/train-{head:08}.json"), TRACE);
+            let next = load(head - 10_000);
+            assert_eq!(next.attempted, SWARM_READS);
+            assert_eq!(next.through, head);
+            assert_eq!(next.recordings.last().unwrap().manifest.episode, head);
+        }
+        // Oversized traces and bad heads are skipped without relaxing any hash guard.
+        let padded = format!(
+            "{TRACE}{}",
+            " ".repeat(SWARM_TRACE_BYTES as usize + 1 - TRACE.len())
+        );
+        let mut oversized_manifest = manifest(40_001);
+        oversized_manifest["trace_sha256"] = json!(digest(&padded));
+        temp.put("latest-attempt.json", oversized_manifest.to_string());
+        temp.put("replays/train-00040001.json", padded);
+        let oversized = load(40_000);
+        assert_eq!(oversized.through, 40_001);
+        assert_eq!(oversized.skipped, 1);
+        assert!(oversized.recordings.is_empty());
+        assert!(oversized.diagnostic.unwrap().contains("exceeds 1048576"));
+        assert_eq!(load(40_001).attempted, 0);
     }
 
     #[test]
