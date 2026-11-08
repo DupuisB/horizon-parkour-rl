@@ -43,7 +43,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         },
         goal: Goal {
             min: target,
-            max: target,
+            max: snapshot.goal_max.map_or(target, block_pos),
         },
         route: (!snapshot.route.is_empty()).then(|| Route {
             version: ROUTE_VERSION,

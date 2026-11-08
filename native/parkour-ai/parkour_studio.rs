@@ -1,6 +1,10 @@
+use crate::{
+    authoring::Cell,
+    studio_editor::{Click, Draft, Step},
+};
 use horizon_client::mod_api::{
-    Flow, Host, HudBatch, NativeMod, ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent,
-    ScreenRenderPostEvent,
+    Flow, Host, HudBatch, NativeMod, NativeWorldEpoch, ScreenKeyPressedPreEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
 };
 
 pub const ID: &str = "parkour-ai";
@@ -26,6 +30,9 @@ pub enum Page {
     Training,
     Replays,
     Settings,
+    Objective,
+    Save,
+    Confirm,
 }
 
 impl Page {
@@ -37,6 +44,9 @@ impl Page {
             Self::Training => "AI Training",
             Self::Replays => "Replays & Ghosts",
             Self::Settings => "Settings",
+            Self::Objective => "Route Objective",
+            Self::Save => "Save a Course Copy",
+            Self::Confirm => "Confirm Edit",
         }
     }
 }
@@ -48,6 +58,25 @@ pub enum Action {
     Previous,
     Next,
     ToggleGuidance,
+    Arm,
+    CancelEditing,
+    PickMode(&'static str),
+    Request(Request),
+    Confirm(String, Request),
+    Objective(usize),
+    Save,
+}
+
+#[derive(Clone)]
+pub enum Request {
+    Author(Vec<String>),
+    Pick(Click, Option<Cell>),
+}
+
+impl Request {
+    fn author(words: &[&str]) -> Self {
+        Self::Author(words.iter().map(|word| (*word).into()).collect())
+    }
 }
 
 pub struct Row {
@@ -76,6 +105,14 @@ pub struct Studio {
     pub page: Page,
     pub hide_guidance: bool,
     pub message: String,
+    pub epoch: Option<NativeWorldEpoch>,
+    pub owner: Option<u128>,
+    pub draft: Draft,
+    pub armed: bool,
+    pub request: Option<Request>,
+    name: String,
+    objective: usize,
+    confirm: Option<(String, Request, Page)>,
     open: bool,
     close: bool,
     offset: usize,
@@ -84,8 +121,31 @@ pub struct Studio {
 
 impl Studio {
     pub fn request_open(&mut self) {
-        self.navigate(Page::Home);
+        self.navigate(if self.armed { Page::Editor } else { Page::Home });
         self.open = true;
+    }
+
+    pub fn reset_world(&mut self, epoch: Option<NativeWorldEpoch>) {
+        let hide_guidance = self.hide_guidance;
+        *self = Self {
+            epoch,
+            hide_guidance,
+            close: true,
+            ..Self::default()
+        };
+    }
+
+    pub fn post(&mut self, result: Result<String, String>) {
+        self.message = result.unwrap_or_else(|message| message);
+    }
+
+    pub fn queue(&mut self, request: Request) {
+        if self.owner.is_none() {
+            self.message = "Open a local Creative Overworld with commands enabled.".into();
+        } else if self.request.is_none() {
+            self.request = Some(request);
+            self.message = "Working…".into();
+        }
     }
 
     pub fn navigate(&mut self, page: Page) {
@@ -111,7 +171,36 @@ impl Studio {
                 .map(|page| Row::button(page.title(), Action::Page(page)))
                 .into(),
             Courses => vec![Row::label("Browse courses for this save.")],
-            Editor => vec![Row::label("Select a region to begin.")],
+            Editor => self.editor_rows(),
+            Objective => {
+                let i = self.objective.to_string();
+                let control =
+                    |label, verb| Row::button(label, Action::Request(Request::author(&[verb, &i])));
+                vec![
+                    Row::label(format!(
+                        "Objective {}  {:?}",
+                        self.objective + 1,
+                        self.draft.route.get(self.objective)
+                    )),
+                    control("Move earlier", "studio-up"),
+                    control("Move later", "studio-down"),
+                    control("Remove", "studio-remove"),
+                ]
+            }
+            Save => vec![
+                Row::label("Type a new name using lowercase letters, digits, - or _."),
+                Row::label(format!("Name  {}_", self.name)),
+                Row::button("Save course", Action::Save),
+            ],
+            Confirm => self
+                .confirm
+                .as_ref()
+                .map_or_else(Vec::new, |(label, request, _)| {
+                    vec![
+                        Row::label(label.clone()),
+                        Row::button("Confirm", Action::Request(request.clone())),
+                    ]
+                }),
             Training => vec![Row::label("Standard custom training (M9a)")],
             Replays => vec![Row::label("Browse runs and choose an episode.")],
             Settings => vec![
@@ -126,6 +215,103 @@ impl Studio {
                 ),
             ],
         }
+    }
+
+    fn editor_rows(&self) -> Vec<Row> {
+        let command =
+            |label, words: &[&str]| Row::button(label, Action::Request(Request::author(words)));
+        if self.owner.is_none() {
+            return vec![Row::label(
+                "Open a local Creative Overworld with commands enabled.",
+            )];
+        }
+        let draft = &self.draft;
+        let mut rows = vec![Row::label(draft.guidance())];
+        if let Ok(region) = draft.region((-64, 384)) {
+            let [x, y, z] = region.dimensions();
+            rows.push(Row::label(format!(
+                "Bounds {x} × {y} × {z}  |  {} cells",
+                x * y * z
+            )));
+        }
+        rows.push(command("Set pos1 at your feet", &["pos1"]));
+        rows.push(command("Set pos2 at your feet", &["pos2"]));
+        if let Some(a) = draft.pos1 {
+            rows.push(Row::label(format!("Pos1  {a:?}")));
+        }
+        if let Some(b) = draft.pos2 {
+            rows.push(Row::label(format!("Pos2  {b:?}")));
+        }
+        if draft.step() != Step::Region {
+            rows.push(Row::button(
+                "Return to world with wand capture",
+                Action::Arm,
+            ));
+            rows.push(Row::label("Hold a stick. Other tools build normally."));
+        }
+        if let Some(start) = draft.start_cell() {
+            rows.push(Row::label(format!("Start  {start:?}")));
+            rows.push(Row::button(
+                "Change start",
+                Action::PickMode("studio-start"),
+            ));
+        }
+        if let Some(goal) = draft.goal {
+            rows.push(Row::label(format!(
+                "Finish  {goal:?}  |  {} objectives",
+                draft.route.len()
+            )));
+            rows.push(command("Validate course preview", &["studio-preview"]));
+            rows.push(Row::button("Save / Export", Action::Page(Page::Save)));
+            rows.push(Row::button(
+                "Change finish",
+                Action::PickMode("studio-finish"),
+            ));
+            rows.push(Row::button(
+                "Resume adding objectives",
+                Action::Confirm(
+                    "Clear the finish and continue adding objectives?".into(),
+                    Request::author(&["studio-extend"]),
+                ),
+            ));
+        }
+        if !draft.route.is_empty() {
+            rows.push(command("Undo last objective", &["studio-undo"]));
+            rows.push(Row::button(
+                "Clear route",
+                Action::Confirm(
+                    "Remove all intermediate objectives?".into(),
+                    Request::author(&["route", "clear"]),
+                ),
+            ));
+        }
+        rows.push(Row::button(
+            "Restart selection",
+            Action::Confirm(
+                "Discard this draft and start over?".into(),
+                Request::author(&["clear"]),
+            ),
+        ));
+        if self.armed {
+            rows.push(Row::button("Cancel editing mode", Action::CancelEditing));
+        }
+        rows.extend(draft.route.iter().enumerate().map(|(i, cell)| {
+            Row::button(
+                format!("Objective {}  {cell:?}", i + 1),
+                Action::Objective(i),
+            )
+        }));
+        rows
+    }
+
+    pub fn type_char(&mut self, c: char) -> Flow {
+        if self.page == Page::Save
+            && self.name.len() < 64
+            && (c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
+        {
+            self.name.push(c);
+        }
+        Flow::Cancel
     }
 
     pub fn owns(host: &dyn Host, id: &str) -> bool {
@@ -199,6 +385,9 @@ impl Studio {
     fn key_action(&mut self, key: &str, shift: bool, widgets: &[Widget]) {
         match key {
             "key.keyboard.escape" => self.activate(Action::Back),
+            "key.keyboard.backspace" if self.page == Page::Save => {
+                self.name.pop();
+            }
             "key.keyboard.enter" | "key.keyboard.keypad.enter" | "key.keyboard.space" => {
                 if let Some(action) = self
                     .focus
@@ -239,8 +428,23 @@ impl Studio {
 
     fn activate(&mut self, action: Action) {
         match action {
-            Action::Page(page) => self.navigate(page),
+            Action::Page(page) => {
+                self.navigate(page);
+                if page == Page::Save {
+                    self.name.clear();
+                }
+            }
             Action::Back if self.page == Page::Home => self.close = true,
+            Action::Back if self.page == Page::Confirm => {
+                let parent = self
+                    .confirm
+                    .take()
+                    .map_or(Page::Editor, |(_, _, parent)| parent);
+                self.navigate(parent);
+            }
+            Action::Back if matches!(self.page, Page::Objective | Page::Save) => {
+                self.navigate(Page::Editor)
+            }
             Action::Back => self.navigate(Page::Home),
             Action::Previous => {
                 self.offset = self.offset.saturating_sub(1);
@@ -251,6 +455,42 @@ impl Studio {
                 self.focus = None;
             }
             Action::ToggleGuidance => self.hide_guidance = !self.hide_guidance,
+            Action::Arm => {
+                if self.owner.is_some() {
+                    self.armed = true;
+                    self.close = true;
+                }
+            }
+            Action::CancelEditing => self.armed = false,
+            Action::PickMode(mode) => {
+                self.queue(Request::author(&[mode]));
+                self.activate(Action::Arm);
+            }
+            Action::Confirm(label, request) => {
+                self.confirm = Some((label, request, self.page));
+                self.navigate(Page::Confirm);
+            }
+            Action::Request(request) => {
+                if self.page == Page::Confirm {
+                    self.activate(Action::Back);
+                }
+                if self.page == Page::Objective {
+                    self.navigate(Page::Editor);
+                }
+                self.queue(request);
+            }
+            Action::Objective(index) => {
+                self.objective = index;
+                self.navigate(Page::Objective);
+            }
+            Action::Save => {
+                if let Err(error) = crate::authoring::validate_name(&self.name) {
+                    self.post(Err(error));
+                } else {
+                    self.queue(Request::author(&["export", &self.name]));
+                    self.navigate(Page::Editor);
+                }
+            }
         }
     }
 
@@ -324,7 +564,11 @@ impl Widget {
             } else {
                 "gui/sprites/widget/button"
             };
-            host.fill(batch, self.rect, if focus { 0xff64778d } else { 0xff484c54 });
+            host.fill(
+                batch,
+                self.rect,
+                if focus { 0xff64778d } else { 0xff484c54 },
+            );
             host.gui_nine_slice(batch, sprite, self.rect, u32::MAX);
         }
         draw_label(

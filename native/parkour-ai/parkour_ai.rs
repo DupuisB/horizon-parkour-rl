@@ -3,15 +3,17 @@ use crate::{
     ghost::Ghost,
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
-    studio::{self, Studio},
+    studio::{self, Request, Studio},
+    studio_editor::wand_click,
     training::Training,
     world_identity,
 };
 use horizon_client::mod_api::{
     BlockChangedEvent, ClientTickPostEvent, CommandEvent, Corner, Corners, Flow, Hooks, Host,
-    HudEvent, KeyEvent, LevelHost, ModsEvent, NativeAuthority, PerformCommandEvent,
-    RegisterCommandsEvent, ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent,
-    ScreenRenderPostEvent, ServerTickEvent, WorldLifecycleEvent, WorldPhase, WorldPrimitivesEvent,
+    HudEvent, InteractionKeyEvent, KeyEvent, LevelHost, ModsEvent, MouseButtonPreEvent,
+    NativeAuthority, PerformCommandEvent, RegisterCommandsEvent, ScreenCharTypedPreEvent,
+    ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
+    ServerTickEvent, ServerTickPhase, WorldLifecycleEvent, WorldPhase, WorldPrimitivesEvent,
     WorldSubmitEvent,
 };
 use std::{path::Path, sync::Mutex};
@@ -32,6 +34,79 @@ struct ParkourAi {
 fn in_overworld(host: &dyn Host) -> bool {
     host.player()
         .is_some_and(|player| player.dimension == OVERWORLD)
+}
+
+impl ParkourAi {
+    fn pick(&self, host: &dyn Host, button: i32) -> bool {
+        if !host.window() || !in_overworld(host) {
+            return false;
+        }
+        let mut studio = self.studio.lock().unwrap();
+        let held = host.held();
+        let Some(click) = wand_click(
+            studio.armed && studio.owner.is_some(),
+            host.playing(),
+            held.as_ref().map(|(item, _, _)| item.as_str()),
+            button,
+        ) else {
+            return false;
+        };
+        let target = host
+            .raycast(5.0)
+            .map(|hit| [hit.block_x, hit.block_y, hit.block_z]);
+        studio.queue(Request::Pick(click, target));
+        true
+    }
+
+    fn studio_tick(&self, host: &mut dyn Host, event: &ServerTickEvent<'_>) {
+        if event.context.authority != NativeAuthority::IntegratedServer
+            || !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
+        {
+            return;
+        }
+        let request = {
+            let mut studio = self.studio.lock().unwrap();
+            if studio.epoch != Some(event.context.epoch) {
+                return;
+            }
+            studio.request.take()
+        };
+        let mut authoring = self.authoring.lock().unwrap();
+        let owner = host
+            .server_players()
+            .into_iter()
+            .filter(|player| player.local_owner)
+            .find_map(|player| {
+                authoring
+                    .level_for(host, &player)
+                    .ok()
+                    .map(|level| (player, level))
+            });
+        let Some((player, level)) = owner else {
+            let mut studio = self.studio.lock().unwrap();
+            studio.owner = None;
+            studio.armed = false;
+            studio.draft = Default::default();
+            return;
+        };
+        let pick = matches!(request, Some(Request::Pick(..)));
+        let result = request.map(|request| match request {
+            Request::Author(words) => {
+                let args = words.iter().map(String::as_str).collect::<Vec<_>>();
+                authoring.handle(host, &player, &args)
+            }
+            Request::Pick(click, target) => authoring.pick(host, &player, click, target),
+        });
+        let mut studio = self.studio.lock().unwrap();
+        studio.owner = Some(player.uuid);
+        studio.draft = authoring.draft(player.uuid, level);
+        if let Some(result) = result {
+            if pick && (result.is_err() || studio.draft.dirty && studio.draft.goal.is_some()) {
+                host.action_bar(player.uuid, feedback(result.clone()));
+            }
+            studio.post(result);
+        }
+    }
 }
 
 impl Hooks for ParkourAi {
@@ -83,6 +158,34 @@ impl Hooks for ParkourAi {
         }
         Flow::Continue
     }
+    fn screen_char_typed_pre(
+        &self,
+        host: &dyn Host,
+        event: &mut ScreenCharTypedPreEvent<'_>,
+    ) -> Flow {
+        if Studio::owns(host, event.screen.id) {
+            return self.studio.lock().unwrap().type_char(event.c);
+        }
+        Flow::Continue
+    }
+
+    fn mouse_button_pre(&self, host: &mut dyn Host, event: &mut MouseButtonPreEvent) -> Flow {
+        if event.pressed && self.pick(host, event.button) {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn interaction_key(&self, host: &mut dyn Host, event: &mut InteractionKeyEvent<'_>) -> Flow {
+        if self.pick(host, event.button) {
+            event.swing_hand = false;
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
     fn register_commands(&self, _: &mut dyn Host, event: &mut RegisterCommandsEvent<'_>) {
         Authoring::register(event);
         ReplaySession::register(event);
@@ -152,6 +255,18 @@ impl Hooks for ParkourAi {
         } else {
             None
         };
+        if event.context.authority == NativeAuthority::IntegratedServer {
+            let mut studio = self.studio.lock().unwrap();
+            match event.phase {
+                WorldPhase::WorldOpenReady => studio.reset_world(Some(event.context.epoch)),
+                WorldPhase::WorldCloseFinal | WorldPhase::WorldCloseFailed
+                    if studio.epoch == Some(event.context.epoch) =>
+                {
+                    studio.reset_world(None)
+                }
+                _ => {}
+            }
+        }
         self.authoring
             .lock()
             .unwrap()
@@ -160,7 +275,14 @@ impl Hooks for ParkourAi {
     }
 
     fn server_tick(&self, host: &mut dyn Host, event: &mut ServerTickEvent<'_>) {
-        self.authoring.lock().unwrap().finish_export(host, event);
+        let export = self.authoring.lock().unwrap().finish_export(host, event);
+        if let Some((player, result)) = export {
+            let mut studio = self.studio.lock().unwrap();
+            if studio.owner == Some(player) {
+                studio.post(result);
+            }
+        }
+        self.studio_tick(host, event);
         self.replay.lock().unwrap().server_tick(host, event);
         self.training.lock().unwrap().finish(host, event);
     }
@@ -197,6 +319,9 @@ impl Hooks for ParkourAi {
     }
 
     fn world_primitives(&self, host: &dyn Host, event: &mut WorldPrimitivesEvent<'_>) {
+        if in_overworld(host) {
+            self.studio.lock().unwrap().draft.draw(event.primitives);
+        }
         if in_overworld(host)
             && let Some((frame, _)) = self.replay.lock().unwrap().pose()
         {
@@ -210,11 +335,15 @@ impl Hooks for ParkourAi {
 
     fn hud(&self, host: &mut dyn Host, event: &mut HudEvent<'_>) {
         let Some(player) = host.player() else { return };
-        let label = format!(
-            "Parkour AI loaded | XYZ {:.2} / {:.2} / {:.2}",
-            player.x, player.y, player.z
-        );
-        let mut labels = vec![(label, 0xffffff)];
+        if host.mod_screen() == Some(studio::ID) {
+            return;
+        }
+        let mut labels = Vec::new();
+        let studio = self.studio.lock().unwrap();
+        if studio.armed && !studio.hide_guidance && player.dimension == OVERWORLD {
+            labels.push((studio.draft.guidance().into(), 0xffdc85));
+        }
+        drop(studio);
         if player.dimension == OVERWORLD {
             let replay = self.replay.lock().unwrap();
             labels.extend(
