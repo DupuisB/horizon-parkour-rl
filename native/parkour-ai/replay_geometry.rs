@@ -11,6 +11,7 @@ use std::{
 struct CourseGeometry {
     region: Region,
     blocks: HashMap<Cell, BlockId>,
+    cells: usize,
 }
 
 pub struct ReplayGeometry {
@@ -92,8 +93,13 @@ impl ReplayGeometry {
                 ([p.x, p.y, p.z], block.id)
             })
             .collect();
+        let cells = region.cells().count();
         Ok(Self {
-            course: Arc::new(CourseGeometry { region, blocks }),
+            course: Arc::new(CourseGeometry {
+                region,
+                blocks,
+                cells,
+            }),
             extra: Vec::new(),
             extra_chunks: Vec::new(),
         })
@@ -215,6 +221,17 @@ impl ReplayGeometry {
 
     pub fn contains(&self, cell: Cell) -> bool {
         self.course.region.contains(cell) || self.extra.binary_search(&cell).is_ok()
+    }
+
+    /// Upper bound on block reads for a complete validation; never partially adopt.
+    pub fn validation_cells(&self) -> usize {
+        self.course.cells + self.extra.len()
+    }
+
+    #[cfg(test)]
+    pub fn ownership_probe(&self) -> impl Fn() -> usize + use<> {
+        let weak = Arc::downgrade(&self.course);
+        move || weak.strong_count()
     }
 
     pub fn check_loaded(&self, loaded: impl Fn(Cell) -> bool) -> Result<(), String> {

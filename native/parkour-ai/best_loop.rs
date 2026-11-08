@@ -3,6 +3,10 @@ use crate::{
     replay::Frame,
     replay_geometry::ReplayGeometry,
 };
+use best_files::{
+    SWARM_GEOMETRY_RETRIES, SWARM_QUEUED, SWARM_READS, SWARM_RETAINED_BYTES, SWARM_RETAINED_FRAMES,
+    SWARM_VALIDATION_CELLS, SWARM_VISIBLE,
+};
 use horizon_client::mod_api::{Host, LevelRef, NativeCommand, RegisterCommandsEvent};
 use std::{
     env,
@@ -31,6 +35,7 @@ struct Playback {
     terminal_ticks: u32,
     first_tick: bool,
     cycle: u64,
+    skipped: u64,
 }
 
 impl Playback {
@@ -52,6 +57,49 @@ impl Playback {
                 self.queued.clear();
             }
             self.queued.push(candidate);
+            self.trim();
+        }
+    }
+
+    fn trim(&mut self) {
+        if self.kind != Mode::Swarm {
+            return;
+        }
+        while self.queued.len() > SWARM_QUEUED
+            || self
+                .current
+                .iter()
+                .chain(&self.queued)
+                .map(|c| c.source_bytes)
+                .sum::<usize>()
+                > SWARM_RETAINED_BYTES
+            || self
+                .current
+                .iter()
+                .chain(&self.queued)
+                .map(|c| c.replay.frames().len())
+                .sum::<usize>()
+                > SWARM_RETAINED_FRAMES
+        {
+            if self.queued.is_empty() {
+                break;
+            }
+            let dropped = self.queued.remove(0);
+            self.skipped = self.skipped.saturating_add(1);
+            log::warn!(
+                "Parkour swarm evicted queued episode {} (display budget)",
+                dropped.manifest.episode
+            );
+        }
+    }
+
+    fn ingest(&mut self, batch: best_files::Batch) {
+        for candidate in batch.recordings {
+            self.queue(candidate);
+        }
+        if self.kind == Mode::Swarm {
+            self.seen = self.seen.max(batch.through);
+            self.skipped = self.skipped.saturating_add(batch.skipped);
         }
     }
 
@@ -83,12 +131,35 @@ impl Playback {
         let mut accepted = Vec::new();
         let mut deferred = Vec::new();
         let mut error = None;
-        for next in self.queued.drain(..) {
+        let mut cells = 0;
+        let mut attempts = 0;
+        for mut next in self.queued.drain(..) {
+            if self.kind == Mode::Swarm {
+                let cost = next.geometry.validation_cells();
+                if attempts >= SWARM_READS
+                    || accepted.len() >= SWARM_VISIBLE
+                    || cells + cost > SWARM_VALIDATION_CELLS
+                {
+                    deferred.push(next);
+                    continue;
+                }
+                cells += cost;
+                attempts += 1;
+            }
             match validate(&next.geometry) {
                 Ok(()) => accepted.push(next),
                 Err(message) => {
                     if self.kind == Mode::Swarm {
-                        deferred.push(next);
+                        next.geometry_retries += 1;
+                        if next.geometry_retries < SWARM_GEOMETRY_RETRIES {
+                            deferred.push(next);
+                        } else {
+                            self.skipped = self.skipped.saturating_add(1);
+                            log::warn!(
+                                "Parkour swarm skipped episode {} after geometry retries: {message}",
+                                next.manifest.episode
+                            );
+                        }
                     }
                     error = Some(message);
                 }
@@ -123,6 +194,7 @@ impl Playback {
             self.current = accepted;
         }
         self.rewind();
+        self.trim();
         error.map_or(Ok(()), |error| {
             if self.kind == Mode::Swarm {
                 Err(format!(
@@ -174,7 +246,7 @@ impl Playback {
         let mut index = 0;
         while index < self.current.len() {
             if let Err(message) = check(&self.current[index].geometry) {
-                let run = self.current.swap_remove(index);
+                let run = self.current.remove(index);
                 if self.kind == Mode::Swarm {
                     self.queued.push(run);
                 }
@@ -188,6 +260,7 @@ impl Playback {
         } else if error.is_some() {
             self.queued.sort_unstable_by_key(|run| run.manifest.episode);
         }
+        self.trim();
         error
     }
 }
@@ -261,6 +334,24 @@ impl BestLoop {
         self.request += 1;
         self.next_poll = None;
         self.tried_boundary = None;
+    }
+
+    // Keep at most one worker, including across stop/restart. A stale result is
+    // joined and dropped here, releasing its whole bounded batch without adoption.
+    fn complete_poll(&mut self) -> Option<(Option<u64>, Result<best_files::Sample, String>)> {
+        if !self
+            .poll
+            .as_ref()
+            .is_some_and(|poll| poll.worker.is_finished())
+        {
+            return None;
+        }
+        let poll = self.poll.take().unwrap();
+        let result = poll
+            .worker
+            .join()
+            .unwrap_or_else(|_| Err("Live training read failed.".into()));
+        (self.request == poll.request).then_some((poll.boundary, result))
     }
 
     pub fn block_changed(&mut self, cell: [i32; 3]) {
@@ -360,9 +451,11 @@ impl BestLoop {
                     (run.replay.current().tick, run.replay.last_tick())
                 });
                 lines.push(format!(
-                    "Latest swarm | {} ghosts | {tick}/{end} | {} queued",
+                    "Latest swarm | {} ghosts | {tick}/{end} | {} queued | {} skipped (through {})",
                     playback.current.len(),
-                    playback.queued.len()
+                    playback.queued.len(),
+                    playback.skipped,
+                    playback.seen
                 ));
                 if let Some(error) = &mode.error {
                     lines.push(crate::training::clean_line(error, 90));
@@ -425,19 +518,8 @@ impl BestLoop {
         {
             mode.error = Some(error);
         }
-        if self
-            .poll
-            .as_ref()
-            .is_some_and(|poll| poll.worker.is_finished())
-        {
-            let poll = self.poll.take().unwrap();
-            if self.request == poll.request {
-                let result = poll
-                    .worker
-                    .join()
-                    .unwrap_or_else(|_| Err("Live training read failed.".into()));
-                self.receive(host, level, poll.boundary, result);
-            }
+        if let Some((boundary, result)) = self.complete_poll() {
+            self.receive(host, level, boundary, result);
         }
 
         let boundary = self
@@ -507,11 +589,9 @@ impl BestLoop {
                 if let Some(mode) = &mut self.mode {
                     mode.run = Some(sample.run);
                     match sample.candidates {
-                        Ok(candidates) => {
-                            for candidate in candidates {
-                                mode.playback.queue(candidate);
-                            }
-                            mode.error = None;
+                        Ok(batch) => {
+                            mode.error = batch.diagnostic.clone();
+                            mode.playback.ingest(batch);
                         }
                         Err(error) => mode.error = Some(error),
                     }
@@ -548,6 +628,287 @@ mod m8c3_tests {
     fn visible(playback: &Playback) -> (u64, u32) {
         let current = playback.current.first().unwrap();
         (current.manifest.episode, current.replay.current().tick)
+    }
+
+    #[test]
+    fn best_and_latest_keep_single_ghost_boundary_and_invalid_update_behavior() {
+        for kind in [Mode::Best, Mode::Latest] {
+            let mut playback = Playback {
+                kind,
+                ..Playback::default()
+            };
+            playback.queue(example(1));
+            playback.restart(|_| Ok(())).unwrap();
+            for episode in 2..=100 {
+                playback.queue(example(episode));
+                assert_eq!(playback.current.len(), 1);
+                assert_eq!(playback.queued.len(), 1);
+            }
+            assert_eq!(visible(&playback), (1, 0));
+            assert_eq!(playback.known(), 100);
+            assert!(!playback.ready(Some(playback.cycle), 0));
+            assert!(
+                playback
+                    .restart(|_| Err("geometry unavailable".into()))
+                    .is_err()
+            );
+            assert_eq!(visible(&playback), (1, 0));
+            assert!(playback.queued.is_empty());
+        }
+    }
+
+    #[test]
+    fn skipped_batches_advance_the_cursor_even_without_a_valid_recording() {
+        let mut playback = Playback {
+            kind: Mode::Swarm,
+            ..Playback::default()
+        };
+        playback.ingest(best_files::Batch {
+            through: 10_000,
+            skipped: 10_000,
+            ..best_files::Batch::default()
+        });
+        assert_eq!(playback.known(), 10_000);
+        assert!(playback.queued.is_empty());
+        playback.ingest(best_files::Batch {
+            recordings: vec![example(10_001)],
+            through: 10_002,
+            skipped: 1,
+            ..best_files::Batch::default()
+        });
+        assert_eq!(playback.known(), 10_002);
+        assert_eq!(playback.skipped, 10_001);
+        playback.restart(|_| Ok(())).unwrap();
+        assert_eq!(visible(&playback), (10_001, 0));
+    }
+
+    #[test]
+    fn swarm_bounds_many_short_attempts_and_releases_evicted_ownership() {
+        let mut playback = Playback {
+            kind: Mode::Swarm,
+            ..Playback::default()
+        };
+        let first = example(1);
+        let owners = first.geometry.ownership_probe();
+        playback.queue(first);
+        for episode in 2..=10_000 {
+            playback.queue(example(episode));
+            assert!(playback.queued.len() <= SWARM_QUEUED);
+        }
+        assert_eq!(owners(), 0);
+        assert_eq!(playback.skipped, 10_000 - SWARM_QUEUED as u64);
+        let mut checks = 0;
+        playback
+            .restart(|_| {
+                checks += 1;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(checks, SWARM_VISIBLE);
+        assert_eq!(playback.current.len(), SWARM_VISIBLE);
+        assert_eq!(playback.queued.len(), SWARM_QUEUED - SWARM_VISIBLE);
+        assert!(
+            playback
+                .current
+                .iter()
+                .all(|c| c.replay.current().tick == 0)
+        );
+        assert!(
+            playback
+                .current
+                .windows(2)
+                .all(|w| w[0].manifest.episode < w[1].manifest.episode)
+        );
+    }
+
+    #[test]
+    fn swarm_enforces_aggregate_frames_and_source_bytes() {
+        use crate::replay::{Episode, Replay, Status};
+        let mut playback = Playback {
+            kind: Mode::Swarm,
+            ..Playback::default()
+        };
+        let course = crate::m8b_tests::recording().0;
+        for episode in 1..=100 {
+            let mut candidate = example(episode);
+            let mut frames = vec![candidate.replay.frames()[1]; 1201];
+            frames[0] = candidate.replay.frames()[0];
+            frames[1200] = candidate.replay.last();
+            for (i, frame) in frames.iter_mut().enumerate() {
+                frame.tick = i as u32;
+                frame.status = if i == 1200 {
+                    Status::Success
+                } else {
+                    Status::Running
+                };
+            }
+            candidate.replay = Replay::new(
+                &course,
+                Episode {
+                    course: course.id.0.clone(),
+                    action_version: Some(3),
+                    frames,
+                },
+            )
+            .unwrap();
+            candidate.source_bytes = best_files::SWARM_TRACE_BYTES as usize;
+            playback.queue(candidate);
+            assert!(
+                playback
+                    .current
+                    .iter()
+                    .chain(&playback.queued)
+                    .map(|c| c.replay.frames().len())
+                    .sum::<usize>()
+                    <= SWARM_RETAINED_FRAMES
+            );
+            assert!(
+                playback
+                    .current
+                    .iter()
+                    .chain(&playback.queued)
+                    .map(|c| c.source_bytes)
+                    .sum::<usize>()
+                    <= SWARM_RETAINED_BYTES
+            );
+            if episode % 10 == 0 {
+                playback.restart(|_| Ok(())).unwrap();
+            }
+        }
+        // Independently exercise the frame ceiling with small source accounting.
+        for c in &mut playback.current {
+            c.source_bytes = 1;
+        }
+        for c in &mut playback.queued {
+            c.source_bytes = 1;
+        }
+        for episode in 101..=200 {
+            let mut c = example(episode);
+            // Source accounting deliberately small; long replay ownership remains real.
+            let mut frames = vec![c.replay.frames()[1]; 1201];
+            frames[0] = c.replay.frames()[0];
+            frames[1200] = c.replay.last();
+            for (i, frame) in frames.iter_mut().enumerate() {
+                frame.tick = i as u32;
+            }
+            c.replay = Replay::new(
+                &course,
+                Episode {
+                    course: course.id.0.clone(),
+                    action_version: Some(3),
+                    frames,
+                },
+            )
+            .unwrap();
+            c.source_bytes = 1;
+            playback.queue(c);
+            assert!(
+                playback
+                    .current
+                    .iter()
+                    .chain(&playback.queued)
+                    .map(|c| c.replay.frames().len())
+                    .sum::<usize>()
+                    <= SWARM_RETAINED_FRAMES
+            );
+        }
+        assert_eq!(playback.queued.last().unwrap().manifest.episode, 200);
+        playback.restart(|_| Ok(())).unwrap();
+        assert_eq!(playback.current.last().unwrap().manifest.episode, 200);
+    }
+
+    #[test]
+    fn swarm_bounds_real_geometry_reads_and_eventually_discards_unavailable_chunks() {
+        let mut playback = Playback {
+            kind: Mode::Swarm,
+            ..Playback::default()
+        };
+        let course = crate::m8b_tests::recording().0;
+        for episode in 1..=16 {
+            let mut c = example(episode);
+            c.geometry =
+                ReplayGeometry::for_course(&course, (-64, 384), [-1, 63, 0], [30, 78, 31]).unwrap();
+            playback.queue(c);
+        }
+        let reads = std::cell::Cell::new(0);
+        playback
+            .restart(|g| {
+                g.validate(
+                    |_| true,
+                    |cell| {
+                        reads.set(reads.get() + 1);
+                        Some(
+                            match cell {
+                                [-1, 63, 0] => "minecraft:stone",
+                                [1, 63, 2] => "minecraft:cobblestone",
+                                _ => "minecraft:air",
+                            }
+                            .into(),
+                        )
+                    },
+                )
+            })
+            .unwrap();
+        assert_eq!(reads.get(), SWARM_VALIDATION_CELLS);
+        assert_eq!(playback.current.len(), 4);
+        assert_eq!(playback.queued.len(), 12);
+        playback.invalidate(|_| Err("unloaded".into()));
+        assert!(playback.current.is_empty());
+        for _ in 0..12 {
+            let mut cells = 0;
+            let _ = playback.restart(|g| {
+                cells += g.validation_cells();
+                g.validate(|_| false, |_| panic!("must not read unloaded cells"))
+            });
+            assert!(cells <= SWARM_VALIDATION_CELLS);
+        }
+        assert!(playback.queued.is_empty());
+        assert_eq!(playback.skipped, 16);
+        playback.queue(example(17));
+        playback.restart(|_| Ok(())).unwrap();
+        assert_eq!(visible(&playback), (17, 0));
+    }
+
+    #[test]
+    fn stopping_during_a_poll_discards_the_result_and_releases_its_batch() {
+        let mut live = BestLoop::default();
+        let candidate = example(1);
+        let owners = candidate.geometry.ownership_probe();
+        let (release, wait) = std::sync::mpsc::channel();
+        live.poll = Some(Poll {
+            request: live.request,
+            boundary: None,
+            worker: thread::spawn(move || {
+                wait.recv().unwrap();
+                Ok(best_files::Sample {
+                    run: "run-stopped".into(),
+                    course: "native-test".into(),
+                    metrics: Err("fixture".into()),
+                    candidates: Ok(best_files::Batch {
+                        recordings: vec![candidate],
+                        through: 1,
+                        ..best_files::Batch::default()
+                    }),
+                })
+            }),
+        });
+        live.stop();
+        assert!(live.complete_poll().is_none());
+        assert_eq!(owners(), 1);
+        live.start(42, Mode::Swarm).unwrap();
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !live.poll.as_ref().unwrap().worker.is_finished() {
+            assert!(Instant::now() < deadline, "fixture worker did not finish");
+            thread::yield_now();
+        }
+        assert!(live.complete_poll().is_none());
+        assert!(live.poll.is_none());
+        let mode = live.mode.as_ref().unwrap();
+        assert!(mode.playback.current.is_empty());
+        assert!(mode.playback.queued.is_empty());
+        assert_eq!(mode.playback.known(), 0);
+        assert_eq!(owners(), 0);
     }
 
     #[test]
