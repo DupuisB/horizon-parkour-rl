@@ -455,3 +455,14 @@ failures remaining fatal. Preserve physics, schemas, defaults and archives.
 Command-line and bounded headless tests only; graphical acceptance NOT RUN.
 Implementation awaits user review and approval. See
 [R1a verification and limitations](R1A_REPLAY_RECOVERY.md).
+
+
+## Wave 1 - Integration and headless verification
+
+User-authorized integration of the four existing replay, Windows worker, Swarm
+and historical-evaluation fixes, retaining all five audits. Based on the already
+merged development HEAD 253e379 in isolated integration/wave1, with headless
+regressions. No new features, graphical control, overnight training or automatic
+development-branch merge. User acceptance remains pending. See
+[the integration report](remediation/WAVE_1_INTEGRATION.md) for revisions,
+commands, results, remaining findings and the supervised-training boundary.
