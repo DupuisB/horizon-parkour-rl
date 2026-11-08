@@ -18,6 +18,8 @@ mod replay_geometry;
 mod replay_session;
 mod run_browser;
 mod run_index;
+#[path = "parkour_studio.rs"]
+mod studio;
 mod training;
 mod world_identity;
 

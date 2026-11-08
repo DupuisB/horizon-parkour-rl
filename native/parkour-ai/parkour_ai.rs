@@ -3,13 +3,16 @@ use crate::{
     ghost::Ghost,
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
+    studio::{self, Studio},
     training::Training,
     world_identity,
 };
 use horizon_client::mod_api::{
-    BlockChangedEvent, ClientTickPostEvent, Corner, Corners, Flow, Hooks, Host, HudEvent,
-    LevelHost, NativeAuthority, PerformCommandEvent, RegisterCommandsEvent, ServerTickEvent,
-    WorldLifecycleEvent, WorldPhase, WorldPrimitivesEvent, WorldSubmitEvent,
+    BlockChangedEvent, ClientTickPostEvent, CommandEvent, Corner, Corners, Flow, Hooks, Host,
+    HudEvent, KeyEvent, LevelHost, ModsEvent, NativeAuthority, PerformCommandEvent,
+    RegisterCommandsEvent, ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent,
+    ScreenRenderPostEvent, ServerTickEvent, WorldLifecycleEvent, WorldPhase, WorldPrimitivesEvent,
+    WorldSubmitEvent,
 };
 use std::{path::Path, sync::Mutex};
 
@@ -23,6 +26,7 @@ struct ParkourAi {
     replay: Mutex<ReplaySession>,
     ghost: Ghost,
     training: Mutex<Training>,
+    studio: Mutex<Studio>,
 }
 
 fn in_overworld(host: &dyn Host) -> bool {
@@ -31,6 +35,54 @@ fn in_overworld(host: &dyn Host) -> bool {
 }
 
 impl Hooks for ParkourAi {
+    fn mods(&self, _: &mut dyn Host, event: &mut ModsEvent<'_>) {
+        event.mods.push(studio::mod_info());
+    }
+
+    fn command(&self, _: &mut dyn Host, event: &mut CommandEvent<'_>) -> Flow {
+        if event.command.trim() != "parkour" {
+            return Flow::Continue;
+        }
+        self.studio.lock().unwrap().request_open();
+        Flow::Cancel
+    }
+
+    fn key(&self, host: &mut dyn Host, event: &mut KeyEvent<'_>) {
+        if event.pressed
+            && host.playing()
+            && event.key == host.mod_key(studio::ID, studio::KEY, studio::DEFAULT_KEY)
+        {
+            self.studio.lock().unwrap().request_open();
+        }
+    }
+
+    fn screen_render_post(&self, host: &dyn Host, event: &mut ScreenRenderPostEvent<'_>) {
+        if Studio::owns(host, event.screen.id) {
+            self.studio.lock().unwrap().render(host, event);
+        }
+    }
+
+    fn screen_mouse_button_pressed_pre(
+        &self,
+        host: &dyn Host,
+        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> Flow {
+        if Studio::owns(host, event.screen.id) {
+            return self.studio.lock().unwrap().click(event);
+        }
+        Flow::Continue
+    }
+
+    fn screen_key_pressed_pre(
+        &self,
+        host: &dyn Host,
+        event: &mut ScreenKeyPressedPreEvent<'_>,
+    ) -> Flow {
+        if Studio::owns(host, event.screen.id) {
+            return self.studio.lock().unwrap().key(event);
+        }
+        Flow::Continue
+    }
     fn register_commands(&self, _: &mut dyn Host, event: &mut RegisterCommandsEvent<'_>) {
         Authoring::register(event);
         ReplaySession::register(event);
@@ -124,6 +176,7 @@ impl Hooks for ParkourAi {
     }
 
     fn client_tick_post(&self, host: &mut dyn Host, _: &mut ClientTickPostEvent) {
+        self.studio.lock().unwrap().tick(host);
         self.replay.lock().unwrap().client_tick(in_overworld(host));
     }
 
