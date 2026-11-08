@@ -97,6 +97,24 @@ def copy_archive(source, destination):
     write_json(destination / "parkour-runs.json", {"version": 1, "runs": [run]})
 
 
+def stage_destination(send):
+    """Clear a bounded footprint in the disposable world and add a camera perch."""
+    for command in (
+        "time set noon",
+        "weather clear",
+        "fill -4 60 -4 7 75 25 minecraft:air",
+        "setblock -3 67 -3 minecraft:stone",
+        "tp @s -2.5 68 -2.5 -34 31",
+    ):
+        send("command " + command)
+
+
+def import_fixture(scratch):
+    course = json.loads((ROOT / "fixtures/courses/six-jump.json").read_bytes())
+    course["id"] = "ridge-practice"
+    write_json(scratch / "courses/_imports/ridge-practice.json", course)
+
+
 def capture(args):
     workspace = ROOT / ".local/studio-visual"
     workspace.mkdir(parents=True, exist_ok=True)
@@ -178,6 +196,12 @@ def capture(args):
                     raise ValueError("fixture archive requires --archive")
                 copy_archive(args.archive, scratch / "archive")
                 reply = {"fixture": "historical six-jump success"}
+            elif step == "fixture destination":
+                stage_destination(send)
+                reply = {"fixture": "cleared six-jump footprint in disposable save"}
+            elif step == "fixture import":
+                import_fixture(scratch)
+                reply = {"fixture": "ridge-practice course JSON"}
             elif step.startswith("wait "):
                 time.sleep(float(step.removeprefix("wait ")))
                 continue
@@ -199,7 +223,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--size", type=int, nargs=2, default=(960, 640))
     parser.add_argument("--dpi-scale", type=float, default=1)
-    parser.add_argument("steps", nargs="+", help="Control commands or shot NAME, wait SECONDS, fixture training/improve/archive")
+    parser.add_argument("steps", nargs="+", help=(
+        "Control commands or shot NAME, wait SECONDS, fixture training/improve/archive/destination/import"
+    ))
     args = parser.parse_args()
     for name in ("client", "exporter", "resources", "archive", "output"):
         if path := getattr(args, name):
