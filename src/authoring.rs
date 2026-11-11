@@ -6,7 +6,7 @@ pub type Cell = [i32; 3];
 
 const MAX_SIDE: i64 = 64;
 const MAX_CELLS: i64 = 16_384;
-const MAX_BLOCKS: usize = 8_192;
+pub const MAX_BLOCKS: usize = 8_192;
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct SpawnMarker {
@@ -50,6 +50,8 @@ pub struct Snapshot {
     pub blocks: Vec<(Cell, String)>,
     pub spawn: SpawnMarker,
     pub goal: Cell,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_max: Option<Cell>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub route: Vec<Cell>,
 }
@@ -93,6 +95,14 @@ impl Region {
             ));
         }
         Ok(Self { min, max })
+    }
+
+    pub fn bounds(&self) -> (Cell, Cell) {
+        (self.min, self.max)
+    }
+
+    pub fn dimensions(&self) -> Cell {
+        std::array::from_fn(|axis| self.max[axis] - self.min[axis] + 1)
     }
 
     pub fn contains(&self, cell: Cell) -> bool {
@@ -193,12 +203,13 @@ impl Region {
             blocks,
             spawn,
             goal,
+            goal_max: None,
             route: Vec::new(),
         })
     }
 }
 
-fn is_platform(state: &str) -> bool {
+pub fn is_platform(state: &str) -> bool {
     matches!(state, "minecraft:stone" | "minecraft:cobblestone")
 }
 

@@ -1,0 +1,121 @@
+--- a/crates/horizon-client/src/title/flat.rs
++++ b/crates/horizon-client/src/title/flat.rs
+@@ -43,6 +43,7 @@
+     pub structure_overrides: Vec<String>,
+     /// Parkour Studio's isolated staging pad, serialized only for the two dedicated presets.
+     pub parkour_staging: Option<String>,
++    pub parkour_staging_origin: bool,
+ }
+ impl Default for FlatSettings {
+     fn default() -> Self {
+@@ -66,6 +67,7 @@
+                 },
+             ],
+             parkour_staging: None,
++            parkour_staging_origin: false,
+             structure_overrides: vec!["minecraft:strongholds".into(), "minecraft:villages".into()],
+         }
+     }
+@@ -120,6 +122,7 @@
+             layers,
+             structure_overrides,
+             parkour_staging: crate::save::text(tag.get("parkour_staging")),
++            parkour_staging_origin: flag("parkour_staging_origin", false),
+         })
+     }
+     /// FlatLevelGeneratorSettings.CODEC, as world_gen_settings stores it.
+@@ -157,6 +160,9 @@
+             && let Tag::Compound(entries) = &mut tag
+         {
+             entries.insert("parkour_staging".into(), string(block));
++            if self.parkour_staging_origin {
++                entries.insert("parkour_staging_origin".into(), Tag::Byte(1));
++            }
+         }
+         tag
+     }
+@@ -397,6 +403,7 @@
+             layers: vec![FlatLayer { block: "minecraft:air".into(), height: 1 }],
+             structure_overrides: Vec::new(),
+             parkour_staging: Some(block.into()),
++            parkour_staging_origin: true,
+         },
+     }
+ }
+@@ -443,6 +450,7 @@
+         layers,
+         structure_overrides,
+         parkour_staging: None,
++        parkour_staging_origin: false,
+     })
+ }
+ /// The ids of a registry in the prepared `registries.json`.
+--- a/crates/horizon-client/src/flatgen.rs
++++ b/crates/horizon-client/src/flatgen.rs
+@@ -20,7 +20,7 @@
+     /// The blocks of `minecraft:void_start_platform`, when the adjusted
+     /// generation settings place it (the Void preset).
+     void_platform: Option<FeatureBlocks>,
+-    parkour_staging: Option<BlockStateId>,
++    parkour_staging: Option<(BlockStateId, bool)>,
+ }
+ /// `GenerationStep.Decoration` ordinals `adjustGenerationSettings` leaves out.
+ const LAKES: usize = 1;
+@@ -66,10 +66,14 @@
+         Ok(true)
+     }
+ }
+-/// The small pad is well away from the original six-jump and ceiling fixtures.
+-pub const PARKOUR_PAD_CHUNK: (i32, i32) = (-3, -3);
+-pub const PARKOUR_PAD_MIN: i32 = -42;
+-pub const PARKOUR_PAD_MAX: i32 = -38;
++/// Inclusive pad footprint, including the original location for existing saves.
++pub fn parkour_pad_bounds(at_origin: bool, bottom: i32) -> ([i32; 3], [i32; 3]) {
++    if at_origin {
++        ([-2, 0, -2], [2, 0, 2])
++    } else {
++        ([-42, bottom + 3, -42], [-38, bottom + 3, -38])
++    }
++}
+
+ impl FlatTerrain {
+     /// The overworld generator of `world_gen_settings` (`data.dimensions`), if it
+@@ -130,7 +134,8 @@
+                 void_gen && info.name == "minecraft:the_void" && !flag("features") && !flag("lakes")
+                     && matches!(block.as_str(), "minecraft:stone" | "minecraft:sandstone")
+             })
+-            .and_then(|block| registry.default_state(&block));
++            .and_then(|block| registry.default_state(&block))
++            .map(|block| (block, flag("parkour_staging_origin")));
+         let mut water = None;
+         let mut surface = None;
+         for (i, &id) in layers.iter().take(shape.height as usize).enumerate().rev() {
+@@ -216,7 +221,10 @@
+         })
+     }
+     pub fn parkour_staging_spawn(&self) -> Option<((i32, i32), i32)> {
+-        self.parkour_staging.map(|_| (PARKOUR_PAD_CHUNK, self.shape.min_y + 4))
++        self.parkour_staging.map(|(_, at_origin)| {
++            let (min, max) = parkour_pad_bounds(at_origin, self.shape.min_y);
++            (((min[0] + max[0]) / 2 >> 4, (min[2] + max[2]) / 2 >> 4), min[1] + 1)
++        })
+     }
+
+     /// FlatLevelSource.getSpawnHeight: the top of the layers.
+@@ -371,10 +379,12 @@
+                 log::warn!("Horizon: placing void_start_platform failed: {e}");
+             }
+         }
+-        if (cx, cz) == PARKOUR_PAD_CHUNK && let Some(block) = self.parkour_staging {
+-            for x in PARKOUR_PAD_MIN..=PARKOUR_PAD_MAX {
+-                for z in PARKOUR_PAD_MIN..=PARKOUR_PAD_MAX {
+-                    chunk.set(x & 15, self.shape.min_y + 3, z & 15, block.0);
++        if let Some((block, at_origin)) = self.parkour_staging {
++            let ([left, y, front], [right, _, back]) =
++                parkour_pad_bounds(at_origin, self.shape.min_y);
++            for x in left.max(cx * 16)..=right.min(cx * 16 + 15) {
++                for z in front.max(cz * 16)..=back.min(cz * 16 + 15) {
++                    chunk.set(x & 15, y, z & 15, block.0);
+                 }
+             }
+         }

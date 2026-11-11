@@ -1,6 +1,6 @@
 use crate::{
-    best_files::{self, Candidate, Discovery, Metrics, Mode},
-    replay::Frame,
+    best_files::{self, Candidate, Discovery, Evaluation, Metrics, Mode},
+    replay::{Frame, Status},
     replay_geometry::ReplayGeometry,
 };
 use best_files::{
@@ -269,6 +269,7 @@ struct Loop {
     run: Option<String>,
     playback: Playback,
     hold: u32,
+    paused: bool,
     error: Option<String>,
 }
 
@@ -276,6 +277,62 @@ struct Poll {
     request: u64,
     boundary: Option<u64>,
     worker: JoinHandle<Result<Discovery, String>>,
+}
+
+#[derive(Clone)]
+pub struct TrainingView {
+    pub run: String,
+    pub course: String,
+    pub status: String,
+    pub stale: bool,
+    pub optimized_ticks: Option<u64>,
+    pub native_successes: Option<u64>,
+    pub episodes: Option<u64>,
+    pub evaluation: Option<Evaluation>,
+    pub previous_evaluation: Option<Evaluation>,
+}
+
+impl TrainingView {
+    pub fn active(&self) -> bool {
+        matches!(self.status.as_str(), "starting" | "running" | "finalizing")
+    }
+
+    pub fn status_label(&self) -> &'static str {
+        match self.status.as_str() {
+            "starting" => "Starting",
+            "running" => "Running",
+            "finalizing" => "Saving results",
+            "stopped" => "Stopped",
+            "completed" => "Run complete",
+            "interrupted" => "Interrupted",
+            "failed" => "Failed",
+            _ => "Unavailable",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct ReplayView {
+    pub source: &'static str,
+    pub run: Option<String>,
+    pub course: Option<String>,
+    pub recording: Option<String>,
+    pub model_ticks: Option<u64>,
+    pub state: &'static str,
+    pub cursor: Option<(u32, u32)>,
+    pub outcome: Option<Status>,
+}
+
+impl ReplayView {
+    pub fn outcome_label(&self) -> &'static str {
+        match self.outcome {
+            Some(Status::Success) => "Course completed",
+            Some(Status::Fell) => "Fell",
+            Some(Status::Truncated) => "Time limit",
+            Some(Status::InvalidPlayerState | Status::PhysicsError) => "Attempt invalid",
+            _ => "Outcome unavailable",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -286,11 +343,67 @@ pub struct BestLoop {
     poll: Option<Poll>,
     tried_boundary: Option<u64>,
     metrics: Option<(String, String, bool, Metrics)>,
+    previous_evaluation: Option<Evaluation>,
     background: Option<String>,
     player: Option<u128>,
 }
 
 impl BestLoop {
+    pub fn training_view(&self) -> Option<TrainingView> {
+        let (run, course, _, metrics) = self.metrics.as_ref()?;
+        Some(TrainingView {
+            run: crate::training::experiment_id(run),
+            course: course.clone(),
+            status: metrics.status.clone(),
+            stale: metrics.stale,
+            optimized_ticks: metrics.trained_ticks,
+            native_successes: metrics.training_successes,
+            episodes: metrics.training_episodes,
+            evaluation: metrics.latest_evaluation.clone(),
+            previous_evaluation: self.previous_evaluation.clone(),
+        })
+    }
+
+    pub fn replay_view(&self) -> Option<ReplayView> {
+        let mode = self.mode.as_ref()?;
+        let playback = &mode.playback;
+        let source = match playback.kind {
+            Mode::Best => "Best",
+            Mode::Latest => "Latest",
+            Mode::Swarm => "Swarm",
+        };
+        let swarm = playback.kind == Mode::Swarm;
+        let visible = if swarm {
+            playback.longest()
+        } else {
+            playback.current.first()
+        };
+        let state = match visible {
+            Some(_) if mode.paused => "Paused",
+            Some(_) => "Playing",
+            None if mode.error.is_some() => "Unavailable",
+            None => "Waiting",
+        };
+        let course = visible
+            .map(|run| run.manifest.course_id.clone())
+            .or_else(|| {
+                self.metrics.as_ref().and_then(|(run, course, _, _)| {
+                    (mode.run.as_ref() == Some(run)).then(|| course.clone())
+                })
+            });
+        let single = visible.filter(|_| !swarm);
+        Some(ReplayView {
+            source,
+            run: mode.run.as_deref().map(crate::training::experiment_id),
+            course,
+            recording: single.map(|run| run.manifest.id.clone()),
+            model_ticks: None,
+            state,
+            cursor: visible.map(|run| (run.replay.current().tick, run.replay.last_tick())),
+            outcome: single.map(|run| run.manifest.outcome),
+        })
+    }
+
     pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         event.commands.extend(
             USAGES
@@ -318,6 +431,7 @@ impl BestLoop {
                 ..Playback::default()
             },
             hold,
+            paused: false,
             error: None,
         });
         let label = match kind {
@@ -369,6 +483,45 @@ impl BestLoop {
         }
     }
 
+    pub fn active(&self) -> bool {
+        self.mode.is_some()
+    }
+
+    pub fn control(
+        &mut self,
+        host: &dyn Host,
+        level: LevelRef,
+        action: &str,
+    ) -> Result<String, String> {
+        let mode = self.mode.as_mut().ok_or("Start a live ghost first.")?;
+        if let Some(error) = mode.playback.invalidate(|geometry| {
+            geometry.validate(|p| level.is_loaded(host, p), |p| level.block_state(host, p))
+        }) {
+            mode.error = Some(error.clone());
+            return Err(error);
+        }
+        match action {
+            "play" => mode.paused = false,
+            "pause" => mode.paused = true,
+            "reset" | "restart" => {
+                mode.paused = action == "reset";
+                mode.playback.rewind();
+            }
+            "step" => {
+                mode.paused = true;
+                mode.playback.first_tick = false;
+                if let Some(current) = mode.playback.longest() {
+                    let tick = (current.replay.current().tick + 1).min(current.replay.last_tick());
+                    for run in &mut mode.playback.current {
+                        run.replay.seek(tick);
+                    }
+                }
+            }
+            _ => return Err("Choose Play, Pause, Reset or Step.".into()),
+        }
+        Ok(self.status())
+    }
+
     pub fn is_swarm(&self) -> bool {
         self.mode
             .as_ref()
@@ -376,7 +529,10 @@ impl BestLoop {
     }
 
     pub fn client_tick(&mut self, in_overworld: bool) {
-        if in_overworld && let Some(mode) = &mut self.mode {
+        if in_overworld
+            && let Some(mode) = &mut self.mode
+            && !mode.paused
+        {
             mode.playback.tick(mode.hold);
         }
     }
@@ -399,6 +555,14 @@ impl BestLoop {
             ));
         }
         if let Some(mode) = &self.mode {
+            lines.push(
+                if mode.paused {
+                    "Ghost playback paused"
+                } else {
+                    "Ghost playback playing"
+                }
+                .into(),
+            );
             if let Some(run) = &mode.run {
                 lines.push(format!(
                     "Experiment {}",
@@ -563,6 +727,7 @@ impl BestLoop {
         if self.player != owner {
             self.stop();
             self.metrics = None;
+            self.previous_evaluation = None;
             self.background = None;
             self.player = owner;
         }
@@ -583,6 +748,7 @@ impl BestLoop {
         let boundary = self
             .mode
             .as_ref()
+            .filter(|mode| !mode.paused)
             .and_then(|mode| mode.playback.boundary(mode.hold))
             .filter(|cycle| Some(*cycle) != self.tried_boundary);
         let now = Instant::now();
@@ -633,14 +799,12 @@ impl BestLoop {
             Ok(Discovery::Associated(sample)) => {
                 self.background = sample.background;
                 match sample.metrics {
-                    Ok(metrics) => {
-                        self.metrics = Some((
-                            sample.run.clone(),
-                            sample.course,
-                            sample.custom_course,
-                            metrics,
-                        ))
-                    }
+                    Ok(metrics) => self.update_training_metrics(
+                        sample.run.clone(),
+                        sample.course,
+                        sample.custom_course,
+                        metrics,
+                    ),
                     Err(error) => {
                         log::debug!("Parkour training metrics unavailable: {error}");
                         if let Some((run, _, _, metrics)) = &mut self.metrics {
@@ -648,6 +812,7 @@ impl BestLoop {
                                 metrics.stale = true;
                             } else {
                                 self.metrics = None;
+                                self.previous_evaluation = None;
                             }
                         }
                     }
@@ -675,6 +840,7 @@ impl BestLoop {
             }
             other => {
                 self.metrics = None;
+                self.previous_evaluation = None;
                 self.background = match other {
                     Ok(Discovery::Unassociated(notice)) => notice,
                     Err(error) => {
@@ -695,7 +861,9 @@ impl BestLoop {
             }
         }
         if let Some(mode) = &mut self.mode
-            && mode.playback.ready(boundary, mode.hold)
+            && mode
+                .playback
+                .ready(if mode.paused { None } else { boundary }, mode.hold)
             && let Err(error) = mode.playback.restart(|geometry| {
                 geometry.validate(
                     |cell| level.is_loaded(host, cell),
@@ -706,12 +874,65 @@ impl BestLoop {
             mode.error = Some(error);
         }
     }
+
+    fn update_training_metrics(
+        &mut self,
+        run: String,
+        course: String,
+        custom: bool,
+        metrics: Metrics,
+    ) {
+        let previous = self
+            .metrics
+            .as_ref()
+            .filter(|(old_run, old_course, _, _)| old_run == &run && old_course == &course)
+            .and_then(|(_, _, _, old)| old.latest_evaluation.as_ref());
+        match previous.zip(metrics.latest_evaluation.as_ref()) {
+            Some((old, new)) if old.trained_ticks < new.trained_ticks => {
+                self.previous_evaluation = Some(old.clone());
+            }
+            Some((old, new)) if old.trained_ticks == new.trained_ticks => {}
+            _ => self.previous_evaluation = None,
+        }
+        self.metrics = Some((run, course, custom, metrics));
+    }
 }
 
 #[cfg(test)]
 mod m8c3_tests {
     use super::*;
     use crate::best_files::m8c3_tests::example;
+
+    #[test]
+    fn training_view_compares_distinct_evaluations_only_within_the_same_run() {
+        let metrics = |tick| {
+            serde_json::from_value(serde_json::json!({
+                "status": "running",
+                "trained_ticks": tick,
+                "training_successes": 0,
+                "training_episodes": 12,
+                "best_training_progress": 0.99,
+                "latest_evaluation": {
+                    "trained_ticks": tick,
+                    "sampled_success_rate": 0.25,
+                    "greedy_success_rate": 0.0,
+                },
+            }))
+            .unwrap()
+        };
+        let mut live = BestLoop::default();
+        live.update_training_metrics("run-a".into(), "course-a".into(), true, metrics(100));
+        assert!(live.training_view().unwrap().previous_evaluation.is_none());
+        for _ in 0..2 {
+            live.update_training_metrics("run-a".into(), "course-a".into(), true, metrics(200));
+            let view = live.training_view().unwrap();
+            assert_eq!(view.optimized_ticks, Some(200));
+            assert_eq!(view.native_successes, Some(0));
+            assert_eq!(view.previous_evaluation.unwrap().trained_ticks, 100);
+        }
+        live.update_training_metrics("run-b".into(), "course-a".into(), true, metrics(300));
+        assert!(live.training_view().unwrap().previous_evaluation.is_none());
+    }
 
     #[test]
     fn live_labels_distinguish_worker_outcomes_and_ghost_modes() {
@@ -746,9 +967,13 @@ mod m8c3_tests {
                 run: Some("run-a".into()),
                 playback,
                 hold: 0,
+                paused: false,
                 error: None,
             });
             let text = live.hud().join("\n");
+            let view = live.replay_view().unwrap();
+            assert_eq!(view.cursor, Some((0, 2)));
+            assert_eq!(view.state, "Playing");
             assert!(text.contains(label));
             assert!(text.contains("Playback 0/2"));
             if kind == Mode::Swarm {

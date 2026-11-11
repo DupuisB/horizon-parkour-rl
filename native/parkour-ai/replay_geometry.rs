@@ -244,21 +244,31 @@ impl ReplayGeometry {
         Ok(())
     }
 
+    pub(crate) fn cells(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.course.region.cells().chain(self.extra.iter().copied())
+    }
+
+    pub(crate) fn expected(&self, cell: Cell) -> &'static str {
+        match self.course.blocks.get(&cell) {
+            Some(BlockId::Stone) => "minecraft:stone",
+            Some(BlockId::Cobblestone) => "minecraft:cobblestone",
+            None => "minecraft:air",
+        }
+    }
+
     pub fn validate(
         &self,
         loaded: impl Fn(Cell) -> bool,
         read: impl Fn(Cell) -> Option<String>,
     ) -> Result<(), String> {
         self.check_loaded(loaded)?;
-        for cell in self.course.region.cells().chain(self.extra.iter().copied()) {
+        for cell in self.cells() {
             let actual =
                 read(cell).ok_or_else(|| format!("Replay block {cell:?} is unavailable."))?;
-            let expected = match self.course.blocks.get(&cell) {
-                Some(BlockId::Stone) => "minecraft:stone",
-                Some(BlockId::Cobblestone) => "minecraft:cobblestone",
-                None if is_air(&actual) => continue,
-                None => "minecraft:air",
-            };
+            let expected = self.expected(cell);
+            if expected == "minecraft:air" && is_air(&actual) {
+                continue;
+            }
             if actual != expected {
                 return Err(format!(
                     "Replay geometry mismatch at {cell:?}: expected {expected}, found {actual}."

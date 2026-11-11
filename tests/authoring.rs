@@ -333,3 +333,35 @@ fn backend_keeps_explicit_target_order_and_rejects_invalid_targets() {
     );
     assert!(!temp.path().join("obstructed-route.json").exists());
 }
+
+#[test]
+fn course_copy_keeps_original_coordinates_and_never_replaces_an_existing_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = include_str!("../fixtures/courses/six-jump.json");
+    let copy = || {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_parkour-export"))
+            .arg("--copy")
+            .arg(dir.path())
+            .arg("six-jump-copy")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(source.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    assert!(copy().status.success());
+    let mut expected = Course::from_json(source).unwrap();
+    expected.id.0 = "six-jump-copy".into();
+    let path = dir.path().join("six-jump-copy.json");
+    assert_eq!(Course::load(&path).unwrap(), expected);
+    let original = std::fs::read(&path).unwrap();
+    assert!(!copy().status.success());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+}

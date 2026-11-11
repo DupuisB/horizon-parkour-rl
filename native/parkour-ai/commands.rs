@@ -1,6 +1,7 @@
 use crate::{
-    authoring::{Cell, Region, Snapshot, SpawnMarker, validate_name},
+    authoring::{Cell, Snapshot, SpawnMarker, validate_name},
     course::MAX_ROUTE_TARGETS,
+    studio_editor::{Click, Draft, Mode, ObjectiveEdit, check_support},
     training::LAUNCH_GUIDANCE,
     world_identity,
 };
@@ -22,7 +23,10 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-const USAGES: [&str; 9] = [
+const USAGES: [&str; 12] = [
+    "help",
+    "pos1",
+    "pos2",
     "pos1 <x:integer> <y:integer> <z:integer>",
     "pos2 <x:integer> <y:integer> <z:integer>",
     "spawn",
@@ -34,16 +38,7 @@ const USAGES: [&str; 9] = [
     "export <name:word>",
 ];
 
-#[derive(Default)]
-struct Selection {
-    pos1: Option<Cell>,
-    pos2: Option<Cell>,
-    spawn: Option<SpawnMarker>,
-    goal: Option<Cell>,
-    route: Vec<Cell>,
-}
-
-impl Selection {
+impl Draft {
     fn status(&self, exporting: bool) -> String {
         let cell = |cell: Option<Cell>| cell.map_or("missing".into(), |cell| format!("{cell:?}"));
         let spawn = self.spawn.map_or("missing".into(), |spawn| {
@@ -61,7 +56,10 @@ impl Selection {
             self.route.len(),
             self.pos1.zip(self.pos2).map_or(String::new(), |(a, b)| {
                 let [x, y, z] = std::array::from_fn(|i| i64::from(a[i].abs_diff(b[i])) + 1);
-                format!(" | {x}×{y}×{z} blocks")
+                format!(
+                    " | {x}×{y}×{z} ({} cells)",
+                    i128::from(x) * i128::from(y) * i128::from(z)
+                )
             }),
             if exporting { " | export pending" } else { "" },
         )
@@ -71,6 +69,8 @@ impl Selection {
 struct Pending {
     epoch: NativeWorldEpoch,
     player: u128,
+    level: LevelRef,
+    draft: Draft,
     worker: JoinHandle<Result<String, String>>,
 }
 
@@ -78,12 +78,13 @@ struct Pending {
 pub struct Authoring {
     epoch: Option<NativeWorldEpoch>,
     world: Option<String>,
-    selections: HashMap<(u128, LevelRef), Selection>,
+    selections: HashMap<(u128, LevelRef), Draft>,
     pending: Option<Pending>,
 }
 
 impl Authoring {
     pub fn register(event: &mut RegisterCommandsEvent<'_>) {
+        event.commands.push(NativeCommand::new("parkour"));
         event.commands.extend(
             USAGES
                 .iter()
@@ -112,7 +113,11 @@ impl Authoring {
         }
     }
 
-    pub fn finish_export(&mut self, host: &mut dyn Host, event: &ServerTickEvent<'_>) {
+    pub fn finish_export(
+        &mut self,
+        host: &mut dyn Host,
+        event: &ServerTickEvent<'_>,
+    ) -> Option<(u128, Result<String, String>)> {
         if self.epoch != Some(event.context.epoch)
             || !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
             || !self
@@ -120,7 +125,7 @@ impl Authoring {
                 .as_ref()
                 .is_some_and(|pending| pending.worker.is_finished())
         {
-            return;
+            return None;
         }
         let pending = self.pending.take().unwrap();
         let result = pending
@@ -128,8 +133,16 @@ impl Authoring {
             .join()
             .unwrap_or_else(|_| Err("The export worker stopped unexpectedly.".into()));
         if pending.epoch == event.context.epoch {
-            host.tell(pending.player, feedback(result));
+            if result.is_ok()
+                && let Some(draft) = self.selections.get_mut(&(pending.player, pending.level))
+                && *draft == pending.draft
+            {
+                draft.dirty = false;
+            }
+            host.tell(pending.player, feedback(result.clone()));
+            return Some((pending.player, result));
         }
+        None
     }
 
     pub fn command(&mut self, host: &mut dyn Host, event: &PerformCommandEvent<'_>) -> Flow {
@@ -143,23 +156,70 @@ impl Authoring {
         Flow::Cancel
     }
 
-    fn handle(
+    pub fn level_for(
+        &self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+    ) -> Result<LevelRef, String> {
+        if player.permission < 2 || player.game_mode != 1 {
+            return Err("Parkour authoring requires Creative mode and commands enabled.".into());
+        }
+        host.level(&player.dimension)
+            .filter(|level| {
+                self.epoch == Some(level.epoch()) && level.dimension() == "minecraft:overworld"
+            })
+            .ok_or_else(|| "Parkour authoring requires a local integrated Overworld.".into())
+    }
+
+    pub fn world(&self) -> Result<&str, String> {
+        self.world
+            .as_deref()
+            .ok_or_else(|| world_identity::UNAVAILABLE.into())
+    }
+
+    pub fn set_draft(&mut self, player: u128, level: LevelRef, draft: Draft) {
+        self.selections.insert((player, level), draft);
+    }
+
+    pub fn draft(&self, player: u128, level: LevelRef) -> Draft {
+        self.selections
+            .get(&(player, level))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn pick(
+        &mut self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+        click: Click,
+        target: Option<Cell>,
+    ) -> Result<String, String> {
+        let level = self.level_for(host, player)?;
+        let height = level
+            .height(host)
+            .ok_or("The selected level is unavailable.")?;
+        self.selections
+            .entry((player.uuid, level))
+            .or_default()
+            .pick(click, target, player.yaw, height, |cell| {
+                level.block_state(host, cell)
+            })
+    }
+
+    pub fn handle(
         &mut self,
         host: &dyn Host,
         player: &NativeServerPlayer,
         args: &[&str],
     ) -> Result<String, String> {
-        if player.permission < 2 || player.game_mode != 1 {
-            return Err("Parkour authoring requires Creative mode and commands enabled.".into());
+        if args == ["help"] || args.is_empty() {
+            return Ok("Open /parkour or press J. Editing shortcuts: pos1 [X Y Z], pos2 [X Y Z], status, export NAME. Advanced groups: route, train, runs, replay, best, latest.".into());
         }
-        let level = host
-            .level(&player.dimension)
-            .filter(|level| self.epoch == Some(level.epoch()))
-            .ok_or("Parkour authoring requires a local integrated world.")?;
-        if level.dimension() != "minecraft:overworld" {
-            return Err("Parkour authoring is available in the Overworld.".into());
-        }
-
+        let level = self.level_for(host, player)?;
+        let height = level
+            .height(host)
+            .ok_or("The selected level is unavailable.")?;
         let key = (player.uuid, level);
         let exporting = self.pending.is_some();
         if args == ["clear"] {
@@ -169,12 +229,62 @@ impl Authoring {
 
         let selection = self.selections.entry(key).or_default();
         match args {
-            ["pos1", x, y, z] => selection.pos1 = Some(parse_cell([x, y, z])?),
-            ["pos2", x, y, z] => selection.pos2 = Some(parse_cell([x, y, z])?),
-            ["spawn"] => {
-                selection.spawn = Some(SpawnMarker::standing(player.position, player.yaw, player.pitch)?);
+            [corner @ ("pos1" | "pos2"), coords @ ..] => {
+                let cell = match coords {
+                    [] => player.position.map(|v| v.floor() as i32),
+                    [x, y, z] => parse_cell([x, y, z])?,
+                    _ => return Err("Enter all three coordinates or leave them blank.".into()),
+                };
+                selection.set_corner(*corner == "pos1", cell, height)?;
+                return Ok(format!("{corner} {cell:?}. {} {}", selection.status(exporting), selection.guidance()));
             }
-            ["goal", x, y, z] => selection.goal = Some(parse_cell([x, y, z])?),
+            ["spawn"] => {
+                let mut next = selection.clone();
+                next.spawn = Some(SpawnMarker::standing(player.position, player.yaw, player.pitch)?);
+                next.update_auto_bounds(height)?;
+                *selection = next;
+            }
+            ["goal", x, y, z] => {
+                let mut next = selection.clone();
+                next.goal = Some(parse_cell([x, y, z])?);
+                next.goal_max = None;
+                next.update_auto_bounds(height)?;
+                *selection = next;
+            }
+            ["studio-start"] => {
+                if !selection.auto_bounds { selection.region(height)?; }
+                selection.mode = Mode::ChangeStart;
+                return Ok(selection.guidance().into());
+            }
+            ["studio-finish"] => {
+                if !selection.auto_bounds { selection.region(height)?; }
+                if selection.spawn.is_none() {
+                    return Err("Choose a start first.".into());
+                }
+                selection.mode = Mode::ChangeFinish;
+                return Ok(selection.guidance().into());
+            }
+            ["studio-extend"] => {
+                selection.goal = None;
+                selection.goal_max = None;
+                selection.mode = Mode::Route;
+                selection.dirty = true;
+                return Ok(selection.guidance().into());
+            }
+            ["studio-undo"] => selection.undo()?,
+            [operation @ ("studio-remove" | "studio-up" | "studio-down"), index] => {
+                let index = index.parse::<usize>().map_err(|_| "Invalid objective number.")?;
+                let action = match *operation {
+                    "studio-up" => ObjectiveEdit::Up,
+                    "studio-down" => ObjectiveEdit::Down,
+                    _ => ObjectiveEdit::Remove,
+                };
+                selection.edit_objective(index, action)?;
+            }
+            ["studio-preview"] => {
+                let snapshot = capture(selection, level, host)?;
+                return Ok(format!("Validated {} blocks and {} intermediate objectives.", snapshot.blocks.len(), snapshot.route.len()));
+            }
             ["route", "add", x, y, z] => {
                 let target = parse_cell([x, y, z])?;
                 if selection.route.contains(&target) {
@@ -183,45 +293,27 @@ impl Authoring {
                 if selection.route.len() == MAX_ROUTE_TARGETS {
                     return Err(format!("A route can have at most {MAX_ROUTE_TARGETS} targets."));
                 }
-                selection.route.push(target);
+                let mut next = selection.clone();
+                next.route.push(target);
+                next.update_auto_bounds(height)?;
+                next.dirty = true;
+                *selection = next;
                 return Ok(format!("Route target {} added at {target:?}.", selection.route.len()));
             }
-            ["route", "clear"] => selection.route.clear(),
-            ["status"] => {}
+            ["route", "clear"] => {
+                selection.route.clear();
+                selection.platform.clear();
+            }
+            ["status"] => return Ok(selection.status(exporting)),
             ["export", name] => {
                 validate_name(name)?;
                 if exporting {
                     return Err("An export is already running. Wait for its result.".into());
                 }
-                let (Some(pos1), Some(pos2), Some(spawn), Some(goal)) =
-                    (selection.pos1, selection.pos2, selection.spawn, selection.goal)
-                else {
-                    let missing = [
-                        ("pos1", selection.pos1.is_none()),
-                        ("pos2", selection.pos2.is_none()),
-                        ("spawn", selection.spawn.is_none()),
-                        ("goal", selection.goal.is_none()),
-                    ]
-                    .into_iter()
-                    .filter_map(|(name, missing)| missing.then_some(name))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                    return Err(format!("Set missing selection markers with /parkour: {missing}."));
-                };
                 let directory = world_identity::export_dir(
                     self.world.as_deref().ok_or(world_identity::UNAVAILABLE)?,
                 )?;
-                let height = level.height(host).ok_or("The selected level is unavailable.")?;
-                let region = Region::new(pos1, pos2, height)?;
-                let standing = Pose::Standing.dimensions(1.0);
-                let mut snapshot = region.capture(
-                    spawn,
-                    goal,
-                    [f64::from(standing.width), f64::from(standing.height)],
-                    |cell| level.is_loaded(host, cell),
-                    |cell| level.block_state(host, cell),
-                )?;
-                snapshot.route.clone_from(&selection.route);
+                let snapshot = capture(selection, level, host)?;
                 let id = name.to_string();
                 let worker = thread::Builder::new()
                     .name("parkour-export".into())
@@ -230,14 +322,54 @@ impl Authoring {
                 self.pending = Some(Pending {
                     epoch: level.epoch(),
                     player: player.uuid,
+                    level,
+                    draft: selection.clone(),
                     worker,
                 });
                 return Ok(format!("Exporting {name}…"));
             }
             _ => return Err("Use /parkour pos1 X Y Z, pos2 X Y Z, spawn, goal X Y Z, route add X Y Z, route clear, status, clear or export NAME.".into()),
         }
+        selection.update_auto_bounds(height)?;
+        selection.dirty = true;
         Ok(selection.status(exporting))
     }
+}
+
+fn capture(selection: &Draft, level: LevelRef, host: &dyn Host) -> Result<Snapshot, String> {
+    let height = level
+        .height(host)
+        .ok_or("The selected level is unavailable.")?;
+    let region = selection.region(height)?;
+    let spawn = selection.spawn.ok_or("Set the starting block first.")?;
+    let goal = selection.goal.ok_or("Set the finish block first.")?;
+    let standing = Pose::Standing.dimensions(1.0);
+    let read = |cell| level.block_state(host, cell);
+    let mut snapshot = region.capture(
+        spawn,
+        goal,
+        [f64::from(standing.width), f64::from(standing.height)],
+        |cell| level.is_loaded(host, cell),
+        read,
+    )?;
+    for &target in &selection.route {
+        check_support(&region, target, height, &read)?;
+        if selection.start_cell() == Some(target) || selection.goal_contains(target) {
+            return Err(format!(
+                "Route objective {target:?} overlaps the start or finish."
+            ));
+        }
+    }
+    if let Some([x, y, z]) = selection.goal_max {
+        for gx in goal[0]..=x {
+            for gz in goal[2]..=z {
+                check_support(&region, [gx, y, gz], height, &read)?;
+            }
+        }
+    }
+    snapshot.goal_max = selection.goal_max;
+    snapshot.route.clone_from(&selection.route);
+    Ok(snapshot)
 }
 
 fn parse_cell(words: [&str; 3]) -> Result<Cell, String> {

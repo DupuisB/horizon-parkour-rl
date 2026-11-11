@@ -1,12 +1,12 @@
 use crate::{
     best_files::Mode,
-    best_loop::BestLoop,
+    best_loop::{BestLoop, ReplayView, TrainingView},
     commands::feedback,
     course::Course,
     replay::{Frame, Replay},
     replay_files::{Metadata, ReplayDirectory},
     replay_geometry::ReplayGeometry,
-    run_browser::{Browser, Loaded, SnapshotLabel},
+    run_browser::{Browser, Loaded, SnapshotLabel, StudioRun},
     world_identity,
 };
 use horizon_client::{
@@ -18,6 +18,10 @@ use horizon_client::{
 };
 
 pub const OVERWORLD: &str = "minecraft:overworld";
+
+fn replay_game_mode(game_mode: i32) -> bool {
+    matches!(game_mode, 1 | 3)
+}
 
 const USAGES: [&str; 8] = [
     "list",
@@ -42,6 +46,7 @@ pub struct ReplaySession {
 
 struct Active {
     name: String,
+    course: String,
     owner: u128,
     level: LevelRef,
     geometry: ReplayGeometry,
@@ -153,9 +158,12 @@ impl ReplaySession {
         host: &dyn Host,
         player: &NativeServerPlayer,
     ) -> Result<LevelRef, String> {
-        if player.permission < 2 || player.game_mode != 1 || player.address != "127.0.0.1" {
+        if player.permission < 2
+            || !replay_game_mode(player.game_mode)
+            || player.address != "127.0.0.1"
+        {
             return Err(
-                "Parkour replay and runs require a local Creative player with commands enabled."
+                "Parkour replay and runs require a local Creative or Spectator player with commands enabled."
                     .into(),
             );
         }
@@ -170,7 +178,7 @@ impl ReplaySession {
             .as_ref()
             .is_some_and(|active| active.owner != player)
         {
-            return Err("The replay is controlled by the Creative player who loaded it.".into());
+            return Err("The replay is controlled by the player who loaded it.".into());
         }
         Ok(())
     }
@@ -185,9 +193,7 @@ impl ReplaySession {
         let level = self.level_for(host, player)?;
         if matches!(group, "best" | "latest") {
             if !player.local_owner || player.permission < 4 {
-                return Err(
-                    "Live replay requires the local Creative owner with commands enabled.".into(),
-                );
+                return Err("Live replay requires the local owner with commands enabled.".into());
             }
             return match (group, args) {
                 (_, ["loop"]) | ("latest", ["swarm", "loop"]) => {
@@ -246,9 +252,7 @@ impl ReplaySession {
                 self.browser.cancel_selection();
             }
             ["stop"] => {
-                self.browser.cancel_selection();
-                self.active = None;
-                self.best.stop();
+                self.clear_studio();
                 return Ok("Replay stopped and ghost cleared.".into());
             }
             [command @ ("play" | "restart")] => {
@@ -302,6 +306,7 @@ impl ReplaySession {
         self.best.stop();
         self.active = Some(Active {
             name,
+            course: course.id.0,
             owner,
             level,
             geometry,
@@ -328,12 +333,15 @@ impl ReplaySession {
             .server_players()
             .into_iter()
             .find(|player| player.uuid == owner)
-            .ok_or("The requesting Creative player left the world.")?;
+            .ok_or("The requesting player left the world.")?;
         let level = self.level_for(host, &player)?;
         self.check_owner(owner)?;
         let name = format!(
-            "{} | Step {} | {}",
-            selection.label.run, selection.label.training_ticks, selection.label.id
+            "{} | {} | Step {} | {}",
+            selection.course.id.0,
+            selection.label.run,
+            selection.label.training_ticks,
+            selection.label.id
         );
         self.activate(
             host,
@@ -360,6 +368,42 @@ impl ReplaySession {
         )
     }
 
+    pub fn studio_runs(&self) -> Vec<StudioRun> {
+        self.browser.studio_runs()
+    }
+
+    pub fn studio_controls(
+        &mut self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+        control: &str,
+    ) -> Result<String, String> {
+        if control == "status" {
+            self.level_for(host, player)?;
+            return Ok(self
+                .hud()
+                .into_iter()
+                .flatten()
+                .chain(self.best.status().lines().map(str::to_owned))
+                .collect::<Vec<_>>()
+                .join("\n"));
+        }
+        if self.best.active() && control != "stop" {
+            let level = self.level_for(host, player)?;
+            if !player.local_owner {
+                return Err("The local owner controls live ghosts.".into());
+            }
+            return self.best.control(host, level, control);
+        }
+        self.command(host, player, "replay", &[control])
+    }
+
+    pub fn clear_studio(&mut self) {
+        self.browser.cancel_selection();
+        self.active = None;
+        self.best.stop();
+    }
+
     pub fn block_changed(&mut self, cell: [i32; 3]) {
         self.best.block_changed(cell);
         if let Some(active) = &self.active
@@ -369,11 +413,15 @@ impl ReplaySession {
         }
     }
 
-    pub fn server_tick(&mut self, host: &mut dyn Host, event: &ServerTickEvent<'_>) {
+    pub fn server_tick(
+        &mut self,
+        host: &mut dyn Host,
+        event: &ServerTickEvent<'_>,
+    ) -> Option<(u128, Result<String, String>)> {
         if self.epoch != Some(event.context.epoch)
             || !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
         {
-            return;
+            return None;
         }
         if let Some(world) = &self.world
             && let Some(level) = host
@@ -386,7 +434,7 @@ impl ReplaySession {
                 .find(|player| {
                     player.local_owner
                         && player.permission >= 4
-                        && player.game_mode == 1
+                        && replay_game_mode(player.game_mode)
                         && player.dimension == OVERWORLD
                 })
                 .map(|player| player.uuid);
@@ -395,10 +443,11 @@ impl ReplaySession {
         if let Some(owner) = self.invalidated.take() {
             host.tell(owner, feedback(Err("Replay cleared because the course geometry changed. Load it again to revalidate.".into())));
         }
-        if let Some((owner, result)) = self.browser.finish() {
+        let finished = self.browser.finish().map(|(owner, result)| {
             let result = result.and_then(|loaded| self.finish_experiment(host, owner, loaded));
-            host.tell(owner, feedback(result));
-        }
+            host.tell(owner, feedback(result.clone()));
+            (owner, result)
+        });
         if let Some(active) = &self.active
             && let Err(error) = active
                 .geometry
@@ -410,6 +459,7 @@ impl ReplaySession {
             );
             self.active = None;
         }
+        finished
     }
 
     pub fn client_tick(&mut self, in_overworld: bool) {
@@ -438,8 +488,40 @@ impl ReplaySession {
             .chain(self.best.poses())
     }
 
-    pub fn live_hud(&self) -> Vec<String> {
-        self.best.hud()
+    pub fn training_view(&self) -> Option<TrainingView> {
+        self.best.training_view()
+    }
+
+    pub fn replay_view(&self) -> Option<ReplayView> {
+        let Some(active) = &self.active else {
+            return self.best.replay_view();
+        };
+        let replay = &active.playback.replay;
+        let cursor = replay.current().tick;
+        let end = replay.last_tick();
+        let (source, run, recording, model_ticks) = match &active.source {
+            Source::Experiment(label) => (
+                "Archive",
+                Some(label.run.clone()),
+                label.id.clone(),
+                Some(label.training_ticks),
+            ),
+            Source::Standalone(_) => ("Replay", None, active.name.clone(), None),
+        };
+        Some(ReplayView {
+            source,
+            run,
+            course: Some(active.course.clone()),
+            recording: Some(recording),
+            model_ticks,
+            state: if cursor == end && !active.playback.playing {
+                "Finished"
+            } else {
+                active.playback.state()
+            },
+            cursor: Some((cursor, end)),
+            outcome: Some(replay.last().status),
+        })
     }
 
     pub fn hud(&self) -> Option<[String; 2]> {
@@ -498,6 +580,14 @@ mod m8b_tests {
     use crate::{m8b_tests::recording, replay::Status};
 
     #[test]
+    fn replays_are_available_in_creative_and_spectator() {
+        assert!(replay_game_mode(1));
+        assert!(replay_game_mode(3));
+        assert!(!replay_game_mode(0));
+        assert!(!replay_game_mode(2));
+    }
+
+    #[test]
     fn play_pause_step_reset_and_restart_select_only_the_recorded_poses() {
         let (_, replay) = recording();
         let mut playback = Playback {
@@ -546,6 +636,7 @@ mod m8b_tests {
         let mut session = ReplaySession {
             active: Some(Active {
                 name: "test".into(),
+                course: "native-test".into(),
                 owner: 42,
                 level: LevelRef::new(NativeWorldEpoch::new(1), OVERWORLD),
                 geometry,
@@ -558,6 +649,10 @@ mod m8b_tests {
             ..ReplaySession::default()
         };
         let [summary, telemetry] = session.hud().unwrap();
+        let view = session.replay_view().unwrap();
+        assert_eq!(view.course.as_deref(), Some("native-test"));
+        assert_eq!(view.cursor, Some((0, 2)));
+        assert_eq!(view.outcome, Some(Status::Success));
         assert_eq!(summary, "Replay test | Playing 0/2 | Native Success");
         assert_eq!(
             telemetry,
@@ -577,6 +672,7 @@ mod m8b_tests {
         session.block_changed([0, 64, 1]);
         assert!(session.pose().is_none());
         assert!(session.hud().is_none());
+        assert!(session.replay_view().is_none());
         assert_eq!(session.invalidated, Some(42));
     }
 }

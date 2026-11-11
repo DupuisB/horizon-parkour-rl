@@ -25,6 +25,7 @@ $script:Project = Split-Path $PSScriptRoot -Parent
 $env:HORIZON_RESOURCES = Join-Path (Split-Path $Project -Parent) 'resources\26.3'
 function Run([string]$Program, [string[]]$Arguments) {
     Write-Output "Stub resources: $env:HORIZON_RESOURCES"
+    Write-Output "Stub archive: $env:PARKOUR_EXPERIMENT_DIR"
     Write-Output "Stub arguments: $($Arguments -join '|')"
 }
 """)
@@ -47,6 +48,15 @@ function Run([string]$Program, [string[]]$Arguments) {
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Copy the full prepared bundle", result.stderr)
         self.assertNotIn("Stub arguments", result.stdout)
+
+    def test_studio_title_and_explicit_archive_root(self):
+        for file in (".local/windows/target/fast/horizon-client.exe", ".venv/Scripts/python.exe",
+                     "target/debug/parkour-export.exe", "bundle/horizon-resources.json"):
+            self.touch(file)
+        result = self.launch("-Title -ArchiveRoot 'old runs' -ClientArguments @('--resources','bundle')")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("--world|", result.stdout)
+        self.assertIn(f"Stub archive: {self.project / 'old runs'}", result.stdout)
 
     def test_alternate_cwd_relative_resource_and_effective_log_overrides(self):
         for file in (".local/windows/target/fast/horizon-client.exe", ".venv/Scripts/python.exe",

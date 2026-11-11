@@ -278,6 +278,43 @@ sys.exit(overnight.main())
         controller.stop()
         self.wait(lambda: not controller.status()["active"])
 
+    def test_studio_status_retries_a_transient_heartbeat_replacement(self):
+        run = self.fixture("retry", world=WORLD_A)
+        state = training.run_status(run)
+        with patch.object(training, "run_status", side_effect=[FileNotFoundError(), state]) as read:
+            snapshot, modified = training.read_worker_state(run)
+        self.assertEqual(snapshot, state)
+        self.assertEqual(modified, (run / "state.json").stat().st_mtime)
+        self.assertEqual(read.call_count, 2)
+        with patch.object(training, "run_status", side_effect=FileNotFoundError()) as read:
+            with self.assertRaises(FileNotFoundError):
+                training.read_worker_state(run)
+        self.assertEqual(read.call_count, 4)
+
+    def test_studio_duration_uses_scoped_controller_and_keeps_m9a_default(self):
+        exports = self.base / "courses"
+        directory = exports / WORLD_A
+        directory.mkdir(parents=True)
+        (directory / "gap.json").write_text("stub course")
+        with patch.dict(os.environ, PARKOUR_EXPORT_DIR=str(exports)):
+            with patch.object(training.Controller, "launch", autospec=True, return_value="started") as launch:
+                with redirect_stdout(StringIO()):
+                    self.assertEqual(training.main([
+                        "--world", WORLD_A, "start-custom", "gap", self.hash, "m9a", "30",
+                    ]), 0)
+                controller, args, digest, *_ = launch.call_args.args
+                self.assertEqual(controller.world_id, WORLD_A)
+                self.assertEqual(args.seconds, 30)
+                self.assertEqual(args.custom_profile, "m9a")
+                self.assertEqual(args.steps, 1048576)
+                self.assertEqual(digest, self.hash)
+                with redirect_stdout(StringIO()) as response, redirect_stderr(StringIO()):
+                    self.assertEqual(training.main([
+                        "--world", WORLD_A, "start-custom", "gap", self.hash, "m9a", "601",
+                    ]), 1)
+                self.assertIn("15 to 600 seconds", response.getvalue())
+                self.assertEqual(launch.call_count, 1)
+
     def test_scoped_start_errors_keep_diagnostic_paths_out_of_chat(self):
         log = self.base / "long path" / "train.log"
         for error, guidance in [
