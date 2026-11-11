@@ -9,8 +9,9 @@ A course is a UTF-8 JSON object containing all of its placed blocks. A generated
 | `blocks` | Nonempty array of objects with `position` and `id`. Each position may occur once. Block IDs are strings and v1 accepts `minecraft:stone` and `minecraft:cobblestone`. |
 | `spawn` | Object containing the feet center as `position: [x, y, z]` plus `yaw` and `pitch` in degrees. All components are finite double-precision numbers. |
 | `goal` | Object containing `min` and `max` block positions. These are the inclusive corners of the target rectangle on one Y layer. |
+| `route` | Optional training metadata. Version `1` contains `version` and an ordered `targets` array of 1–64 distinct block positions. |
 
-All fields shown are required. Unknown or duplicate object fields fail parsing. The two accepted block IDs represent their default full-cube states. State properties, state suffixes, numeric registry IDs, partial blocks, block entities, and fluids are outside v1. Every unlisted cell is empty.
+Unknown or duplicate object fields fail parsing. The two accepted block IDs represent their default full-cube states. State properties, state suffixes, numeric registry IDs, partial blocks, block entities, and fluids are outside v1. Every unlisted cell is empty. Each route target must be a placed block with two empty cells above it, separate from the spawn support and goal. The writer omits absent route metadata. [Ordered-route authoring and training](research/LEGACY_SIX_JUMP_TRAINING_RESTORATION.md#opt-in-to-six-jump-style-custom-training).
 
 ## Coordinates and placement
 

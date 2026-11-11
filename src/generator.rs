@@ -166,6 +166,7 @@ pub fn generate_course(seed: u64, config: &GeneratorConfig) -> Result<Course, Ge
             pitch: 0.0,
         },
         goal: Goal { min, max },
+        route: None,
     };
     course.validate().map_err(GenerationError::Course)?;
     let jumps = i32::from(config.platform_count - 1);

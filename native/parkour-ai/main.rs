@@ -12,12 +12,16 @@ mod m8b_tests;
 #[cfg(test)]
 mod m8c1_tests;
 mod parkour_ai;
+mod parkour_library;
 pub mod replay;
 mod replay_files;
 mod replay_geometry;
 mod replay_session;
 mod run_browser;
 mod run_index;
+#[path = "parkour_studio.rs"]
+mod studio;
+mod studio_editor;
 mod training;
 mod world_identity;
 

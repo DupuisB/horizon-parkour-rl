@@ -35,6 +35,7 @@ fn course() -> Course {
             min: pos(1, 63, 0),
             max: pos(1, 63, 0),
         },
+        route: None,
     }
 }
 

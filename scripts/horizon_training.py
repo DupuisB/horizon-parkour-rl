@@ -9,10 +9,10 @@ import os
 from pathlib import Path
 import re
 import sys
-from time import time
+from time import sleep, time
 
 from index_runs import MAX_JSON_BYTES, build_run
-from overnight import ROOT, launch, parser_for_commands, request_stop
+from overnight import ROOT, ROUTE_PROFILE, launch, parser_for_commands, request_stop
 from overnight_report import read_json, run_status, write_json
 
 PRESETS = ROOT / "native/parkour-ai/training-presets.json"
@@ -41,6 +41,7 @@ def profile(config):
     reward = config.get("reward_version", "six_jump_route_v1")
     label = {
         "six_jump_route_v1": "Six-jump route",
+        "m1_ordered_route_v1": "Six-jump-style route",
         "m1_goal_distance_v4": "M9a",
     }.get(reward, "Custom course")
     observation = 3 if reward.startswith("m1_goal_distance_") else 2
@@ -82,6 +83,19 @@ def last_reward(run, state, age):
         except (KeyError, TypeError, ValueError):
             continue
     return None
+
+
+def read_worker_state(run):
+    # ReplaceFileW can briefly hide the destination from an independent read.
+    # Retry only a missing file and preserve a real missing or invalid heartbeat.
+    for attempt in range(4):
+        try:
+            modified = (run / "state.json").stat().st_mtime
+            return run_status(run), modified
+        except FileNotFoundError:
+            if attempt == 3:
+                raise
+            sleep(0.01)
 
 
 class Controller:
@@ -172,7 +186,9 @@ class Controller:
         ])
         return self.launch(args, expected_hash)
 
-    def start_custom(self, name, expected_hash):
+    def start_custom(self, name, expected_hash, profile_name="m9a", seconds=600):
+        if type(seconds) is not int or not 15 <= seconds <= 600:
+            raise ChatError("Use a training duration of 15 to 600 seconds.")
         if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
             raise ChatError("Invalid export name. Use lowercase letters, digits, hyphens or underscores.")
         directory = os.environ.get("PARKOUR_EXPORT_DIR")
@@ -186,8 +202,9 @@ class Controller:
             raise ChatError(f"Export {name} in this save with /parkour export {name} first.")
         args = parser_for_commands().parse_args([
             "start", "--root", str(self.root), "--course-file", str(course),
+            "--custom-profile", profile_name,
             "--record-attempts",
-            "--seconds", "600", "--steps", "1048576", "--eval-samples", "3",
+            "--seconds", str(seconds), "--steps", "1048576", "--eval-samples", "3",
         ])
         return self.launch(args, expected_hash, name)
 
@@ -220,7 +237,7 @@ class Controller:
             if run is None:
                 notice = self.background(None)
                 return "No worker for this save. No stop sent." + (f"\n{notice}" if notice else "")
-            state = run_status(run)
+            state, _ = read_worker_state(run)
             if state["status"] in {"starting", "running", "finalizing"} and request_stop(run):
                 return f"Stop requested for {experiment_id(run)}. Check status for finalization."
             notice = self.background(run) if self.world_id is not None else None
@@ -233,9 +250,7 @@ class Controller:
             background = self.background(run) if self.world_id is not None else None
             if run is None:
                 return {"run": None, "notice": "No training run for this save.", "background": background}
-            # A concurrent atomic replacement can only make this age conservative.
-            modified = (run / "state.json").stat().st_mtime
-            state = run_status(run)
+            state, modified = read_worker_state(run)
             config = read_json(run / "config.json")
         age = max(0, time() - modified)
         entry, warnings = build_run(self.root, run, experiment_id(run), state=state)
@@ -307,6 +322,12 @@ def main(words):
                 result = controller.start(preset, sha256)
             case ["start-custom", name, sha256]:
                 result = controller.start_custom(name, sha256)
+            case ["start-custom", name, sha256, profile_name] if profile_name == ROUTE_PROFILE:
+                result = controller.start_custom(name, sha256, profile_name)
+            case ["start-custom", name, sha256, profile_name, seconds] if profile_name in {"m9a", ROUTE_PROFILE}:
+                if not re.fullmatch(r"[0-9]{1,3}", seconds):
+                    raise ChatError("Use a training duration of 15 to 600 seconds.")
+                result = controller.start_custom(name, sha256, profile_name, int(seconds))
             case ["stop"]:
                 result = controller.stop()
             case ["status"]:

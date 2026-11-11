@@ -98,9 +98,11 @@ pub struct Metrics {
     pub latest_evaluation: Option<Evaluation>,
     #[serde(skip)]
     pub stale: bool,
+    #[serde(skip)]
+    pub ordered_route: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Evaluation {
     pub trained_ticks: u64,
     pub sampled_success_rate: f64,
@@ -119,7 +121,7 @@ pub struct Manifest {
     pub outcome: Status,
     success: bool,
     pub progress: f64,
-    course_id: String,
+    pub course_id: String,
     course_sha256: String,
     geometry_sha256: String,
     trace: String,
@@ -489,7 +491,10 @@ fn discover(
         )));
     }
     validate_name(&config.course_id)?;
-    let metrics = metrics(&directory, &run);
+    let metrics = metrics(&directory, &run).map(|mut metrics| {
+        metrics.ordered_route = config.reward_version.as_deref() == Some("m1_ordered_route_v1");
+        metrics
+    });
     let known = if previous == Some(run.as_str()) {
         known
     } else {

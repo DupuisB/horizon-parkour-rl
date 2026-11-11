@@ -3,7 +3,8 @@
 use horizon_parkour_rl::{
     authoring::{Cell, Snapshot, validate_name},
     course::{
-        Block, BlockId, BlockPos, Course, CourseError, CourseId, FORMAT_VERSION, Goal, Spawn,
+        Block, BlockId, BlockPos, Course, CourseError, CourseId, FORMAT_VERSION, Goal,
+        ROUTE_VERSION, Route, Spawn,
     },
 };
 use std::{env, error::Error, fs, io, path::PathBuf, process::ExitCode};
@@ -13,16 +14,25 @@ fn block_pos([x, y, z]: Cell) -> BlockPos {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-    let [directory, name]: [_; 2] = env::args_os()
-        .skip(1)
-        .collect::<Vec<_>>()
-        .try_into()
-        .map_err(
-            |_| "Usage: parkour-export <directory> <name> (reads a native snapshot from stdin)",
-        )?;
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let (copy, directory, name) = match args.as_slice() {
+        [directory, name] => (false, directory, name),
+        [flag, directory, name] if flag == "--copy" => (true, directory, name),
+        _ => return Err("Usage: parkour-export [--copy] <directory> <name> (reads stdin)".into()),
+    };
     let name = name.to_str().ok_or("Course name must be UTF-8.")?;
     validate_name(name)?;
-    let snapshot: Snapshot = serde_json::from_reader(io::stdin().lock())?;
+    let course = if copy {
+        let mut course: Course = serde_json::from_reader(io::stdin().lock())?;
+        course.id = CourseId(name.into());
+        course
+    } else {
+        from_snapshot(name, serde_json::from_reader(io::stdin().lock())?)?
+    };
+    publish(directory.into(), name, &course)
+}
+
+fn from_snapshot(name: &str, snapshot: Snapshot) -> Result<Course, Box<dyn Error>> {
     let mut blocks = Vec::with_capacity(snapshot.blocks.len());
     for (cell, state) in snapshot.blocks {
         blocks.push(Block {
@@ -31,7 +41,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         });
     }
     let target = block_pos(snapshot.goal);
-    let course = Course {
+    Ok(Course {
         format_version: FORMAT_VERSION,
         id: CourseId(name.into()),
         blocks,
@@ -42,10 +52,16 @@ fn run() -> Result<(), Box<dyn Error>> {
         },
         goal: Goal {
             min: target,
-            max: target,
+            max: snapshot.goal_max.map_or(target, block_pos),
         },
-    };
-    let directory = PathBuf::from(directory);
+        route: (!snapshot.route.is_empty()).then(|| Route {
+            version: ROUTE_VERSION,
+            targets: snapshot.route.into_iter().map(block_pos).collect(),
+        }),
+    })
+}
+
+fn publish(directory: PathBuf, name: &str, course: &Course) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&directory)?;
     let path = directory.canonicalize()?.join(format!("{name}.json"));
     match course.save_new(&path) {

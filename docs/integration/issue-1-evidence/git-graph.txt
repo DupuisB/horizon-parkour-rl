@@ -1,0 +1,62 @@
+Before integration
+git log --graph --format="%H %T %P %s" --boundary main..research/legacy-six-jump-training main..design/parkour-studio-ux
+* 7ca2c41955d046df5b9afb3e43298164cdfd7e8a 2a00d971bf5432dc6c325cbb73bce12fc8274178 2fa07515fddfff04bc80504c6e787efdf6f470bf docs(studio): document the design system and native verification
+* 2fa07515fddfff04bc80504c6e787efdf6f470bf e6e4a365cdf02098480b6121a8005a6f744e5a8c 34cf3e9d4887809bd26adb1963ad0bbd9ff5c8be test(ux): refresh archive ready screenshot
+* 34cf3e9d4887809bd26adb1963ad0bbd9ff5c8be c4e19b2f7a42cc7e5147f8887ca78e94f2222039 019a1616110cb7dac66272910f2027889ef313cf fix(studio): keep replay adoption feedback concise
+* 019a1616110cb7dac66272910f2027889ef313cf f8dd64af66ba8576a0c44bcf9d1cde24f84c6750 d5d14fe9333f35fa5834cdb0dcce9acf59b5f720 test(ux): record verified native Studio redesign
+* d5d14fe9333f35fa5834cdb0dcce9acf59b5f720 f17a6b35fc60de418790178ac5ea27571c2ae7f6 990454b7c9d3033bb5d9f96f595960b966e07eec feat(studio): organize native workflows around courses
+* 990454b7c9d3033bb5d9f96f595960b966e07eec 86e4f26000b87142e01de8b8f087b35ae4635d14 f6487b78086903574ac369063e33e928d5fec6d4 test(ux): exercise disposable course placement in native client
+* f6487b78086903574ac369063e33e928d5fec6d4 95ae515f077e50d51c101d4893e4665b6705dfc7 bc2defab5bbbdf598f6d015e159fa286e47781ba docs(studio): assess live and archive baseline fixtures
+* bc2defab5bbbdf598f6d015e159fa286e47781ba 831dae5e753676fd2c6b56f3b40c46223f4c435b 09ea30c5639629bc6fc29bfed4289b9dec08a768 test(ux): capture native training and archive fixtures offscreen
+* 09ea30c5639629bc6fc29bfed4289b9dec08a768 ee8d7c706ded5129e629647c6b2f17133603ec35 d1cedcf4404b0dc0b9bd46c01667b29be64a5638 docs(studio): audit the original course workflows
+* d1cedcf4404b0dc0b9bd46c01667b29be64a5638 0da5ea156a1ee32a6215e14a3f456656f6c78e0d 93b18d1923c8b9c3f61ade357f0da4b0d84b1c72 docs(ux): capture original Parkour Studio screens
+* 93b18d1923c8b9c3f61ade357f0da4b0d84b1c72 64d1bcc83e382f72c168e184d88cae9fbbe8f8c8 a190569ae9b927a7f356788956f12eed5111e600 feat(editor): promote objectives and restart with the wand
+* a190569ae9b927a7f356788956f12eed5111e600 ffaee1cfcdf688be5524e2feee6ff60c29d0c7b1 91df0c120c77949961c0a1a952dc44a0237645e9 feat(replays): support watching ghosts in Spectator mode
+* 91df0c120c77949961c0a1a952dc44a0237645e9 309deaded27a989bdf65e7ca34017eab6ef311da b0a3dbf8fb79629475373ff0290cada65ecd4371 fix(courses): remove the spawn-pad proximity check
+* b0a3dbf8fb79629475373ff0290cada65ecd4371 45a6fb06329b126f0a95812c50efdd141a7374ee 7e250f178c26c6d512eb304b1c5864ccef441f78 feat(world): center new parkour staging pads at the origin
+* 7e250f178c26c6d512eb304b1c5864ccef441f78 247947f48ab2b4914dfcec0db055152842e13ceb 314710eb7afe41c02073b2b43479ff256d11f234 feat(studio): add dashboard tabs and automatic wand bounds
+* 314710eb7afe41c02073b2b43479ff256d11f234 f11f5fb9ea7718d33aa0a7868669b0ab41d91a88 01064b5465f8d3ea50fcce08d1a0671c28b13331 fix(studio): resolve save identity from the world root
+* 01064b5465f8d3ea50fcce08d1a0671c28b13331 ac65a65c41118c2548130f880bed7f349a707755 2f6403839fc23b7298b89d8c158d46ad3623dcae docs(studio): report verification and manual acceptance
+* 2f6403839fc23b7298b89d8c158d46ad3623dcae ad5d8b92822f69205bbe60f521c1ad7b0ec20d1e 24dc140ee6e93c17bcfce29eb245721b86096dc2 feat(studio): integrate training and validated ghost controls
+* 24dc140ee6e93c17bcfce29eb245721b86096dc2 8069e72b1830d81d7c1bb1d7eca77a484b824b10 e2afaf4072388dd9179936dab06b50d65e0fa5b6 feat(courses): stage parkour worlds and place validated course geometry
+* e2afaf4072388dd9179936dab06b50d65e0fa5b6 dda0a9eb22bd35034658638858fefcd2672d655d b2254811ca9210a1f83c541a1cde54f4728b7ab3 feat(editor): author course routes with a native wand
+* b2254811ca9210a1f83c541a1cde54f4728b7ab3 99547ad97bc3fadd7e11f7ceee91f7fd512f0563 60139336a16146bccf77b5369661c6f413d7ef66 feat(studio): open a native Parkour Studio screen
+* 60139336a16146bccf77b5369661c6f413d7ef66 1dfdb12f834c50a72ebad81ceb11b0f182525e9e af7098b82ea4a9e9cb6952f4b8fb87b792675ce8 docs(studio): design native navigation and course editing
+| * 917e20d10b5081f671d5f354298d02441382aa45 7080ae1f786bf4cbda19cbe534c8a83a2283964c af7098b82ea4a9e9cb6952f4b8fb87b792675ce8 docs(research): record six-jump restoration and comparison plan
+|/
+* af7098b82ea4a9e9cb6952f4b8fb87b792675ce8 06933d2a577a58434095fad109dae62cb792e37b ecb88eeb4b4d179c143f7a8e4c068a2359f7bef0 feat(training): add opt-in ordered six-jump route profile
+o ecb88eeb4b4d179c143f7a8e4c068a2359f7bef0 93bd4d06dff2171dfaaa21b000a84c520f23beae 7b4efa6c66e700b94c0a5631bef3a7b8f1cd8795 docs(remediation): record repository consolidation
+
+After the two merges, before the reporting commit
+git log --graph --format="%H %T %P %s" --boundary ecb88ee..ca4c1de
+*   ca4c1ded0b72504a74ebb59e4c4c94ee30777cf5 365650b9208f86ee94f3de9d339691cea45f54d8 14332873e05ab37470814abf92513bd426c892cc 7ca2c41955d046df5b9afb3e43298164cdfd7e8a merge: integrate the course-centered Parkour Studio redesign
+|\
+| * 7ca2c41955d046df5b9afb3e43298164cdfd7e8a 2a00d971bf5432dc6c325cbb73bce12fc8274178 2fa07515fddfff04bc80504c6e787efdf6f470bf docs(studio): document the design system and native verification
+| * 2fa07515fddfff04bc80504c6e787efdf6f470bf e6e4a365cdf02098480b6121a8005a6f744e5a8c 34cf3e9d4887809bd26adb1963ad0bbd9ff5c8be test(ux): refresh archive ready screenshot
+| * 34cf3e9d4887809bd26adb1963ad0bbd9ff5c8be c4e19b2f7a42cc7e5147f8887ca78e94f2222039 019a1616110cb7dac66272910f2027889ef313cf fix(studio): keep replay adoption feedback concise
+| * 019a1616110cb7dac66272910f2027889ef313cf f8dd64af66ba8576a0c44bcf9d1cde24f84c6750 d5d14fe9333f35fa5834cdb0dcce9acf59b5f720 test(ux): record verified native Studio redesign
+| * d5d14fe9333f35fa5834cdb0dcce9acf59b5f720 f17a6b35fc60de418790178ac5ea27571c2ae7f6 990454b7c9d3033bb5d9f96f595960b966e07eec feat(studio): organize native workflows around courses
+| * 990454b7c9d3033bb5d9f96f595960b966e07eec 86e4f26000b87142e01de8b8f087b35ae4635d14 f6487b78086903574ac369063e33e928d5fec6d4 test(ux): exercise disposable course placement in native client
+| * f6487b78086903574ac369063e33e928d5fec6d4 95ae515f077e50d51c101d4893e4665b6705dfc7 bc2defab5bbbdf598f6d015e159fa286e47781ba docs(studio): assess live and archive baseline fixtures
+| * bc2defab5bbbdf598f6d015e159fa286e47781ba 831dae5e753676fd2c6b56f3b40c46223f4c435b 09ea30c5639629bc6fc29bfed4289b9dec08a768 test(ux): capture native training and archive fixtures offscreen
+| * 09ea30c5639629bc6fc29bfed4289b9dec08a768 ee8d7c706ded5129e629647c6b2f17133603ec35 d1cedcf4404b0dc0b9bd46c01667b29be64a5638 docs(studio): audit the original course workflows
+| * d1cedcf4404b0dc0b9bd46c01667b29be64a5638 0da5ea156a1ee32a6215e14a3f456656f6c78e0d 93b18d1923c8b9c3f61ade357f0da4b0d84b1c72 docs(ux): capture original Parkour Studio screens
+| * 93b18d1923c8b9c3f61ade357f0da4b0d84b1c72 64d1bcc83e382f72c168e184d88cae9fbbe8f8c8 a190569ae9b927a7f356788956f12eed5111e600 feat(editor): promote objectives and restart with the wand
+| * a190569ae9b927a7f356788956f12eed5111e600 ffaee1cfcdf688be5524e2feee6ff60c29d0c7b1 91df0c120c77949961c0a1a952dc44a0237645e9 feat(replays): support watching ghosts in Spectator mode
+| * 91df0c120c77949961c0a1a952dc44a0237645e9 309deaded27a989bdf65e7ca34017eab6ef311da b0a3dbf8fb79629475373ff0290cada65ecd4371 fix(courses): remove the spawn-pad proximity check
+| * b0a3dbf8fb79629475373ff0290cada65ecd4371 45a6fb06329b126f0a95812c50efdd141a7374ee 7e250f178c26c6d512eb304b1c5864ccef441f78 feat(world): center new parkour staging pads at the origin
+| * 7e250f178c26c6d512eb304b1c5864ccef441f78 247947f48ab2b4914dfcec0db055152842e13ceb 314710eb7afe41c02073b2b43479ff256d11f234 feat(studio): add dashboard tabs and automatic wand bounds
+| * 314710eb7afe41c02073b2b43479ff256d11f234 f11f5fb9ea7718d33aa0a7868669b0ab41d91a88 01064b5465f8d3ea50fcce08d1a0671c28b13331 fix(studio): resolve save identity from the world root
+| * 01064b5465f8d3ea50fcce08d1a0671c28b13331 ac65a65c41118c2548130f880bed7f349a707755 2f6403839fc23b7298b89d8c158d46ad3623dcae docs(studio): report verification and manual acceptance
+| * 2f6403839fc23b7298b89d8c158d46ad3623dcae ad5d8b92822f69205bbe60f521c1ad7b0ec20d1e 24dc140ee6e93c17bcfce29eb245721b86096dc2 feat(studio): integrate training and validated ghost controls
+| * 24dc140ee6e93c17bcfce29eb245721b86096dc2 8069e72b1830d81d7c1bb1d7eca77a484b824b10 e2afaf4072388dd9179936dab06b50d65e0fa5b6 feat(courses): stage parkour worlds and place validated course geometry
+| * e2afaf4072388dd9179936dab06b50d65e0fa5b6 dda0a9eb22bd35034658638858fefcd2672d655d b2254811ca9210a1f83c541a1cde54f4728b7ab3 feat(editor): author course routes with a native wand
+| * b2254811ca9210a1f83c541a1cde54f4728b7ab3 99547ad97bc3fadd7e11f7ceee91f7fd512f0563 60139336a16146bccf77b5369661c6f413d7ef66 feat(studio): open a native Parkour Studio screen
+| * 60139336a16146bccf77b5369661c6f413d7ef66 1dfdb12f834c50a72ebad81ceb11b0f182525e9e af7098b82ea4a9e9cb6952f4b8fb87b792675ce8 docs(studio): design native navigation and course editing
+* |   14332873e05ab37470814abf92513bd426c892cc 7080ae1f786bf4cbda19cbe534c8a83a2283964c ecb88eeb4b4d179c143f7a8e4c068a2359f7bef0 917e20d10b5081f671d5f354298d02441382aa45 merge: integrate the legacy six-jump restoration
+|\ \
+| * | 917e20d10b5081f671d5f354298d02441382aa45 7080ae1f786bf4cbda19cbe534c8a83a2283964c af7098b82ea4a9e9cb6952f4b8fb87b792675ce8 docs(research): record six-jump restoration and comparison plan
+| |/
+| * af7098b82ea4a9e9cb6952f4b8fb87b792675ce8 06933d2a577a58434095fad109dae62cb792e37b ecb88eeb4b4d179c143f7a8e4c068a2359f7bef0 feat(training): add opt-in ordered six-jump route profile
+|/
+o ecb88eeb4b4d179c143f7a8e4c068a2359f7bef0 93bd4d06dff2171dfaaa21b000a84c520f23beae 7b4efa6c66e700b94c0a5631bef3a7b8f1cd8795 docs(remediation): record repository consolidation

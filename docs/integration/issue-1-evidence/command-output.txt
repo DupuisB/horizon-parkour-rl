@@ -1,0 +1,282 @@
+Focused native tests and Rust replay schema
+test best_files::m8c3_tests::distinguishes_active_worker_stopped_run_and_crash ... ok
+test best_files::m8c3_tests::latest_reads_only_the_head_while_swarm_skips_invalid_intermediates ... ok
+test best_files::m8c3_tests::live_discovery_requires_a_matching_save_binding_even_for_a_valid_recording ... ok
+test best_files::m8c3_tests::requires_complete_matching_immutable_artifacts ... ok
+test best_files::m8c3_tests::swarm_bounds_ten_thousand_references_and_advances_past_missing_and_corrupt_records ... ok
+test best_files::m8c3_tests::swarm_distinguishes_managed_gaps_from_advertised_corruption ... ok
+test best_loop::m8c3_tests::best_and_latest_keep_single_ghost_boundary_and_invalid_update_behavior ... ok
+test best_loop::m8c3_tests::live_labels_distinguish_worker_outcomes_and_ghost_modes ... ok
+test best_loop::m8c3_tests::queues_several_updates_and_installs_the_newest_at_tick_zero_only_at_boundary ... ok
+test best_loop::m8c3_tests::repeats_unchanged_when_updates_are_missing_invalid_or_slow ... ok
+test best_loop::m8c3_tests::skipped_batches_advance_the_cursor_even_without_a_valid_recording ... ok
+test best_loop::m8c3_tests::stopping_during_a_poll_discards_the_result_and_releases_its_batch ... ok
+test best_loop::m8c3_tests::swarm_bounds_many_short_attempts_and_releases_evicted_ownership ... ok
+test best_loop::m8c3_tests::swarm_bounds_real_geometry_reads_and_eventually_discards_unavailable_chunks ... ok
+test best_loop::m8c3_tests::swarm_enforces_aggregate_frames_and_source_bytes ... ok
+test best_loop::m8c3_tests::swarm_queues_every_attempt_and_starts_them_at_the_same_tick ... ok
+test best_loop::m8c3_tests::swarm_retries_unavailable_geometry_without_losing_other_attempts ... ok
+test best_loop::m8c3_tests::training_view_compares_distinct_evaluations_only_within_the_same_run ... ok
+test m8c1_tests::missing_partial_and_legacy_traces_follow_the_same_selection_path ... ok
+test m8c1_tests::selection_checks_course_identity_trace_integrity_and_terminal_outcome ... ok
+test m8c1_tests::traversal_absolute_links_and_nonregular_files_are_rejected ... ok
+test m8c1_tests::version_order_aliases_and_completion_counts_are_explicit ... ok
+test parkour_ai::m8_tests::route_hud_stays_left_of_the_toast_at_audit_sizes ... ok
+test parkour_library::m8_placement_tests::dedicated_flat_worlds_generate_the_versioned_pad_and_surrounding_void ... ok
+test parkour_library::m8_placement_tests::partial_write_restores_exact_original_air_state ... ok
+test parkour_library::m8_placement_tests::six_jump_placement_preserves_matching_cells_and_rejects_conflicts_and_unloaded_chunks ... ok
+test replay_files::m8b_tests::current_and_legacy_replays_load_with_exact_positions_and_optional_metadata ... ok
+test replay_files::m8b_tests::pairs_are_bounded_and_reject_links_and_non_regular_files ... ok
+test replay_files::m8b_tests::rejects_invalid_json_identity_order_initial_pose_missing_yaw_and_incomplete_episodes ... ok
+test replay_geometry::m8b_tests::exact_cells_cover_negative_coordinates_support_and_air_along_the_trace ... ok
+test replay_geometry::m8b_tests::falling_below_build_height_does_not_change_the_recorded_pose ... ok
+test replay_session::m8b_tests::client_tick_updates_the_draw_pose_and_course_edits_remove_it ... ok
+test replay_session::m8b_tests::play_pause_step_reset_and_restart_select_only_the_recorded_poses ... ok
+test replay_session::m8b_tests::replays_are_available_in_creative_and_spectator ... ok
+test studio::m8_studio_tests::course_library_keeps_the_selected_entry_and_restores_back_focus ... ok
+test studio::m8_studio_tests::save_errors_leave_the_name_and_parent_available ... ok
+test studio::m8_studio_tests::spectator_can_queue_replays_and_course_previews ... ok
+test studio::m8_studio_tests::switching_worlds_clears_capture_draft_and_queued_work ... ok
+test studio::m8_studio_tests::training_start_and_stop_require_an_explicit_confirmation ... ok
+test studio::m8_studio_tests::world_preview_returns_to_the_course_without_changing_navigation ... ok
+test studio::run_view::m8_run_view_tests::replay_browser_waits_for_verified_playback_before_leaving_menu ... ok
+test studio::run_view::m8_run_view_tests::training_attempts_and_evaluation_change_stay_separate ... ok
+test studio::run_view::m8_run_view_tests::training_only_watches_a_verified_best_from_its_own_run ... ok
+test studio::widgets::m8_studio_widget_tests::keyboard_reaches_courses_beyond_the_viewport ... ok
+test studio::widgets::m8_studio_widget_tests::studio_controls_fit_scaled_native_views ... ok
+test studio::widgets::m8_studio_widget_tests::unicode_and_unbroken_ids_wrap_in_native_text_width ... ok
+test studio_editor::m8_editor_tests::edits_keep_order_and_invalid_requests_leave_the_draft_intact ... ok
+test studio_editor::m8_editor_tests::raw_buttons_only_capture_with_the_wand_and_explicit_mode ... ok
+test studio_editor::m8_editor_tests::shift_click_promotes_an_objective_and_restarts_only_on_a_new_valid_block ... ok
+test studio_editor::m8_editor_tests::wand_starts_immediately_and_finishes_with_two_blocks_of_margin ... ok
+test training::m8_tests::chat_reports_effective_profile_and_lifecycle_without_confusing_metrics ... ok
+test world_identity::m8_tests::keeps_existing_dimension_id_and_rejects_ambiguous_markers ... ok
+test world_identity::m8_tests::opens_before_chunk_storage_exists_and_keeps_id_after_chunks_are_saved ... ok
+test world_identity::m8_tests::reopening_preserves_identity_and_copies_or_replacements_are_distinct ... ok
+test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 11.29s
+test replay::tests::buffered_requests_use_the_existing_pose_replay_shape ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 0.00s
+
+Frozen benchmark and cross-language replay contract
+Checked 1140 cases, 200 stored witnesses and their perturbation sample.
+Legacy producer -> native reader: Best=1 Latest=32 Swarm=[25, 27, 29, 30, 31, 32], 8 reads, 25 skips
+Optional replay skipped (disk_reserve): train-00001996
+Managed producer -> native reader: damaged=false Best=1 Latest=2000 Swarm=[1993, 1994, 1995, 1997, 1998, 1999, 2000], 7 reads, 1992 skips
+Managed producer -> native reader: damaged=true Best=1 Latest=2000 Swarm=[1993, 1994, 1995, 1999, 2000], 7 reads, 1994 skips
+Ordered route producer -> reopened save: Best=1 Latest=2, isolated from other saves.
+Archived v4 trace decoded and replayed across tick 0 and success at 38.
+Standalone v6 runner replay decoded; native managed reader rejected v6.
+
+Offscreen journey transcripts with paths generalized
+[graphics-retry/basic-800x540-ready.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-x6dbz2mw
+key j tap {'ok': True}
+state {'busy': None, 'dialog': {'open': None, 'screen': None}, 'dimension': 'minecraft:overworld', 'gamemode': 'creative', 'held': None, 'input': {'counts': {'agent': 1, 'game': 0, 'user': 0}, 'events': 1, 'last_origin': 'agent', 'last_user_age_s': None, 'recording': None, 'replay': None, 'user_since_agent': 0}, 'looking_at': {'block': {'block': 'minecraft:grass_block', 'distance': 3.5, 'face': 'north', 'loaded': True, 'point': [0.5, 73.62000000476837, 13.0], 'pos': [0, 73, 13], 'state': 'minecraft:grass_block[snowy=false]'}, 'entity': None, 'kind': 'block'}, 'menu': None, 'mining': None, 'paused': False, 'player': {'absorption': 0.0, 'air': 300, 'block_pos': [0, 72, 9], 'death_time': None, 'effects': [], 'eye': [0.5, 73.62000000476837, 9.5], 'fall_flying': False, 'flying': False, 'food': 20, 'fov_modifier': 1.0, 'health': 20.0, 'hurt_time': 0, 'on_ground': True, 'pitch': 0.0, 'portal_effect': 0.0, 'position': [0.5, 72.0, 9.5], 'saturation': 5.0, 'shield_cooldown': 0, 'sneaking': False, 'sprinting': False, 'velocity': [0.0, -0.0784000015258789, 0.0], 'xp': {'level': 0, 'progress': 0.0, 'total': 0}, 'yaw': 0.0}, 'pointer_grabbed': False, 'screen': 'mod', 'selected': 1, 'sleeping': None, 'swings': 0, 'ticks': 79, 'time': {'day': 0, 'day_time': 71, 'time_of_day': 71}, 'using': None, 'weather': {'raining': False, 'thundering': False}, 'world': 'Studio-Visual'}
+shot home {'height': 540, 'ok': True, 'width': 800}
+key tab tap {'ok': True}
+shot keyboard-focus {'height': 540, 'ok': True, 'width': 800}
+key shift down {'ok': True}
+key tab tap {'ok': True}
+key shift up {'ok': True}
+shot keyboard-reverse {'height': 540, 'ok': True, 'width': 800}
+click-at 318 232 {'ok': True, 'screen': 'mod'}
+shot editor {'height': 540, 'ok': True, 'width': 800}
+key esc tap {'ok': True}
+click-at 82 99 {'ok': True, 'screen': 'mod'}
+shot course {'height': 540, 'ok': True, 'width': 800}
+click-at 82 148 {'ok': True, 'screen': 'mod'}
+shot training {'height': 540, 'ok': True, 'width': 800}
+key esc tap {'ok': True}
+click-at 318 127 {'ok': True, 'screen': 'mod'}
+shot replays {'height': 540, 'ok': True, 'width': 800}
+
+[graphics/basic-960x640.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-td7cxymd
+key j tap {'ok': True}
+shot home {'height': 640, 'ok': True, 'width': 960}
+key tab tap {'ok': True}
+shot keyboard-focus {'height': 640, 'ok': True, 'width': 960}
+key shift down {'ok': True}
+key tab tap {'ok': True}
+key shift up {'ok': True}
+shot keyboard-reverse {'height': 640, 'ok': True, 'width': 960}
+click-at 365 257 {'ok': True, 'screen': 'mod'}
+shot editor {'height': 640, 'ok': True, 'width': 960}
+key esc tap {'ok': True}
+click-at 115 124 {'ok': True, 'screen': 'mod'}
+shot course {'height': 640, 'ok': True, 'width': 960}
+click-at 115 159 {'ok': True, 'screen': 'mod'}
+shot training {'height': 640, 'ok': True, 'width': 960}
+key esc tap {'ok': True}
+click-at 365 138 {'ok': True, 'screen': 'mod'}
+shot replays {'height': 640, 'ok': True, 'width': 960}
+
+[graphics/basic-1280x720.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-k1co4_ww
+key j tap {'ok': True}
+shot home {'height': 720, 'ok': True, 'width': 1280}
+key tab tap {'ok': True}
+shot keyboard-focus {'height': 720, 'ok': True, 'width': 1280}
+key shift down {'ok': True}
+key tab tap {'ok': True}
+key shift up {'ok': True}
+shot keyboard-reverse {'height': 720, 'ok': True, 'width': 1280}
+click-at 338 216 {'ok': True, 'screen': 'mod'}
+shot editor {'height': 720, 'ok': True, 'width': 1280}
+key esc tap {'ok': True}
+click-at 88 85 {'ok': True, 'screen': 'mod'}
+shot course {'height': 720, 'ok': True, 'width': 1280}
+click-at 88 148 {'ok': True, 'screen': 'mod'}
+shot training {'height': 720, 'ok': True, 'width': 1280}
+key esc tap {'ok': True}
+click-at 338 127 {'ok': True, 'screen': 'mod'}
+shot replays {'height': 720, 'ok': True, 'width': 1280}
+
+[graphics/placement-960x640.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-1cud6h10
+fixture destination {'fixture': 'cleared six-jump footprint in disposable save'}
+command setblock 0 63 0 minecraft:dirt {'chat': ['Changed the block at 0, 63, 0'], 'ok': True}
+key j tap {'ok': True}
+click-at 115 124 {'ok': True, 'screen': 'mod'}
+click-at 115 138 {'ok': True, 'screen': 'mod'}
+shot placement-preview {'height': 640, 'ok': True, 'width': 960}
+key j tap {'ok': True}
+shot course-return {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+shot placement-confirm {'height': 640, 'ok': True, 'width': 960}
+key esc tap {'ok': True}
+shot placement-cancel {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+shot placement-error {'height': 640, 'ok': True, 'width': 960}
+command setblock 0 63 0 minecraft:air {'chat': ['Changed the block at 0, 63, 0'], 'ok': True}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+shot placement-result {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+shot save-dialog {'height': 640, 'ok': True, 'width': 960}
+type ridge-draft {'ok': True}
+shot save-typed {'height': 640, 'ok': True, 'width': 960}
+click-at 365 246 {'ok': True, 'screen': 'mod'}
+shot save-result {'height': 640, 'ok': True, 'width': 960}
+
+[graphics/import-960x640.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-735oawll
+fixture destination {'fixture': 'cleared six-jump footprint in disposable save'}
+key j tap {'ok': True}
+click-at 145 257 {'ok': True, 'screen': 'mod'}
+shot import-empty {'height': 640, 'ok': True, 'width': 960}
+fixture import {'fixture': 'ridge-practice course JSON'}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+shot import-ready {'height': 640, 'ok': True, 'width': 960}
+click-at 115 138 {'ok': True, 'screen': 'mod'}
+shot imported-course {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+shot import-result {'height': 640, 'ok': True, 'width': 960}
+
+[graphics/editor-960x640.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-o902dh36
+fixture destination {'fixture': 'cleared six-jump footprint in disposable save'}
+command fill -3 64 0 -3 64 8 minecraft:polished_andesite {'chat': ['Successfully filled 9 block(s)'], 'ok': True}
+command setblock 0 63 0 minecraft:stone {'chat': ['Changed the block at 0, 63, 0'], 'ok': True}
+command setblock 0 63 4 minecraft:stone {'chat': ['Changed the block at 0, 63, 4'], 'ok': True}
+command setblock 0 63 8 minecraft:stone {'chat': ['Changed the block at 0, 63, 8'], 'ok': True}
+command give @s minecraft:stick {'chat': ['Gave 1 [Stick] to Player22076'], 'ok': True}
+command tp @s -2.5 65 0.5 -90 40 {'chat': ['Teleported Player22076 to -2.500000, 65.000000, 0.500000'], 'ok': True}
+key j tap {'ok': True}
+click-at 365 257 {'ok': True, 'screen': 'mod'}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+look-at block 0 63 0 up {'face': 'up', 'ok': True, 'pitch': 41.66908264160156, 'yaw': -90.0}
+shot editor-world-start {'height': 640, 'ok': True, 'width': 960}
+mouse left click {'ok': True}
+command tp @s -2.5 65 4.5 -90 40 {'chat': ['Teleported Player22076 to -2.500000, 65.000000, 4.500000'], 'ok': True}
+look-at block 0 63 4 up {'face': 'up', 'ok': True, 'pitch': 41.66908264160156, 'yaw': -90.0}
+mouse right click {'ok': True}
+shot editor-world-route {'height': 640, 'ok': True, 'width': 960}
+command tp @s -2.5 65 8.5 -90 40 {'chat': ['Teleported Player22076 to -2.500000, 65.000000, 8.500000'], 'ok': True}
+look-at block 0 63 8 up {'face': 'up', 'ok': True, 'pitch': 41.66908264160156, 'yaw': -90.0}
+key shift down {'ok': True}
+click-at 100 100 {'ok': True, 'screen': 'playing'}
+key shift up {'ok': True}
+shot editor-review {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+type route-draft {'ok': True}
+click-at 365 246 {'ok': True, 'screen': 'mod'}
+shot editor-saved {'height': 640, 'ok': True, 'width': 960}
+
+[graphics/training-960x640.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-o7o9gtrx
+key j tap {'ok': True}
+click-at 115 124 {'ok': True, 'screen': 'mod'}
+click-at 115 159 {'ok': True, 'screen': 'mod'}
+shot training {'height': 640, 'ok': True, 'width': 960}
+fixture training {'fixture': 'run-20261108T120000.000000Z-studio_ux'}
+shot training-no-finishes {'height': 640, 'ok': True, 'width': 960}
+fixture improve {'fixture': 'run-20261108T120000.000000Z-studio_ux', 'optimized_ticks': 49152}
+shot training-improved {'height': 640, 'ok': True, 'width': 960}
+scroll-at 200 160 -5 {'ok': True, 'screen': 'mod'}
+shot training-controls {'height': 640, 'ok': True, 'width': 960}
+
+[graphics-extra/replay-960x640-extended.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-aoo_3cct
+fixture destination {'fixture': 'cleared six-jump footprint in disposable save'}
+fixture archive {'fixture': 'historical six-jump success'}
+key j tap {'ok': True}
+click-at 115 124 {'ok': True, 'screen': 'mod'}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+key esc tap {'ok': True}
+click-at 365 138 {'ok': True, 'screen': 'mod'}
+shot replay-archive {'height': 640, 'ok': True, 'width': 960}
+click-at 115 159 {'ok': True, 'screen': 'mod'}
+shot archived-run {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+shot archived-ready {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+shot ghost-world {'height': 640, 'ok': True, 'width': 960}
+command gamemode spectator {'chat': ['Set own game mode to Spectator Mode'], 'ok': True}
+shot ghost-spectator {'height': 640, 'ok': True, 'width': 960}
+key j tap {'ok': True}
+shot spectator-studio {'height': 640, 'ok': True, 'width': 960}
+click-at 115 117 {'ok': True, 'screen': 'mod'}
+shot spectator-paused {'height': 640, 'ok': True, 'width': 960}
+click-at 365 117 {'ok': True, 'screen': 'mod'}
+shot spectator-stepped {'height': 640, 'ok': True, 'width': 960}
+click-at 115 138 {'ok': True, 'screen': 'mod'}
+shot spectator-reset {'height': 640, 'ok': True, 'width': 960}
+click-at 365 138 {'ok': True, 'screen': 'mod'}
+shot spectator-cleared {'height': 640, 'ok': True, 'width': 960}
+
+[graphics-extra/real-training-960x640-extended.log]
+Disposable save and client log: <integration-worktree>\.local\studio-visual\capture-xu76e5tr
+fixture destination {'fixture': 'cleared six-jump footprint in disposable save'}
+key j tap {'ok': True}
+click-at 115 124 {'ok': True, 'screen': 'mod'}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+key esc tap {'ok': True}
+click-at 115 159 {'ok': True, 'screen': 'mod'}
+click-at 115 117 {'ok': True, 'screen': 'mod'}
+shot native-training-setup {'height': 640, 'ok': True, 'width': 960}
+click-at 365 285 {'ok': True, 'screen': 'mod'}
+shot native-training-confirm {'height': 640, 'ok': True, 'width': 960}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+command parkour train status {'chat': ['Parkour AI | Checking training request…'], 'ok': True}
+shot native-training-active {'height': 640, 'ok': True, 'width': 960}
+click-at 115 138 {'ok': True, 'screen': 'mod'}
+shot native-training-stop-confirm {'height': 640, 'ok': True, 'width': 960}
+click-at 365 243 {'ok': True, 'screen': 'mod'}
+shot native-training-after-stop {'height': 640, 'ok': True, 'width': 960}
+
+Final Studio worker metrics
+{
+  "status": "stopped",
+  "ticks": 8168,
+  "trained_ticks": 6144,
+  "training_successes": 0,
+  "training_episodes": 116,
+  "seconds": 19.81199999999808,
+  "reason": "stop requested",
+  "discarded_rollout_ticks": 2024
+}

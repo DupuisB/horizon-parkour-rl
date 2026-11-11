@@ -21,6 +21,7 @@ from horizon_parkour.custom_course import (
     REWARD_VERSIONS as GOAL_REWARD_VERSIONS, schemas as goal_schemas,
 )
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
+from horizon_parkour import route_course
 from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
@@ -37,7 +38,8 @@ SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/o
                 "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
                 "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
                 "scripts/migration_paths.py")
-MANIFEST_SOURCE_FILES = (*SOURCE_FILES, "scripts/resume_archive.py", "scripts/resume_ppo.py",
+MANIFEST_SOURCE_FILES = (*SOURCE_FILES, "python/horizon_parkour/route_course.py",
+                         "scripts/resume_archive.py", "scripts/resume_ppo.py",
                          "scripts/physics_provenance.py", "scripts/replay_retention.py")
 # Exact pre-Wave 2E implementations reviewed for legacy resume (LF and CRLF).
 LEGACY_SOURCE = {
@@ -63,8 +65,12 @@ def digest(path):
 
 def provenance(config, run, physics):
     reward_version = config.get("reward_version", REWARD_VERSION)
-    action_version, observation_version = (goal_schemas(config) if reward_version in GOAL_REWARD_VERSIONS
-                                           else (ACTION_VERSION, OBSERVATION_VERSION))
+    if reward_version == route_course.REWARD_VERSION:
+        action_version, observation_version = route_course.schemas(config)
+    elif reward_version in GOAL_REWARD_VERSIONS:
+        action_version, observation_version = goal_schemas(config)
+    else:
+        action_version, observation_version = ACTION_VERSION, OBSERVATION_VERSION
     return {
         "project_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
@@ -442,11 +448,15 @@ def train(run):
     configure_runtime()
     definition = (run / "course.json").read_text()
     reward_version = config.get("reward_version", REWARD_VERSION)
-    if reward_version != REWARD_VERSION and reward_version not in GOAL_REWARD_VERSIONS:
+    if reward_version == route_course.REWARD_VERSION:
+        batch_type, reward_type = route_course.RouteBatch, Rewards
+    elif reward_version in GOAL_REWARD_VERSIONS:
+        batch_type = GoalBatch
+        reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards
+    elif reward_version == REWARD_VERSION:
+        batch_type, reward_type = SixJumpBatch, Rewards
+    else:
         raise ValueError(f"unsupported reward version {reward_version}")
-    custom = reward_version in GOAL_REWARD_VERSIONS
-    batch_type = GoalBatch if custom else SixJumpBatch
-    reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards if custom else Rewards
     rewards = reward_type(**config["reward"])
     with physics_snapshot(config["resources"], scratch=run) as (snapshot, physics):
         metadata = provenance(config, run, physics)
@@ -465,9 +475,9 @@ def train(run):
         history.state("starting")
         settings = config["evaluation"]
         kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
-        if custom:
+        if batch_type is GoalBatch:
             kwargs["action_version"] = metadata["action_version"]
-        if not custom:
+        elif batch_type is SixJumpBatch:
             kwargs["course_id"] = config.get("course_id", "six-jump")
         env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
