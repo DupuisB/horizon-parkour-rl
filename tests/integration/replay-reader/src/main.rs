@@ -172,6 +172,28 @@ fn managed(damaged: bool) {
     );
 }
 
+fn ordered() {
+    let run = "run-ordered";
+    let Discovery::Associated(reopened) = sample('a', "run-other-save", Mode::Best, 2) else {
+        panic!("expected the reopened save's ordered route");
+    };
+    assert_eq!(reopened.run, run);
+    assert!(reopened.metrics.unwrap().ordered_route);
+    let best = reopened.candidates.unwrap();
+    let latest = load(run, Mode::Latest, 1);
+    assert_eq!(episodes(&best), [1]);
+    assert_eq!(episodes(&latest), [2]);
+    verify_geometry(run, &best);
+    verify_geometry(run, &latest);
+    assert!(matches!(
+        sample('c', run, Mode::Best, 0),
+        Discovery::Unassociated(_)
+    ));
+    println!(
+        "Ordered route producer -> reopened save: Best=1 Latest=2, isolated from other saves."
+    );
+}
+
 fn archived(path: &std::path::Path, trace: &std::path::Path, experimental: bool) {
     let course = course::Course::from_json(&std::fs::read_to_string(path).unwrap()).unwrap();
     let trace = std::fs::read_to_string(trace).unwrap();
@@ -200,9 +222,10 @@ fn main() {
         [mode] if mode == "legacy" => legacy(),
         [mode] if mode == "managed" => managed(false),
         [mode] if mode == "damaged" => managed(true),
+        [mode] if mode == "ordered" => ordered(),
         [mode, course, trace] if mode == "archived" || mode == "experimental" => {
             archived(course.as_ref(), trace.as_ref(), mode == "experimental");
         }
-        _ => panic!("expected legacy, managed, damaged, archived or experimental"),
+        _ => panic!("expected legacy, managed, damaged, ordered, archived or experimental"),
     }
 }

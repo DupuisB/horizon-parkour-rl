@@ -50,6 +50,8 @@ pub struct Snapshot {
     pub blocks: Vec<(Cell, String)>,
     pub spawn: SpawnMarker,
     pub goal: Cell,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub route: Vec<Cell>,
 }
 
 pub fn validate_name(name: &str) -> Result<(), String> {
@@ -191,6 +193,7 @@ impl Region {
             blocks,
             spawn,
             goal,
+            route: Vec::new(),
         })
     }
 }

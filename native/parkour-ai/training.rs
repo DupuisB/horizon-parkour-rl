@@ -28,10 +28,11 @@ pub const LAUNCH_GUIDANCE: &str =
 #[cfg(not(windows))]
 pub const LAUNCH_GUIDANCE: &str =
     "Relaunch with scripts/native-client.sh launch. If needed, run its build command.";
-const USAGES: [&str; 6] = [
+const USAGES: [&str; 7] = [
     "presets",
     "start <name:word>",
     "start custom <course:word>",
+    "start route <course:word>",
     "status",
     "stop",
     "logs",
@@ -87,6 +88,7 @@ impl Training {
                     preset.seconds, preset.steps
                 )
             }));
+            lines.push("Custom exports: start custom COURSE (M9a) or start route COURSE (Six-jump-style route).".into());
             return Ok(lines.join("\n"));
         }
 
@@ -129,7 +131,8 @@ impl Training {
                     preset.sha256.clone(),
                 ]
             }
-            ["start", name] | ["start", "custom", name] => {
+            ["start", name] | ["start", "custom" | "route", name] => {
+                let route = matches!(args, ["start", "route", _]);
                 validate_name(name)?;
                 let directory = world_identity::export_dir(world)?;
                 let filename = format!("{name}.json");
@@ -153,6 +156,9 @@ impl Training {
                         "Export ID must match the selected course name {name}."
                     ));
                 }
+                if route && course.route.is_none() {
+                    return Err("Add intermediate targets with /parkour route add X Y Z and export with a new name.".into());
+                }
                 let height = level
                     .height(host)
                     .ok_or("The training level is unavailable.")?;
@@ -168,16 +174,20 @@ impl Training {
                     |cell| level.block_state(host, cell),
                 )
                 .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
-                vec![
+                let mut operation = vec![
                     "start-custom".into(),
                     (*name).into(),
                     format!("{:x}", Sha256::digest(definition)),
-                ]
+                ];
+                if route {
+                    operation.push("six-jump-route".into());
+                }
+                operation
             }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
             _ => {
                 return Err(
-                    "Use /parkour train presets, start NAME, start custom COURSE, status, stop or logs.".into(),
+                    "Use /parkour train presets, start NAME, start custom COURSE, start route COURSE, status, stop or logs.".into(),
                 );
             }
         };

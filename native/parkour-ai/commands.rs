@@ -1,5 +1,6 @@
 use crate::{
     authoring::{Cell, Region, Snapshot, SpawnMarker, validate_name},
+    course::MAX_ROUTE_TARGETS,
     training::LAUNCH_GUIDANCE,
     world_identity,
 };
@@ -21,11 +22,13 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-const USAGES: [&str; 7] = [
+const USAGES: [&str; 9] = [
     "pos1 <x:integer> <y:integer> <z:integer>",
     "pos2 <x:integer> <y:integer> <z:integer>",
     "spawn",
     "goal <x:integer> <y:integer> <z:integer>",
+    "route add <x:integer> <y:integer> <z:integer>",
+    "route clear",
     "status",
     "clear",
     "export <name:word>",
@@ -37,6 +40,7 @@ struct Selection {
     pos2: Option<Cell>,
     spawn: Option<SpawnMarker>,
     goal: Option<Cell>,
+    route: Vec<Cell>,
 }
 
 impl Selection {
@@ -49,11 +53,12 @@ impl Selection {
             )
         });
         format!(
-            "pos1 {} | pos2 {} | spawn {} | goal {}{}{}",
+            "pos1 {} | pos2 {} | spawn {} | goal {} | route targets {}{}{}",
             cell(self.pos1),
             cell(self.pos2),
             spawn,
             cell(self.goal),
+            self.route.len(),
             self.pos1.zip(self.pos2).map_or(String::new(), |(a, b)| {
                 let [x, y, z] = std::array::from_fn(|i| i64::from(a[i].abs_diff(b[i])) + 1);
                 format!(" | {x}×{y}×{z} blocks")
@@ -170,6 +175,18 @@ impl Authoring {
                 selection.spawn = Some(SpawnMarker::standing(player.position, player.yaw, player.pitch)?);
             }
             ["goal", x, y, z] => selection.goal = Some(parse_cell([x, y, z])?),
+            ["route", "add", x, y, z] => {
+                let target = parse_cell([x, y, z])?;
+                if selection.route.contains(&target) {
+                    return Err(format!("Route already contains {target:?}."));
+                }
+                if selection.route.len() == MAX_ROUTE_TARGETS {
+                    return Err(format!("A route can have at most {MAX_ROUTE_TARGETS} targets."));
+                }
+                selection.route.push(target);
+                return Ok(format!("Route target {} added at {target:?}.", selection.route.len()));
+            }
+            ["route", "clear"] => selection.route.clear(),
             ["status"] => {}
             ["export", name] => {
                 validate_name(name)?;
@@ -197,13 +214,14 @@ impl Authoring {
                 let height = level.height(host).ok_or("The selected level is unavailable.")?;
                 let region = Region::new(pos1, pos2, height)?;
                 let standing = Pose::Standing.dimensions(1.0);
-                let snapshot = region.capture(
+                let mut snapshot = region.capture(
                     spawn,
                     goal,
                     [f64::from(standing.width), f64::from(standing.height)],
                     |cell| level.is_loaded(host, cell),
                     |cell| level.block_state(host, cell),
                 )?;
+                snapshot.route.clone_from(&selection.route);
                 let id = name.to_string();
                 let worker = thread::Builder::new()
                     .name("parkour-export".into())
@@ -216,7 +234,7 @@ impl Authoring {
                 });
                 return Ok(format!("Exporting {name}…"));
             }
-            _ => return Err("Use /parkour pos1 X Y Z, pos2 X Y Z, spawn, goal X Y Z, status, clear or export NAME.".into()),
+            _ => return Err("Use /parkour pos1 X Y Z, pos2 X Y Z, spawn, goal X Y Z, route add X Y Z, route clear, status, clear or export NAME.".into()),
         }
         Ok(selection.status(exporting))
     }
@@ -266,6 +284,9 @@ fn write_export(directory: &Path, name: &str, snapshot: &Snapshot) -> Result<Str
             return Err(format!(
                 "Export {name}.json already exists. Choose a new name."
             ));
+        }
+        if error.starts_with("Invalid route: ") {
+            return Err(error.trim().to_owned());
         }
         return Err(format!("Could not save {name}.json. See the Horizon log."));
     }

@@ -435,6 +435,9 @@ impl BestLoop {
                 m.status,
                 number(m.seconds, 1),
             ));
+            if m.ordered_route {
+                lines.push("Six-jump-style route | Action v3 | Observation v2".into());
+            }
             lines.push(format!(
                 "Applied {} ticks | Optimized {} ticks",
                 count(m.ticks),

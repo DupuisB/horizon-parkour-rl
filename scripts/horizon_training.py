@@ -12,7 +12,7 @@ import sys
 from time import time
 
 from index_runs import MAX_JSON_BYTES, build_run
-from overnight import ROOT, launch, parser_for_commands, request_stop
+from overnight import ROOT, ROUTE_PROFILE, launch, parser_for_commands, request_stop
 from overnight_report import read_json, run_status, write_json
 
 PRESETS = ROOT / "native/parkour-ai/training-presets.json"
@@ -41,6 +41,7 @@ def profile(config):
     reward = config.get("reward_version", "six_jump_route_v1")
     label = {
         "six_jump_route_v1": "Six-jump route",
+        "m1_ordered_route_v1": "Six-jump-style route",
         "m1_goal_distance_v4": "M9a",
     }.get(reward, "Custom course")
     observation = 3 if reward.startswith("m1_goal_distance_") else 2
@@ -172,7 +173,7 @@ class Controller:
         ])
         return self.launch(args, expected_hash)
 
-    def start_custom(self, name, expected_hash):
+    def start_custom(self, name, expected_hash, profile_name="m9a"):
         if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
             raise ChatError("Invalid export name. Use lowercase letters, digits, hyphens or underscores.")
         directory = os.environ.get("PARKOUR_EXPORT_DIR")
@@ -186,6 +187,7 @@ class Controller:
             raise ChatError(f"Export {name} in this save with /parkour export {name} first.")
         args = parser_for_commands().parse_args([
             "start", "--root", str(self.root), "--course-file", str(course),
+            "--custom-profile", profile_name,
             "--record-attempts",
             "--seconds", "600", "--steps", "1048576", "--eval-samples", "3",
         ])
@@ -307,6 +309,8 @@ def main(words):
                 result = controller.start(preset, sha256)
             case ["start-custom", name, sha256]:
                 result = controller.start_custom(name, sha256)
+            case ["start-custom", name, sha256, profile_name] if profile_name == ROUTE_PROFILE:
+                result = controller.start_custom(name, sha256, profile_name)
             case ["stop"]:
                 result = controller.stop()
             case ["status"]:

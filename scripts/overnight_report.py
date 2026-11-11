@@ -202,10 +202,14 @@ def report_contents(run, root):
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
     custom = config.get("reward_version", "").startswith("m1_goal_distance_v")
+    ordered = config.get("reward_version") == "m1_ordered_route_v1"
     if custom:
         platforms = ()
+    elif ordered:
+        targets = read_json(run / "course.json")["route"]["targets"]
+        platforms = (*[f"Target {i}" for i in range(1, len(targets) + 1)], "Finish")
     title = "Ceiling two-jump PPO run" if ceiling else "Six-jump PPO run"
-    if custom:
+    if custom or ordered:
         title = f"{escape(config['course_id'])} PPO run"
 
     def label(index):
