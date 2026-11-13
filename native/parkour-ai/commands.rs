@@ -238,11 +238,35 @@ impl Authoring {
                 selection.set_corner(*corner == "pos1", cell, height)?;
                 return Ok(format!("{corner} {cell:?}. {} {}", selection.status(exporting), selection.guidance()));
             }
-            ["spawn"] => {
+            [operation @ ("spawn" | "studio-spawn")] => {
                 let mut next = selection.clone();
-                next.spawn = Some(SpawnMarker::standing(player.position, player.yaw, player.pitch)?);
+                let spawn = SpawnMarker::standing(player.position, player.yaw, player.pitch)?;
+                next.spawn = Some(spawn);
+                let from_studio = *operation == "studio-spawn";
+                if from_studio {
+                    let start = next.start_cell().unwrap();
+                    if next.route.contains(&start) || next.goal_contains(start) {
+                        return Err(format!("Block {start:?} is already a route marker."));
+                    }
+                    let region = if !next.auto_bounds && next.pos1.zip(next.pos2).is_some() {
+                        next.region(height)?
+                    } else {
+                        crate::authoring::Region::new(start, start, height)?
+                    };
+                    check_support(&region, start, height, &|cell| level.block_state(host, cell))?;
+                    next.auto_bounds |= next.pos1.is_none() && next.pos2.is_none();
+                    next.mode = Mode::Route;
+                }
                 next.update_auto_bounds(height)?;
+                next.dirty = true;
                 *selection = next;
+                if from_studio {
+                    return Ok(format!(
+                        "Start set to your position and facing. Yaw {:.1}°  Pitch {:.1}°",
+                        spawn.yaw, spawn.pitch
+                    ));
+                }
+                return Ok(selection.status(exporting));
             }
             ["goal", x, y, z] => {
                 let mut next = selection.clone();

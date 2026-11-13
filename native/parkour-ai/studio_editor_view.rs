@@ -46,6 +46,8 @@ impl Studio {
             }
         }
 
+        rows.push(Row::controls(command("Set start here", &["studio-spawn"])));
+
         let start = draft.start_cell();
         let undo = || command("Undo objective", &["studio-undo"]);
         if draft.goal.is_some() {
@@ -61,12 +63,16 @@ impl Studio {
             rows.push(Row::controls(undo()));
         }
 
-        if let Some(start) = start {
+        if let Some(spawn) = draft.spawn {
             rows.push(Row::heading(format!(
                 "Route  ·  {}",
                 draft.objective_count()
             )));
-            rows.push(Row::label(format!("Start  {}", cell_label(start))));
+            let [x, y, z] = spawn.position;
+            rows.push(Row::label(format!(
+                "Start  ({x:.2}, {y:.2}, {z:.2})  ·  Yaw {:.1}°  Pitch {:.1}°",
+                spawn.yaw, spawn.pitch
+            )));
             if let Some(finish) = draft.goal {
                 rows.push(Row::label(format!("Finish  {}", cell_label(finish))));
             }
