@@ -180,6 +180,7 @@ explicit MSVC linker path, and the real `cl.exe` for Cargo's C dependencies.
 | `parkour-benchmark.exe check benchmark/m5b2-v1` | Checked 1,140 frozen cases, 200 stored witnesses and their perturbation sample. |
 | `uv sync --locked --no-install-project --group ppo --python 3.12.14` and `scripts/build-windows.ps1 -PythonOnly` | Installed the locked runtime and built the editable release extension. |
 | `cargo clippy --locked --all-targets --features python -- -D warnings` | Passed. |
+| `cargo test --locked --features python --lib python::tests` | One passed. The Rust/Python boundary preserved the completed active prefix after a native tick error. |
 | `rustfmt --edition 2024 --config skip_children=true --check` on the native overlay | Passed. |
 | `cargo test --locked --manifest-path rl-config/Cargo.toml` and `cargo clippy --locked --manifest-path rl-config/Cargo.toml --all-targets -- -D warnings` | One Rust test passed and strict Clippy passed. |
 | `uv run --project configs --locked --python 3.12.14 python -m unittest discover -s tests/config -v` and `uv lock --project configs --check` | 11 Python tests passed, including both task combinations, mismatch rejection, the historical canonical digest and all five draft gates. The authoring lock passed. |
