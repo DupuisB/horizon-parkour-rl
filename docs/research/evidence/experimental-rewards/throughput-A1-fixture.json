@@ -1,0 +1,27 @@
+{
+  "profile": "A1",
+  "contracts": {
+    "task": "autonomous_parkour_v1",
+    "reward_version": "goal_potential_v1",
+    "termination_version": "scored_deadline_v1"
+  },
+  "gamma": 0.995,
+  "valid_tokens": 6,
+  "envs": 2,
+  "timed_vector_steps": 128,
+  "optimized_ticks": 8,
+  "env_ticks_s": 14222.38,
+  "policy_predictions_s": 954.62,
+  "ppo_ticks_s": 323.5,
+  "optimizer_seconds": 0.0115,
+  "observation_bytes_per_slot": 140107,
+  "rollout_observation_bytes": 1120856,
+  "baseline_mib": {
+    "WorkingSet64": 247.91,
+    "PeakWorkingSet64": 247.91
+  },
+  "final_mib": {
+    "WorkingSet64": 345.4,
+    "PeakWorkingSet64": 382.39
+  }
+}

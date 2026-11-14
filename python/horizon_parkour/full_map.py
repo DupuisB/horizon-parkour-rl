@@ -9,12 +9,14 @@ import numpy as np
 from . import _native
 from .custom_course import goal_bounds
 from .six_jump import RecordedBatch
+from . import experimental_rewards as experimental
 
 ACTION_VERSION = 7
 OBSERVATION_VERSION = 6
 GUIDED_TASK = "guided_parkour_v1"
 AUTONOMOUS_TASK = "autonomous_parkour_v1"
 REWARD_VERSION = "native_sparse_v1"
+REWARD_VERSIONS = (REWARD_VERSION, *experimental.VERSIONS)
 POLICY_VERSION = "sb3_ppo_full_map_v2"
 MAX_BLOCKS = 8192
 LOCAL_SHAPE = (7, 9, 9)
@@ -86,13 +88,22 @@ class FullMapAttempt:
 
 
 class FullMapBatch(RecordedBatch):
-    """Synchronous slots on one course, with native sparse reward in both modes."""
+    """Synchronous slots on one course with independently versioned rewards."""
 
     platform_count = 0
 
-    def __init__(self, definition, slots, *, task, record=False, **kwargs):
+    def __init__(self, definition, slots, *, task, record=False,
+                 reward_version=REWARD_VERSION, termination_version=None, **kwargs):
         if task not in (GUIDED_TASK, AUTONOMOUS_TASK):
             raise ValueError("unknown full-map task")
+        if reward_version == REWARD_VERSION:
+            if termination_version is not None:
+                raise ValueError("historical native sparse reward requires historical timeout semantics")
+        else:
+            experimental.validate_contract(task, reward_version, termination_version)
+        self.reward_version = reward_version
+        self.termination_version = termination_version
+        self.reward_system = None
         course = json.loads(definition)
         entries = course.get("blocks") if isinstance(course, dict) else None
         if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_BLOCKS:
@@ -107,6 +118,12 @@ class FullMapBatch(RecordedBatch):
         if task == GUIDED_TASK and not route:
             raise ValueError("Guided Parkour requires authored intermediate targets in course.route")
         self.targets = () if route is None else tuple(cell(target) for target in route["targets"])
+        if reward_version != REWARD_VERSION:
+            self.reward_system = experimental.RewardSystem.from_course(
+                course, task, reward_version, termination_version,
+            )
+            self.platform_count = len(self.targets)
+            self.attempts = [self._attempt() for _ in range(slots)]
         self.bounds = np.asarray(goal_bounds(course), dtype=np.float64)
         if self.targets:
             cells = np.asarray(self.targets, dtype=np.float64)
@@ -129,9 +146,13 @@ class FullMapBatch(RecordedBatch):
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
 
     def _attempt(self):
+        if self.reward_system is not None:
+            return experimental.RewardState(self.reward_system)
         return FullMapAttempt()
 
     def _score(self, attempt, tick, info, obs, slot, status, action):
+        if self.reward_system is not None:
+            return attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
         if status in ("invalid_player_state", "physics_error"):
             raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
         reward = float(status == "success") - float(status == "fell")

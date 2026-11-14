@@ -13,6 +13,9 @@ pub struct ResolvedConfig {
     pub observation: Version<u8>,
     pub reward: Reward,
     pub task: Task,
+    // Absence preserves the schema-1 historical canonical bytes and bootstrap rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub termination: Option<Version<String>>,
     pub policy: Policy,
     pub training: Training,
 }
@@ -98,6 +101,10 @@ const REWARDS: &[&str] = &[
     "m1_goal_distance_v4",
     "m1_goal_experiment_v5",
     "native_sparse_v1",
+    "experimental_sparse_v1",
+    "guided_potential_v1",
+    "ordered_landing_v1",
+    "goal_potential_v1",
 ];
 const TASKS: &[&str] = &[
     TASK_NAMED,
@@ -161,6 +168,21 @@ impl ResolvedConfig {
         let reward = self.reward.version.as_str();
         let task = self.task.version.as_str();
         let policy = self.policy.version.as_str();
+        let experimental = matches!(
+            reward,
+            "experimental_sparse_v1"
+                | "guided_potential_v1"
+                | "ordered_landing_v1"
+                | "goal_potential_v1"
+        );
+        match self.termination.as_ref().map(|contract| contract.version.as_str()) {
+            Some("scored_deadline_v1") if experimental => {}
+            None if !experimental => {}
+            _ => return Err("incompatible termination version: experimental rewards require scored_deadline_v1; historical rewards retain their timeout contract".into()),
+        }
+        if experimental && self.policy.gamma != 0.995 {
+            return Err("experimental reward v1 requires PPO gamma 0.995".into());
+        }
         known("action", action, ACTIONS)?;
         known("observation", observation, OBSERVATIONS)?;
         known("reward", reward, REWARDS)?;
@@ -178,6 +200,9 @@ impl ResolvedConfig {
             )
             | (5, 4, "m1_goal_distance_v4", TASK_GOAL, MANAGED_POLICY)
             | (7, 6, "native_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY) => {}
+            (7, 6, "experimental_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY)
+            | (7, 6, "guided_potential_v1" | "ordered_landing_v1", TASK_GUIDED, FULL_MAP_POLICY)
+            | (7, 6, "goal_potential_v1", TASK_AUTONOMOUS, FULL_MAP_POLICY) => {}
             (7, 6, "native_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, DRAFT_FULL_MAP_POLICY) => {
                 return Err("pre-review full-map config requires its original build".into());
             }
@@ -243,6 +268,9 @@ impl ResolvedConfig {
             .iter()
             .any(|key| !value[*key].is_object())
             || !value["training"]["evaluation"].is_object()
+            || value
+                .get("termination")
+                .is_some_and(|contract| !contract.is_object())
         {
             return Err("resolved config and its groups must be JSON objects".into());
         }
@@ -285,11 +313,18 @@ impl Task {
 
 impl Reward {
     fn validate(&self) -> Result<(), String> {
-        if self.version == "native_sparse_v1" {
+        if matches!(
+            self.version.as_str(),
+            "native_sparse_v1"
+                | "experimental_sparse_v1"
+                | "guided_potential_v1"
+                | "ordered_landing_v1"
+                | "goal_potential_v1"
+        ) {
             return if self.coefficients.is_empty() {
                 Ok(())
             } else {
-                Err("native sparse reward has no configurable coefficients".into())
+                Err("this immutable reward version has no configurable coefficients".into())
             };
         }
         let route = matches!(

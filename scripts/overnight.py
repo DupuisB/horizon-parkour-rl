@@ -250,7 +250,8 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
             from horizon_parkour.route_course import REWARD_VERSION as ORDERED_REWARD
             if config.get("policy_version") == rl_config.FULL_MAP_POLICY:
                 FullMapBatch(definition.decode("utf-8"), 1, resources=resources,
-                             task=config["task_version"], **config["episode"]).close()
+                             task=config["task_version"], reward_version=config["reward_version"],
+                             termination_version=config.get("termination_version"), **config["episode"]).close()
             else:
                 if config["reward_version"] == ORDERED_REWARD and not parsed.get("route"):
                     raise ValueError("marked-route task requires explicit intermediate targets in course.route")

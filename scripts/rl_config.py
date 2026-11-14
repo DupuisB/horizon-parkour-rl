@@ -65,6 +65,7 @@ def projection(payload):
     policy["policy_kwargs"] = {"net_arch": policy.pop("net_arch")}
     task = payload["task"]
     return {
+        **({"termination_version": payload["termination"]["version"]} if "termination" in payload else {}),
         **({"policy_version": policy_version, "task_version": task["version"]}
            if policy_version == FULL_MAP_POLICY else {}),
         **payload["training"],
@@ -90,7 +91,7 @@ def read_run(run, config, *, launched=None):
         raise ValueError("run resolved config identity differs from launch")
     payload = load(archive_bytes(run, RESOLVED, MAX_BYTES), identity)
     projected = projection(payload)
-    version_keys = {"policy_version", "task_version"}
+    version_keys = {"policy_version", "task_version", "termination_version"}
     if (not projected.keys() <= config.keys()
             or version_keys & (config.keys() - projected.keys())
             or encode(projected) != encode({key: config[key] for key in projected})):

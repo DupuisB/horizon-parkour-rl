@@ -1,0 +1,389 @@
+{
+  "reviewed_head": "0e8dcc988f53f97bef5e8f6ad402508ec4f90168",
+  "reviewed_reward_sha256": "a7e596d628f0fb118e4f6d04acdc772d2bdaac53e94693fdd99d2682914be893",
+  "current_reward_sha256": "7d641f0774250e9ac641fa53942877406d35f3d407321f321e5e518be5b82b94",
+  "potential_function_ast_identical": true,
+  "exact_reward_transitions": 280,
+  "cases": [
+    {
+      "profile": "G0",
+      "case": "deadline",
+      "transitions": 36,
+      "status": "truncated",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            0,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 18,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 31,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": 0.0,
+        "deadline": -0.2,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "G0",
+      "case": "shortcut_success",
+      "transitions": 6,
+      "status": "success",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            1,
+            63,
+            2
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 10.0,
+        "fell": 0.0,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "G0",
+      "case": "fall",
+      "transitions": 14,
+      "status": "fell",
+      "native_contacts": [],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": -0.2,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "G1",
+      "case": "deadline",
+      "transitions": 36,
+      "status": "truncated",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            0,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 18,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 31,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": 0.0,
+        "deadline": -0.2,
+        "landing": 0.0,
+        "shaping": -0.047510230328954184
+      }
+    },
+    {
+      "profile": "G1",
+      "case": "shortcut_success",
+      "transitions": 6,
+      "status": "success",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            1,
+            63,
+            2
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 10.0,
+        "fell": 0.0,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": -0.0007235339728948326
+      }
+    },
+    {
+      "profile": "G1",
+      "case": "fall",
+      "transitions": 14,
+      "status": "fell",
+      "native_contacts": [],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": -0.2,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": -0.0004872963542966388
+      }
+    },
+    {
+      "profile": "G2",
+      "case": "deadline",
+      "transitions": 36,
+      "status": "truncated",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            0,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 18,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 31,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": 0.0,
+        "deadline": -0.2,
+        "landing": 1.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "G2",
+      "case": "shortcut_success",
+      "transitions": 6,
+      "status": "success",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            1,
+            63,
+            2
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 10.0,
+        "fell": 0.0,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "G2",
+      "case": "fall",
+      "transitions": 14,
+      "status": "fell",
+      "native_contacts": [],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": -0.2,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "A0",
+      "case": "deadline",
+      "transitions": 36,
+      "status": "truncated",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            0,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 18,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 31,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": 0.0,
+        "deadline": -0.2,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "A0",
+      "case": "shortcut_success",
+      "transitions": 6,
+      "status": "success",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            1,
+            63,
+            2
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 10.0,
+        "fell": 0.0,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "A0",
+      "case": "fall",
+      "transitions": 14,
+      "status": "fell",
+      "native_contacts": [],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": -0.2,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": 0.0
+      }
+    },
+    {
+      "profile": "A1",
+      "case": "deadline",
+      "transitions": 36,
+      "status": "truncated",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            0,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 18,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        },
+        {
+          "tick": 31,
+          "block": [
+            1,
+            63,
+            1
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": 0.0,
+        "deadline": -0.2,
+        "landing": 0.0,
+        "shaping": -0.02217621928085667
+      }
+    },
+    {
+      "profile": "A1",
+      "case": "shortcut_success",
+      "transitions": 6,
+      "status": "success",
+      "native_contacts": [
+        {
+          "tick": 6,
+          "block": [
+            1,
+            63,
+            2
+          ]
+        }
+      ],
+      "reward_components": {
+        "finish": 10.0,
+        "fell": 0.0,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": -0.0038616689623419687
+      }
+    },
+    {
+      "profile": "A1",
+      "case": "fall",
+      "transitions": 14,
+      "status": "fell",
+      "native_contacts": [],
+      "reward_components": {
+        "finish": 0.0,
+        "fell": -0.2,
+        "deadline": 0.0,
+        "landing": 0.0,
+        "shaping": -0.0006826585237572694
+      }
+    }
+  ]
+}

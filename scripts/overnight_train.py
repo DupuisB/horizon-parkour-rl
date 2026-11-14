@@ -22,7 +22,7 @@ from horizon_parkour.custom_course import (
     REWARD_VERSIONS as GOAL_REWARD_VERSIONS, schemas as goal_schemas,
 )
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, observation_rows
-from horizon_parkour import full_map, route_course
+from horizon_parkour import experimental_rewards, full_map, route_course
 from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
@@ -47,7 +47,8 @@ VERSIONED_SOURCE_FILES = (*MANIFEST_SOURCE_FILES, "scripts/rl_config.py",
                           "rl-config/src/lib.rs", "rl-config/src/main.rs",
                           "rl-config/Cargo.toml", "rl-config/Cargo.lock")
 FULL_MAP_SOURCE_FILES = (*VERSIONED_SOURCE_FILES, "python/horizon_parkour/full_map.py",
-                         "python/horizon_parkour/map_policy.py")
+                         "python/horizon_parkour/map_policy.py",
+                         "python/horizon_parkour/experimental_rewards.py")
 # Pre-registry managed runner sources at c1b9a5a (LF and CRLF).
 PRE_REGISTRY_SOURCE = {
     "scripts/overnight.py": (
@@ -87,11 +88,12 @@ def provenance(config, run, physics, payload=None):
         action_version, observation_version = route_course.schemas(config)
     elif reward_version in GOAL_REWARD_VERSIONS:
         action_version, observation_version = goal_schemas(config)
-    elif reward_version == full_map.REWARD_VERSION:
+    elif reward_version in full_map.REWARD_VERSIONS:
         action_version, observation_version = full_map.schemas(config)
     else:
         action_version, observation_version = ACTION_VERSION, OBSERVATION_VERSION
     versioned = {} if payload is None else {
+        **({"termination_version": config["termination_version"]} if "termination_version" in config else {}),
         rl_config.IDENTITY: config[rl_config.IDENTITY],
         "run_settings_sha256": rl_config.settings_identity(config),
         "task_version": payload["task"]["version"],
@@ -147,13 +149,15 @@ def statistics(episodes, platform_count=FINISH):
         "success_rate": successes / length if length else None,
         "falls": sum(row["status"] == "fell" for row in episodes),
         "timeouts": sum(row["status"] == "truncated" for row in episodes),
-        "highest_reached": max((row["highest_reached"] for row in episodes), default=None),
+        "highest_reached": max((row["highest_reached"] for row in episodes
+                                if row["highest_reached"] is not None), default=None),
         "highest_landed": max((row["highest_landed"] for row in episodes), default=None),
         "max_progress": max((row["route_progress"] for row in episodes), default=None),
         **diagnostics,
         **{f"{key}_rates": [
             sum(row[f"first_{key}_ticks"][i] is not None for row in episodes) / length
-            if length else None for i in range(platform_count)
+            if length and all(row[f"first_{key}_ticks"] is not None for row in episodes)
+            else None for i in range(platform_count)
         ] for key in ("reached", "landed")},
     }
 
@@ -163,7 +167,7 @@ class RequiredPersistenceError(RuntimeError):
 
 
 class History:
-    def __init__(self, run, stack, start, publisher, action_version=ACTION_VERSION):
+    def __init__(self, run, stack, start, publisher, action_version=ACTION_VERSION, *, reached_available=True):
         self.action_version = action_version
         self.run = run
         self.start = start
@@ -179,7 +183,8 @@ class History:
         self.managed = isinstance(publisher, ManagedRecordings)
         self.replay_publication = publisher.publication if self.managed else OptionalReplayPublication()
         self.published_best = None
-        self.highest_reached = self.highest_landed = 0
+        self.highest_reached = 0 if reached_available else None
+        self.highest_landed = 0
         self.max_progress = 0.0
         self.best_complete = None
         self.latest_checkpoint = None
@@ -248,8 +253,9 @@ class History:
         row = {
             **episode, "id": trace_id, "stream": stream,
             "env_ticks": self.ticks, "seconds": self.seconds,
-            **{f"first_{key}_simulation_seconds": [None if tick is None else tick / 20
-                                                  for tick in episode[f"first_{key}_ticks"]]
+            **{f"first_{key}_simulation_seconds": (
+                None if episode[f"first_{key}_ticks"] is None else
+                [None if tick is None else tick / 20 for tick in episode[f"first_{key}_ticks"]])
                for key in ("reached", "landed")},
             **extra,
         }
@@ -258,7 +264,9 @@ class History:
         if self.best is None or rank(row) > rank(self.best):
             self.best = row
             roles.append("deepest")
-        if row["highest_reached"] > self.highest_reached:
+        if row["highest_reached"] is None:
+            self.highest_reached = None
+        elif self.highest_reached is not None and row["highest_reached"] > self.highest_reached:
             self.highest_reached = row["highest_reached"]
             roles.append(f"first_reached_{self.highest_reached}")
         if row["highest_landed"] > self.highest_landed:
@@ -394,6 +402,9 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
     history.log("evaluations", **entry)
     progress = (f"Best landing {row['highest_landed']}/{batch.platform_count}."
                 if batch.platform_count else f"Best goal progress {row['route_progress']:.1%}.")
+    if isinstance(batch, full_map.FullMapBatch) and batch.reward_system is not None:
+        progress = (f"Best ordered intermediate landings {row['highest_landed']}/{batch.platform_count}."
+                    if batch.platform_count else f"Native finish indicator {row['route_progress']:.1%}.")
     print(f"Evaluated {history.trained_ticks} optimized ticks. {progress} "
           f"Sampled success {episodes['sampled']['success_rate']:.1%}.", flush=True)
     return row, trace
@@ -434,6 +445,8 @@ def prepare_resume(config, metadata, payload=None):
     previous = rl_config.parent_payload(parent, before, source.get(rl_config.IDENTITY))
     if (previous is None) != (payload is None):
         raise ValueError("resume requires matching resolved config contracts")
+    if before.get("termination_version") != metadata.get("termination_version"):
+        raise ValueError("resume provenance mismatch: termination_version")
     if previous is not None:
         if "physics_manifest" not in before:
             raise ValueError("versioned source is missing physics provenance")
@@ -528,7 +541,7 @@ def train(run):
         reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards
     elif reward_version == REWARD_VERSION:
         batch_type, reward_type = SixJumpBatch, Rewards
-    elif reward_version == full_map.REWARD_VERSION and payload is not None:
+    elif reward_version in full_map.REWARD_VERSIONS and payload is not None:
         batch_type, reward_type = full_map.FullMapBatch, None
     else:
         raise ValueError(f"unsupported reward version {reward_version}")
@@ -546,7 +559,8 @@ def train(run):
         raise ValueError("frozen course differs from its launch hashes")
     write_json(run / "provenance.json", metadata)
     with ExitStack() as stack:
-        history = History(run, stack, start, publisher, metadata["action_version"])
+        history = History(run, stack, start, publisher, metadata["action_version"],
+                          reached_available=reward_version not in experimental_rewards.VERSIONS)
         history.state("starting")
         settings = config["evaluation"]
         kwargs = dict(resources=resources, record=True, **reward_kwargs, **config["episode"])
@@ -556,6 +570,8 @@ def train(run):
             kwargs["course_id"] = config.get("course_id", "six-jump")
         elif batch_type is full_map.FullMapBatch:
             kwargs["task"] = config["task_version"]
+            kwargs["reward_version"] = reward_version
+            kwargs["termination_version"] = config.get("termination_version")
         env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
         evaluation = batch_type(definition, settings["sampled_episodes"], **kwargs)

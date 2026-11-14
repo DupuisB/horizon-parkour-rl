@@ -1,5 +1,22 @@
 # Architecture decisions
 
+## Versioned RL Milestone 3 — Experimental rewards and scored deadlines
+
+Use four new reward IDs for the five user-specified profiles; G0/A0 share
+sparse arithmetic. Fix constants inside these IDs and reject coefficient
+and gamma overrides. Reuse native intermediate landing eligibility and
+Guided progress state. Normalize each objective by the distance from its
+fixed authored anchor to its top rectangle, including the full native
+finish. Autonomous reward code does not read routes.
+
+Add an optional `termination` object to schema 1, omitted from historical
+serialization. Require `scored_deadline_v1` only for new rewards. Preserve
+native truncation and terminal observations while disabling SB3 TimeLimit
+value addition for this contract. Segment budgets remain external stops.
+Bind termination to config, provenance and checkpoints. This implements the
+user's objective without changing historical rewards, encoder or PPO defaults.
+See [definitions, limitations and evidence](research/EXPERIMENTAL_REWARDS.md).
+
 ## Separate repository — final
 Rationale: independent research history and no changes to the reference checkout. Alternative: develop inside Horizon; rejected to preserve separation.
 

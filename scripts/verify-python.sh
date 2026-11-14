@@ -8,6 +8,7 @@ if [[ ${1:-} != "" && ${1:-} != "--ppo" ]] || [[ $# -gt 1 ]]; then
 fi
 export PYO3_PYTHON
 PYO3_PYTHON=$(command -v python)
+python -m unittest discover -s tests/rewards -v
 cargo clippy --locked --features python --all-targets -- -D warnings
 cargo test --locked --features python --lib python::tests
 targets=(--example python-oracle --bin parkour-reachability)

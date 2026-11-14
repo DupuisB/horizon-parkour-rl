@@ -13,6 +13,7 @@ from . import ParkourBatch
 from .approach import TASK, ApproachTaskBatch
 from .reward import ApproachRewardBatch
 from .takeoff import TASK as TAKEOFF_TASK, TakeoffTaskBatch
+from .experimental_rewards import SCORED_DEADLINE
 
 LANDING_TASK = "parkour_landing_v1"
 
@@ -121,7 +122,10 @@ class ParkourVecEnv(VecEnv):
         self.metrics.record_episodes(
             info["status"][done], self.returns[done], info["tick"][done], self.shaped_returns[done],
         )
-        infos = [{"status": str(status), "tick": int(tick), "TimeLimit.truncated": bool(timeout)}
+        scored = getattr(self.batch, "termination_version", None) == SCORED_DEADLINE
+        infos = [{"status": str(status), "tick": int(tick),
+                  "TimeLimit.truncated": bool(timeout) and not scored,
+                  **({"termination_version": SCORED_DEADLINE} if scored else {})}
                  for status, tick, timeout in zip(info["status"], info["tick"], truncated)]
         if done.any():
             for i in np.flatnonzero(done):

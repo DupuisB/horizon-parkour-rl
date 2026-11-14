@@ -1,4 +1,11 @@
 defaults:
-  - draft
+  - action: v7
+  - observation: v6
+  - reward: ordered_landing
+  - task: guided_parkour
+  - policy: full_map_ppo
+  - training: managed
   - _self_
-experiment: G2
+schema: 1
+termination:
+  version: scored_deadline_v1
