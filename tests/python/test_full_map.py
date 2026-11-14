@@ -119,6 +119,16 @@ class FullMapObservationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "8192 blocks"):
             self.batch(json.dumps(course))
 
+    def test_distant_finish_preserves_adjacent_rectangle_edges(self):
+        course = json.loads(FLAT)
+        course["blocks"] = [block(-29_999_999, 63, 0), block(29_999_999, 67, 3)]
+        course["spawn"]["position"] = [-29_999_998.5, 64, 0.5]
+        course["goal"] = {key: course["blocks"][1]["position"] for key in ("min", "max")}
+        obs, _ = self.batch(json.dumps(course)).reset()
+        finish = obs["finish"][0]
+        self.assertEqual(finish.dtype, np.float64)
+        np.testing.assert_array_equal(finish[1:], [59_999_997.5, 59_999_998.5, 4, 2.5, 3.5])
+
     def test_guidance_follows_native_landing_and_autonomous_ignores_route(self):
         course = json.loads(SIX_JUMP)
         course["route"] = {"version": 1, "targets": [b["position"] for b in course["blocks"][2:-1]]}

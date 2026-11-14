@@ -34,8 +34,8 @@ def observation_space():
         "player_cell": gym.spaces.Box(i32.min, i32.max, (3,), np.int32),
         "local": gym.spaces.Box(0, 1, LOCAL_SHAPE, np.uint8),
         "finish": gym.spaces.Box(
-            np.array([0, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf], np.float32),
-            np.inf, dtype=np.float32,
+            np.array([0, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf], np.float64),
+            np.inf, dtype=np.float64,
         ),
         "blocks": gym.spaces.Box(
             np.broadcast_to(np.array([-30_000_000, -64, -30_000_000, 0], np.int32), (MAX_BLOCKS, 4)),
@@ -131,7 +131,7 @@ class FullMapBatch(RecordedBatch):
         player_cell[valid] = np.clip(np.floor(feet), i32.min, i32.max).astype(np.int32)
         low, high = self.bounds
         x, y, z = feet.T
-        finish = np.zeros((self.num_envs, 6), np.float32)
+        finish = np.zeros((self.num_envs, 6), np.float64)
         finish[valid] = np.column_stack((
             np.linalg.norm(feet - np.clip(feet, low, high), axis=1),
             low[0] - x, high[0] - x, low[1] - y, low[2] - z, high[2] - z,
