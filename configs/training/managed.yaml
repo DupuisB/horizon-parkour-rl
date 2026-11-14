@@ -1,0 +1,11 @@
+seed: 20261107
+envs: 8
+seconds: 28800
+steps: null
+record_attempts: false
+evaluation:
+  every_ticks: 131072
+  every_seconds: 300
+  sampled_episodes: 15
+  policy_seed: 61337
+  world_seed: 92611

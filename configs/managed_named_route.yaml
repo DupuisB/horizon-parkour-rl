@@ -1,0 +1,9 @@
+defaults:
+  - action: v3
+  - observation: v2
+  - reward: six_jump
+  - task: named_route
+  - policy: managed_ppo
+  - training: managed
+  - _self_
+schema: 1

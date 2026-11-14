@@ -42,6 +42,10 @@ The authored six-jump course has a detached overnight PPO workflow with
 fixed-seed evaluations, Horizon replays, and a standalone HTML report.
 [Launch and verification](docs/SIX_JUMP_OVERNIGHT.md).
 
+The opt-in managed experiment launcher accepts a versioned, SHA-256-bound
+configuration composed from YAML.
+[Configuration schema and workflow](docs/research/VERSIONED_RL_CONFIG.md).
+
 ## Native Windows
 
 For the migrated Windows installation, see [Windows setup and use](docs/WINDOWS.md).

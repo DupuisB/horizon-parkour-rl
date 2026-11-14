@@ -20,6 +20,7 @@ from best_recording import geometry_hash
 from overnight import config_for, parser_for_commands
 from overnight_report import read_json, read_rows, write_json
 import overnight_train as worker
+import rl_config
 from resume_archive import resume_source
 
 
@@ -98,6 +99,16 @@ class ManagedResumeTest(unittest.TestCase):
         update, = read_rows(child / "training-updates.jsonl")
         self.assertEqual(update["optimizer_steps"], 8)
         self.assertEqual(update["ppo"]["n_updates"], 8)
+
+    def test_pre_registry_worker_source_hashes_still_resume(self):
+        for path, (historical, _) in worker.PRE_REGISTRY_SOURCE.items():
+            self.before["source_sha256"][path] = historical
+        self.rewrite()
+        child = self.train_child()
+        self.assertEqual(list(read_rows(child / "checkpoints.jsonl"))[-1]["model_ticks"], 16)
+        self.before["source_sha256"]["scripts/overnight.py"] = "0" * 64
+        self.rewrite()
+        self.reject("resume provenance mismatch: source_sha256", before_load=True)
 
     def test_explicit_initial_checkpoint(self):
         child = self.train_child(ticks=0)
@@ -210,6 +221,104 @@ class ManagedResumeTest(unittest.TestCase):
         self.before["source_sha256"]["scripts/overnight.py"] = "0" * 64
         self.rewrite()
         self.reject("legacy source_sha256", before_load=True, legacy=True)
+
+
+class VersionedResumeTest(unittest.TestCase):
+    def test_worker_archives_and_binds_checkpoint_to_exact_config(self):
+        try:
+            rl_config.validator()
+        except ValueError:
+            self.skipTest("build the standalone parkour-config validator first")
+        with TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            definition = (ROOT / "fixtures/courses/six-jump.json").read_bytes()
+            args = parser_for_commands().parse_args([
+                "start", "--envs", "2", "--rollout", "4", "--eval-samples", "1",
+            ])
+            config = config_for(args)
+            config.update(resources=os.environ["HORIZON_RESOURCES"], resume=None, steps=8, seconds=90,
+                          course_id="six-jump", course_sha256=sha256(definition).hexdigest(),
+                          geometry_sha256=geometry_hash(json.loads(definition)))
+            ppo = config["ppo"].copy()
+            ppo["net_arch"] = ppo.pop("policy_kwargs")["net_arch"]
+            payload = {
+                "schema": 1, "action": {"version": 3}, "observation": {"version": 2},
+                "reward": {"version": "six_jump_route_v1", "coefficients": config["reward"]},
+                "task": {"version": "named_route_v1", "max_ticks": 4, "fall_below_y": 60.0},
+                "policy": {"version": "sb3_ppo_mlp_v1", **ppo},
+                "training": {key: config[key] for key in ("envs", "seed", "evaluation",
+                                                          "steps", "seconds", "record_attempts")},
+            }
+
+            def publish(name, payload, resume=None):
+                run = base / name
+                run.mkdir()
+                data = rl_config.resolve(payload)
+                identity = sha256(data).hexdigest()
+                (run / rl_config.RESOLVED).write_bytes(data)
+                (run / "course.json").write_bytes(definition)
+                settings = {**config, **rl_config.projection(rl_config.load(data, identity)),
+                            rl_config.IDENTITY: identity, "resume": resume}
+                write_json(run / "config.json", settings)
+                return run, identity, settings
+
+            parent, identity, settings = publish("parent", payload)
+            env = {rl_config.LAUNCH_IDENTITY: identity,
+                   rl_config.LAUNCH_SETTINGS: rl_config.settings_identity(settings)}
+            torch.set_num_threads(1)
+            with patch.object(worker, "configure_runtime"), patch.dict(os.environ, env):
+                write_json(parent / "config.json", {**settings, "resources": "changed"})
+                with self.assertRaisesRegex(ValueError, "worker settings differ from launch"):
+                    worker.train(parent)
+                write_json(parent / "config.json", settings)
+                with patch.object(worker, "version", return_value="3.0"):
+                    with self.assertRaisesRegex(ValueError, "requires stable-baselines3==2.7.1"):
+                        worker.train(parent)
+                worker.train(parent)
+
+            before = read_json(parent / "provenance.json")
+            self.assertEqual(before[rl_config.IDENTITY], identity)
+            self.assertEqual(before["run_settings_sha256"], rl_config.settings_identity(settings))
+            self.assertEqual((before["task_version"], before["policy_version"]),
+                             ("named_route_v1", "sb3_ppo_mlp_v1"))
+            rows = list(read_rows(parent / "checkpoints.jsonl"))
+            path = parent / rows[-1]["checkpoint"]
+            model = worker.TimedPPO.load(path, device="cpu")
+            self.assertEqual(model.parkour_resolved_config_sha256, identity)
+
+            def select_parent():
+                return {**resume_source(parent, 8, trusted=True, allow_legacy=False),
+                        rl_config.IDENTITY: identity}
+
+            child_payload = deepcopy(payload)
+            child_payload["training"]["seed"] += 1
+            child, child_identity, _ = publish("child", child_payload, select_parent())
+            self.assertNotEqual(identity, child_identity)
+            with patch.object(worker, "configure_runtime"):
+                worker.train(child)
+            child_rows = list(read_rows(child / "checkpoints.jsonl"))
+            self.assertEqual(child_rows[-1]["model_ticks"], 16)
+            child_model = worker.TimedPPO.load(child / child_rows[-1]["checkpoint"], device="cpu")
+            self.assertEqual(child_model.parkour_resolved_config_sha256, child_identity)
+
+            incompatible = deepcopy(child_payload)
+            incompatible["reward"]["coefficients"]["fell"] = -0.1
+            wrong_child, _, _ = publish("incompatible", incompatible, select_parent())
+            with patch.object(worker, "configure_runtime"), patch.object(worker.TimedPPO, "load") as loader:
+                with self.assertRaisesRegex(ValueError, "resume resolved config compatibility mismatch"):
+                    worker.train(wrong_child)
+                loader.assert_not_called()
+
+            model.parkour_resolved_config_sha256 = child_identity
+            model.save(path)
+            rows[-1]["sha256"] = sha256(path.read_bytes()).hexdigest()
+            (parent / "checkpoints.jsonl").write_bytes(
+                b"".join(json.dumps(row).encode() + b"\n" for row in rows))
+            attacked, _, _ = publish("attacked", child_payload, select_parent())
+            with patch.object(worker, "configure_runtime"), patch.object(worker, "evaluate") as evaluation:
+                with self.assertRaisesRegex(ValueError, "checkpoint resolved config identity mismatch"):
+                    worker.train(attacked)
+                evaluation.assert_not_called()
 
 
 if __name__ == "__main__":
