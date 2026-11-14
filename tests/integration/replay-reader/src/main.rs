@@ -223,9 +223,19 @@ fn main() {
         [mode] if mode == "managed" => managed(false),
         [mode] if mode == "damaged" => managed(true),
         [mode] if mode == "ordered" => ordered(),
+        [mode] if mode == "held" => {
+            let run = "run-held";
+            let best = load(run, Mode::Best, 0);
+            let latest = load(run, Mode::Latest, 1);
+            assert_eq!(episodes(&best), [1]);
+            assert_eq!(episodes(&latest), [2]);
+            verify_geometry(run, &best);
+            verify_geometry(run, &latest);
+            println!("Held action v7 producer -> native reader: Best=1 Latest=2.");
+        }
         [mode, course, trace] if mode == "archived" || mode == "experimental" => {
             archived(course.as_ref(), trace.as_ref(), mode == "experimental");
         }
-        _ => panic!("expected legacy, managed, damaged, ordered, archived or experimental"),
+        _ => panic!("expected legacy, managed, damaged, ordered, held, archived or experimental"),
     }
 }
