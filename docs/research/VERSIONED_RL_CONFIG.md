@@ -1,5 +1,8 @@
 # Versioned RL configuration, Milestone 1
 
+The additional Milestone 2 registry entries and their runtime contracts are
+documented in [Held controls, full-map observations and PPO](HELD_CONTROLS_FULL_MAP.md).
+
 The registry defines five independent semantic identifiers. An identifier
 continues to mean the same thing after a new version is added. Changes to
 action decoding, observation order or meaning, reward rules, task behavior,

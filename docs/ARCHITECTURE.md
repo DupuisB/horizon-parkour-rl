@@ -71,3 +71,11 @@ requested transitions and records actual native jump and sprint observations.
 The detached worker records the action, observation and reward versions with
 checkpoints and sends complete versioned traces through the existing publisher.
 [Control contract, compatibility and comparison](M9A_CONTROLS_REWARDS.md).
+
+## Versioned RL environment Milestone 2
+
+The opt-in Guided and Autonomous tasks share a dictionary observation
+with native control state, local block occupancy, finish geometry and a
+canonical padded block set. An SB3 PPO extractor combines masked map
+attention with player and local geometry features. See
+[the schema and worker integration](research/HELD_CONTROLS_FULL_MAP.md).

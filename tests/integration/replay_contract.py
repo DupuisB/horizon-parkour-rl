@@ -16,7 +16,7 @@ from overnight_report import write_json
 from replay_retention import ManagedRecordings, POLICY
 
 
-def publish(root, name, world, fixture, count, *, managed=False, ordered=False):
+def publish(root, name, world, fixture, count, *, managed=False, ordered=False, held=False):
     run = root / name
     (run / "replays").mkdir(parents=True)
     definition = (ROOT / "fixtures/courses" / fixture).read_bytes()
@@ -32,6 +32,8 @@ def publish(root, name, world, fixture, count, *, managed=False, ordered=False):
               "geometry_sha256": geometry_hash(course)}
     if ordered:
         config.update(reward_version="m1_ordered_route_v1", action_version=3, observation_version=2)
+    if held:
+        config.update(reward_version="native_sparse_v1", action_version=7, observation_version=6)
     if managed:
         config["replay_retention"] = POLICY
         publisher = ManagedRecordings(run, course, digest, POLICY, record_attempts=True)
@@ -54,6 +56,8 @@ def publish(root, name, world, fixture, count, *, managed=False, ordered=False):
         for frame in trace["frames"]:
             del frame["crouch"]
         trace["frames"][1]["heading"] = 0
+    if held:
+        trace["action_version"] = 7
     for n in range(1, count + 1):
         row = {"id": f"train-{n:08}", "stream": "training", "ticks": 1, "status": "fell",
                "route_progress": 0.25, "reward": -0.175, "env_ticks": n * 8}
@@ -95,6 +99,8 @@ def main(reader):
 
         publish(root, "run-ordered", "a" * 64, "six-jump.json", 2, managed=True, ordered=True)
         subprocess.run([str(reader), "ordered"], env=env, check=True, timeout=30)
+        publish(root, "run-held", "a" * 64, "flat-platform.json", 2, managed=True, held=True)
+        subprocess.run([str(reader), "held"], env=env, check=True, timeout=30)
 
 
 if __name__ == "__main__":

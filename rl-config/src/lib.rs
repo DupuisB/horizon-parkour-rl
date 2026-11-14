@@ -77,14 +77,18 @@ pub struct Evaluation {
 }
 
 const MANAGED_POLICY: &str = "sb3_ppo_mlp_v1";
+const DRAFT_FULL_MAP_POLICY: &str = "sb3_ppo_full_map_v1";
+const FULL_MAP_POLICY: &str = "sb3_ppo_full_map_v2";
 const TASK_NAMED: &str = "named_route_v1";
 const TASK_MARKED: &str = "marked_route_v1";
 const TASK_GOAL: &str = "custom_goal_v1";
+const TASK_GUIDED: &str = "guided_parkour_v1";
+const TASK_AUTONOMOUS: &str = "autonomous_parkour_v1";
 
 // Registration records existing semantic IDs. Only the compatibility table
 // below admits combinations to the versioned managed worker.
-const ACTIONS: &[u8] = &[1, 2, 3, 4, 5, 6];
-const OBSERVATIONS: &[u8] = &[1, 2, 3, 4, 5];
+const ACTIONS: &[u8] = &[1, 2, 3, 4, 5, 6, 7];
+const OBSERVATIONS: &[u8] = &[1, 2, 3, 4, 5, 6];
 const REWARDS: &[&str] = &[
     "six_jump_route_v1",
     "m1_ordered_route_v1",
@@ -99,11 +103,13 @@ const TASKS: &[&str] = &[
     TASK_NAMED,
     TASK_MARKED,
     TASK_GOAL,
+    TASK_GUIDED,
+    TASK_AUTONOMOUS,
     "parkour_landing_v1",
     "grounded_runway_approach_v1",
     "forward_takeoff_v1",
 ];
-const POLICIES: &[&str] = &[MANAGED_POLICY];
+const POLICIES: &[&str] = &[MANAGED_POLICY, DRAFT_FULL_MAP_POLICY, FULL_MAP_POLICY];
 
 fn optional_steps<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -170,7 +176,11 @@ impl ResolvedConfig {
                 TASK_GOAL,
                 MANAGED_POLICY,
             )
-            | (5, 4, "m1_goal_distance_v4", TASK_GOAL, MANAGED_POLICY) => {}
+            | (5, 4, "m1_goal_distance_v4", TASK_GOAL, MANAGED_POLICY)
+            | (7, 6, "native_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY) => {}
+            (7, 6, "native_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, DRAFT_FULL_MAP_POLICY) => {
+                return Err("pre-review full-map config requires its original build".into());
+            }
             _ => {
                 return Err(
                     "incompatible component versions for the versioned managed worker".into(),
@@ -275,6 +285,13 @@ impl Task {
 
 impl Reward {
     fn validate(&self) -> Result<(), String> {
+        if self.version == "native_sparse_v1" {
+            return if self.coefficients.is_empty() {
+                Ok(())
+            } else {
+                Err("native sparse reward has no configurable coefficients".into())
+            };
+        }
         let route = matches!(
             self.version.as_str(),
             "six_jump_route_v1" | "m1_ordered_route_v1"

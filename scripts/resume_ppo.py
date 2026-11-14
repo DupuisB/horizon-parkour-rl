@@ -5,6 +5,7 @@ from copy import deepcopy
 from stable_baselines3.common.utils import ConstantSchedule, FloatSchedule
 import torch
 
+import rl_config
 from horizon_parkour.ppo import TimedPPO
 
 
@@ -19,7 +20,14 @@ def semantics(metadata):
 
 
 def make_model(config, env):
-    return TimedPPO("MlpPolicy", env, device="cpu", seed=config["seed"], **deepcopy(config["ppo"]))
+    policy = "MlpPolicy"
+    settings = deepcopy(config["ppo"])
+    if config.get("policy_version") == rl_config.FULL_MAP_POLICY:
+        from horizon_parkour.map_policy import FullMapExtractorV2, FullMapPolicyV2
+
+        policy = FullMapPolicyV2
+        settings["policy_kwargs"]["features_extractor_class"] = FullMapExtractorV2
+    return TimedPPO(policy, env, device="cpu", seed=config["seed"], **settings)
 
 
 def schedule_value(schedule):

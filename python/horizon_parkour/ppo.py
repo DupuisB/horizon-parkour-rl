@@ -17,6 +17,12 @@ from .takeoff import TASK as TAKEOFF_TASK, TakeoffTaskBatch
 LANDING_TASK = "parkour_landing_v1"
 
 
+def observation_rows(observations, rows):
+    if isinstance(observations, dict):
+        return {key: values[rows] for key, values in observations.items()}
+    return observations[rows]
+
+
 def configure_runtime():
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
@@ -119,7 +125,12 @@ class ParkourVecEnv(VecEnv):
                  for status, tick, timeout in zip(info["status"], info["tick"], truncated)]
         if done.any():
             for i in np.flatnonzero(done):
-                infos[i]["terminal_observation"] = obs[i].copy()
+                terminal = observation_rows(obs, i)
+                if isinstance(terminal, dict):
+                    terminal = {key: value.copy() for key, value in terminal.items()}
+                else:
+                    terminal = terminal.copy()
+                infos[i]["terminal_observation"] = terminal
                 infos[i]["episode"] = {"r": float(self.shaped_returns[i]), "l": int(info["tick"][i])}
                 if self.shaped:
                     infos[i]["episode"]["original_r"] = float(self.returns[i])

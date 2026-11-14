@@ -15,6 +15,7 @@ LAUNCH_IDENTITY = "PARKOUR_RESOLVED_CONFIG_SHA256"
 LAUNCH_SETTINGS = "PARKOUR_RUN_SETTINGS_SHA256"
 MAX_BYTES = 64 * 1024
 NAMED_TASK = "named_route_v1"
+FULL_MAP_POLICY = "sb3_ppo_full_map_v2"
 
 
 def validator():
@@ -60,10 +61,12 @@ def load(data, identity):
 def projection(payload):
     """Translate validated settings to the existing worker's runtime keys."""
     policy = payload["policy"].copy()
-    policy.pop("version")
+    policy_version = policy.pop("version")
     policy["policy_kwargs"] = {"net_arch": policy.pop("net_arch")}
     task = payload["task"]
     return {
+        **({"policy_version": policy_version, "task_version": task["version"]}
+           if policy_version == FULL_MAP_POLICY else {}),
         **payload["training"],
         "action_version": payload["action"]["version"],
         "observation_version": payload["observation"]["version"],
@@ -87,9 +90,10 @@ def read_run(run, config, *, launched=None):
         raise ValueError("run resolved config identity differs from launch")
     payload = load(archive_bytes(run, RESOLVED, MAX_BYTES), identity)
     projected = projection(payload)
-    if not projected.keys() <= config.keys() or encode(projected) != encode(
-        {key: config[key] for key in projected}
-    ):
+    version_keys = {"policy_version", "task_version"}
+    if (not projected.keys() <= config.keys()
+            or version_keys & (config.keys() - projected.keys())
+            or encode(projected) != encode({key: config[key] for key in projected})):
         raise ValueError("worker settings differ from resolved config")
     return payload
 

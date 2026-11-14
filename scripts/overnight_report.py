@@ -201,7 +201,8 @@ def report_contents(run, root):
     config = read_json(run / "config.json")
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
-    custom = config.get("reward_version", "").startswith("m1_goal_distance_v")
+    custom = (config.get("reward_version", "").startswith("m1_goal_distance_v")
+              or config.get("reward_version") == "native_sparse_v1")
     ordered = config.get("reward_version") == "m1_ordered_route_v1"
     if custom:
         platforms = ()

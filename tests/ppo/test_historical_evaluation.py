@@ -59,10 +59,12 @@ class HistoricalEvaluationTest(TestCase):
         if local == approved:
             return False
         self.assertEqual({path for path in approved.keys() | local.keys() if approved.get(path) != local.get(path)}, {
-            'python/horizon_parkour/__init__.py', 'python/horizon_parkour/m9b.py',
-            'python/horizon_parkour/route_course.py', 'python/horizon_parkour/six_jump.py',
+            'python/horizon_parkour/__init__.py', 'python/horizon_parkour/full_map.py',
+            'python/horizon_parkour/m9b.py', 'python/horizon_parkour/map_policy.py',
+            'python/horizon_parkour/ppo.py', 'python/horizon_parkour/route_course.py',
+            'python/horizon_parkour/six_jump.py',
             'src/authoring.rs', 'src/bin/parkour-export.rs', 'src/course.rs', 'src/environment.rs',
-            'src/generator.rs', 'src/python.rs', 'src/replay.rs',
+            'src/generator.rs', 'src/python.rs', 'src/python/observation.rs', 'src/replay.rs',
         })
         with patch.object(self.m['TimedPPO'], 'load') as loader:
             with self.assertRaisesRegex(ValueError, '^evaluation protocol mismatch:'):

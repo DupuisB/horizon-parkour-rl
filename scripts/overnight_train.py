@@ -21,8 +21,8 @@ from horizon_parkour.custom_course import (
     ControlRewards, GoalBatch, GoalRewards, REWARD_VERSION as GOAL_REWARD_VERSION,
     REWARD_VERSIONS as GOAL_REWARD_VERSIONS, schemas as goal_schemas,
 )
-from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
-from horizon_parkour import route_course
+from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, observation_rows
+from horizon_parkour import full_map, route_course
 from horizon_parkour.six_jump import (
     ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
 )
@@ -46,6 +46,8 @@ MANIFEST_SOURCE_FILES = (*SOURCE_FILES, "python/horizon_parkour/route_course.py"
 VERSIONED_SOURCE_FILES = (*MANIFEST_SOURCE_FILES, "scripts/rl_config.py",
                           "rl-config/src/lib.rs", "rl-config/src/main.rs",
                           "rl-config/Cargo.toml", "rl-config/Cargo.lock")
+FULL_MAP_SOURCE_FILES = (*VERSIONED_SOURCE_FILES, "python/horizon_parkour/full_map.py",
+                         "python/horizon_parkour/map_policy.py")
 # Pre-registry managed runner sources at c1b9a5a (LF and CRLF).
 PRE_REGISTRY_SOURCE = {
     "scripts/overnight.py": (
@@ -85,6 +87,8 @@ def provenance(config, run, physics, payload=None):
         action_version, observation_version = route_course.schemas(config)
     elif reward_version in GOAL_REWARD_VERSIONS:
         action_version, observation_version = goal_schemas(config)
+    elif reward_version == full_map.REWARD_VERSION:
+        action_version, observation_version = full_map.schemas(config)
     else:
         action_version, observation_version = ACTION_VERSION, OBSERVATION_VERSION
     versioned = {} if payload is None else {
@@ -95,6 +99,8 @@ def provenance(config, run, physics, payload=None):
         "config_validator_sha256": digest(rl_config.validator()),
     }
     source_files = MANIFEST_SOURCE_FILES if payload is None else VERSIONED_SOURCE_FILES
+    if config.get("policy_version") == full_map.POLICY_VERSION:
+        source_files = FULL_MAP_SOURCE_FILES
     return {
         **versioned,
         "project_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -346,7 +352,8 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
             rows = []
             while active.any():
                 # Keep the random draws at a fixed width as evaluation slots finish.
-                actions[:count] = model.predict(obs[:count], deterministic=mode == "greedy")[0]
+                actions[:count] = model.predict(observation_rows(obs, slice(count)),
+                                                deterministic=mode == "greedy")[0]
                 obs, _, term, trunc, info = batch.step(actions, active=active)
                 for slot, (episode, frames) in info["finished"].items():
                     row, trace = history.attempt(
@@ -502,7 +509,7 @@ def train(run):
         if config.get("replay_retention") != POLICY:
             raise ValueError("versioned run replay policy differs from the managed policy")
         if version("stable-baselines3") != "2.7.1":
-            raise ValueError("sb3_ppo_mlp_v1 requires stable-baselines3==2.7.1")
+            raise ValueError(f"{payload['policy']['version']} requires stable-baselines3==2.7.1")
     configure_runtime()
     if payload is None:
         definition = (run / "course.json").read_text()
@@ -521,9 +528,11 @@ def train(run):
         reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards
     elif reward_version == REWARD_VERSION:
         batch_type, reward_type = SixJumpBatch, Rewards
+    elif reward_version == full_map.REWARD_VERSION and payload is not None:
+        batch_type, reward_type = full_map.FullMapBatch, None
     else:
         raise ValueError(f"unsupported reward version {reward_version}")
-    rewards = reward_type(**config["reward"])
+    reward_kwargs = {} if reward_type is None else {"rewards": reward_type(**config["reward"])}
     with physics_snapshot(config["resources"], scratch=run) as (snapshot, physics):
         metadata = provenance(config, run, physics, payload)
         resume = prepare_resume(config, metadata, payload)
@@ -540,11 +549,13 @@ def train(run):
         history = History(run, stack, start, publisher, metadata["action_version"])
         history.state("starting")
         settings = config["evaluation"]
-        kwargs = dict(resources=resources, rewards=rewards, record=True, **config["episode"])
+        kwargs = dict(resources=resources, record=True, **reward_kwargs, **config["episode"])
         if batch_type is GoalBatch:
             kwargs["action_version"] = metadata["action_version"]
         elif batch_type is SixJumpBatch:
             kwargs["course_id"] = config.get("course_id", "six-jump")
+        elif batch_type is full_map.FullMapBatch:
+            kwargs["task"] = config["task_version"]
         env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
         evaluation = batch_type(definition, settings["sampled_episodes"], **kwargs)
