@@ -156,5 +156,3 @@ class ExperimentalArithmeticTest(unittest.TestCase):
                 course["route"] = route
             with self.assertRaisesRegex(ValueError, "at least one authored target"):
                 system(GUIDED_POTENTIAL, course)
-
-

@@ -225,8 +225,10 @@ Tests now compare the correct cap clock and copy the raw environment reward.
 The complete final suites above passed without changing native or historical
 reward semantics. The first Bash compiler probe also failed because MSYS
 rewrote MSVC slash flags; the recorded adapter fixes that invocation. An initial
-whitespace check caught CRLF in the new milestone text; the added text uses LF
-while the pre-existing document bytes are preserved.
+whitespace check caught CRLF in the new milestone text. The final branch-wide
+check also caught Windows newlines in newly created tests and evidence files.
+Those files were normalized to LF in a separate cleanup commit; pre-existing
+historical document bytes are preserved.
 
 ## Managed lifecycle smoke evidence
 
