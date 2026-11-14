@@ -212,6 +212,18 @@ class FullMapObservationTest(unittest.TestCase):
             np.testing.assert_array_equal(obs["route_hint"][0, :2], [0, .5 if task == GUIDED_TASK else 0])
             np.testing.assert_array_equal(obs["route_hint"][0, 2:], 0)
 
+        course["spawn"]["position"] = [1.5, 65.0, -0.5]
+        guided = self.batch(json.dumps(course), GUIDED_TASK, max_ticks=12, fall_below_y=64)
+        guided.reset()
+        for _ in range(12):
+            obs, reward, term, _, info = guided.step([NEUTRAL])
+            if term.item():
+                break
+        self.assertEqual(info["status"][0], "fell")
+        self.assertEqual(reward.item(), -1)
+        expected = expected_landing(info["position"][0], [0, 64, 1], [1, 64, 2])
+        np.testing.assert_allclose(obs["route_hint"][0], [1, 0, *expected])
+
     def test_native_finish_and_replay_compatible_trace(self):
         course = json.loads(FLAT)
         # Both runs begin in the same rectangle. Only an airborne landing succeeds.
