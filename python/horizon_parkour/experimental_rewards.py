@@ -90,7 +90,8 @@ class RewardState:
         self.potential = system.potential(system.spawn, 0)
         self.components = dict.fromkeys(("finish", "fell", "deadline", "landing", "shaping"), 0.0)
         self.reward = 0.0
-        self.closest = rectangle_distance(system.spawn, system.finish)
+        self.landed = [None] * len(system.targets)
+        self.closest = rectangle_distance(system.spawn, system.objectives[0])
         self.frames = []
 
     def step(self, tick, feet, contact, status):
@@ -101,9 +102,12 @@ class RewardState:
         parts["fell"] = -0.2 if status == "fell" else 0.0
         parts["deadline"] = -0.2 if status == "truncated" else 0.0
         targets = self.system.targets
+        advanced = False
         if (self.next_target < len(targets) and status != "fell"
                 and contact == targets[self.next_target]):
+            self.landed[self.next_target] = tick
             self.next_target += 1
+            advanced = True
             if self.system.version == ORDERED_LANDING:
                 parts["landing"] = min(1.0 / len(targets), max(0.0, 1.0 - self.components["landing"]))
         following = self.system.potential(feet, self.next_target, terminal=status in TERMINALS)
@@ -113,7 +117,9 @@ class RewardState:
         for key, value in parts.items():
             self.components[key] += value
         self.reward += sum(parts.values())
-        self.closest = min(self.closest, rectangle_distance(feet, self.system.finish))
+        distance = rectangle_distance(feet, self.system.objectives[self.next_target])
+        # A minimum from the completed objective cannot rank approach to the next one.
+        self.closest = distance if advanced else min(self.closest, distance)
         return parts
 
     def summary(self, status, ticks):
@@ -123,6 +129,6 @@ class RewardState:
             "reward_components": self.components.copy(), "closest_to_next": self.closest,
             "route_progress": (self.next_target + success) / (len(self.system.targets) + 1),
             "completed_targets": self.next_target, "goal_landings": success,
-            "first_reached_ticks": [], "first_landed_ticks": [],
-            "highest_reached": 0, "highest_landed": 0,
+            "first_reached_ticks": None, "first_landed_ticks": self.landed.copy(),
+            "highest_reached": None, "highest_landed": self.next_target,
         }

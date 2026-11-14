@@ -122,6 +122,7 @@ class FullMapBatch(RecordedBatch):
             self.reward_system = experimental.RewardSystem.from_course(
                 course, task, reward_version, termination_version,
             )
+            self.platform_count = len(self.targets)
             self.attempts = [self._attempt() for _ in range(slots)]
         self.bounds = np.asarray(goal_bounds(course), dtype=np.float64)
         if self.targets:

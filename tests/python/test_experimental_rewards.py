@@ -112,14 +112,45 @@ class ExperimentalNativeTest(unittest.TestCase):
                     self.assertEqual(batch.attempts[0].potential, 0)
                     self.assertEqual(info["reward_components"][0]["deadline"], -.2)
                     self.assertEqual(len(info["finished"][0][1]), 20)
+                    summary = info["finished"][0][0]
+                    self.assertEqual(summary["highest_landed"], 1)
+                    self.assertEqual(summary["first_landed_ticks"], [19, None, None, None, None])
+                    self.assertIsNone(summary["highest_reached"])
+                    self.assertIsNone(summary["first_reached_ticks"])
+                    self.assertEqual(batch.platform_count, 5)
                     episodes.append(frames)
                     reset, _ = batch.reset(mask=[True, False])
                     for key in reset:
                         np.testing.assert_array_equal(reset[key], initial[key])
                     self.assertEqual(batch.attempts[0].components["landing"], 0)
+                    self.assertEqual(batch.attempts[0].landed, [None] * 5)
                 for left, right in zip(*episodes):
                     for a, b in zip(left, right):
                         np.testing.assert_array_equal(a, b)
+
+    def test_native_two_ordered_landings_and_revisit_preserve_first_ticks(self):
+        course = fixture("flat-platform")
+        course["spawn"]["position"] = [.5, 65, 1.5]
+        course["route"]["targets"].append({"x": 1, "y": 63, "z": 1})
+        for reward in (SPARSE, GUIDED_POTENTIAL, ORDERED_LANDING):
+            batch = self.batch(course, GUIDED_TASK, reward, max_ticks=36)
+            batch.reset()
+            contacts = []
+            for tick in range(1, 37):
+                prior = batch.attempts[0].closest
+                _, _, _, _, info = batch.step([[0, int(7 <= tick <= 10), int(tick in (7, 20)), 0, 0, 3]])
+                if info["landed_on"][0] is not None:
+                    contacts.append((tick, info["landed_on"][0]))
+                if tick in (6, 18):
+                    self.assertGreater(batch.attempts[0].closest, prior)
+                    self.assertAlmostEqual(batch.attempts[0].closest, .5)
+            self.assertEqual(contacts, [(6, (0, 63, 1)), (18, (1, 63, 1)), (31, (1, 63, 1))])
+            summary = info["finished"][0][0]
+            self.assertEqual(summary["highest_landed"], 2)
+            self.assertEqual(summary["completed_targets"], 2)
+            self.assertEqual(summary["first_landed_ticks"], [6, 18])
+            self.assertEqual(summary["closest_to_next"], .5)  # Finish is now pending.
+            self.assertEqual(batch.platform_count, 2)
 
     def test_native_success_shortcut_fall_deadline_and_settling(self):
         for task, reward in PROFILES:

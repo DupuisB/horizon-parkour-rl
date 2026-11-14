@@ -32,6 +32,34 @@ def system(version, course=None):
 
 
 class ExperimentalArithmeticTest(unittest.TestCase):
+    def test_reporting_tracks_once_only_landings_and_current_stage_distance(self):
+        state = RewardState(system(SPARSE))
+        self.assertEqual(state.closest, 4)
+        state.step(1, [2, 64, .5], None, "running")
+        self.assertEqual(state.closest, 2)
+        state.step(2, [4.5, 64, .5], None, "running")
+        self.assertEqual(state.closest, 0)
+        self.assertEqual(state.summary("running", 2)["first_landed_ticks"], [None, None])
+        state.step(3, [4.5, 64, .5], (4, 63, 0), "running")
+        self.assertAlmostEqual(state.closest, sqrt(3.5**2 + 2**2))
+        state.step(4, [8.5, 66, .5], None, "running")
+        self.assertEqual(state.closest, 0)
+        state.step(5, [8.5, 66, .5], (8, 65, 0), "running")
+        self.assertAlmostEqual(state.closest, sqrt(3.5**2 + 2**2))
+        state.step(6, [8.5, 66, .5], (8, 65, 0), "running")
+        state.step(7, [12, 64, .5], None, "success")
+        summary = state.summary("success", 7)
+        self.assertEqual(summary["highest_landed"], 2)  # Finish is counted separately.
+        self.assertEqual(summary["first_landed_ticks"], [3, 5])
+        self.assertIsNone(summary["highest_reached"])
+        self.assertIsNone(summary["first_reached_ticks"])
+        self.assertEqual(summary["closest_to_next"], 0)
+        summary["first_landed_ticks"][0] = None
+        self.assertEqual(state.landed, [3, 5])
+        reset = RewardState(state.system)
+        self.assertEqual(reset.landed, [None, None])
+        self.assertEqual(reset.closest, 4)
+
     def test_top_rectangles_fixed_normalization_and_clipping(self):
         reward = system(GUIDED_POTENTIAL)
         for actual, expected in zip(reward.normalizers, [4, sqrt(3.5**2 + 2**2), sqrt(3.5**2 + 2**2)]):
