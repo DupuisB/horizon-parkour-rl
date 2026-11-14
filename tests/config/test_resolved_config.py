@@ -44,18 +44,56 @@ class ResolvedConfigTest(unittest.TestCase):
         self.assertEqual(rl_config.resolve(dict(reversed(list(self.config.items())))), self.canonical)
         self.assertEqual(rl_config.load(self.canonical, sha256(self.canonical).hexdigest()), self.config)
 
-    def test_named_drafts_are_blocked(self):
-        for name in ("G0", "G1", "G2", "A0", "A1"):
+    def test_experimental_profiles_are_deterministic_and_pin_contracts(self):
+        identities = set()
+        for name, task, reward in (("G0", "guided", "experimental_sparse_v1"),
+                                   ("G1", "guided", "guided_potential_v1"),
+                                   ("G2", "guided", "ordered_landing_v1"),
+                                   ("A0", "autonomous", "experimental_sparse_v1"),
+                                   ("A1", "autonomous", "goal_potential_v1")):
             with self.subTest(name=name), TemporaryDirectory() as scratch:
-                data = compose(name)
-                self.assertEqual((data["experiment"], data["status"]), (name, "draft"))
-                self.assertTrue(all(data[key] is None for key in ("action", "observation", "reward", "task", "policy")))
+                data = compose(name, ["task.fall_below_y=59"])
+                canonical = rl_config.resolve(data)
+                identity = sha256(canonical).hexdigest()
+                identities.add(identity)
+                projected = rl_config.projection(rl_config.load(canonical, identity))
+                self.assertEqual((projected["action_version"], projected["observation_version"]), (7, 6))
+                self.assertEqual(projected["task_version"], f"{task}_parkour_v1")
+                self.assertEqual(projected["reward_version"], reward)
+                self.assertEqual(projected["reward"], {})
+                self.assertEqual(projected["termination_version"], "scored_deadline_v1")
+                self.assertEqual(projected["ppo"]["gamma"], .995)
+                self.assertEqual(projected["policy_version"], "sb3_ppo_full_map_v2")
                 path = Path(scratch) / "resolved.json"
-                result = subprocess.run([sys.executable, str(COMPOSER), name, "--output", str(path)],
-                                        text=True, capture_output=True)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn("awaiting an approved component assignment", result.stderr)
-                self.assertFalse(path.exists())
+                for index in range(2):
+                    result = subprocess.run(
+                        [sys.executable, str(COMPOSER), name, "--output", str(path), "task.fall_below_y=59"],
+                        env={**os.environ, "PYTHONHASHSEED": str(index)}, text=True, capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), identity)
+                    self.assertEqual(path.read_bytes(), canonical)
+        self.assertEqual(len(identities), 5)
+
+    def test_experimental_contract_rejects_semantic_overrides(self):
+        for name in ("G0", "G1", "G2", "A0", "A1"):
+            for override in ("termination.version=scored_deadline_v2", "policy.gamma=0.99",
+                             "+reward.coefficients.finish=10", "action.version=5", "observation.version=4",
+                             "policy.version=sb3_ppo_full_map_v1", "reward.version=experimental_sparse_v2"):
+                with self.subTest(name=name, override=override), self.assertRaises(ValueError):
+                    rl_config.resolve(compose(name, ["task.fall_below_y=59", override]))
+            data = compose(name, ["task.fall_below_y=59"])
+            del data["termination"]
+            with self.assertRaisesRegex(ValueError, "incompatible termination"):
+                rl_config.resolve(data)
+        for name, override in (("G1", "task=autonomous_parkour"), ("G2", "task=autonomous_parkour"),
+                                ("A1", "task=guided_parkour")):
+            with self.assertRaisesRegex(ValueError, "incompatible component"):
+                rl_config.resolve(compose(name, [override, "task.fall_below_y=59"]))
+        historical = compose("full_map", ["task.fall_below_y=59"])
+        for value in ({"version": "scored_deadline_v1"}, {"version": "historical_v1"}, None, ["scored_deadline_v1"]):
+            with self.assertRaises(ValueError):
+                rl_config.resolve({**historical, "termination": value})
 
     def test_compatible_composition_and_same_shape_incompatibility(self):
         for name, action, observation in (("managed_ordered_route", 3, 2),

@@ -47,7 +47,8 @@ VERSIONED_SOURCE_FILES = (*MANIFEST_SOURCE_FILES, "scripts/rl_config.py",
                           "rl-config/src/lib.rs", "rl-config/src/main.rs",
                           "rl-config/Cargo.toml", "rl-config/Cargo.lock")
 FULL_MAP_SOURCE_FILES = (*VERSIONED_SOURCE_FILES, "python/horizon_parkour/full_map.py",
-                         "python/horizon_parkour/map_policy.py")
+                         "python/horizon_parkour/map_policy.py",
+                         "python/horizon_parkour/experimental_rewards.py")
 # Pre-registry managed runner sources at c1b9a5a (LF and CRLF).
 PRE_REGISTRY_SOURCE = {
     "scripts/overnight.py": (
@@ -87,11 +88,12 @@ def provenance(config, run, physics, payload=None):
         action_version, observation_version = route_course.schemas(config)
     elif reward_version in GOAL_REWARD_VERSIONS:
         action_version, observation_version = goal_schemas(config)
-    elif reward_version == full_map.REWARD_VERSION:
+    elif reward_version in full_map.REWARD_VERSIONS:
         action_version, observation_version = full_map.schemas(config)
     else:
         action_version, observation_version = ACTION_VERSION, OBSERVATION_VERSION
     versioned = {} if payload is None else {
+        **({"termination_version": config["termination_version"]} if "termination_version" in config else {}),
         rl_config.IDENTITY: config[rl_config.IDENTITY],
         "run_settings_sha256": rl_config.settings_identity(config),
         "task_version": payload["task"]["version"],
@@ -434,6 +436,8 @@ def prepare_resume(config, metadata, payload=None):
     previous = rl_config.parent_payload(parent, before, source.get(rl_config.IDENTITY))
     if (previous is None) != (payload is None):
         raise ValueError("resume requires matching resolved config contracts")
+    if before.get("termination_version") != metadata.get("termination_version"):
+        raise ValueError("resume provenance mismatch: termination_version")
     if previous is not None:
         if "physics_manifest" not in before:
             raise ValueError("versioned source is missing physics provenance")
@@ -528,7 +532,7 @@ def train(run):
         reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards
     elif reward_version == REWARD_VERSION:
         batch_type, reward_type = SixJumpBatch, Rewards
-    elif reward_version == full_map.REWARD_VERSION and payload is not None:
+    elif reward_version in full_map.REWARD_VERSIONS and payload is not None:
         batch_type, reward_type = full_map.FullMapBatch, None
     else:
         raise ValueError(f"unsupported reward version {reward_version}")
@@ -556,6 +560,8 @@ def train(run):
             kwargs["course_id"] = config.get("course_id", "six-jump")
         elif batch_type is full_map.FullMapBatch:
             kwargs["task"] = config["task_version"]
+            kwargs["reward_version"] = reward_version
+            kwargs["termination_version"] = config.get("termination_version")
         env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
         evaluation = batch_type(definition, settings["sampled_episodes"], **kwargs)

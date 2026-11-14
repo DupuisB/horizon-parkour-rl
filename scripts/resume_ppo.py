@@ -16,7 +16,8 @@ SETTINGS = ("n_steps", "n_envs", "batch_size", "n_epochs", "learning_rate", "gam
 
 
 def semantics(metadata):
-    return {key: metadata[key] for key in SEMANTICS}
+    return {**{key: metadata[key] for key in SEMANTICS},
+            **({"termination_version": metadata["termination_version"]} if "termination_version" in metadata else {})}
 
 
 def make_model(config, env):
