@@ -88,6 +88,27 @@ class ResolvedConfigTest(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "invalid task episode limits"):
                             rl_config.resolve(config)
 
+    def test_full_map_modes_pin_the_compatible_components(self):
+        identities = set()
+        for task in ("autonomous_parkour", "guided_parkour"):
+            data = compose("full_map", [f"task={task}", "task.fall_below_y=59"])
+            canonical = rl_config.resolve(data)
+            identity = sha256(canonical).hexdigest()
+            identities.add(identity)
+            config = rl_config.projection(rl_config.load(canonical, identity))
+            self.assertEqual((config["action_version"], config["observation_version"]), (7, 6))
+            self.assertEqual(config["task_version"], f"{task}_v1")
+            self.assertEqual(config["reward_version"], "native_sparse_v1")
+            self.assertEqual(config["policy_version"], "sb3_ppo_full_map_v1")
+        self.assertEqual(len(identities), 2)
+        for override in ("action=v5", "action.version=6", "observation=v4",
+                         "policy=managed_ppo", "reward=goal_distance_v4", "task=custom_goal"):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "incompatible component"):
+                rl_config.resolve(compose("full_map", [override, "task.fall_below_y=59"]))
+        data["reward"]["coefficients"]["finish"] = 1.0
+        with self.assertRaisesRegex(ValueError, "no configurable coefficients"):
+            rl_config.resolve(data)
+
     def test_oversized_named_route_is_rejected_before_worker_launch(self):
         ticks = NATIVE_MAX_TICKS + 1
         with TemporaryDirectory() as scratch:

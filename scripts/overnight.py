@@ -246,12 +246,17 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
             config.update(custom_config(args, definition, resources, expected_course_id))
         else:
             from horizon_parkour import ParkourBatch
+            from horizon_parkour.full_map import FullMapBatch
             from horizon_parkour.route_course import REWARD_VERSION as ORDERED_REWARD
-            if config["reward_version"] == ORDERED_REWARD and not parsed.get("route"):
-                raise ValueError("marked-route task requires explicit intermediate targets in course.route")
-            validate_custom_geometry(parsed)
-            ParkourBatch([definition.decode("utf-8")], resources=resources,
-                         action_version=config["action_version"], **config["episode"]).close()
+            if config.get("policy_version") == rl_config.FULL_MAP_POLICY:
+                FullMapBatch(definition.decode("utf-8"), 1, resources=resources,
+                             task=config["task_version"], **config["episode"]).close()
+            else:
+                if config["reward_version"] == ORDERED_REWARD and not parsed.get("route"):
+                    raise ValueError("marked-route task requires explicit intermediate targets in course.route")
+                validate_custom_geometry(parsed)
+                ParkourBatch([definition.decode("utf-8")], resources=resources,
+                             action_version=config["action_version"], **config["episode"]).close()
     geometry = geometry_hash(parsed)
     if parent and (config.get("course_sha256", fingerprint) != fingerprint
                    or config.get("geometry_sha256", geometry) != geometry):
