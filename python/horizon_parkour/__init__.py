@@ -140,7 +140,7 @@ class ParkourBatch:
                         supported=state[:, 3].astype(bool), crouching=state[:, 4].astype(bool))
         if self.action_version == 7:
             state = self._observations[:, :_native.HELD_STATE_WIDTH]
-            for field, channel in (("crouching", 7), ("jump_ready", 8), ("jump_held", 11),
+            for field, channel in (("crouching", 7), ("jump_ready", 8), ("supported", 9), ("jump_held", 11),
                                    ("sprint_requested", 12), ("crouch_requested", 13)):
                 info[field] = state[:, channel].astype(bool)
         if self._positions is not None:

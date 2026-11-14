@@ -58,8 +58,7 @@ pub(super) fn encode_held(
     course: &Course,
     max_ticks: u32,
     keys: Keys,
-    ready: bool,
-    pose: Pose,
+    (ready, delay, pose): (bool, i32, Pose),
     output: &mut Vec<u8>,
 ) {
     let mut row = [0.0_f32; HELD_WIDTH];
@@ -75,8 +74,8 @@ pub(super) fn encode_held(
         normalized(cos),
         f32::from(pose == Pose::Crouching),
         f32::from(ready),
-        f32::from(keys.forward) - f32::from(keys.backward),
-        f32::from(keys.left) - f32::from(keys.right),
+        f32::from(observation.supporting_block.is_some()),
+        delay.clamp(0, 10) as f32 / 10.0,
         f32::from(keys.jump),
         f32::from(keys.sprint),
         f32::from(keys.shift),

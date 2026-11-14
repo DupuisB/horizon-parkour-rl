@@ -163,14 +163,13 @@ impl NativeBatch {
             self.current_yaws[id] = result.observation.yaw;
             let set = self.set.borrow_dependent();
             if self.action_version == HELD_ACTION_VERSION {
-                let (ready, _, _, pose) = set.control_state(id);
+                let (ready, delay, _, pose) = set.control_state(id);
                 observation::encode_held(
                     result.observation,
                     &self.courses[id],
                     self.max_ticks,
                     set.requested_keys(id).expect("held action has an adapter"),
-                    ready,
-                    pose,
+                    (ready, delay, pose),
                     &mut bytes,
                 );
             } else {
