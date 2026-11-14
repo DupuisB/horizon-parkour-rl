@@ -92,6 +92,48 @@ to `-Phi(initial) + gamma^T * Phi(final)`. A stationary nonterminal state
 with positive Phi pays `(gamma - 1) * Phi` as specified; this is distinct
 from a tick cost.
 
+## Experimental episode reporting
+
+Guided reporting uses the same ordered eligible native contacts as the reward
+and route hint. `highest_landed` is the number k of completed authored
+**intermediate** targets, from 0 through N. `first_landed_ticks` has exactly N
+entries in authored order: the episode tick of the first eligible pending-target
+landing, or null if it was never credited. Revisits, walking, proximity,
+out-of-order contacts and contacts on fall ticks cannot populate those entries.
+Native finish is recorded separately by status and `goal_landings`, including
+shortcut success; it is not appended to the intermediate landing array.
+
+`closest_to_next` is the minimum feet-to-top-rectangle distance attained during
+the **current objective stage**. Guided reset starts at spawn-to-first-target
+distance. Advancing an intermediate target resets the minimum to the distance
+from the actual landing feet to the newly pending target. After all N targets,
+the full native finish rectangle becomes pending. Autonomous keeps its
+episode-wide minimum finish distance and has no intermediate targets.
+
+No experimental proximity-based "reach" event is defined. `highest_reached`,
+`first_reached_ticks` and `first_reached_simulation_seconds` are null, and Guided
+per-target `reached_rates` entries are null. Reached values contribute a neutral
+internal ranking key without publishing a fabricated zero. Historical tasks
+retain their existing reached definitions and serialized values.
+
+For Guided experimental batches `platform_count=N`; statistics report one
+ordered `landed_rates` value per intermediate target. A window's
+`highest_landed` is the maximum episode k in that window. History and the run
+summary retain their existing maximum-over-recorded-episodes scope. Replay
+ranking remains native success first, then ordered landing count and route
+progress, then the current stage's closest approach and the existing successful
+time tie-breaker. HTML labels distinguish ordered intermediate landings from
+native finishes and omit undefined reach curves/rates. Autonomous HTML marks
+ordered landings as not applicable and labels its native finish indicator.
+
+These are reporting corrections following the
+[PR #5 review](https://github.com/DupuisB/horizon-parkour-rl/pull/5#pullrequestreview-5907297606),
+not reward or observation changes. Existing trace frames, replay manifests,
+index schema, checkpoints and archived bytes are preserved. When older
+experimental archives have empty per-target tick/rate arrays, HTML shows the
+missing landing telemetry as unavailable instead of claiming zero landings.
+Report/index reading never reconstructs or rewrites historical episode events.
+
 ## Deadline and compatibility
 
 Portable schema 1 adds an optional object after `task`:
@@ -300,3 +342,102 @@ Graphical acceptance, cross-platform determinism, long-run training, comparative
 learning quality and reward tuning were not run. The opt-in Rust throughput test
 was intentionally skipped in favor of the bounded profile-specific probes.
 Implementation is ready for user review; milestone acceptance is still pending.
+
+## PR #5 reporting review follow-up, 2026-11-14
+
+The [review of `0e8dcc988f53f97bef5e8f6ad402508ec4f90168`](https://github.com/DupuisB/horizon-parkour-rl/pull/5#pullrequestreview-5907297606)
+correctly identified dropped landing telemetry, finish-based Guided approach
+ranking and suppressed target rates. The correction is committed at
+`777e43d1b4b7fbcb0777f39a29537d6fa86f167c` on the existing isolated feature
+branch. The reporting contract above now applies to new experimental episodes.
+
+Changed implementation files are `python/horizon_parkour/experimental_rewards.py`
+(first landing ticks and stage distance), `full_map.py` (intermediate count),
+`six_jump.py` (neutral undefined-reach ranking key), `scripts/overnight_train.py`
+(nullable reach, landing statistics, History and evaluation labels), and
+`scripts/overnight_report.py` (target labels/rates, undefined reach and older
+experimental telemetry). Pure/native tests were extended and
+`tests/ppo/test_experimental_reporting.py` exercises the complete reporting path.
+No config, Rust physics, action/observation encoding, PPO/deadline implementation,
+reward coefficients, potential function or encoder was changed.
+
+The deterministic contact test uses only the existing flat-platform geometry
+with two valid scratch route markers and an airborne test spawn. Native contacts
+occur at tick 6 on target 1, tick 18 on target 2, and tick 31 revisiting target 2.
+The completed episode reports `highest_landed=2` and
+`first_landed_ticks=[6,18]`; each stage transition resets its closest distance,
+and the revisit adds no progress. A two-slot training fixture yields first-tick
+arrays `[6,null]` and `[6,18]`, window landing rates `[1,0.5]`, null reach
+metrics, and selection of the two-landing replay. Scripted sampled evaluations
+yield rates `[1,1]`. The production History/publisher writes valid recordings;
+the report and unchanged index reader accept the selected tick-6/18/31 trace.
+Another native test walks toward the finish in one slot and toward the pending
+target in the other after the same first landing: the latter ranks higher even
+though its finish distance is larger. Walking does not credit target 2.
+
+The reporting integration tests create valid random-weight checkpoints only;
+they perform no learning. The existing broad PPO regression suite retains its
+bounded implementation smoke updates. No learning-quality experiment was run.
+
+### Reward and compatibility evidence
+
+[Exact parity evidence](evidence/experimental-rewards/pr5-reporting-parity.json)
+compares the reviewed reward engine with the corrected engine over 15 native
+cases: each profile at success, fall and deadline. All 280 transitions have
+identical reward component dictionaries, episode reward totals, potential values
+and ordered advancement. The potential function's AST and the gamma/scale
+constants are identical. The scratch command was
+`.venv/Scripts/python.exe .local/pr5-reward-parity.py`; the evidence records both
+source digests and every case's status/contact ticks. The
+[verification transcript](evidence/experimental-rewards/pr5-reporting-verification.txt)
+preserves that scratch program and its final output.
+
+Historical trace frames, archive/index schemas and stored experiment bytes
+remain unchanged. Old experimental empty per-target arrays are displayed as
+unavailable; no missing event is inferred. A test hashes every file before and
+after report/index reads to verify no archive rewrite. Existing source-bound
+checkpoint restore gates remain in force, including original-build requirements
+for incompatible historical source fingerprints.
+
+### Review verification
+
+Commands used the same recorded scratch Windows environment, with one Torch
+thread for PPO tests. The final commands and outcomes are recorded below.
+
+| Exact command/check | Final result |
+| --- | --- |
+| `bash scripts/setup.sh` | Passed compiler/linker probe and reference pin check. |
+| `bash scripts/verify.sh` | Passed 36 Rust tests and tooling failure paths. |
+| `bash scripts/verify.sh --horizon` | Passed 73 Rust tests and tooling failure paths; one opt-in throughput test ignored. |
+| `.venv/Scripts/python.exe -m unittest discover -s tests/rewards -v` | Passed 8 tests. |
+| `.venv/Scripts/python.exe -m unittest discover -s tests/python -p test_experimental_rewards.py -v` | Passed 7 tests, including two native ordered landings and a revisit for G0/G1/G2. |
+| `.venv/Scripts/python.exe -m unittest discover -s tests/python -v` | Passed 40 tests. |
+| `.venv/Scripts/python.exe -m unittest discover -s tests/ppo -p test_experimental_reporting.py -v` | Passed 4 focused tests, including native History/ranking/statistics/report/index integration and read-only compatibility with pre-fix telemetry. |
+| `.venv/Scripts/python.exe -m unittest discover -s tests/ppo -v` | Passed 94 tests on the final implementation, in 222.447 seconds. |
+| `.venv/Scripts/python.exe -m unittest discover -s tests/archive -v` | Passed 67 tests on the final implementation, in 43.855 seconds. |
+| `uv run --project configs --locked --python 3.12.14 python -m unittest discover -s tests/config -v` | Passed 12 tests. |
+| `cargo test --locked --manifest-path rl-config/Cargo.toml` | Passed one Rust test. |
+| `uv lock --project configs --check` | Passed; authoring lock unchanged. |
+| `cargo test --locked --features viewer --bin replay-viewer` | Passed 8 tests. |
+| `.venv/Scripts/python.exe tests/integration/replay_contract.py .local/reader-target/debug/wave1-replay-contract.exe` | Passed legacy, managed, damaged, ordered and held-v7 production-reader regressions; unchanged reader sources/executable reused. |
+| `target/debug/parkour-benchmark.exe check benchmark/m5b2-v1` | Passed 1,140 cases, 200 stored witnesses and their perturbation sample. |
+| `.venv/Scripts/python.exe .local/pr5-reward-parity.py` | Exact reward/component/potential/progression parity on 280 native transitions across 15 cases against reviewed HEAD; identical potential AST. |
+| `.venv/Scripts/python.exe .local/check-integrity.py` | All 202 archived digests in ten manifests matched. Frozen benchmark and original main/Horizon/baseline references unchanged and clean. |
+| `git diff --exit-code 0e8dcc9 -- configs rl-config src python/horizon_parkour/ppo.py python/horizon_parkour/map_policy.py benchmark experiments fixtures Cargo.lock uv.lock` | Passed; protected code, defaults, locks and evidence unchanged. Observation encoding/space AST comparisons also passed. |
+| `git diff --check 0e8dcc9` | Passed. |
+
+The first focused reporting run had one error in its sparse Guided subcase:
+Windows error 1175 while replacing the scratch heartbeat between initial and
+completed state. No reporting or reward assertion failed. The test now checks
+initial unavailable reach in memory and writes/checks the completed heartbeat
+once, avoiding an unrelated repeated-write stress case. Production persistence
+and retry behavior were not changed; their existing archive regressions were
+rerun. The corrected focused reporting suite passed all four tests.
+
+The original throughput/memory samples above remain evidence from before this
+reporting correction and were not rerun or relabeled as current measurements.
+GUI acceptance, cross-platform parity, sustained throughput, independent CI and
+PPO learning quality remain outside this correction. The opt-in Rust throughput
+test was ignored. Original main, Horizon and baseline references, frozen
+benchmark files and historical experiments remain untouched. PR #5 remains a
+draft; user review and milestone acceptance are still required.
