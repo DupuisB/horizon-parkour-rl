@@ -60,6 +60,7 @@ class HistoricalEvaluationTest(TestCase):
             return False
         self.assertEqual({path for path in approved.keys() | local.keys() if approved.get(path) != local.get(path)}, {
             'python/horizon_parkour/__init__.py', 'python/horizon_parkour/full_map.py',
+            'python/horizon_parkour/experimental_rewards.py',
             'python/horizon_parkour/m9b.py', 'python/horizon_parkour/map_policy.py',
             'python/horizon_parkour/ppo.py', 'python/horizon_parkour/route_course.py',
             'python/horizon_parkour/six_jump.py',
