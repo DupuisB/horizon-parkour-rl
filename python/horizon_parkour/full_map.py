@@ -81,11 +81,15 @@ class FullMapBatch(RecordedBatch):
         if task not in (GUIDED_TASK, AUTONOMOUS_TASK):
             raise ValueError("unknown full-map task")
         course = json.loads(definition)
-        if not 1 <= len(course["blocks"]) <= MAX_BLOCKS:
+        entries = course.get("blocks") if isinstance(course, dict) else None
+        if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_BLOCKS:
             raise ValueError(f"full-map observations require 1 to {MAX_BLOCKS} blocks")
+        course_id = course.get("id")
+        if not isinstance(course_id, str):
+            raise ValueError("expected an M1 course ID")
         # Native construction validates the entire course before building observation arrays.
         super().__init__(definition, slots, action_version=ACTION_VERSION, rewards=None,
-                         record=record, course_id=course["id"], **kwargs)
+                         record=record, course_id=course_id, **kwargs)
         route = course.get("route") if task == GUIDED_TASK else None
         if task == GUIDED_TASK and not route:
             raise ValueError("Guided Parkour requires authored intermediate targets in course.route")
@@ -94,7 +98,7 @@ class FullMapBatch(RecordedBatch):
         self.bounds = np.asarray(goal_bounds(course), dtype=np.float64)
         blocks = np.zeros((MAX_BLOCKS, 4), np.int32)
         materials = {"minecraft:stone": 1, "minecraft:cobblestone": 2}
-        rows = sorted((*cell(block["position"]), materials[block["id"]]) for block in course["blocks"])
+        rows = sorted((*cell(block["position"]), materials[block["id"]]) for block in entries)
         blocks[:len(rows)] = rows
         mask = np.arange(MAX_BLOCKS) < len(rows)
         # Cache the canonical geometry once. Returned arrays have independent writable storage

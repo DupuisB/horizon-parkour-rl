@@ -532,6 +532,7 @@ def train(run):
         batch_type, reward_type = full_map.FullMapBatch, None
     else:
         raise ValueError(f"unsupported reward version {reward_version}")
+    reward_kwargs = {} if reward_type is None else {"rewards": reward_type(**config["reward"])}
     with physics_snapshot(config["resources"], scratch=run) as (snapshot, physics):
         metadata = provenance(config, run, physics, payload)
         resume = prepare_resume(config, metadata, payload)
@@ -548,9 +549,7 @@ def train(run):
         history = History(run, stack, start, publisher, metadata["action_version"])
         history.state("starting")
         settings = config["evaluation"]
-        kwargs = dict(resources=resources, record=True, **config["episode"])
-        if reward_type is not None:
-            kwargs["rewards"] = reward_type(**config["reward"])
+        kwargs = dict(resources=resources, record=True, **reward_kwargs, **config["episode"])
         if batch_type is GoalBatch:
             kwargs["action_version"] = metadata["action_version"]
         elif batch_type is SixJumpBatch:

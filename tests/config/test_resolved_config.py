@@ -200,6 +200,8 @@ class ResolvedConfigTest(unittest.TestCase):
             self.assertEqual(rl_config.read_run(run, config, launched=identity), self.config)
             with self.assertRaisesRegex(ValueError, "worker settings differ"):
                 rl_config.read_run(run, {**config, "seed": 3})
+            with self.assertRaisesRegex(ValueError, "worker settings differ"):
+                rl_config.read_run(run, {**config, "policy_version": rl_config.FULL_MAP_POLICY})
             with self.assertRaisesRegex(ValueError, "missing its resolved config identity"):
                 rl_config.read_run(run, {})
             with self.assertRaisesRegex(ValueError, "identity differs from launch"):
