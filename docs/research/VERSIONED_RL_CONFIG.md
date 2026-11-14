@@ -2,6 +2,8 @@
 
 The additional Milestone 2 registry entries and their runtime contracts are
 documented in [Held controls, full-map observations and PPO](HELD_CONTROLS_FULL_MAP.md).
+Milestone 3 activates G0/G1/G2/A0/A1 and adds the optional, independently
+versioned termination contract; see [experimental rewards](EXPERIMENTAL_REWARDS.md).
 
 The registry defines five independent semantic identifiers. An identifier
 continues to mean the same thing after a new version is added. Changes to
@@ -52,7 +54,9 @@ is `parkour-config check SHA256`, reading the exact bytes on standard input.
 
 ## Schema and compatibility
 
-Every listed field is required. Unknown or duplicate keys, invalid JSON
+Every original field is required; the Milestone 3 `termination` group is
+optional for historical configurations and required for experimental rewards.
+Unknown or duplicate keys, invalid JSON
 types, nonfinite numbers, unsupported schemas and incompatible combinations
 are errors. Identifiers are exact and case-sensitive.
 
@@ -62,6 +66,7 @@ are errors. Identifiers are exact and case-sensitive.
 | `action`, `observation` | Each contains its integer `version` |
 | `reward` | String `version` and a `coefficients` object |
 | `task` | String `version`, u32 `max_ticks` in 1–2,147,483,647 (`i32::MAX`), capped at 1,200 for custom courses, finite `fall_below_y` |
+| `termination` | Milestone 3 only: string `version` = `scored_deadline_v1`; omitted for historical rewards |
 | `policy` | String `version`, `net_arch`, `n_steps`, `batch_size`, `n_epochs`, `learning_rate`, `gamma`, `gae_lambda`, `clip_range`, `ent_coef` |
 | `training` | u32 `seed`, positive u32 `envs`, positive u64 `seconds`, `steps` (null or u64 at least `envs`), Boolean `record_attempts`, `evaluation` |
 | `training.evaluation` | Positive u64 `every_ticks` and `every_seconds`, positive u32 `sampled_episodes`, u32 `policy_seed` and `world_seed` |
@@ -98,12 +103,12 @@ nonpositive transition costs. For goal v1–3 supply zeros for omitted
 historical terms when authoring a portable file. Old archives still apply
 the original defaults for omitted terms.
 
-The G0, G1, G2, A0 and A1 declarations share the draft schema. Their component
-and training assignments are deliberately blank. The supplied milestone
-request, tracked docs and repository issue history leave these assignments
-open. The resolver refuses to produce runnable JSON for each draft.
-Approve the component mapping and coefficients before creating runnable
-declarations, assigning IDs to new behavior, or starting an experiment.
+G0, G1, G2, A0 and A1 were gated drafts during Milestone 1. The explicit
+Milestone 3 request supplies their mapping and reward equations. Their
+declarations now resolve with action v7, observation v6, full-map PPO v2,
+the new immutable reward IDs and `termination.version=scored_deadline_v1`.
+They require an explicit fall cutoff and retain existing managed training
+defaults. Resolving a declaration does not authorize a learning experiment.
 
 ## Canonical bytes and provenance
 

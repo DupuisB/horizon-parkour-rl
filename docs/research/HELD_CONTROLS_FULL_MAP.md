@@ -1,12 +1,18 @@
 # Held controls, full-map observations and PPO
 
+The report below records Milestone 2 and its original measurements. Milestone
+3 supplies the [experimental rewards and scored deadlines](EXPERIMENTAL_REWARDS.md)
+for G0/G1/G2/A0/A1. The historical `full_map` declaration retains its sparse
+reward and timeout convention. Original 8,192-token timings below do not
+measure the new reward profiles.
+
 Milestone 2 extends the [versioned RL configuration](VERSIONED_RL_CONFIG.md)
 with action v7, observation v6, `sb3_ppo_full_map_v2`, and two task IDs,
 `guided_parkour_v1` and `autonomous_parkour_v1`. Both tasks use the existing
 `native_sparse_v1` reward with no coefficients. Native success gives +1,
 a fall gives −1, and running and timeout give 0. The managed worker aborts on
-invalid-player and physics errors. G0, G1, G2, A0 and A1 remain drafts
-pending Milestone 3 reward and experiment definitions.
+invalid-player and physics errors. At Milestone 2, G0, G1, G2, A0 and A1
+remained drafts pending reward definitions.
 
 ## Action v7
 
