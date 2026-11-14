@@ -37,6 +37,8 @@ class ResolvedConfigTest(unittest.TestCase):
                 )
                 self.assertEqual(path.read_bytes(), self.canonical)
                 self.assertEqual(result.stdout.strip(), sha256(self.canonical).hexdigest())
+        self.assertEqual(sha256(self.canonical).hexdigest(),
+                         "675afa4d6e6f572b66a1c3aa99d8fa5a1f8b636a876f73c071c71344c2c9a953")
         self.assertEqual(rl_config.resolve(dict(reversed(list(self.config.items())))), self.canonical)
         self.assertEqual(rl_config.load(self.canonical, sha256(self.canonical).hexdigest()), self.config)
 

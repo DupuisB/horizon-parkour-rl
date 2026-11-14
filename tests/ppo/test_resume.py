@@ -271,6 +271,9 @@ class VersionedResumeTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "worker settings differ from launch"):
                     worker.train(parent)
                 write_json(parent / "config.json", settings)
+                with patch.object(worker, "version", return_value="3.0"):
+                    with self.assertRaisesRegex(ValueError, "requires stable-baselines3==2.7.1"):
+                        worker.train(parent)
                 worker.train(parent)
 
             before = read_json(parent / "provenance.json")

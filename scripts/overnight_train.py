@@ -501,6 +501,8 @@ def train(run):
         config.update(rl_config.projection(payload))
         if config.get("replay_retention") != POLICY:
             raise ValueError("versioned run replay policy differs from the managed policy")
+        if version("stable-baselines3") != "2.7.1":
+            raise ValueError("sb3_ppo_mlp_v1 requires stable-baselines3==2.7.1")
     configure_runtime()
     if payload is None:
         definition = (run / "course.json").read_text()
