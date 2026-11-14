@@ -222,6 +222,25 @@ impl ResolvedConfig {
         if input.len() > MAX_BYTES {
             return Err("resolved config exceeds size limit".into());
         }
+        // Serde's derived structs also accept positional sequences. The wire
+        // schema requires named objects, with the typed pass enforcing unique keys.
+        let value: serde_json::Value =
+            serde_json::from_slice(input).map_err(|error| error.to_string())?;
+        if !value.is_object()
+            || [
+                "action",
+                "observation",
+                "reward",
+                "task",
+                "policy",
+                "training",
+            ]
+            .iter()
+            .any(|key| !value[*key].is_object())
+            || !value["training"]["evaluation"].is_object()
+        {
+            return Err("resolved config and its groups must be JSON objects".into());
+        }
         let config: Self = serde_json::from_slice(input).map_err(|error| error.to_string())?;
         config.validate()?;
         Ok(config)

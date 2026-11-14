@@ -99,6 +99,18 @@ class ResolvedConfigTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     rl_config.validate("resolve", raw)
 
+    def test_positional_arrays_cannot_replace_named_objects(self):
+        ordered = json.loads(self.canonical)
+        with self.assertRaisesRegex(ValueError, "must be JSON objects"):
+            rl_config.resolve(list(ordered.values()))
+        for key in ("action", "observation", "reward", "task", "policy", "training"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "must be JSON objects"):
+                rl_config.resolve({**ordered, key: list(ordered[key].values())})
+        config = deepcopy(ordered)
+        config["training"]["evaluation"] = list(ordered["training"]["evaluation"].values())
+        with self.assertRaisesRegex(ValueError, "must be JSON objects"):
+            rl_config.resolve(config)
+
     def test_tampering_and_noncanonical_input(self):
         identity = sha256(self.canonical).hexdigest()
         changed = self.canonical.replace(b'20261107', b'20261108')
