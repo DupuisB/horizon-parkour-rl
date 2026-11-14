@@ -214,7 +214,7 @@ pub fn parse_recording(course: &Course, data: &str) -> Result<(Replay, Metadata)
     let action_version = recording.episode.action_version;
     let replay = Replay::new(course, recording.episode).map_err(|error| error.to_string())?;
     match action_version {
-        None | Some(1 | 5) => {}
+        None | Some(1 | 5 | 7) => {}
         Some(version @ (2 | 3 | 4)) => {
             for frame in replay.frames() {
                 if frame.yaw.is_none()

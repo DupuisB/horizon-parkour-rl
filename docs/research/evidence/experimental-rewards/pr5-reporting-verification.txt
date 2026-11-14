@@ -1,0 +1,53 @@
+PR #5 reporting correction verification
+
+Environment: . .local/task-env.ps1 (same environment recorded in verification-environment.txt).
+Command: .venv/Scripts/python.exe .local/pr5-reward-parity.py
+
+from pathlib import Path
+import hashlib, json, subprocess, sys, types, ast
+from horizon_parkour.full_map import FullMapBatch, GUIDED_TASK, AUTONOMOUS_TASK
+from horizon_parkour import Resources
+from horizon_parkour import experimental_rewards as current
+reviewed='0e8dcc988f53f97bef5e8f6ad402508ec4f90168'
+source=subprocess.check_output(['git','show',reviewed+':python/horizon_parkour/experimental_rewards.py'])
+old=types.ModuleType('reviewed_experimental_rewards')
+sys.modules[old.__name__]=old
+exec(compile(source, reviewed+':experimental_rewards.py','exec'),old.__dict__)
+def potential_ast(data):
+    tree=ast.parse(data)
+    cls=next(node for node in tree.body if isinstance(node,ast.ClassDef) and node.name=='RewardSystem')
+    return ast.dump(next(node for node in cls.body if isinstance(node,ast.FunctionDef) and node.name=='potential'))
+current_source=Path('python/horizon_parkour/experimental_rewards.py').read_bytes()
+assert potential_ast(source)==potential_ast(current_source)
+assert (old.GAMMA,old.SCALE)==(current.GAMMA,current.SCALE)==(.995,.5)
+profiles=[('G0',GUIDED_TASK,current.SPARSE),('G1',GUIDED_TASK,current.GUIDED_POTENTIAL),('G2',GUIDED_TASK,current.ORDERED_LANDING),('A0',AUTONOMOUS_TASK,current.SPARSE),('A1',AUTONOMOUS_TASK,current.GOAL_POTENTIAL)]
+resources=Resources(__import__('os').environ['HORIZON_RESOURCES'])
+rows=[]
+for profile,task,reward in profiles:
+    for case,spawn in [('deadline',[.5,65,1.5]),('shortcut_success',[1.5,65,2.5]),('fall',[1.5,65,-.5])]:
+        course=json.loads(Path('fixtures/courses/flat-platform.json').read_text())
+        course['spawn']['position']=spawn
+        course['route']={'version':1,'targets':[dict(x=0,y=63,z=1),dict(x=1,y=63,z=1)]}
+        before=old.RewardState(old.RewardSystem.from_course(course,task,reward,old.SCORED_DEADLINE))
+        batch=FullMapBatch(json.dumps(course),1,task=task,reward_version=reward,termination_version=current.SCORED_DEADLINE,resources=resources,max_ticks=36,fall_below_y=59)
+        contacts=[]
+        try:
+            batch.reset(seed=42)
+            for tick in range(1,37):
+                action=[0,int(7<=tick<=10),int(tick in (7,20)),0,0,3] if case=='deadline' else [0,0,0,0,0,3]
+                _,paid,term,trunc,info=batch.step([action])
+                expected=before.step(tick,info['position'][0],info['landed_on'][0],str(info['status'][0]))
+                assert expected==info['reward_components'][0],(profile,case,tick)
+                after=batch.attempts[0]
+                assert (before.potential,before.next_target,before.reward,before.components)==(after.potential,after.next_target,after.reward,after.components)
+                if info['landed_on'][0] is not None:
+                    contacts.append({'tick':tick,'block':info['landed_on'][0]})
+                if term[0] or trunc[0]:break
+            rows.append({'profile':profile,'case':case,'transitions':tick,'status':str(info['status'][0]),'native_contacts':contacts,'reward_components':after.components})
+        finally:batch.close()
+result={'reviewed_head':reviewed,'reviewed_reward_sha256':hashlib.sha256(source).hexdigest(),'current_reward_sha256':hashlib.sha256(current_source).hexdigest(),'potential_function_ast_identical':True,'exact_reward_transitions':sum(row['transitions'] for row in rows),'cases':rows}
+Path('docs/research/evidence/experimental-rewards/pr5-reporting-parity.json').write_bytes((json.dumps(result,indent=2)+'\n').encode())
+print('Potential function AST unchanged; exact reward/component/progress parity on',result['exact_reward_transitions'],'native transitions across',len(rows),'cases.')
+
+Output:
+Potential function AST unchanged; exact reward/component/progress parity on 280 native transitions across 15 cases.

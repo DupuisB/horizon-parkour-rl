@@ -150,8 +150,9 @@ class Attempt:
 def rank(episode):
     """Rank native completions first, followed by valid landings and approach."""
     success = episode["status"] == "success"
+    # Undefined experimental reach contributes no tie-breaker; its published value stays null.
     return (success, episode["highest_landed"],
-            episode["route_progress"], episode["highest_reached"],
+            episode["route_progress"], episode["highest_reached"] or 0,
             -episode["closest_to_next"], -episode["ticks"] if success else 0)
 
 

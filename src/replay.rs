@@ -75,7 +75,7 @@ impl Replay {
                 || frame
                     .heading
                     .is_some_and(|heading| index == 0 || heading > 6 || frame.yaw.is_none())
-                || (matches!(episode.action_version, Some(5 | 6))
+                || (matches!(episode.action_version, Some(5..=7))
                     && (frame.yaw.is_none()
                         || (index > 0) != frame.heading.is_some()
                         || (index > 0) != frame.crouch.is_some()))
@@ -138,7 +138,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn buffered_requests_use_the_existing_pose_replay_shape() {
+    fn crouch_requests_use_the_existing_pose_replay_shape() {
         let course = Course::from_json(
             r#"{
                 "format_version": 1,
@@ -161,7 +161,7 @@ mod tests {
                  "action": [0, 0, 1, 0], "heading": 3, "crouch": false, "jumped": false}
             ]
         });
-        for version in [5, 6] {
+        for version in [5, 6, 7] {
             trace["action_version"] = version.into();
             let episode = serde_json::from_value(trace.clone()).unwrap();
             assert_eq!(

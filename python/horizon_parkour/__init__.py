@@ -16,9 +16,10 @@ ACTION_SIZES_V3 = (*ACTION_SIZES, _native.YAW_CHOICES_V3)
 ACTION_SIZES_V4 = (*ACTION_SIZES, _native.YAW_CHOICES_V4)
 ACTION_SIZES_V5 = (*ACTION_SIZES, 2, _native.YAW_CHOICES_V4)
 ACTION_SIZES_V6 = ACTION_SIZES_V5
+ACTION_SIZES_V7 = ACTION_SIZES_V5
 _ACTION_VERSIONS = {
     1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3, 4: ACTION_SIZES_V4, 5: ACTION_SIZES_V5,
-    6: ACTION_SIZES_V6,
+    6: ACTION_SIZES_V6, 7: ACTION_SIZES_V7,
 }
 CONTROL_STATE_START = OBSERVATION_WIDTH + _native.CONTROL_OBSERVATION_WIDTH
 OBSERVATION_VERSION = 1
@@ -74,12 +75,14 @@ class ParkourBatch:
             resources = Resources(root)
         self.num_envs = len(definitions)
         if action_version not in _ACTION_VERSIONS:
-            raise ValueError("action_version must be between 1 and 6")
+            raise ValueError("action_version must be between 1 and 7")
         self.action_version = action_version
         self.single_action_space = gym.spaces.MultiDiscrete(_ACTION_VERSIONS[action_version])
         width = CONTROL_STATE_START if action_version >= 5 else OBSERVATION_WIDTH
         if action_version == 6:
             width += _native.BUFFERED_OBSERVATION_WIDTH
+        if action_version == 7:
+            width = _native.HELD_OBSERVATION_WIDTH
         self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (width,), np.float32)
         self.neutral_action = np.zeros(len(self.single_action_space.nvec), dtype=np.int64)
         if action_version >= 4:
@@ -127,7 +130,7 @@ class ParkourBatch:
 
     def _info(self):
         info = {"status": _STATUS[self._status], "tick": self._ticks.copy()}
-        if self.action_version >= 5:
+        if self.action_version in (5, 6):
             disabled, crouch, jump = self._observations[:, OBSERVATION_WIDTH:CONTROL_STATE_START].T.astype(bool)
             info.update(sprint_requested=~disabled, crouch_requested=crouch, jump_held=jump)
         if self.action_version == 6:
@@ -135,6 +138,11 @@ class ParkourBatch:
             info.update(jump_ready=state[:, 0].astype(bool),
                         jump_buffer_ticks=np.rint(state[:, 2] * _native.JUMP_BUFFER_TICKS).astype(np.uint8),
                         supported=state[:, 3].astype(bool), crouching=state[:, 4].astype(bool))
+        if self.action_version == 7:
+            state = self._observations[:, :_native.HELD_STATE_WIDTH]
+            for field, channel in (("crouching", 7), ("jump_ready", 8), ("supported", 9), ("jump_held", 11),
+                                   ("sprint_requested", 12), ("crouch_requested", 13)):
+                info[field] = state[:, channel].astype(bool)
         if self._positions is not None:
             info["position"] = self._positions.copy()
         if self._velocities is not None:

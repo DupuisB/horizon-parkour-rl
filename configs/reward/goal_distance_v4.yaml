@@ -1,0 +1,8 @@
+defaults:
+  - goal_distance_v3
+  - _self_
+version: m1_goal_distance_v4
+coefficients:
+  sprint_transition: -0.002
+  crouch_transition: -0.002
+  jump: 0.0

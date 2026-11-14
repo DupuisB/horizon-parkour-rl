@@ -68,11 +68,11 @@ def snapshot(root, run, course, checkpoint, evaluation, replay):
         raise ValueError("archived replay SHA-256 mismatch")
     frames = episode["frames"]
     action_version = episode.get("action_version")
-    if action_version not in (None, 1, 2, 3, 4, 5) or (
-        action_version in (2, 3, 4, 5) and any(
+    if action_version not in (None, 1, 2, 3, 4, 5, 7) or (
+        action_version in (2, 3, 4, 5, 7) and any(
             frame.get("yaw") is None
             or (action_version >= 3 and i > 0 and frame.get("heading") is None)
-            or (action_version == 5 and (
+            or (action_version in (5, 7) and (
                 not valid_crouch(frame, i)
                 or (i > 0 and (type(frame["heading"]) is not int or not 0 <= frame["heading"] <= 6))
             ))

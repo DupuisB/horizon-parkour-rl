@@ -13,8 +13,15 @@ from . import ParkourBatch
 from .approach import TASK, ApproachTaskBatch
 from .reward import ApproachRewardBatch
 from .takeoff import TASK as TAKEOFF_TASK, TakeoffTaskBatch
+from .experimental_rewards import SCORED_DEADLINE
 
 LANDING_TASK = "parkour_landing_v1"
+
+
+def observation_rows(observations, rows):
+    if isinstance(observations, dict):
+        return {key: values[rows] for key, values in observations.items()}
+    return observations[rows]
 
 
 def configure_runtime():
@@ -115,11 +122,19 @@ class ParkourVecEnv(VecEnv):
         self.metrics.record_episodes(
             info["status"][done], self.returns[done], info["tick"][done], self.shaped_returns[done],
         )
-        infos = [{"status": str(status), "tick": int(tick), "TimeLimit.truncated": bool(timeout)}
+        scored = getattr(self.batch, "termination_version", None) == SCORED_DEADLINE
+        infos = [{"status": str(status), "tick": int(tick),
+                  "TimeLimit.truncated": bool(timeout) and not scored,
+                  **({"termination_version": SCORED_DEADLINE} if scored else {})}
                  for status, tick, timeout in zip(info["status"], info["tick"], truncated)]
         if done.any():
             for i in np.flatnonzero(done):
-                infos[i]["terminal_observation"] = obs[i].copy()
+                terminal = observation_rows(obs, i)
+                if isinstance(terminal, dict):
+                    terminal = {key: value.copy() for key, value in terminal.items()}
+                else:
+                    terminal = terminal.copy()
+                infos[i]["terminal_observation"] = terminal
                 infos[i]["episode"] = {"r": float(self.shaped_returns[i]), "l": int(info["tick"][i])}
                 if self.shaped:
                     infos[i]["episode"]["original_r"] = float(self.returns[i])

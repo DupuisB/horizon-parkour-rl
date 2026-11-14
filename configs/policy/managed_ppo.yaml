@@ -1,0 +1,10 @@
+version: sb3_ppo_mlp_v1
+net_arch: [128, 128]
+n_steps: 256
+batch_size: 256
+n_epochs: 4
+learning_rate: 0.0003
+gamma: 0.995
+gae_lambda: 0.95
+clip_range: 0.2
+ent_coef: 0.015

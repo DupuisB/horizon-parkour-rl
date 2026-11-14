@@ -466,3 +466,14 @@ regressions. No new features, graphical control, overnight training or automatic
 development-branch merge. User acceptance remains pending. See
 [the integration report](remediation/WAVE_1_INTEGRATION.md) for revisions,
 commands, results, remaining findings and the supervised-training boundary.
+
+
+## Versioned RL Milestone 3 - Experimental reward systems
+
+User-authorized scope: implement G0/G1/G2/A0/A1 over merged held-control v7,
+observation v6 and full-map PPO v2, with immutable rewards and an independent
+scored-deadline contract. Verify arithmetic, native eligibility, PPO targets,
+config, restore and historical regressions using existing fixtures and bounded
+implementation smokes only. No learning-quality study, course design, reward
+tuning or encoder/default change. See [contracts and evidence](research/EXPERIMENTAL_REWARDS.md).
+Acceptance remains pending user approval.

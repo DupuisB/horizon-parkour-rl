@@ -71,3 +71,21 @@ requested transitions and records actual native jump and sprint observations.
 The detached worker records the action, observation and reward versions with
 checkpoints and sends complete versioned traces through the existing publisher.
 [Control contract, compatibility and comparison](M9A_CONTROLS_REWARDS.md).
+
+## Versioned RL environment Milestone 2
+
+The opt-in Guided and Autonomous tasks share a dictionary observation
+with native control state, local block occupancy, finish geometry and a
+canonical padded block set. An SB3 PPO extractor combines masked map
+attention with player and local geometry features. See
+[the schema and worker integration](research/HELD_CONTROLS_FULL_MAP.md).
+
+## Versioned RL experimental rewards
+
+The opt-in G0/G1/G2/A0/A1 declarations reuse the Guided and Autonomous
+full-map batch and PPO v2. A pure Python module owns immutable constants,
+fixed objective normalizers and per-episode potential/order state. Rust owns
+physics, landing eligibility and native outcomes. An independently versioned
+scored-deadline setting controls PPO's timeout continuation for the new
+rewards. Historical paths retain their contracts.
+See [reward contracts and evidence](research/EXPERIMENTAL_REWARDS.md).

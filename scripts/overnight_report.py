@@ -201,9 +201,18 @@ def report_contents(run, root):
     config = read_json(run / "config.json")
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
-    custom = config.get("reward_version", "").startswith("m1_goal_distance_v")
+    experimental = config.get("reward_version") in (
+        "experimental_sparse_v1", "guided_potential_v1", "ordered_landing_v1", "goal_potential_v1",
+    )
+    guided = experimental and config.get("task_version") == "guided_parkour_v1"
+    custom = (config.get("reward_version", "").startswith("m1_goal_distance_v")
+              or config.get("reward_version") == "native_sparse_v1"
+              or config.get("policy_version") == "sb3_ppo_full_map_v2")
     ordered = config.get("reward_version") == "m1_ordered_route_v1"
-    if custom:
+    if guided:
+        targets = read_json(run / "course.json")["route"]["targets"]
+        platforms = tuple(f"Target {i}" for i in range(1, len(targets) + 1))
+    elif custom:
         platforms = ()
     elif ordered:
         targets = read_json(run / "course.json")["route"]["targets"]
@@ -213,7 +222,21 @@ def report_contents(run, root):
         title = f"{escape(config['course_id'])} PPO run"
 
     def label(index):
+        if experimental:
+            if index is None:
+                return "Unavailable"
+            return f"{index} / {len(platforms)}" if guided else "Not applicable"
         return ("—" if custom else "Start") if not index else platforms[index - 1]
+
+    def episode_landed(row):
+        if guided and len(row.get("first_landed_ticks") or ()) != len(platforms):
+            return None
+        return row["highest_landed"]
+
+    def summary_landed(summary):
+        if guided and len(summary.get("landed_rates") or ()) != len(platforms):
+            return None
+        return summary["highest_landed"]
 
     updates, _, update_count = chart_rows(read_rows(run / "training-updates.jsonl"))
     evaluations, best_eval, evaluation_count = chart_rows(
@@ -247,7 +270,8 @@ def report_contents(run, root):
     # Include all flushed episodes, including the tail of an interrupted rollout.
     counts = {"training": 0, "evaluation": 0}
     outcomes = {"training": 0, "evaluation": 0}
-    highest_reached = highest_landed = 0
+    highest_reached = None if experimental else 0
+    highest_landed = None if guided else 0
     progress = 0
     training_controls = Counter()
     ticks = max(state.get("ticks", 0), updates[-1]["env_ticks"] if updates else 0)
@@ -257,17 +281,24 @@ def report_contents(run, root):
             outcomes[stream] += row["status"] == "success"
             ticks = max(ticks, row["env_ticks"])
             elapsed = max(elapsed, row["seconds"])
-            highest_reached = max(highest_reached, row["highest_reached"])
-            highest_landed = max(highest_landed, row["highest_landed"])
+            if highest_reached is not None and row["highest_reached"] is not None:
+                highest_reached = max(highest_reached, row["highest_reached"])
+            landed = episode_landed(row)
+            if landed is not None:
+                highest_landed = max(highest_landed or 0, landed)
             progress = max(progress, row["route_progress"])
             if stream == "training":
                 training_controls.update(row.get("controls", {}))
 
     def training(key, transform=lambda x: x):
-        return [(row["seconds"], None if row[key] is None else transform(row[key])) for row in updates]
+        return [(row["seconds"], None if row[key] is None
+                 or (key == "highest_landed" and summary_landed(row) is None) else transform(row[key]))
+                for row in updates]
 
     def evaluation(key, transform=lambda x: x):
-        return [(time, transform(row[key])) for time, row in sampled]
+        return [(time, None if row[key] is None
+                 or (key == "highest_landed" and summary_landed(row) is None) else transform(row[key]))
+                for time, row in sampled]
 
     def ppo(key, sign=1):
         return [(row["seconds"], row["ppo"][key] * sign if row["ppo"].get(key) is not None else None)
@@ -276,26 +307,49 @@ def report_contents(run, root):
     def curves(title, series, **kwargs):
         return chart(title, series, elapsed, **kwargs)
 
+    def target_rate(values, index):
+        # Pre-fix experimental archives have empty arrays; do not invent zero rates.
+        return values[index] if values is not None and index < len(values) else None
+
     def platform_series(key, eval_only=False):
-        return [(platform, evaluation(key, lambda values: 100 * values[i]) if eval_only else
-                 training(key, lambda values: None if values[i] is None else 100 * values[i]))
+        def percentage(values, index):
+            value = target_rate(values, index)
+            return None if value is None else 100 * value
+
+        return [(platform, evaluation(key, lambda values: percentage(values, i)) if eval_only else
+                 training(key, lambda values: percentage(values, i)))
                 for i, platform in enumerate(platforms)]
 
     rate = {"y_range": (0, 100), "suffix": "%"}
+    depth_charts = []
+    if guided:
+        depth_charts.append(curves("Ordered intermediate landings per window", [
+            ("Training", training("highest_landed")),
+            ("Sampled evaluation", evaluation("highest_landed"))], y_range=(0, len(platforms))))
+    elif not experimental:
+        depth_charts.append(curves("Highest platform per window", [
+            ("Training reached", training("highest_reached")), ("Training landed", training("highest_landed")),
+            ("Sampled eval reached", evaluation("highest_reached")),
+            ("Sampled eval landed", evaluation("highest_landed"))], y_range=(0, len(platforms))))
+    landing_charts = []
+    if guided or not experimental:
+        landing_charts = [
+            curves("Training ordered landing rates" if guided else "Training landing rates",
+                   platform_series("landed_rates"), **rate),
+            curves("Fixed-seed sampled ordered landing rates" if guided else "Fixed-seed sampled landing rates",
+                   platform_series("landed_rates", True), **rate),
+        ]
     charts = [
         curves("Episode reward", [("Training mean", training("mean_reward")),
                                   ("Training median", training("median_reward")),
                                   ("Sampled eval mean", evaluation("mean_reward")),
                                   ("Sampled eval median", evaluation("median_reward"))]),
-        curves("Highest platform per window", [
-            ("Training reached", training("highest_reached")), ("Training landed", training("highest_landed")),
-            ("Sampled eval reached", evaluation("highest_reached")),
-            ("Sampled eval landed", evaluation("highest_landed"))], y_range=(0, len(platforms))),
-        curves("Furthest route progress", [("Training", training("max_progress", lambda value: 100 * value)),
+        *depth_charts,
+        curves("Ordered route progress" if guided else "Native finish indicator" if experimental else "Furthest route progress",
+               [("Training", training("max_progress", lambda value: 100 * value)),
                                            ("Sampled eval", evaluation("max_progress", lambda value: 100 * value))],
                **rate),
-        curves("Training landing rates", platform_series("landed_rates"), **rate),
-        curves("Fixed-seed sampled landing rates", platform_series("landed_rates", True), **rate),
+        *landing_charts,
         curves("Full-course success rate", [
             ("Training", training("success_rate", lambda value: 100 * value)),
             ("Sampled eval", evaluation("success_rate", lambda value: 100 * value)),
@@ -319,9 +373,10 @@ def report_contents(run, root):
         ("Environment ticks", f"{ticks:,}"),
         ("Ticks used for optimizer updates", f"{state.get('trained_ticks', 0):,}"),
         ("Completed training episodes", f"{counts['training']:,}"),
-        ("Highest platform reached", label(highest_reached)),
-        ("Highest platform landed on", label(highest_landed)),
-        ("Maximum goal progress" if custom else "Maximum route progress", percent(progress)),
+        ("Highest reached (undefined)" if experimental else "Highest platform reached", label(highest_reached)),
+        ("Ordered intermediate targets completed" if experimental else "Highest platform landed on", label(highest_landed)),
+        ("Maximum ordered route progress" if guided else "Native finish indicator" if experimental else
+         "Maximum goal progress" if custom else "Maximum route progress", percent(progress)),
         ("Training finishes", outcomes["training"]),
         ("Evaluation finishes (all checkpoints)", outcomes["evaluation"]),
         ("Final fixed-seed sampled success", percent(final_eval["summary"]["sampled"]["success_rate"])
@@ -336,21 +391,37 @@ def report_contents(run, root):
         if row:
             suite = row["summary"]
             policies.append((name, row["trained_ticks"], row["checkpoint"], percent(suite["greedy"]["success_rate"]),
-                             percent(suite["sampled"]["success_rate"]), label(suite["best_attempt_landed"]),
+                             percent(suite["sampled"]["success_rate"]),
+                             label(None if summary_landed(suite["sampled"]) is None else suite["best_attempt_landed"]),
                              percent(suite["best_attempt_progress"]),
                              "Capture skipped" if suite.get("best_attempt_archived") is False else suite["best_attempt"]))
             for i, platform in enumerate(platforms):
                 sample = suite["sampled"]
-                platform_results.append((name, platform, percent(sample["reached_rates"][i]),
-                                         percent(sample["landed_rates"][i])))
+                platform_results.append((name, platform,
+                                         *(() if experimental else (percent(target_rate(sample["reached_rates"], i)),)),
+                                         percent(target_rate(sample["landed_rates"], i))))
     comparison = table(("Policy", "Optimized ticks", "Checkpoint", "Greedy success", "Sampled success",
-                        "Best landing", "Best progress", "Replay ID"), policies)
+                        "Best ordered landings" if experimental else "Best landing", "Best progress", "Replay ID"), policies)
     storage = ""
     if "replay_retention" in config:
         publication = state.get("replay_publication", {})
         storage = "<h2>Replay storage</h2>" + table(
             ("Publication metric", "Value"), sorted(publication.items()))
-    coverage = table(("Policy", "Platform", "Sampled reach rate", "Sampled landing rate"), platform_results)
+    coverage = (table(("Policy", "Authored target", "Sampled ordered landing rate"), platform_results)
+                if guided else "" if experimental else
+                table(("Policy", "Platform", "Sampled reach rate", "Sampled landing rate"), platform_results))
+    metric_description = (
+        "Only eligible ordered native intermediate contacts count as landings. "
+        "Reached metrics are unavailable: proximity and walking do not count as landings. "
+        "Missing per-target telemetry in earlier experimental archives is shown as unavailable. "
+        "Closest-to-next tracks the pending target's stage minimum, then the finish after all targets. "
+        "Native finish success is reported separately and remains valid on shortcuts."
+        if guided else
+        "Autonomous profiles have no ordered intermediate targets. Reached metrics are unavailable. "
+        "Closest-to-next measures finish distance; the finish indicator records native success."
+        if experimental else
+        "A reach records a native landing or a feet-center crossing above the block. Finish counts require native success."
+    )
     diagnostics = ""
     if final_eval and "control_totals" in final_eval["summary"]["sampled"]:
         sample = final_eval["summary"]["sampled"]
@@ -384,9 +455,10 @@ def report_contents(run, root):
                    f"--course {quote(run / 'course.json')} "
                    f"--trace {quote(run / row['trace'])} --camera fixed")
         replay_rows.append((seconds(row["seconds"]), row["env_ticks"], row["id"],
-                            ", ".join(row["roles"]), row["status"], label(row["highest_landed"]),
+                            ", ".join(row["roles"]), row["status"], label(episode_landed(row)),
                             percent(row["route_progress"]), cmd))
-    replays = table(("Time", "Environment ticks", "Replay ID", "Why saved", "Outcome", "Landed", "Progress",
+    replays = table(("Time", "Environment ticks", "Replay ID", "Why saved", "Outcome",
+                     "Ordered targets landed" if experimental else "Landed", "Progress",
                      "Command"), replay_rows)
     checkpoint_table = table(("Time", "Run ticks optimized", "Cumulative model ticks", "Checkpoint"), [
         (seconds(row["seconds"]), row["trained_ticks"], row["model_ticks"], row["checkpoint"])
@@ -422,7 +494,7 @@ svg {{ width: 100%; }} svg text {{ fill: #bbc8df; font-size: 12px; }}
 {info}
 <p>Each training point summarizes episodes ending in one rollout window. Fixed-seed evaluation
 uses one greedy attempt and {config["evaluation"]["sampled_episodes"]} sampled attempts per policy.
-A reach records a native landing or a feet-center crossing above the block. Finish counts require native success.</p>
+{metric_description}</p>
 <h2>Learning curves</h2>
 <p>Showing {len(updates)} of {update_count} training updates and {len(evaluations)}
 of {evaluation_count} evaluations. The source journals retain the full data.</p>

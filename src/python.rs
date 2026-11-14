@@ -55,6 +55,7 @@ const TURNS_V4: [f32; 7] = [-15.0, -6.0, -2.0, 0.0, 2.0, 6.0, 15.0];
 const HEADINGS_V3: [f32; 5] = [0.0, -22.5, -45.0, 22.5, 45.0];
 const CONTROL_OBSERVATION_WIDTH: usize = 3;
 const BUFFERED_OBSERVATION_WIDTH: usize = 10;
+const HELD_ACTION_VERSION: u8 = 7;
 type Movement = (
     Py<PyBytes>,
     Vec<bool>,
@@ -77,8 +78,7 @@ struct NativeBatch {
     max_ticks: u32,
     headings: Vec<Vec<f32>>,
     relative: bool,
-    requested_controls: bool,
-    extended_controls: bool,
+    action_version: u8,
     current_yaws: Vec<f32>,
     track_position: bool,
     track_movement: bool,
@@ -87,10 +87,10 @@ struct NativeBatch {
 fn action(
     keys: &[u8],
     headings: &[f32],
-    requested_controls: bool,
+    action_version: u8,
     current_yaw: Option<f32>,
 ) -> PyResult<PlayerAction> {
-    let (longitudinal, lateral, jump, sprint, crouch, heading) = match (requested_controls, keys) {
+    let (longitudinal, lateral, jump, sprint, crouch, heading) = match (action_version >= 5, keys) {
         (true, &[longitudinal, lateral, jump, sprint, crouch, heading]) => {
             (longitudinal, lateral, jump, sprint, crouch, heading)
         }
@@ -117,7 +117,7 @@ fn action(
         left: lateral == 1,
         right: lateral == 2,
         jump: jump == 1,
-        sprint: (sprint == 1) != requested_controls,
+        sprint: (sprint == 1) != matches!(action_version, 5 | 6),
         sneak: crouch == 1,
         yaw,
     })
@@ -142,9 +142,12 @@ impl NativeBatch {
         results: Vec<StepResult>,
     ) -> Frames {
         let count = results.len();
-        let width = observation::WIDTH
-            + usize::from(self.requested_controls) * CONTROL_OBSERVATION_WIDTH
-            + usize::from(self.extended_controls) * BUFFERED_OBSERVATION_WIDTH;
+        let width = match self.action_version {
+            HELD_ACTION_VERSION => observation::HELD_WIDTH,
+            6 => observation::WIDTH + CONTROL_OBSERVATION_WIDTH + BUFFERED_OBSERVATION_WIDTH,
+            5 => observation::WIDTH + CONTROL_OBSERVATION_WIDTH,
+            _ => observation::WIDTH,
+        };
         let mut bytes = Vec::with_capacity(count * width * size_of::<f32>());
         let mut rewards = Vec::with_capacity(count);
         let mut statuses = Vec::with_capacity(count);
@@ -158,20 +161,33 @@ impl NativeBatch {
         let mut landings = Vec::new();
         for (id, result) in ids.zip(results) {
             self.current_yaws[id] = result.observation.yaw;
-            observation::encode(
-                result.observation,
-                &self.courses[id],
-                self.max_ticks,
-                &mut bytes,
-            );
-            if let Some(keys) = self.set.borrow_dependent().requested_keys(id) {
-                bytes.extend(
-                    [!keys.sprint, keys.shift, keys.jump]
-                        .into_iter()
-                        .flat_map(|state| f32::from(state).to_le_bytes()),
+            let set = self.set.borrow_dependent();
+            if self.action_version == HELD_ACTION_VERSION {
+                let (ready, delay, _, pose) = set.control_state(id);
+                observation::encode_held(
+                    result.observation,
+                    &self.courses[id],
+                    self.max_ticks,
+                    set.requested_keys(id).expect("held action has an adapter"),
+                    (ready, delay, pose),
+                    &mut bytes,
                 );
+            } else {
+                observation::encode(
+                    result.observation,
+                    &self.courses[id],
+                    self.max_ticks,
+                    &mut bytes,
+                );
+                if let Some(keys) = set.requested_keys(id) {
+                    bytes.extend(
+                        [!keys.sprint, keys.shift, keys.jump]
+                            .into_iter()
+                            .flat_map(|state| f32::from(state).to_le_bytes()),
+                    );
+                }
             }
-            if self.extended_controls {
+            if self.action_version == 6 {
                 use horizon_client_lib::pose::Pose;
                 let (ready, delay, pending, pose) = self.set.borrow_dependent().control_state(id);
                 let values = [
@@ -301,7 +317,7 @@ impl NativeBatch {
                 })
                 .collect(),
             3 => vec![HEADINGS_V3.to_vec(); courses.len()],
-            4..=6 => vec![Vec::new(); courses.len()],
+            4..=HELD_ACTION_VERSION => vec![Vec::new(); courses.len()],
             _ => return Err(PyValueError::new_err("unsupported action version")),
         };
         let adapter = match (action_version, controls) {
@@ -332,6 +348,12 @@ impl NativeBatch {
                 ));
             }
             (5, None) => Some(ControlAdapter::default()),
+            (HELD_ACTION_VERSION, None) => Some(ControlAdapter {
+                jump: JumpGate::Level,
+                sprint_at_reset: false,
+                force_sprint_off: true,
+                double_tap: false,
+            }),
             (_, None) => None,
         };
         let set = OwnedSet::try_new(Rc::clone(&resources.0), |resources| {
@@ -341,8 +363,7 @@ impl NativeBatch {
         Ok(Self {
             set,
             relative: action_version >= 4,
-            requested_controls: adapter.is_some(),
-            extended_controls: action_version == 6,
+            action_version,
             current_yaws: courses
                 .iter()
                 .map(|course| course.spawn.yaw as f32)
@@ -394,7 +415,7 @@ impl NativeBatch {
                     action(
                         &keys,
                         headings,
-                        self.requested_controls,
+                        self.action_version,
                         self.relative.then_some(self.current_yaws[id]),
                     )
                 })
@@ -436,6 +457,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.py().get_type::<NativeBatchError>(),
     )?;
     module.add("OBSERVATION_WIDTH", observation::WIDTH)?;
+    module.add("HELD_OBSERVATION_WIDTH", observation::HELD_WIDTH)?;
+    module.add("HELD_STATE_WIDTH", observation::HELD_STATE_WIDTH)?;
     module.add("YAW_CHOICES", YAW_CHOICES)?;
     module.add("YAW_CHOICES_V3", HEADINGS_V3.len() + 1)?;
     module.add("YAW_CHOICES_V4", TURNS_V4.len())?;
