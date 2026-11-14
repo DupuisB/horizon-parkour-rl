@@ -5,11 +5,12 @@ import sys
 from unittest import TestCase
 from unittest.mock import patch
 
+from gymnasium import spaces
 import numpy as np
 import torch
 
 from horizon_parkour.full_map import AUTONOMOUS_TASK, POLICY_VERSION, FullMapBatch
-from horizon_parkour.map_policy import FullMapExtractorV1
+from horizon_parkour.map_policy import FullMapExtractorV1, FullMapExtractorV2
 from horizon_parkour.ppo import ParkourVecEnv, observation_rows
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -78,11 +79,15 @@ class FullMapPPOTest(TestCase):
                     "observation_version": 6, "reward_version": "native_sparse_v1"}
         model = worker.restore(self.config, self.env, metadata, None)
         extractor = model.policy.features_extractor
-        self.assertIsInstance(extractor, FullMapExtractorV1)
+        self.assertIs(type(extractor), FullMapExtractorV2)
+        self.assertEqual(extractor.query.in_features, 29)
+        self.assertEqual(extractor.state[0].in_features, 42)
         variables = {name: tensor.detach().clone() for name, tensor in extractor.named_parameters()}
         model.learn(total_timesteps=4)
         self.assertEqual(model.num_timesteps, 4)
         self.assertEqual(model.rollout_buffer.observations["blocks"].dtype, np.int32)
+        self.assertEqual(model.rollout_buffer.observations["finish"].dtype, np.float64)
+        self.assertEqual(model.rollout_buffer.observations["route_hint"].dtype, np.float64)
         for prefix in ("block_mlp", "query", "attention", "local", "state"):
             selected = [(name, tensor) for name, tensor in extractor.named_parameters() if name.startswith(prefix)]
             self.assertTrue(all(tensor.grad is not None and torch.isfinite(tensor.grad).all()
@@ -115,3 +120,13 @@ class FullMapPPOTest(TestCase):
                 patch.object(rl_config, "parent_payload", return_value=parent):
             with self.assertRaisesRegex(ValueError, "resume resolved config compatibility mismatch"):
                 worker.prepare_resume({"resume": {}}, {}, child)
+
+    def test_old_extractor_dimensions_and_wrong_schema_rejection(self):
+        legacy = FullMapExtractorV1(self.env.observation_space)
+        self.assertEqual(legacy.query.in_features, 24)
+        self.assertEqual(legacy.state[0].in_features, 28)
+        old = spaces.Dict({**self.env.observation_space.spaces,
+                           "finish": spaces.Box(-np.inf, np.inf, (6,), np.float64),
+                           "route_hint": spaces.Box(-np.inf, np.inf, (4,), np.float32)})
+        with self.assertRaisesRegex(ValueError, "requires the reviewed observation"):
+            FullMapExtractorV2(old)

@@ -99,7 +99,10 @@ class ResolvedConfigTest(unittest.TestCase):
             self.assertEqual((config["action_version"], config["observation_version"]), (7, 6))
             self.assertEqual(config["task_version"], f"{task}_v1")
             self.assertEqual(config["reward_version"], "native_sparse_v1")
-            self.assertEqual(config["policy_version"], "sb3_ppo_full_map_v1")
+            self.assertEqual(config["policy_version"], "sb3_ppo_full_map_v2")
+            old = canonical.replace(b"sb3_ppo_full_map_v2", b"sb3_ppo_full_map_v1")
+            with self.assertRaisesRegex(ValueError, "requires its original build"):
+                rl_config.load(old, sha256(old).hexdigest())
         self.assertEqual(len(identities), 2)
         for override in ("action=v5", "action.version=6", "observation=v4",
                          "policy=managed_ppo", "reward=goal_distance_v4", "task=custom_goal"):

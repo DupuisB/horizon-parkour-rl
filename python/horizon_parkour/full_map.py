@@ -15,10 +15,14 @@ OBSERVATION_VERSION = 6
 GUIDED_TASK = "guided_parkour_v1"
 AUTONOMOUS_TASK = "autonomous_parkour_v1"
 REWARD_VERSION = "native_sparse_v1"
-POLICY_VERSION = "sb3_ppo_full_map_v1"
+POLICY_VERSION = "sb3_ppo_full_map_v2"
 MAX_BLOCKS = 8192
 LOCAL_SHAPE = (7, 9, 9)
 PLAYER_WIDTH = 18
+FINISH_WIDTH = 11
+ROUTE_HINT_WIDTH = 2 + FINISH_WIDTH
+NEAR_SCALE = 16.0
+WIDE_LOG_SCALE = np.log(2.0**32)
 
 
 def schemas(config):
@@ -29,14 +33,12 @@ def schemas(config):
 
 def observation_space():
     i32 = np.iinfo(np.int32)
+    landing_high = np.array([1] * 6 + [np.inf] * 5, dtype=np.float64)
     return gym.spaces.Dict({
         "player": gym.spaces.Box(-1, 1, (PLAYER_WIDTH,), np.float32),
         "player_cell": gym.spaces.Box(i32.min, i32.max, (3,), np.int32),
         "local": gym.spaces.Box(0, 1, LOCAL_SHAPE, np.uint8),
-        "finish": gym.spaces.Box(
-            np.array([0, -np.inf, -np.inf, -np.inf, -np.inf, -np.inf], np.float64),
-            np.inf, dtype=np.float64,
-        ),
+        "finish": gym.spaces.Box(-landing_high, landing_high, dtype=np.float64),
         "blocks": gym.spaces.Box(
             np.broadcast_to(np.array([-30_000_000, -64, -30_000_000, 0], np.int32), (MAX_BLOCKS, 4)),
             np.broadcast_to(np.array([29_999_999, 319, 29_999_999, 2], np.int32), (MAX_BLOCKS, 4)),
@@ -44,14 +46,25 @@ def observation_space():
         ),
         "valid_blocks": gym.spaces.Box(0, 1, (MAX_BLOCKS,), np.uint8),
         "route_hint": gym.spaces.Box(
-            np.array([0, -np.inf, -np.inf, -np.inf], np.float32),
-            np.array([1, np.inf, np.inf, np.inf], np.float32),
+            np.array([0, 0, *(-landing_high)], np.float64),
+            np.array([1, 1, *landing_high], np.float64),
+            dtype=np.float64,
         ),
     })
 
 
 def cell(position):
     return tuple(position[axis] for axis in "xyz")
+
+
+def landing_features(feet, low, high):
+    """Near and wide center vectors followed by exact relative top-face bounds."""
+    center = (low + high) * 0.5 - feet
+    near = np.clip(center / NEAR_SCALE, -1.0, 1.0)
+    wide = np.clip(np.sign(center) * np.log1p(np.abs(center)) / WIDE_LOG_SCALE, -1.0, 1.0)
+    lower, upper = low - feet, high - feet
+    return np.column_stack((near, wide, lower[:, 0], upper[:, 0],
+                            lower[:, 1], lower[:, 2], upper[:, 2]))
 
 
 class FullMapAttempt:
@@ -94,8 +107,13 @@ class FullMapBatch(RecordedBatch):
         if task == GUIDED_TASK and not route:
             raise ValueError("Guided Parkour requires authored intermediate targets in course.route")
         self.targets = () if route is None else tuple(cell(target) for target in route["targets"])
-        self.target_centers = np.asarray(self.targets).reshape(-1, 3) + [0.5, 1, 0.5]
         self.bounds = np.asarray(goal_bounds(course), dtype=np.float64)
+        if self.targets:
+            cells = np.asarray(self.targets, dtype=np.float64)
+            lows = cells + [0, 1, 0]
+            highs = cells + 1
+            self.objective_lows = np.vstack((lows, self.bounds[0]))
+            self.objective_highs = np.vstack((highs, self.bounds[1]))
         blocks = np.zeros((MAX_BLOCKS, 4), np.int32)
         materials = {"minecraft:stone": 1, "minecraft:cobblestone": 2}
         rows = sorted((*cell(block["position"]), materials[block["id"]]) for block in entries)
@@ -133,19 +151,20 @@ class FullMapBatch(RecordedBatch):
         i32 = np.iinfo(np.int32)
         player_cell = np.zeros((self.num_envs, 3), np.int32)
         player_cell[valid] = np.clip(np.floor(feet), i32.min, i32.max).astype(np.int32)
-        low, high = self.bounds
-        x, y, z = feet.T
-        finish = np.zeros((self.num_envs, 6), np.float64)
-        finish[valid] = np.column_stack((
-            np.linalg.norm(feet - np.clip(feet, low, high), axis=1),
-            low[0] - x, high[0] - x, low[1] - y, low[2] - z, high[2] - z,
-        ))
-        hint = np.zeros((self.num_envs, 4), np.float32)
-        for slot in np.flatnonzero(valid):
-            target = self.attempts[slot].next_target
-            if target < len(self.targets):
-                hint[slot, 0] = 1
-                hint[slot, 1:] = self.target_centers[target] - positions[slot]
+        finish = np.zeros((self.num_envs, FINISH_WIDTH), np.float64)
+        finish[valid] = landing_features(feet, *self.bounds)
+        hint = np.zeros((self.num_envs, ROUTE_HINT_WIDTH), np.float64)
+        if self.targets:
+            indices = np.flatnonzero(valid)
+            next_targets = np.array([self.attempts[slot].next_target for slot in indices], dtype=np.intp)
+            success = info["status"][indices] == "success"
+            hint[indices, 1] = (next_targets + success) / (len(self.targets) + 1)
+            active_slots = indices[~success]
+            target = next_targets[~success]
+            hint[active_slots, 0] = 1
+            hint[active_slots, 2:] = landing_features(
+                positions[active_slots], self.objective_lows[target], self.objective_highs[target],
+            )
         return {
             "player": obs[:, :PLAYER_WIDTH],
             "player_cell": player_cell,

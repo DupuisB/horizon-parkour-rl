@@ -14,6 +14,17 @@ SIX_JUMP = Path("fixtures/courses/six-jump.json").read_text()
 NEUTRAL = [0, 0, 0, 0, 0, 3]
 
 
+def expected_landing(position, low, high):
+    x, y, z = position
+    cx, cy, cz = (np.array(low) + np.array(high)) / 2 - position
+    center = [cx, cy, cz]
+    return [
+        *np.clip(np.array(center) / 16, -1, 1),
+        *(np.sign(center) * np.log1p(np.abs(center)) / np.log(2**32)),
+        low[0] - x, high[0] - x, low[1] - y, low[2] - z, high[2] - z,
+    ]
+
+
 def block(x, y, z, material="stone"):
     return {"position": dict(zip("xyz", (x, y, z))), "id": f"minecraft:{material}"}
 
@@ -67,7 +78,9 @@ class FullMapObservationTest(unittest.TestCase):
                                    [0, 0, 0, 0, 0, -sin45, sin45, 0, 0, 0, 0, 0, 0, 0, 1, 0.5, 0, 0.5])
         np.testing.assert_array_equal(obs["player_cell"], [[-2, 64, 0], [-2, 64, 0]])
         np.testing.assert_array_equal(obs["local"][0, 6, 0, 8], 1)
-        np.testing.assert_allclose(obs["finish"][0], [np.sqrt(12.5), 2.5, 3.5, 0, 2.5, 4.5])
+        np.testing.assert_allclose(obs["finish"][0], expected_landing([-1.5, 64, .5],
+                                                                     [1, 64, 3], [2, 64, 5]))
+        self.assertEqual(obs["route_hint"].shape, (2, 13))
         np.testing.assert_array_equal(obs["route_hint"], 0)
         pristine = {key: value.copy() for key, value in obs.items()}
         obs["blocks"][0, 0] = 0  # The cached layout must survive caller mutation.
@@ -81,18 +94,15 @@ class FullMapObservationTest(unittest.TestCase):
             self.assertTrue(batch.observation_space.contains(obs))
             for key, value in obs.items():
                 np.testing.assert_array_equal(value[1], pristine[key][1])
-            np.testing.assert_array_equal(obs["player"][0, 9:14], [1, -1, 1, 1, 1])
+            self.assertEqual(obs["player"][0, 9], info["supported"][0])
+            self.assertEqual(obs["player"][0, 10], float(tick == 3))
+            np.testing.assert_array_equal(obs["player"][0, 11:14], [1, 1, 1])
             self.assertAlmostEqual(obs["player"][0, 14], 1 - tick / 3, places=6)
             position = info["position"][0]
             base = np.floor(position).astype(int)
             reconstructed = obs["player_cell"][0] + obs["player"][0, 15:18]
             np.testing.assert_allclose(reconstructed, position, atol=1e-7)
-            low, high = np.array([1, 64, 3]), np.array([2, 64, 5])
-            x, y, z = position
-            np.testing.assert_allclose(obs["finish"][0], [
-                np.linalg.norm(position - np.clip(position, low, high)),
-                1 - x, 2 - x, 64 - y, 3 - z, 5 - z,
-            ], atol=1e-7)
+            np.testing.assert_allclose(obs["finish"][0], expected_landing(position, [1, 64, 3], [2, 64, 5]))
             grid = np.zeros((7, 9, 9), np.uint8)
             for entry in course["blocks"]:
                 dx, dy, dz = np.array([entry["position"][axis] for axis in "xyz"]) - base
@@ -127,7 +137,13 @@ class FullMapObservationTest(unittest.TestCase):
         obs, _ = self.batch(json.dumps(course)).reset()
         finish = obs["finish"][0]
         self.assertEqual(finish.dtype, np.float64)
-        np.testing.assert_array_equal(finish[1:], [59_999_997.5, 59_999_998.5, 4, 2.5, 3.5])
+        np.testing.assert_array_equal(finish[:3], [1, 4 / 16, 3 / 16])
+        np.testing.assert_array_equal(finish[6:], [59_999_997.5, 59_999_998.5, 4, 2.5, 3.5])
+        np.testing.assert_allclose(finish[3:6], np.log1p([59_999_998, 4, 3]) / np.log(2**32))
+        course["spawn"]["position"][0] += 1
+        closer = self.batch(json.dumps(course)).reset()[0]["finish"][0]
+        self.assertEqual(closer[0], finish[0])
+        self.assertLess(closer[3], finish[3])
 
     def test_guidance_follows_native_landing_and_autonomous_ignores_route(self):
         course = json.loads(SIX_JUMP)
@@ -138,7 +154,8 @@ class FullMapObservationTest(unittest.TestCase):
         bare = self.batch(SIX_JUMP)
         self.assertEqual(guided.observation_space, auto.observation_space)
         g, a, b = (batch.reset(seed=5)[0] for batch in (guided, auto, bare))
-        np.testing.assert_array_equal(g["route_hint"][0], [1, 0, 0, 4])
+        initial_hint = [1, 0, *expected_landing([.5, 64, .5], [0, 64, 4], [1, 64, 5])]
+        np.testing.assert_allclose(g["route_hint"][0], initial_hint)
         for key in a:
             np.testing.assert_array_equal(a[key], b[key])
         with self.assertRaisesRegex(ValueError, "requires authored"):
@@ -159,10 +176,41 @@ class FullMapObservationTest(unittest.TestCase):
             self.assertEqual(ai.keys(), bi.keys())
             self.assertEqual(ai["landed_on"], bi["landed_on"])
             np.testing.assert_array_equal(a["route_hint"], 0)
-            target = [0.5, 64, 8.5 if tick == 19 else 4.5]
-            np.testing.assert_allclose(g["route_hint"][0, 1:], target - gi["position"][0], atol=1e-7)
+            z = 8 if tick == 19 else 4
+            expected = [1, int(tick == 19) / 6,
+                        *expected_landing(gi["position"][0], [0, 64, z], [1, 64, z + 1])]
+            np.testing.assert_allclose(g["route_hint"][0], expected)
         self.assertEqual(gi["landed_on"][0], (0, 63, 4))
-        np.testing.assert_array_equal(guided.reset()[0]["route_hint"][0], [1, 0, 0, 4])
+        np.testing.assert_allclose(guided.reset()[0]["route_hint"][0], initial_hint)
+
+    def test_guided_final_target_and_terminal_hints(self):
+        course = json.loads(SIX_JUMP)
+        course["route"] = {"version": 1, "targets": [course["blocks"][2]["position"]]}
+        guided = self.batch(json.dumps(course), GUIDED_TASK, max_ticks=19)
+        guided.reset()
+        for tick in range(1, 20):
+            forward = int(3 <= tick <= 8)
+            obs, _, term, trunc, info = guided.step([[forward, 0, int(tick == 8), forward, 0, 3]])
+        self.assertFalse(term.item())
+        self.assertTrue(trunc.item())
+        self.assertEqual(info["landed_on"][0], (0, 63, 4))
+        np.testing.assert_allclose(obs["route_hint"][0, :2], [1, .5])
+        np.testing.assert_array_equal(obs["route_hint"][0, 2:], obs["finish"][0])
+
+        course = json.loads(FLAT)
+        course["route"] = {"version": 1, "targets": [{"x": 0, "y": 63, "z": 1}]}
+        course["spawn"]["position"] = [1.5, 65.0, 2.5]
+        for task in (GUIDED_TASK, AUTONOMOUS_TASK):
+            batch = self.batch(json.dumps(course), task, max_ticks=12)
+            batch.reset()
+            for _ in range(12):
+                obs, reward, term, _, info = batch.step([NEUTRAL])
+                if term.item():
+                    break
+            self.assertEqual(info["status"][0], "success")
+            self.assertEqual(reward.item(), 1)
+            np.testing.assert_array_equal(obs["route_hint"][0, :2], [0, .5 if task == GUIDED_TASK else 0])
+            np.testing.assert_array_equal(obs["route_hint"][0, 2:], 0)
 
     def test_native_finish_and_replay_compatible_trace(self):
         course = json.loads(FLAT)
@@ -190,4 +238,5 @@ class FullMapObservationTest(unittest.TestCase):
             self.assertEqual(frames[-1]["action"], NEUTRAL[:4])
             self.assertEqual(frames[-1]["crouch"], False)
             self.assertEqual(frames[-1]["heading"], 3)
-            self.assertEqual(obs["finish"][0, 0], 0)
+            self.assertEqual(obs["finish"][0, 8], 0)
+            np.testing.assert_array_equal(obs["route_hint"], 0)

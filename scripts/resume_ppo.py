@@ -23,10 +23,10 @@ def make_model(config, env):
     policy = "MlpPolicy"
     settings = deepcopy(config["ppo"])
     if config.get("policy_version") == rl_config.FULL_MAP_POLICY:
-        from horizon_parkour.map_policy import FullMapExtractorV1, FullMapPolicyV1
+        from horizon_parkour.map_policy import FullMapExtractorV2, FullMapPolicyV2
 
-        policy = FullMapPolicyV1
-        settings["policy_kwargs"]["features_extractor_class"] = FullMapExtractorV1
+        policy = FullMapPolicyV2
+        settings["policy_kwargs"]["features_extractor_class"] = FullMapExtractorV2
     return TimedPPO(policy, env, device="cpu", seed=config["seed"], **settings)
 
 

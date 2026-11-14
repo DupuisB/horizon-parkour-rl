@@ -1,4 +1,4 @@
 defaults:
   - managed_ppo
   - _self_
-version: sb3_ppo_full_map_v1
+version: sb3_ppo_full_map_v2
