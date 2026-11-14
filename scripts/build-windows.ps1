@@ -8,6 +8,7 @@ try {
     $env:PYO3_PYTHON = $python
     Run $python @('-m','maturin','develop','--release','--locked')
     if ($PythonOnly) { return }
+    Run 'cargo' @('build','--locked','--manifest-path','rl-config/Cargo.toml')
     Run 'cargo' @('build','--locked','--release','--features','viewer','--bins')
     Run 'cargo' @('build','--locked','--bin','parkour-export')
     Run $python @('scripts/stage-windows.py')
