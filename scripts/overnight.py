@@ -21,7 +21,8 @@ from safe_files import read_course_file
 from migration_paths import historical_path
 from resume_archive import archive_bytes, archive_json, resume_source
 
-from best_recording import geometry_hash
+from best_recording import geometry_hash, immutable_bytes
+import rl_config
 from overnight_report import read_json, read_rows, run_status, write_json, write_report
 from replay_retention import POLICY
 
@@ -102,18 +103,7 @@ def custom_config(args, definition, resources, expected_id):
         _, versions["observation_version"] = schemas(versions)
     if args.episode_ticks > 1200:
         raise ValueError("custom episode ticks must be within 1..1200")
-    blocks = course.get("blocks")
-    if not isinstance(blocks, list) or not 1 <= len(blocks) <= 8192:
-        raise ValueError("custom courses require between 1 and 8192 blocks")
-    try:
-        axes = [[block["position"][axis] for block in blocks] for axis in "xyz"]
-    except (KeyError, TypeError):
-        raise ValueError("expected integer M1 block coordinates") from None
-    if not all(type(value) is int for axis in axes for value in axis):
-        raise ValueError("expected integer M1 block coordinates")
-    sides = [max(axis) - min(axis) + 1 for axis in axes]
-    if max(sides) > 64 or prod(sides) > 16384:
-        raise ValueError("custom course block box exceeds 64 blocks per axis or 16384 cells")
+    axes = validate_custom_geometry(course)
     # Native M1 parsing, block registry and spawn-hitbox checks run before detaching.
     try:
         batch = ParkourBatch([definition.decode("utf-8")], resources=resources,
@@ -126,6 +116,22 @@ def custom_config(args, definition, resources, expected_id):
         "course_id": course["id"], **versions, "reward": vars(rewards),
         "episode": {"max_ticks": args.episode_ticks, "fall_below_y": float(lowest - 4)},
     }
+
+
+def validate_custom_geometry(course):
+    blocks = course.get("blocks")
+    if not isinstance(blocks, list) or not 1 <= len(blocks) <= 8192:
+        raise ValueError("custom courses require between 1 and 8192 blocks")
+    try:
+        axes = [[block["position"][axis] for block in blocks] for axis in "xyz"]
+    except (KeyError, TypeError):
+        raise ValueError("expected integer M1 block coordinates") from None
+    if not all(type(value) is int for axis in axes for value in axis):
+        raise ValueError("expected integer M1 block coordinates")
+    sides = [max(axis) - min(axis) + 1 for axis in axes]
+    if max(sides) > 64 or prod(sides) > 16384:
+        raise ValueError("custom course block box exceeds 64 blocks per axis or 16384 cells")
+    return axes
 
 
 def positive(text):
@@ -176,6 +182,7 @@ def find_run(path, root, *, resolve=True):
 
 
 def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha256=None, expected_course_id=None):
+    resolved = None
     if parent:
         source = resume_source(parent, args.checkpoint_ticks, trusted=args.trust_local_archive,
                                allow_legacy=args.allow_legacy_physics)
@@ -183,8 +190,28 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         if status["active"]:
             raise ValueError("stop the source run and wait for it to exit before resuming")
         config = archive_json(archive_bytes(parent, "config.json"))
+        payload = rl_config.read_run(parent, config)
         config["seed"] = (config["seed"] + 1) % (2**32)
+        if payload is not None:
+            source[rl_config.IDENTITY] = config[rl_config.IDENTITY]
+            payload["training"].update(seed=config["seed"], seconds=args.seconds, steps=args.steps)
+            resolved = rl_config.resolve(payload)
         course = parent / "course.json"
+    elif getattr(args, "resolved_config", None) is not None:
+        path = args.resolved_config.absolute()
+        resolved = archive_bytes(path.parent, path.name, rl_config.MAX_BYTES)
+        payload = rl_config.load(resolved, args.config_sha256)
+        config = {"schema": 1, **rl_config.projection(payload)}
+        args.seconds, args.steps = config["seconds"], config["steps"]
+        source = None
+        named = payload["task"]["version"] == rl_config.NAMED_TASK
+        if named != (args.course_file is None):
+            raise ValueError("named-route tasks use a named fixture, and custom tasks require --course-file")
+        if named:
+            expected_course_id = args.course or "six-jump"
+            course = ROOT / "fixtures/courses" / f"{expected_course_id}.json"
+        else:
+            course = args.course_file
     else:
         if args.custom_profile == ROUTE_PROFILE and args.course_file is None:
             raise ValueError("six-jump-route requires --course-file")
@@ -202,13 +229,30 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
     if not (resource_dir / "horizon-resources.json").is_file():
         raise ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")
     config["resources"] = str(resource_dir)
+    parsed = json.loads(definition) if resolved is None else archive_json(definition)
+    if resolved is not None:
+        if expected_course_id is not None and parsed.get("id") != expected_course_id:
+            raise ValueError("course ID differs from the selected course")
+        if not isinstance(parsed.get("id"), str):
+            raise ValueError("expected an M1 course ID")
+        config["course_id"] = parsed["id"]
+        config[rl_config.IDENTITY] = sha256(resolved).hexdigest()
     if not parent and args.course_file:
         from horizon_parkour import Resources
         from physics_provenance import load_snapshot, physics_snapshot
         with physics_snapshot(resource_dir) as (snapshot, _):
             resources = load_snapshot(Resources, snapshot)
-        config.update(custom_config(args, definition, resources, expected_course_id))
-    geometry = geometry_hash(json.loads(definition))
+        if resolved is None:
+            config.update(custom_config(args, definition, resources, expected_course_id))
+        else:
+            from horizon_parkour import ParkourBatch
+            from horizon_parkour.route_course import REWARD_VERSION as ORDERED_REWARD
+            if config["reward_version"] == ORDERED_REWARD and not parsed.get("route"):
+                raise ValueError("marked-route task requires explicit intermediate targets in course.route")
+            validate_custom_geometry(parsed)
+            ParkourBatch([definition.decode("utf-8")], resources=resources,
+                         action_version=config["action_version"], **config["episode"]).close()
+    geometry = geometry_hash(parsed)
     if parent and (config.get("course_sha256", fingerprint) != fingerprint
                    or config.get("geometry_sha256", geometry) != geometry):
         raise ValueError("source course differs from its frozen hashes")
@@ -223,7 +267,13 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         try:
             (run / "course.json").write_bytes(definition)
             write_json(run / "state.json", {"status": "starting", "ticks": 0, "seconds": 0})
+            if resolved is not None:
+                immutable_bytes(run / rl_config.RESOLVED, resolved)
             write_json(run / "config.json", config)
+            versioned_env = {} if resolved is None else {
+                rl_config.LAUNCH_IDENTITY: config[rl_config.IDENTITY],
+                rl_config.LAUNCH_SETTINGS: rl_config.settings_identity(config),
+            }
             if on_create is not None and os.name != "nt":
                 on_create(run)
             fds = (lock.fileno(),)
@@ -234,6 +284,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
                     # Keep the controller transaction locked until the child owns
                     # both lifetime locks. Windows locks cannot be inherited.
                     executable, env = windows_python()
+                    env.update(versioned_env)
                     launch_id = uuid4().hex
                     deadline = monotonic() + STARTUP_SECONDS
                     paths = [str(run / "worker.lock")]
@@ -266,6 +317,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
                         [sys.executable, "-u", __file__, "_worker", str(run), *map(str, fds)],
                         cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                         start_new_session=True, pass_fds=fds,
+                        env={**os.environ, **versioned_env} if versioned_env else None,
                     )
         except Exception as error:
             write_json(run / "state.json", {"status": "failed", "error": str(error)})
@@ -396,6 +448,12 @@ def parser_for_commands():
     for name, default in (("landing", 1.0), ("finish", 10.0), ("progress", 0.1),
                           ("fell", -0.2), ("timeout", -0.2), ("tick", None), ("away", None)):
         start.add_argument(f"--{name}-reward", type=float, default=default)
+    versioned = sub.add_parser("start-config", help="start from canonical JSON and its SHA-256")
+    versioned.add_argument("resolved_config", type=Path)
+    versioned.add_argument("config_sha256")
+    course = versioned.add_mutually_exclusive_group()
+    course.add_argument("--course", choices=COURSES, help="named-route fixture (default six-jump)")
+    course.add_argument("--course-file", type=Path, help="M1 course for a custom task")
     for name, help_text in (
         ("status", "show training progress"), ("stop", "request a safe stop"),
         ("report", "regenerate the standalone HTML"), ("open", "open the report in the host browser"),
@@ -453,7 +511,7 @@ def main():
         return worker(Path(sys.argv[2]), *map(int, sys.argv[3:]))
     args = parser_for_commands().parse_args()
     try:
-        if args.command == "start":
+        if args.command in ("start", "start-config"):
             print(launch(args))
             return 0
         run = find_run(args.run, args.root, resolve=args.command != "resume")
