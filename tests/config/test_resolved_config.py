@@ -17,6 +17,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import rl_config
 
 COMPOSER = ROOT / "scripts" / "resolve-config.py"
+CONTROLLER = ROOT / "scripts" / "overnight.py"
+NATIVE_MAX_TICKS = 2**31 - 1
 compose = runpy.run_path(str(COMPOSER))["compose_config"]
 
 
@@ -71,6 +73,51 @@ class ResolvedConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incompatible component"):
             rl_config.resolve(config)
 
+    def test_episode_tick_boundaries(self):
+        for name, limit in (("managed_named_route", NATIVE_MAX_TICKS),
+                            ("managed_ordered_route", 1200), ("managed_m9a", 1200)):
+            config = compose(name, ["task.fall_below_y=59"])
+            for ticks in (0, 1, 1200, 1201, NATIVE_MAX_TICKS, NATIVE_MAX_TICKS + 1):
+                with self.subTest(name=name, ticks=ticks):
+                    config["task"]["max_ticks"] = ticks
+                    if 1 <= ticks <= limit:
+                        canonical = rl_config.resolve(config)
+                        checked = rl_config.load(canonical, sha256(canonical).hexdigest())
+                        self.assertEqual(checked["task"]["max_ticks"], ticks)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "invalid task episode limits"):
+                            rl_config.resolve(config)
+
+    def test_oversized_named_route_is_rejected_before_worker_launch(self):
+        ticks = NATIVE_MAX_TICKS + 1
+        with TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            path = scratch / "resolved.json"
+            resolve = subprocess.run(
+                [sys.executable, str(COMPOSER), "managed_named_route", "--output", str(path),
+                 f"task.max_ticks={ticks}"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(resolve.returncode, 2, resolve.stderr)
+            self.assertIn("invalid task episode limits", resolve.stderr)
+            self.assertFalse(path.exists())
+
+            # Simulate JSON from a resolver without the native upper bound.
+            original = b'"max_ticks":' + str(self.config["task"]["max_ticks"]).encode()
+            invalid = self.canonical.replace(original, b'"max_ticks":' + str(ticks).encode(), 1)
+            self.assertEqual(json.loads(invalid)["task"]["max_ticks"], ticks)
+            path.write_bytes(invalid)
+            root = scratch / "runs"
+            launch = subprocess.run(
+                [sys.executable, str(CONTROLLER), "start-config", str(path),
+                 sha256(invalid).hexdigest(), "--root", str(root)],
+                env={**os.environ, "HORIZON_RESOURCES": str(scratch / "missing-resources")},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(launch.returncode, 1, launch.stderr)
+            self.assertIn("invalid task episode limits", launch.stderr)
+            self.assertFalse(root.exists())
+
     def test_unknown_versions_and_schema(self):
         for group, invalid in (("action", 99), ("observation", 99), ("reward", "new"),
                                ("task", "new"), ("policy", "new")):
@@ -84,7 +131,7 @@ class ResolvedConfigTest(unittest.TestCase):
 
     def test_types_keys_ranges_and_duplicates(self):
         for override in ("training.seed=true", "training.envs=0", "training.steps=1",
-                         "policy.gamma=1.1", "policy.batch_size=3", "task.max_ticks=0",
+                         "policy.gamma=1.1", "policy.batch_size=3",
                          "reward.coefficients.progress=-0.1", "reward.coefficients.fell=1",
                          "reward.coefficients.finish=0", "+reward.coefficients.typo=0",
                          "reward.coefficients.finish='10'", "reward.coefficients.finish=.inf"):

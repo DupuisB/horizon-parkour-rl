@@ -58,7 +58,7 @@ are errors. Identifiers are exact and case-sensitive.
 | Root | `schema` = integer 1 and the six groups below |
 | `action`, `observation` | Each contains its integer `version` |
 | `reward` | String `version` and a `coefficients` object |
-| `task` | String `version`, positive u32 `max_ticks` (custom courses ≤ 1200), finite `fall_below_y` |
+| `task` | String `version`, u32 `max_ticks` in 1–2,147,483,647 (`i32::MAX`), capped at 1,200 for custom courses, finite `fall_below_y` |
 | `policy` | String `version`, `net_arch`, `n_steps`, `batch_size`, `n_epochs`, `learning_rate`, `gamma`, `gae_lambda`, `clip_range`, `ent_coef` |
 | `training` | u32 `seed`, positive u32 `envs`, positive u64 `seconds`, `steps` (null or u64 at least `envs`), Boolean `record_attempts`, `evaluation` |
 | `training.evaluation` | Positive u64 `every_ticks` and `every_seconds`, positive u32 `sampled_episodes`, u32 `policy_seed` and `world_seed` |

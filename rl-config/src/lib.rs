@@ -178,12 +178,7 @@ impl ResolvedConfig {
             }
         }
         self.reward.validate()?;
-        if self.task.max_ticks == 0
-            || (task != TASK_NAMED && self.task.max_ticks > 1200)
-            || !self.task.fall_below_y.is_finite()
-        {
-            return Err("invalid task episode limits".into());
-        }
+        self.task.validate()?;
         let training = &self.training;
         let evaluation = &training.evaluation;
         if training.envs == 0
@@ -263,6 +258,21 @@ impl ResolvedConfig {
     }
 }
 
+impl Task {
+    fn validate(&self) -> Result<(), String> {
+        // Match the native range in src/environment.rs. Custom courses
+        // retain the tighter limit used by the managed controller.
+        let native_max = i32::MAX as u32;
+        if !(1..=native_max).contains(&self.max_ticks)
+            || (self.version != TASK_NAMED && self.max_ticks > 1200)
+            || !self.fall_below_y.is_finite()
+        {
+            return Err("invalid task episode limits".into());
+        }
+        Ok(())
+    }
+}
+
 impl Reward {
     fn validate(&self) -> Result<(), String> {
         let route = matches!(
@@ -329,5 +339,33 @@ impl Policy {
             return Err("invalid PPO policy architecture, rollout or coefficients".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TASK_GOAL, TASK_MARKED, TASK_NAMED, Task};
+
+    #[test]
+    fn episode_tick_limits_match_native_and_custom_bounds() {
+        let native_max = i32::MAX as u32;
+        for (version, limit) in [
+            (TASK_NAMED, native_max),
+            (TASK_MARKED, 1200),
+            (TASK_GOAL, 1200),
+        ] {
+            for max_ticks in [0, 1, 1200, 1201, native_max, native_max + 1] {
+                let task = Task {
+                    version: version.into(),
+                    max_ticks,
+                    fall_below_y: 60.0,
+                };
+                assert_eq!(
+                    task.validate().is_ok(),
+                    (1..=limit).contains(&max_ticks),
+                    "{version} with {max_ticks} ticks"
+                );
+            }
+        }
     }
 }
