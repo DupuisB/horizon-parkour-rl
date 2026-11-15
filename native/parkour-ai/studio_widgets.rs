@@ -114,7 +114,6 @@ impl Layout {
         let w = (width - 2.0 * GUTTER).clamp(1.0, 390.0);
         let max_height = match page {
             Page::Home => 226.0,
-            Page::Confirm => 198.0,
             Page::Save => 205.0,
             _ => 282.0,
         };

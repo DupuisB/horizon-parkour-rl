@@ -4,8 +4,9 @@ use crate::{
     parkour_library::{self, Detail},
     replay_session::{OVERWORLD, ReplaySession},
     run_browser::Browser,
-    studio::{self, Profile, Request, Studio},
+    studio::{self, Request, Studio},
     studio_editor::{Click, Step, UNSAVED_DRAFT, wand_click},
+    studio_profiles::Profile,
     training::Training,
     world_identity,
 };
@@ -171,7 +172,7 @@ impl ParkourAi {
         host: &dyn Host,
         player: &NativeServerPlayer,
         args: &[&str],
-        expected_digest: Option<&str>,
+        selection: Option<(&str, Profile)>,
     ) -> Result<String, String> {
         if !player.local_owner || player.permission < 4 || player.game_mode != 1 {
             return Err("Training requires the local Creative owner with commands enabled.".into());
@@ -183,7 +184,7 @@ impl ParkourAi {
             level,
             world.as_deref(),
             args,
-            expected_digest,
+            selection,
         )
     }
 
@@ -263,32 +264,32 @@ impl ParkourAi {
                 self.training_command(host, player, &args, None)
             }
             Request::Start(entry, digest, profile, seconds) => {
-                if player.permission < 4 {
+                if !player.local_owner || player.permission < 4 {
                     return Err(
                         "Training requires the local Creative owner with commands enabled.".into(),
                     );
                 }
-                if profile == Profile::Legacy {
+                if profile == Profile::LEGACY {
                     if entry.source != parkour_library::Source::BuiltIn || entry.name != "six-jump"
                     {
                         return Err(
                             "Select the original built-in six-jump course for this preset.".into(),
                         );
                     }
-                    return self.training_command(host, player, &["start", "six-jump-smoke"], None);
+                    return self.training_command(
+                        host,
+                        player,
+                        &["start", "six-jump-smoke"],
+                        Some((&digest, profile)),
+                    );
                 }
-                let mode = if profile == Profile::Route {
-                    "route"
-                } else {
-                    "custom"
-                };
                 let verified =
                     parkour_library::prepare_training(&entry, authoring.world()?, &digest)?;
                 self.training_command(
                     host,
                     player,
-                    &["start", mode, &entry.name, &seconds.to_string()],
-                    Some(&verified),
+                    &["start", "custom", &entry.name, &seconds.to_string()],
+                    Some((&verified, profile)),
                 )
             }
             Request::Replay(group, words) => {

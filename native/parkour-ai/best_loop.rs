@@ -1,4 +1,5 @@
 use crate::{
+    archived_config,
     best_files::{self, Candidate, Discovery, Evaluation, Metrics, Mode},
     replay::{Frame, Status},
     replay_geometry::ReplayGeometry,
@@ -290,6 +291,7 @@ pub struct TrainingView {
     pub episodes: Option<u64>,
     pub evaluation: Option<Evaluation>,
     pub previous_evaluation: Option<Evaluation>,
+    pub effective: Vec<String>,
 }
 
 impl TrainingView {
@@ -361,6 +363,7 @@ impl BestLoop {
             episodes: metrics.training_episodes,
             evaluation: metrics.latest_evaluation.clone(),
             previous_evaluation: self.previous_evaluation.clone(),
+            effective: metrics.effective.clone(),
         })
     }
 
@@ -614,6 +617,8 @@ impl BestLoop {
             ));
             let proximity = if *custom {
                 "Grounded goal proximity"
+            } else if m.autonomous {
+                "Native finish indicator"
             } else {
                 "Route progress"
             };
@@ -810,6 +815,7 @@ impl BestLoop {
                         if let Some((run, _, _, metrics)) = &mut self.metrics {
                             if *run == sample.run {
                                 metrics.stale = true;
+                                metrics.effective = vec![archived_config::UNAVAILABLE.into()];
                             } else {
                                 self.metrics = None;
                                 self.previous_evaluation = None;

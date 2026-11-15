@@ -1,5 +1,7 @@
 //! Test the production file reader against Python-published bytes, without a game.
 #![allow(dead_code)]
+#[path = "../../../../native/parkour-ai/archived_config.rs"]
+mod archived_config;
 #[path = "../../../../src/authoring.rs"]
 mod authoring;
 #[path = "../../../../native/parkour-ai/best_files.rs"]
@@ -12,6 +14,10 @@ mod replay;
 mod replay_files;
 #[path = "../../../../native/parkour-ai/replay_geometry.rs"]
 mod replay_geometry;
+#[path = "../../../../rl-config/src/lib.rs"]
+mod resolved_config;
+#[path = "../../../../native/parkour-ai/studio_profiles.rs"]
+mod studio_profiles;
 mod training {
     pub const LAUNCH_GUIDANCE: &str = "Configure the disposable run and control roots.";
 

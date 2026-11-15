@@ -14,6 +14,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import horizon_training as training
 import overnight
+import rl_config
+import studio_config
 
 WORLD_A = "a" * 64
 WORLD_B = "b" * 64
@@ -47,7 +49,7 @@ class TrainingControllerTest(unittest.TestCase):
                     self.assertEqual(training.main(["refresh"]), 0)
                 controller.assert_called_once_with(self.root.resolve(), self.control.resolve())
 
-    def start_worker(self, controller=None, *, custom=False):
+    def start_worker(self, controller=None, *, custom=False, studio=None):
         # Real overnight launcher and lock handoff, with a bounded stand-in worker.
         worker = self.base / "worker.py"
         worker.write_text("""
@@ -56,15 +58,20 @@ import sys
 from time import monotonic, sleep
 sys.path.insert(0, str(Path.cwd() / "scripts"))
 import overnight
+import os
+import rl_config
 
 def stand_in(run, *fds):
-    deadline = monotonic() + 4
+    if rl_config.LAUNCH_IDENTITY in os.environ:
+        config = overnight.read_json(run / "config.json")
+        rl_config.read_run(run, config, launched=os.environ[rl_config.LAUNCH_IDENTITY])
+        assert rl_config.settings_identity(config) == os.environ[rl_config.LAUNCH_SETTINGS]
+    deadline = monotonic() + 20
     while not (run / "stop.requested").exists() and monotonic() < deadline:
         sleep(0.02)
     if (run / "stop.requested").exists():
         overnight.write_json(run / "state.json", {"status":"stopped","ticks":8,"seconds":1})
     for fd in fds:
-        import os
         os.close(fd)
     return 0
 
@@ -73,18 +80,134 @@ sys.exit(overnight.main())
 """)
         def spawn(*args, **kwargs):
             child = subprocess.Popen(*args, **kwargs)
-            self.addCleanup(child.wait, timeout=5)
+            def stop_fixture():
+                if child.poll() is None:
+                    (Path(args[0][4]) / "stop.requested").touch()
+                    child.wait(timeout=5)
+            self.addCleanup(stop_fixture)
             return child
 
         with patch.object(overnight, "__file__", str(worker)), patch.object(overnight, "subprocess") as process:
             process.Popen.side_effect = spawn
             process.DEVNULL = subprocess.DEVNULL
             controller = controller or self.controller
-            message = (controller.start_custom("six-jump", self.hash) if custom
-                       else controller.start("six-jump-smoke", self.hash))
+            try:
+                if studio is not None:
+                    message = controller.start_studio(*studio)
+                elif custom:
+                    message = controller.start_custom("six-jump", self.hash)
+                else:
+                    message = controller.start("six-jump-smoke", self.hash)
+            except RuntimeError as error:
+                log = max(self.root.glob("run-*/train.log"), default=None)
+                if log is not None:
+                    error.add_note(log.read_text(errors="replace"))
+                raise
         run = self.controller.latest()
         self.assertIn(training.experiment_id(run), message)
         return run, message
+
+    def studio_export(self, *, targets):
+        course = json.loads((training.ROOT / "fixtures/courses/flat-platform.json").read_bytes())
+        if targets is not None:
+            course["route"] = {"version": 1, "targets": targets}
+        root = self.base / "exports"
+        export = root / WORLD_A / "flat-platform.json"
+        export.parent.mkdir(parents=True, exist_ok=True)
+        training.write_json(export, course)
+        return root, export, overnight.sha256(export.read_bytes()).hexdigest()
+
+    def test_studio_profiles_resolve_all_components_and_keep_original_settings(self):
+        from horizon_parkour import Resources
+
+        resources = Resources(self.resources)
+        _, export, _ = self.studio_export(targets=[{"x": 0, "y": 63, "z": 1}])
+        for name, profile in studio_config.profiles().items():
+            with self.subTest(name=name):
+                named = name == "managed_named_route"
+                seconds, steps, eval_every = (60, 262144, 16384) if named else (30, 1048576, 131072)
+                output = self.base / f"{name}.json"
+                identity = studio_config.resolve(
+                    profile, output, seconds=seconds, steps=steps, eval_every=eval_every,
+                    eval_samples=3, fall_below_y=None if named else 59.0,
+                )
+                resolved = rl_config.load(output.read_bytes(), identity)
+                self.assertEqual(studio_config.components(resolved),
+                                 {key: profile[key] for key in studio_config.components(resolved)})
+                self.assertEqual(resolved["policy"]["gamma"], 0.995)
+                self.assertEqual(resolved["training"]["seconds"], seconds)
+                self.assertEqual(resolved["training"]["steps"], steps)
+                if profile["action"] != 7:
+                    old = overnight.parser_for_commands().parse_args([
+                        "start", "--record-attempts", "--eval-every", str(eval_every), "--eval-samples", "3",
+                        "--custom-profile", "six-jump-route" if profile["requires_route"] else "m9a",
+                    ])
+                    expected = overnight.config_for(old)
+                    if not named:
+                        expected.update(overnight.custom_config(old, export.read_bytes(), resources, "flat-platform"))
+                    projection = rl_config.projection(resolved)
+                    for key in ("ppo", "episode", "reward", "evaluation", "envs", "seed", "record_attempts"):
+                        self.assertEqual(projection[key], expected[key])
+
+    def test_studio_launch_archives_effective_versions_and_preserves_save_worker_lock(self):
+        target = {"x": 0, "y": 63, "z": 1}
+        root, _, digest = self.studio_export(targets=[target])
+        own = training.Controller(self.root, self.control, WORLD_A)
+        other = training.Controller(self.root, self.control, WORLD_B)
+        with patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)):
+            for selected in ("G1", "A1"):
+                with self.subTest(selected=selected):
+                    run, message = self.start_worker(own, studio=("flat-platform", digest, selected, 30))
+                    self.assertIn(selected, message)
+                    status = own.status()
+                    self.assertTrue(status["active"])
+                    config = training.read_json(run / "config.json")
+                    payload = rl_config.read_run(run, config)
+                    self.assertEqual(payload["task"]["fall_below_y"], 59.0)
+                    self.assertEqual(own.bound_world(run), WORLD_A)
+                    self.assertIsNone(other.status()["run"])
+                    for expected in ("Action v7", "Observation v6", "scored_deadline_v1",
+                                     "sb3_ppo_full_map_v2", "30 seconds", "600 ticks", digest,
+                                     config[rl_config.IDENTITY], payload["task"]["version"],
+                                     payload["reward"]["version"]):
+                        self.assertIn(expected, status["profile"])
+                    with self.assertRaisesRegex(ValueError, "already active"):
+                        other.start("six-jump-smoke", self.hash)
+                    self.assertIn("No stop sent", other.stop())
+                    self.assertIn("Stop requested", own.stop())
+                    self.wait(lambda: not own.status()["active"])
+                    self.assertEqual(own.status()["run"]["status"], "stopped")
+                    # A stale or tampered projection never becomes a new effective profile.
+                    config["observation_version"] = 4
+                    training.write_json(run / "config.json", config)
+                    with redirect_stderr(StringIO()):
+                        self.assertIn("configuration unavailable", own.status()["profile"])
+
+    def test_studio_rejects_unknown_incompatible_and_invalid_export_before_spawn(self):
+        target = {"x": 0, "y": 63, "z": 1}
+        root, _, digest = self.studio_export(targets=None)
+        own = training.Controller(self.root, self.control, WORLD_A)
+        with (patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)),
+              patch.object(overnight, "subprocess") as worker):
+            for config, course_hash, expected in (
+                ("../G1.yaml", digest, "Unknown Studio"),
+                ("G1", digest, "needs valid authored"),
+                ("A1", "0" * 64, "export changed"),
+                ("managed_named_route", digest, "requires the built-in"),
+            ):
+                with self.subTest(config=config), self.assertRaisesRegex(ValueError, expected):
+                    own.start_studio("flat-platform", course_hash, config, 30)
+            _, _, invalid = self.studio_export(targets=[target, target])
+            with self.assertRaisesRegex((ValueError, RuntimeError), "[Rr]oute"):
+                own.start_studio("flat-platform", invalid, "G0", 30)
+            _, _, guided = self.studio_export(targets=[target])
+            profiles = studio_config.profiles()
+            profiles["G1"]["observation"] = 4
+            with (patch.object(studio_config, "profiles", return_value=profiles),
+                  self.assertRaisesRegex(ValueError, "does not match the selected")):
+                own.start_studio("flat-platform", guided, "G1", 30)
+            worker.Popen.assert_not_called()
+        self.assertFalse(self.root.exists())
 
     def test_detached_lock_recovery_cooperative_stop_and_unique_runs(self):
         run, _ = self.start_worker()

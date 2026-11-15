@@ -139,8 +139,30 @@ for the resumed seed and segment budgets. A child records its own identity
 and writes it into its checkpoints. Resume starts a fresh world/RNG stream
 using the existing PPO and Adam restoration semantics.
 
-Ordinary `start`, native Studio training, archived replay and earlier
-research scripts keep their existing defaults and formats. Managed resume
+Parkour Studio composes one of eight bundled profiles through the same locked
+authoring environment and launches it through the same `start-config` contract.
+The Action, Observation and Reward selectors apply a complete compatible profile
+after the player chooses it. Standard (M9a) is selected when opening a new course.
+Guided and Ordered objectives require validated authored targets. Autonomous
+uses the course finish and ignores route hints. The six-jump smoke uses its
+original built-in fixture and fixed budget.
+
+Custom Studio runs offer 30, 60, 180 or 600 seconds with a 600-tick episode cap.
+The fall cutoff is four blocks below the lowest exported block or the floored
+spawn height, whichever is lower. The original M9a, ordered-route and six-jump
+smoke PPO and reward settings match the former Studio launch path. The five
+experimental profiles use their published semantic contracts and PPO defaults.
+The confirmation shows the selected source digest. When Studio materializes an
+import or bundled course as a save-owned export, the archive binds the verified
+export bytes and Training Status shows that digest and the config digest.
+The native status reader checks the archived canonical bytes with the same
+Rust validator and compares the worker projection before displaying the
+versions. It reports unavailable metadata on verification failure while the
+replay reader continues applying its existing course and recording checks.
+Runs from before the resolved-config format display historical metadata.
+
+Ordinary `start`, archived replay and earlier research scripts retain their
+existing defaults and formats. Managed resume
 recognizes the reviewed pre-registry controller and worker hashes at
 `c1b9a5a`, with the existing source, physics, package and checkpoint checks.
 The older partial-physics opt-in and historical evaluation catalog also

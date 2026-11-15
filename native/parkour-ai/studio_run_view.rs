@@ -1,5 +1,10 @@
 use super::*;
-use crate::{replay::Status, run_browser::StudioSnapshot, run_index::ticks};
+use crate::{
+    replay::Status,
+    run_browser::StudioSnapshot,
+    run_index::ticks,
+    studio_profiles::{HISTORICAL_TIMEOUT, definitions, digest_lines, version_rows},
+};
 
 fn live_ghost(group: &'static str, args: &[&str]) -> Action {
     Action::Request(Request::Replay(
@@ -102,21 +107,212 @@ fn evaluation_change(run: &TrainingView) -> Option<String> {
     ))
 }
 
+fn unavailable(profile: Profile, detail: &Detail) -> Option<&str> {
+    detail
+        .destination
+        .as_ref()
+        .err()
+        .map(String::as_str)
+        .or(profile.unavailable(
+            detail.entry.source == Source::BuiltIn && detail.entry.name == "six-jump",
+            detail.course.route.is_some(),
+        ))
+}
+
+fn selected_versions(profile: Profile) -> impl Iterator<Item = Row> {
+    let def = profile.definition();
+    version_rows(
+        def.action,
+        def.observation,
+        def.reward,
+        def.task,
+        def.policy,
+        def.termination.unwrap_or(HISTORICAL_TIMEOUT),
+    )
+    .into_iter()
+    .map(Row::label)
+}
+
+fn digest_rows(label: &str, digest: &str) -> impl Iterator<Item = Row> {
+    digest_lines(label, digest).into_iter().map(Row::label)
+}
+
 impl Studio {
     fn training_seconds(&self) -> u64 {
-        if self.profile == Profile::Legacy {
+        if self.profile == Profile::LEGACY {
             60
         } else {
             DURATIONS[self.duration]
         }
     }
 
-    fn profile_label(&self) -> &'static str {
-        match self.profile {
-            Profile::M9a => "Standard",
-            Profile::Route => "Ordered objectives",
-            Profile::Legacy => "Original six-jump smoke test",
+    fn setup_detail(&self) -> Option<&Detail> {
+        self.training_detail().filter(|_| {
+            !self
+                .training_view
+                .as_ref()
+                .is_some_and(TrainingView::active)
+        })
+    }
+
+    pub(super) fn choose_profile(&mut self, profile: Profile) {
+        let Some(detail) = self.setup_detail() else {
+            return;
+        };
+        if let Page::Combinations(version) = self.page
+            && !version.matches(profile.definition())
+        {
+            return;
         }
+        if let Some(reason) = unavailable(profile, detail) {
+            self.post(Err(reason.into()));
+            return;
+        }
+        self.profile = profile;
+        match self.page {
+            Page::TrainingMode => self.back(),
+            Page::Combinations(_) => {
+                self.back();
+                self.back();
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn mode_rows(&self, version: Option<Version>) -> Vec<Row> {
+        let Some(detail) = self.setup_detail() else {
+            return vec![Row::label("Choose a course without an active run.")];
+        };
+        let mut rows = if let Some(version) = version {
+            vec![
+                Row::heading(version.label()),
+                Row::label("Choose the full combination to apply this version."),
+            ]
+        } else {
+            vec![Row::label("Guided and Autonomous modes are experimental.")]
+        };
+        for def in definitions()
+            .iter()
+            .filter(|def| version.is_none_or(|v| v.matches(def)))
+        {
+            let profile = def.profile();
+            let label = if version.is_some() {
+                format!(
+                    "{} · Action v{} · Observation v{}",
+                    def.label, def.action, def.observation
+                )
+            } else {
+                def.label.into()
+            };
+            if let Some(reason) = unavailable(profile, detail) {
+                rows.push(Row::controls(Control::disabled(label)));
+                rows.push(Row::label(reason));
+            } else {
+                rows.push(if self.profile == profile {
+                    Row::selected(label, Action::Profile(profile))
+                } else {
+                    Row::button(label, Action::Profile(profile))
+                });
+                rows.push(Row::label(if version.is_some() {
+                    format!("{} · {}", def.task, def.reward)
+                } else {
+                    def.task.into()
+                }));
+                rows.push(Row::label(def.description));
+            }
+        }
+        rows
+    }
+
+    pub(super) fn environment_rows(&self) -> Vec<Row> {
+        if self.setup_detail().is_none() {
+            return vec![Row::label("Choose a course without an active run.")];
+        }
+        let def = self.profile.definition();
+        let mut rows = [Component::Action, Component::Observation, Component::Reward]
+            .into_iter()
+            .map(|component| {
+                Row::button(
+                    format!("{} · {}", component.title(), component.value(def).label()),
+                    Action::Page(Page::Version(component)),
+                )
+            })
+            .collect::<Vec<_>>();
+        rows.push(Row::heading(def.label));
+        rows.extend(selected_versions(self.profile));
+        rows
+    }
+
+    pub(super) fn version_choices(&self, component: Component) -> Vec<Row> {
+        let Some(detail) = self.setup_detail() else {
+            return vec![Row::label("Choose a course without an active run.")];
+        };
+        let mut rows = vec![Row::label(
+            "Other historical versions have no Studio preset.",
+        )];
+        let mut shown = Vec::new();
+        for def in definitions() {
+            let value = component.value(def);
+            if shown.contains(&value) {
+                continue;
+            }
+            shown.push(value);
+            let mut compatible = definitions().iter().filter(|def| value.matches(def));
+            let first = compatible.next().expect("listed version");
+            let available = std::iter::once(first)
+                .chain(compatible)
+                .any(|def| unavailable(def.profile(), detail).is_none());
+            if available {
+                rows.push(Row::button(
+                    value.label(),
+                    Action::Page(Page::Combinations(value)),
+                ));
+            } else {
+                rows.push(Row::controls(Control::disabled(value.label())));
+                if value == Version::Action(3) || value == Version::Observation(2) {
+                    rows.push(Row::label(
+                        "Requires authored targets or built-in six-jump.",
+                    ));
+                } else if let Some(reason) = unavailable(first.profile(), detail) {
+                    rows.push(Row::label(reason));
+                }
+            }
+            if !value.description().is_empty() {
+                rows.push(Row::label(value.description()));
+            }
+        }
+        rows
+    }
+
+    pub(super) fn start_config_rows(
+        &self,
+        entry: &Entry,
+        digest: &str,
+        profile: Profile,
+        seconds: u64,
+    ) -> Vec<Row> {
+        let mut rows = vec![
+            Row::heading(format!("{} · {}", entry.name, profile.definition().label)),
+            Row::label(format!(
+                "{seconds} seconds · {} ticks per episode",
+                profile.definition().episode_ticks
+            )),
+        ];
+        rows.extend(selected_versions(profile));
+        rows.extend(digest_rows("Source SHA-256", digest));
+        rows
+    }
+
+    pub(super) fn archived_config_rows(&self) -> Vec<Row> {
+        let Some(run) = self.training_view.as_ref() else {
+            return vec![Row::label("No training run for this save.")];
+        };
+        let mut rows = vec![
+            Row::heading(format!("{} · {}", run.course, run.status_label())),
+            Row::label(&run.run),
+        ];
+        rows.extend(run.effective.iter().map(Row::label));
+        rows
     }
 
     fn best_ghost(&self, run: &str) -> Option<&ReplayView> {
@@ -132,8 +328,11 @@ impl Studio {
         let active = run.is_some_and(|run| run.active());
         if !active && let Some(detail) = selected {
             rows.push(Row::heading(detail.entry.name.clone()));
-            rows.push(Row::label(format!("Profile  {}", self.profile_label())));
-            if self.profile == Profile::Legacy {
+            rows.push(Row::button(
+                format!("Training mode · {}", self.profile.definition().label),
+                Action::Page(Page::TrainingMode),
+            ));
+            if self.profile == Profile::LEGACY {
                 rows.push(Row::label("Duration  60 seconds"));
             } else {
                 rows.push(Row::button(
@@ -156,6 +355,10 @@ impl Studio {
                 ticks(run.optimized_ticks)
             )));
             rows.push(Row::label(native_finishes(run)));
+            rows.push(Row::button(
+                "Effective run configuration",
+                Action::Page(Page::TrainingConfig),
+            ));
             if active && self.creative && run.status != "finalizing" {
                 rows.push(Row::button(
                     "Stop this run…",
@@ -226,33 +429,12 @@ impl Studio {
             rows.push(Row::button("Browse replays", Action::Page(Page::Replays)));
         }
         if self.advanced {
-            if let Some(detail) = selected.filter(|_| !active) {
-                rows.push(Row::heading("Training profiles"));
-                let legacy =
-                    detail.entry.source == Source::BuiltIn && detail.entry.name == "six-jump";
-                for (profile, label, allowed) in [
-                    (Profile::M9a, "Standard (M9a)", true),
-                    (
-                        Profile::Route,
-                        "Ordered objectives",
-                        detail.course.route.is_some(),
-                    ),
-                    (Profile::Legacy, "Original six-jump smoke test", legacy),
-                ] {
-                    if allowed {
-                        rows.push(if profile == self.profile {
-                            Row::selected(label, Action::Profile(profile))
-                        } else {
-                            Row::button(label, Action::Profile(profile))
-                        });
-                    }
-                }
-                let versions = match self.profile {
-                    Profile::M9a => "Action v5 · Observation v4 · m1_goal_distance_v4",
-                    Profile::Route => "Action v3 · Observation v2 · m1_ordered_route_v1",
-                    Profile::Legacy => "Action v3 · Observation v2 · six_jump_route_v1",
-                };
-                rows.push(Row::label(versions));
+            if selected.is_some() && !active {
+                rows.push(Row::button(
+                    "Environment versions",
+                    Action::Page(Page::EnvironmentVersions),
+                ));
+                rows.extend(selected_versions(self.profile));
             }
             if self.creative {
                 rows.push(Row::button(
@@ -287,22 +469,24 @@ impl Studio {
             ));
         };
         let seconds = self.training_seconds();
-        Some(if self.creative {
-            Control::new(
-                "Start Training",
-                Action::Confirm(
-                    format!("Start a new {seconds}-second run on {}?", detail.entry.name),
-                    Request::Start(
-                        detail.entry.clone(),
-                        detail.digest.clone(),
-                        self.profile,
-                        seconds,
+        Some(
+            if self.creative && unavailable(self.profile, detail).is_none() {
+                Control::new(
+                    "Start Training",
+                    Action::Confirm(
+                        "Review this run before starting.".into(),
+                        Request::Start(
+                            detail.entry.clone(),
+                            detail.digest.clone(),
+                            self.profile,
+                            seconds,
+                        ),
                     ),
-                ),
-            )
-        } else {
-            Control::disabled("Start Training")
-        })
+                )
+            } else {
+                Control::disabled("Start Training")
+            },
+        )
     }
 
     pub(super) fn replay_rows(&self) -> Vec<Row> {
@@ -468,7 +652,242 @@ impl Studio {
 #[cfg(test)]
 mod m8_run_view_tests {
     use super::*;
-    use crate::best_files::Evaluation;
+    use crate::{
+        best_files::Evaluation,
+        course::{BlockPos, Course, Route},
+    };
+
+    fn selected_studio(source: Source, route: bool) -> Studio {
+        let entry = Entry {
+            source,
+            name: "six-jump".into(),
+        };
+        let mut course = Course::from_json(include_str!("six-jump.json")).unwrap();
+        if route {
+            course.route = Some(Route {
+                version: 1,
+                targets: vec![BlockPos { x: 0, y: 63, z: 4 }],
+            });
+            course.validate().unwrap();
+        }
+        let destination = crate::parkour_library::draft(&course, (-64, 384));
+        Studio {
+            page: Page::Training,
+            creative: true,
+            owner: Some(7),
+            selected: Some(entry.clone()),
+            detail: Some(Arc::new(Detail {
+                entry,
+                course,
+                digest: "a".repeat(64),
+                destination,
+            })),
+            ..Studio::default()
+        }
+    }
+
+    fn controls(rows: &[Row]) -> impl Iterator<Item = &Control> {
+        rows.iter().filter_map(|row| match row {
+            Row::Controls(control, _) => Some(control),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn every_mode_is_reachable_through_each_version_selector() {
+        let mut studio = selected_studio(Source::BuiltIn, true);
+        assert_eq!(studio.profile, Profile::M9A);
+        studio.go(Page::EnvironmentVersions);
+        for component in [Component::Action, Component::Observation, Component::Reward] {
+            for definition in definitions() {
+                let previous = studio.profile;
+                let value = component.value(definition);
+                studio.activate(Action::Page(Page::Version(component)));
+                let choices = studio.rows();
+                let select = controls(&choices)
+                    .find(|control| control.label == value.label())
+                    .unwrap();
+                studio.activate(select.action.clone().unwrap());
+                assert_eq!(studio.profile, previous);
+                let combinations = studio.rows();
+                assert!(
+                    controls(&combinations).all(|control| match &control.action {
+                        Some(Action::Profile(profile)) => value.matches(profile.definition()),
+                        _ => false,
+                    })
+                );
+                let use_profile = controls(&combinations)
+                    .filter_map(|control| control.action.clone())
+                    .find(|action| *action == Action::Profile(definition.profile()))
+                    .unwrap();
+                studio.activate(use_profile);
+                assert_eq!(studio.profile, definition.profile());
+                assert_eq!(studio.page, Page::EnvironmentVersions);
+            }
+        }
+    }
+
+    #[test]
+    fn ineligible_versions_and_foreign_profiles_leave_the_selection_valid() {
+        let mut studio = selected_studio(Source::Owned, false);
+        studio.go(Page::TrainingMode);
+        let modes = studio.rows();
+        let guided = definitions()
+            .iter()
+            .find(|def| def.label == "Guided G1")
+            .unwrap();
+        for name in [
+            "Guided G0",
+            "Guided G1",
+            "Guided G2",
+            "Ordered objectives",
+            "Original six-jump smoke",
+        ] {
+            let row = controls(&modes)
+                .find(|control| control.label == name)
+                .unwrap();
+            assert!(row.action.is_none());
+        }
+        studio.activate(Action::Profile(guided.profile()));
+        assert_eq!(studio.profile, Profile::M9A);
+        for (component, value) in [(Component::Action, "v3"), (Component::Observation, "v2")] {
+            let choices = studio.version_choices(component);
+            assert!(
+                controls(&choices)
+                    .find(|control| control.label == value)
+                    .unwrap()
+                    .action
+                    .is_none()
+            );
+        }
+
+        studio.go(Page::Combinations(Version::Action(5)));
+        studio.activate(Action::Profile(guided.profile()));
+        assert_eq!(studio.profile, Profile::M9A);
+        studio.go(Page::TrainingMode);
+        let autonomous = definitions()
+            .iter()
+            .find(|def| def.label == "Autonomous A1")
+            .unwrap();
+        studio.activate(Action::Profile(autonomous.profile()));
+        assert_eq!(studio.profile, autonomous.profile());
+        studio.select(Entry {
+            source: Source::Import,
+            name: "another".into(),
+        });
+        assert_eq!(studio.profile, Profile::M9A);
+        assert!(studio.detail.is_none());
+
+        let mut studio = selected_studio(Source::Owned, true);
+        studio.go(Page::TrainingMode);
+        studio.activate(Action::Profile(guided.profile()));
+        assert_eq!(studio.profile, guided.profile());
+        studio.reset_world(Some(NativeWorldEpoch::new(8)));
+        assert_eq!(studio.profile, Profile::M9A);
+        assert!(studio.detail.is_none() && studio.confirm.is_none());
+        assert_eq!(studio.page, Page::Home);
+    }
+
+    #[test]
+    fn confirmation_lists_and_dispatches_the_selected_effective_configuration() {
+        let mut studio = selected_studio(Source::Owned, true);
+        let guided = definitions()
+            .iter()
+            .find(|def| def.label == "Guided G2")
+            .unwrap();
+        studio.activate(Action::Profile(guided.profile()));
+        studio.duration = 2;
+        studio.activate(studio.training_primary().unwrap().action.unwrap());
+        let rows = studio.rows();
+        let displayed = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Heading(line) | Row::Text(line) => Some(line.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for text in [
+            "six-jump · Guided G2",
+            "180 seconds · 600 ticks per episode",
+            "Action v7",
+            "Observation v6",
+            "ordered_landing_v1",
+            "guided_parkour_v1",
+            "sb3_ppo_full_map_v2",
+            "scored_deadline_v1",
+            "Source SHA-256",
+        ] {
+            assert!(displayed.contains(text), "missing {text} in {displayed}");
+        }
+        studio.activate(studio.primary().unwrap().action.unwrap());
+        assert!(matches!(studio.take_request(),
+            Some(Request::Start(entry, digest, profile, 180)) if entry.name == "six-jump"
+                && digest == "a".repeat(64) && profile == guided.profile()));
+    }
+
+    #[test]
+    fn status_displays_the_archived_run_instead_of_the_next_selection() {
+        let mut studio = selected_studio(Source::Owned, true);
+        let mut run = running();
+        run.effective = vec![
+            "Task autonomous_parkour_v1".into(),
+            "Reward goal_potential_v1".into(),
+        ];
+        studio.training_view = Some(run);
+        assert_eq!(studio.profile, Profile::M9A);
+        let rows = studio.archived_config_rows();
+        assert!(
+            rows.iter()
+                .any(|row| matches!(row, Row::Text(line) if line == "Reward goal_potential_v1"))
+        );
+        assert!(
+            !rows
+                .iter()
+                .any(|row| matches!(row, Row::Text(line) if line.contains("m1_goal_distance_v4")))
+        );
+        assert!(studio.setup_detail().is_none());
+    }
+
+    #[test]
+    fn effective_config_screen_rejects_a_changed_projection_with_the_original_digest() {
+        use crate::{archived_config::UNAVAILABLE, best_files::m8c3_tests::studio_archive_rows};
+
+        for (task, reward, profile) in [
+            ("guided_parkour_v1", "guided_potential_v1", "Guided G1"),
+            (
+                "autonomous_parkour_v1",
+                "goal_potential_v1",
+                "Autonomous A1",
+            ),
+        ] {
+            let (verified, tampered) = studio_archive_rows(task, reward);
+            let render = |effective| {
+                let mut studio = selected_studio(Source::Owned, true);
+                studio.training_view = Some(TrainingView {
+                    effective,
+                    ..running()
+                });
+                studio
+                    .archived_config_rows()
+                    .into_iter()
+                    .filter_map(|row| match row {
+                        Row::Text(line) => Some(line),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let rows = render(verified);
+            assert!(
+                rows.iter()
+                    .any(|row| row == "Verified archived configuration")
+            );
+            assert!(rows.iter().any(|row| row == profile));
+            assert!(rows.iter().any(|row| row.contains("Observation v6")));
+            assert!(rows.iter().any(|row| row == "Config SHA-256"));
+            assert_eq!(render(tampered), ["current-run", UNAVAILABLE]);
+        }
+    }
 
     fn running() -> TrainingView {
         TrainingView {
@@ -479,6 +898,7 @@ mod m8_run_view_tests {
             optimized_ticks: Some(2048),
             native_successes: Some(0),
             episodes: Some(8),
+            effective: vec![],
             evaluation: Some(Evaluation {
                 trained_ticks: 2048,
                 sampled_success_rate: 0.75,

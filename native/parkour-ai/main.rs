@@ -1,6 +1,7 @@
 //! Development client entry point for the Parkour AI native mod.
 #![forbid(unsafe_code)]
 
+mod archived_config;
 mod authoring;
 mod best_files;
 mod best_loop;
@@ -17,11 +18,14 @@ pub mod replay;
 mod replay_files;
 mod replay_geometry;
 mod replay_session;
+#[allow(dead_code)]
+mod resolved_config;
 mod run_browser;
 mod run_index;
 #[path = "parkour_studio.rs"]
 mod studio;
 mod studio_editor;
+mod studio_profiles;
 mod training;
 mod world_identity;
 

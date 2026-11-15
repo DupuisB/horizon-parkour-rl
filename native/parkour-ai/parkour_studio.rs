@@ -4,6 +4,7 @@ use crate::{
     parkour_library::{Detail, Entry, Source},
     run_browser::StudioRun,
     studio_editor::{Click, Draft, Step},
+    studio_profiles::{Component, Profile, Version},
 };
 use horizon_client::mod_api::{Host, NativeMod, NativeWorldEpoch};
 use std::sync::Arc;
@@ -39,6 +40,11 @@ pub enum Page {
     Editor,
     Training,
     TrainingCourse,
+    TrainingMode,
+    EnvironmentVersions,
+    Version(Component),
+    Combinations(Version),
+    TrainingConfig,
     Replays,
     Run,
     Settings,
@@ -57,6 +63,11 @@ impl Page {
             Self::Editor => "Course editor",
             Self::Training => "AI training",
             Self::TrainingCourse => "Choose a course",
+            Self::TrainingMode => "Training mode",
+            Self::EnvironmentVersions => "Environment versions",
+            Self::Version(component) => component.title(),
+            Self::Combinations(_) => "Compatible combinations",
+            Self::TrainingConfig => "Effective run configuration",
             Self::Replays => "Replays",
             Self::Run => "Recorded attempts",
             Self::Settings => "Studio settings",
@@ -108,14 +119,6 @@ pub enum Request {
     Start(Entry, String, Profile, u64),
     Replay(&'static str, Vec<String>),
     Playback(&'static str),
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum Profile {
-    #[default]
-    M9a,
-    Route,
-    Legacy,
 }
 
 const DURATIONS: [u64; 4] = [30, 60, 180, 600];
@@ -468,6 +471,11 @@ impl Studio {
             Page::Editor => self.editor_rows(),
             Page::Objective => self.objective_rows(),
             Page::Training => self.training_rows(),
+            Page::TrainingMode => self.mode_rows(None),
+            Page::EnvironmentVersions => self.environment_rows(),
+            Page::Version(component) => self.version_choices(component),
+            Page::Combinations(version) => self.mode_rows(Some(version)),
+            Page::TrainingConfig => self.archived_config_rows(),
             Page::TrainingCourse if self.entries.is_empty() => vec![Row::label(
                 "No courses found. Return to the library to create or import one.",
             )],
@@ -509,7 +517,11 @@ impl Studio {
                             cell_label(max)
                         )));
                     }
-                    rows.push(Row::label(label));
+                    if let Request::Start(entry, digest, profile, seconds) = request {
+                        rows.extend(self.start_config_rows(entry, digest, *profile, *seconds));
+                    } else {
+                        rows.push(Row::label(label));
+                    }
                     rows
                 }),
             Page::Settings => vec![
@@ -895,7 +907,7 @@ impl Studio {
             }
             Action::ChooseTrainingCourse(_) => {}
             Action::CycleDuration => self.duration = (self.duration + 1) % DURATIONS.len(),
-            Action::Profile(profile) => self.profile = profile,
+            Action::Profile(profile) => self.choose_profile(profile),
             Action::ToggleAdvanced => self.advanced = !self.advanced,
             Action::BrowseCourseReplays => {
                 self.replay_filter = self.selected_entry().map(|entry| entry.name.clone());
@@ -961,7 +973,7 @@ mod m8_studio_tests {
             source: Source::BuiltIn,
             name: "six-jump".into(),
         };
-        let start = Request::Start(entry, "preview-digest".into(), Profile::M9a, 30);
+        let start = Request::Start(entry, "preview-digest".into(), Profile::M9A, 30);
         studio.activate(Action::Confirm("Start?".into(), start.clone()));
         assert_eq!(studio.page, Page::Confirm);
         assert!(studio.request.is_none());
@@ -972,7 +984,7 @@ mod m8_studio_tests {
         studio.activate(Action::Request(start));
         assert!(matches!(
             studio.request.take(),
-            Some(Request::Start(_, _, Profile::M9a, 30))
+            Some(Request::Start(_, _, Profile::M9A, 30))
         ));
         let stop = Request::Train(vec!["stop".into()]);
         studio.activate(Action::Confirm("Stop?".into(), stop.clone()));

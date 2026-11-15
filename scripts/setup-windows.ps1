@@ -53,6 +53,10 @@ try {
     if (!(Test-Path -LiteralPath "$env:HORIZON_RESOURCES\horizon-resources.json" -PathType Leaf)) {
         throw "Copy the full prepared Minecraft 26.3 bundle to '$env:HORIZON_RESOURCES' and rerun setup. See docs/HORIZON_INTEGRATION.md."
     }
-    if (!$SkipBuild) { & "$PSScriptRoot\build-windows.ps1" }
+    if ($SkipBuild) {
+        Run 'uv' @('sync','--project','configs','--locked','--python','3.12.14')
+    } else {
+        & "$PSScriptRoot\build-windows.ps1"
+    }
     Write-Host 'Native Windows setup passed.'
 } finally { Pop-Location }

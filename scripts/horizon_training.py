@@ -1,19 +1,24 @@
 """Trusted local controller for the Horizon Creative training commands."""
 
 from contextlib import contextmanager
+from hashlib import sha256
 import process_lock as fcntl
 from heapq import nlargest
 import json
-import math
+from math import floor, isfinite
 import os
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 from time import sleep, time
 
 from index_runs import MAX_JSON_BYTES, build_run
-from overnight import ROOT, ROUTE_PROFILE, launch, parser_for_commands, request_stop
+from overnight import ROOT, ROUTE_PROFILE, launch, parser_for_commands, request_stop, validate_custom_geometry
 from overnight_report import read_json, run_status, write_json
+from resume_archive import archive_json
+from safe_files import read_course_file
+import studio_config
 
 PRESETS = ROOT / "native/parkour-ai/training-presets.json"
 RUNS = ROOT / "artifacts/horizon-training"
@@ -55,6 +60,14 @@ def profile_line(config):
             f"Reward {info['reward']}")
 
 
+def archived_profile(run, config):
+    try:
+        return studio_config.archive_lines(run, config) or profile_line(config)
+    except (OSError, TypeError, ValueError, KeyError) as error:
+        print(f"Archived Studio configuration is unavailable: {error}", file=sys.stderr)
+        return "Archived effective configuration unavailable"
+
+
 def tail(path, limit):
     """Read only complete trailing lines, including with a concurrent append."""
     with path.open("rb") as file:
@@ -77,7 +90,7 @@ def last_reward(run, state, age):
                 reward, seconds = row["mean_reward"], row["seconds"]
                 if reward is None:
                     continue
-                if math.isfinite(reward) and 0 <= seconds <= state["seconds"]:
+                if isfinite(reward) and 0 <= seconds <= state["seconds"]:
                     return {"mean": reward, "ticks": row["env_ticks"],
                             "age": age + state["seconds"] - seconds}
         except (KeyError, TypeError, ValueError):
@@ -186,9 +199,7 @@ class Controller:
         ])
         return self.launch(args, expected_hash)
 
-    def start_custom(self, name, expected_hash, profile_name="m9a", seconds=600):
-        if type(seconds) is not int or not 15 <= seconds <= 600:
-            raise ChatError("Use a training duration of 15 to 600 seconds.")
+    def course_path(self, name, expected_hash):
         if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
             raise ChatError("Invalid export name. Use lowercase letters, digits, hyphens or underscores.")
         directory = os.environ.get("PARKOUR_EXPORT_DIR")
@@ -200,6 +211,12 @@ class Controller:
         course = directory / f"{name}.json"
         if self.world_id is not None and not course.is_file():
             raise ChatError(f"Export {name} in this save with /parkour export {name} first.")
+        return course
+
+    def start_custom(self, name, expected_hash, profile_name="m9a", seconds=600):
+        if type(seconds) is not int or not 15 <= seconds <= 600:
+            raise ChatError("Use a training duration of 15 to 600 seconds.")
+        course = self.course_path(name, expected_hash)
         args = parser_for_commands().parse_args([
             "start", "--root", str(self.root), "--course-file", str(course),
             "--custom-profile", profile_name,
@@ -207,6 +224,47 @@ class Controller:
             "--seconds", str(seconds), "--steps", "1048576", "--eval-samples", "3",
         ])
         return self.launch(args, expected_hash, name)
+
+    def start_studio(self, name, expected_hash, profile_id, seconds):
+        if self.world_id is None:
+            raise ChatError("Studio training requires an active save.")
+        profile = studio_config.profiles().get(profile_id)
+        if profile is None:
+            raise ChatError("Unknown Studio training combination. Choose a listed training mode.")
+        if seconds not in (30, 60, 180, 600):
+            raise ChatError("Choose a Studio duration of 30, 60, 180 or 600 seconds.")
+        fall_below_y = None
+        if profile["task"] == "named_route_v1":
+            preset = read_json(PRESETS)["six-jump-smoke"]
+            if (name, expected_hash, seconds) != (preset["course"], preset["sha256"], preset["seconds"]):
+                raise ChatError("The original smoke run requires the built-in six-jump course and 60 seconds.")
+            course_args = ["--course", name]
+            steps, eval_every, eval_samples = (preset[key] for key in ("steps", "eval_every", "eval_samples"))
+        else:
+            course = self.course_path(name, expected_hash)
+            data = read_course_file(course)
+            if sha256(data).hexdigest() != expected_hash:
+                raise ChatError("The export changed. Verify the course and start it again.")
+            definition = archive_json(data)
+            if definition.get("id") != name:
+                raise ChatError("The export ID must match the selected course.")
+            if profile["requires_route"] and not definition.get("route"):
+                raise ChatError("This mode needs valid authored intermediate targets. Edit and export the course.")
+            axes = validate_custom_geometry(definition)
+            fall_below_y = float(min(floor(definition["spawn"]["position"][1]), min(axes[1])) - 4)
+            if not isfinite(fall_below_y):
+                raise ChatError("The course fall cutoff must be finite.")
+            course_args = ["--course-file", str(course)]
+            steps, eval_every, eval_samples = 1048576, 131072, 3
+        with TemporaryDirectory(prefix="parkour-studio-") as scratch:
+            output = Path(scratch) / "resolved-config.json"
+            identity = studio_config.resolve(profile, output, seconds=seconds, steps=steps,
+                                             eval_every=eval_every, eval_samples=eval_samples,
+                                             fall_below_y=fall_below_y)
+            args = parser_for_commands().parse_args([
+                "start-config", str(output), identity, "--root", str(self.root), *course_args,
+            ])
+            return self.launch(args, expected_hash, name)
 
     def launch(self, args, expected_hash, expected_course_id=None):
         def publish(run):
@@ -228,8 +286,8 @@ class Controller:
             run = launch(args, lifetime_lock=active, course_sha256=expected_hash,
                          expected_course_id=expected_course_id, on_create=publish)
             config = read_json(run / "config.json")
-        return (f"Training started: {experiment_id(run)}\n"
-                f"{config['course_id']} | starting | {profile_line(config)}")
+        summary = "\n".join(archived_profile(run, config).splitlines()[:2])
+        return f"Training started: {experiment_id(run)}\n{config['course_id']} | starting | {summary}"
 
     def stop(self):
         with self.transaction():
@@ -260,13 +318,14 @@ class Controller:
             "error": state.get("error"),
             "reward": last_reward(run, state, age),
             "warning": warnings[-1] if warnings else None,
-            "profile": profile_line(config),
+            "profile": archived_profile(run, config),
             "optimized_ticks": state.get("trained_ticks"),
             "native_successes": state.get("training_successes"),
             "training_episodes": state.get("training_episodes"),
             "best_return": state.get("best_training_reward"),
             "training_proximity": state.get("best_training_progress"),
             "custom_course": config.get("reward_version", "").startswith("m1_goal_distance_"),
+            "task_version": config.get("task_version"),
             "stale": state["active"] and age >= STALE_SECONDS,
             "background": background,
         }
@@ -328,6 +387,8 @@ def main(words):
                 if not re.fullmatch(r"[0-9]{1,3}", seconds):
                     raise ChatError("Use a training duration of 15 to 600 seconds.")
                 result = controller.start_custom(name, sha256, profile_name, int(seconds))
+            case ["start-studio", name, sha256, profile_id, seconds] if seconds in {"30", "60", "180", "600"}:
+                result = controller.start_studio(name, sha256, profile_id, int(seconds))
             case ["stop"]:
                 result = controller.stop()
             case ["status"]:
@@ -343,12 +404,12 @@ def main(words):
             raise ValueError("Training response exceeds 4 MiB.")
         print(output)
         return 0
-    except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
+    except (KeyError, OSError, OverflowError, RuntimeError, TypeError, ValueError) as error:
         print(f"Training: {error}", file=sys.stderr)
         if scoped:
             if isinstance(error, ChatError):
                 message = str(error)
-            elif words[0] in {"start", "start-custom"}:
+            elif words[0] in {"start", "start-custom", "start-studio"}:
                 if "prepared Minecraft 26.3 bundle" in str(error):
                     message = "Install the prepared Minecraft 26.3 bundle, then relaunch. See docs/HORIZON_INTEGRATION.md."
                 elif "changed after verification" in str(error):

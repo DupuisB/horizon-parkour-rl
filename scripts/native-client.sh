@@ -43,16 +43,22 @@ case "${1:-}" in
         fi
       done
       unset GIT_CEILING_DIRECTORIES
-      for file in native/parkour-ai/{*.rs,training-presets.json} src/{authoring,course,replay}.rs \
+      for file in native/parkour-ai/{*.rs,*.json} src/{authoring,course,replay}.rs \
         fixtures/courses/{six-jump,ceiling-two-jump}.json; do
         dest="$source/crates/horizon-client/src/${file##*/}"
         if ! cmp -s "$file" "$dest"; then
           cp "$file" "$dest"
         fi
       done
+      resolved="$source/crates/horizon-client/src/resolved_config.rs"
+      if ! cmp -s rl-config/src/lib.rs "$resolved"; then
+        cp rl-config/src/lib.rs "$resolved"
+      fi
 
       if [[ "$action" == build ]]; then
         cargo build --locked --bin parkour-export --target-dir "$work/tools"
+        cargo build --locked --manifest-path rl-config/Cargo.toml
+        uv sync --project configs --locked
         echo "Building Horizon $revision with the Parkour AI native mod"
         test_args=()
       else
