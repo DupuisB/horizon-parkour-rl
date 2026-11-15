@@ -1,10 +1,10 @@
 use crate::{
+    archived_config,
     authoring::validate_name,
     course::Course,
     replay::{Replay, Status},
     replay_files::{ReplayDirectory, parse_recording, validate_path},
     replay_geometry::ReplayGeometry,
-    studio_profiles::{HISTORICAL_TIMEOUT, definitions, digest_lines, version_rows},
     training::{LAUNCH_GUIDANCE, managed_root},
 };
 use serde::Deserialize;
@@ -34,90 +34,11 @@ pub enum Mode {
 #[derive(Deserialize)]
 struct Config {
     course_id: String,
-    action_version: Option<u8>,
-    observation_version: Option<u8>,
-    reward_version: Option<String>,
-    task_version: Option<String>,
-    policy_version: Option<String>,
-    termination_version: Option<String>,
-    resolved_config_sha256: Option<String>,
-    seconds: Option<u64>,
-    // Replay discovery predates the episode settings object. Keep display
-    // metadata from making an otherwise readable archive unavailable.
-    episode: Option<serde_json::Value>,
     course_sha256: Option<String>,
     geometry_sha256: Option<String>,
     #[serde(default)]
     record_attempts: bool,
     replay_retention: Option<Retention>,
-}
-
-#[derive(Deserialize)]
-struct Episode {
-    max_ticks: u32,
-    fall_below_y: f64,
-}
-
-impl Config {
-    fn effective(&self) -> Vec<String> {
-        let reward = self
-            .reward_version
-            .as_deref()
-            .unwrap_or("six_jump_route_v1");
-        let goal_distance = reward.starts_with("m1_goal_distance_");
-        let action = self.action_version.unwrap_or(3);
-        let observation = self
-            .observation_version
-            .unwrap_or(if goal_distance { 3 } else { 2 });
-        let task = self.task_version.as_deref().unwrap_or(match reward {
-            "six_jump_route_v1" => "named_route_v1",
-            "m1_ordered_route_v1" => "marked_route_v1",
-            _ if goal_distance => "custom_goal_v1",
-            _ => "Unavailable",
-        });
-        let policy = self.policy_version.as_deref().unwrap_or("sb3_ppo_mlp_v1");
-        let termination = self.termination_version.as_deref();
-        let profile = definitions().iter().find(|def| {
-            (
-                def.action,
-                def.observation,
-                def.reward,
-                def.task,
-                def.policy,
-                def.termination,
-            ) == (action, observation, reward, task, policy, termination)
-        });
-        let mut rows = Vec::new();
-        if let Some(def) = profile {
-            rows.push(def.label.into());
-        }
-        rows.extend(version_rows(
-            action,
-            observation,
-            reward,
-            task,
-            policy,
-            termination.unwrap_or(HISTORICAL_TIMEOUT),
-        ));
-        if let Some(seconds) = self.seconds {
-            rows.push(format!("Budget  {seconds} seconds"));
-        }
-        if let Some(episode) = self
-            .episode
-            .as_ref()
-            .and_then(|value| Episode::deserialize(value).ok())
-        {
-            rows.push(format!("Episode cap  {} ticks", episode.max_ticks));
-            rows.push(format!("Fall below Y  {}", episode.fall_below_y));
-        }
-        if let Some(digest) = &self.course_sha256 {
-            rows.extend(digest_lines("Source SHA-256", digest));
-        }
-        if let Some(digest) = &self.resolved_config_sha256 {
-            rows.extend(digest_lines("Config SHA-256", digest));
-        }
-        rows
-    }
 }
 
 #[derive(Deserialize)]
@@ -567,17 +488,25 @@ fn discover(
     let Some(run) = own else {
         return Ok(Discovery::Unassociated(background));
     };
-    let config: Config = read_json(&directory, &format!("{run}/config.json"))?;
+    let file = format!("{run}/config.json");
+    let raw_config = directory.read_bounded(&file, METADATA_BYTES)?;
+    let config: Config =
+        serde_json::from_str(&raw_config).map_err(|error| format!("{file}: {error}"))?;
     if bound_world(root, &directory, &run, &config)?.as_deref() != Some(world) {
         return Ok(Discovery::Unassociated(Some(
             "Run association does not match this save".into(),
         )));
     }
     validate_name(&config.course_id)?;
+    let archive = archived_config::read(root, &directory, &run, &raw_config);
+    let custom_course = archive
+        .reward
+        .as_deref()
+        .is_some_and(|reward| reward.starts_with("m1_goal_distance_"));
     let metrics = metrics(&directory, &run).map(|mut metrics| {
-        metrics.ordered_route = config.reward_version.as_deref() == Some("m1_ordered_route_v1");
-        metrics.autonomous = config.task_version.as_deref() == Some("autonomous_parkour_v1");
-        metrics.effective = config.effective();
+        metrics.ordered_route = archive.reward.as_deref() == Some("m1_ordered_route_v1");
+        metrics.autonomous = archive.autonomous;
+        metrics.effective = archive.rows;
         metrics
     });
     let known = if previous == Some(run.as_str()) {
@@ -592,9 +521,7 @@ fn discover(
     Ok(Discovery::Associated(Sample {
         run,
         course: config.course_id,
-        custom_course: config
-            .reward_version
-            .is_some_and(|reward| reward.starts_with("m1_goal_distance_")),
+        custom_course,
         background,
         metrics,
         candidates,
@@ -663,6 +590,122 @@ pub mod m8c3_tests {
         }
     }
 
+    // Return the production reader's rows so the Studio test can exercise
+    // what the menu displays, using the actual save pointer and replay reader.
+    pub(crate) fn studio_archive_rows(task: &str, reward: &str) -> (Vec<String>, Vec<String>) {
+        use crate::resolved_config::ResolvedConfig;
+
+        let temp = Temp::new();
+        let control = temp.0.join("control");
+        fs::create_dir(&control).unwrap();
+        let world = "a".repeat(64);
+        fs::write(
+            control.join(format!("world-{world}.json")),
+            json!(RUN).to_string(),
+        )
+        .unwrap();
+        temp.put(
+            "save-association.json",
+            json!({
+                "run": RUN, "world_id": world, "course_sha256": digest(COURSE),
+            })
+            .to_string(),
+        );
+        temp.put("worker.lock", "");
+        temp.put("state.json", r#"{"status":"stopped","ticks":16}"#);
+        temp.put("course.json", COURSE);
+        temp.put("latest-best.json", manifest(1).to_string());
+        temp.put("replays/train-00000001.json", TRACE);
+        let ppo = json!({
+            "n_steps": 4, "batch_size": 8, "n_epochs": 1, "learning_rate": 0.0003,
+            "gamma": 0.995, "gae_lambda": 0.95, "clip_range": 0.2, "ent_coef": 0.015,
+        });
+        let training = json!({
+            "seed": 1, "envs": 2, "seconds": 30, "steps": null, "record_attempts": true,
+            "evaluation": {"every_ticks": 100, "every_seconds": 30, "sampled_episodes": 1,
+                           "policy_seed": 2, "world_seed": 3},
+        });
+        let episode = json!({"max_ticks": 600, "fall_below_y": 59.0});
+        let policy = "sb3_ppo_full_map_v2";
+        let termination = "scored_deadline_v1";
+        let mut canonical_policy = ppo.clone();
+        canonical_policy["version"] = json!(policy);
+        canonical_policy["net_arch"] = json!([128, 128]);
+        let mut canonical_task = episode.clone();
+        canonical_task["version"] = json!(task);
+        let resolved = ResolvedConfig::canonicalize(&serde_json::to_vec(&json!({
+            "schema": 1, "action": {"version": 7}, "observation": {"version": 6},
+            "reward": {"version": reward, "coefficients": {}}, "task": canonical_task,
+            "policy": canonical_policy, "termination": {"version": termination}, "training": training,
+        })).unwrap()).unwrap();
+        let identity = digest(&resolved);
+        temp.put("resolved-config.json", resolved);
+
+        let mut config = manifest(1);
+        config
+            .as_object_mut()
+            .unwrap()
+            .extend(training.as_object().unwrap().clone());
+        config["episode"] = episode;
+        config["ppo"] = ppo;
+        config["ppo"]["policy_kwargs"] = json!({"net_arch": [128, 128]});
+        config["action_version"] = json!(7);
+        config["observation_version"] = json!(6);
+        config["reward_version"] = json!(reward);
+        config["reward"] = json!({});
+        config["task_version"] = json!(task);
+        config["policy_version"] = json!(policy);
+        config["termination_version"] = json!(termination);
+        config["resolved_config_sha256"] = json!(identity);
+        let load = || {
+            let Discovery::Associated(sample) = discover(
+                &control,
+                &temp.0,
+                &world,
+                None,
+                Some(Mode::Best),
+                0,
+                HEIGHT,
+                STANDING,
+            )
+            .unwrap() else {
+                panic!("expected a save-scoped run after reopening");
+            };
+            assert_eq!(sample.candidates.unwrap().recordings.len(), 1);
+            sample.metrics.unwrap().effective
+        };
+        temp.put("config.json", config.to_string());
+        let verified = load();
+        assert!(verified.iter().any(|row| row == &identity[..32]));
+        let original = config.clone();
+        config["observation_version"] = json!(4);
+        temp.put("config.json", config.to_string());
+        let tampered = load();
+        assert_eq!(tampered, [archived_config::UNAVAILABLE]);
+
+        let duplicate = original.to_string().replacen(
+            "\"observation_version\":6",
+            "\"observation_version\":4,\"observation_version\":6",
+            1,
+        );
+        assert_ne!(duplicate, original.to_string());
+        temp.put("config.json", duplicate);
+        assert_eq!(load(), tampered);
+
+        let mut orphaned = original.clone();
+        orphaned
+            .as_object_mut()
+            .unwrap()
+            .remove("resolved_config_sha256");
+        temp.put("config.json", orphaned.to_string());
+        assert_eq!(load(), tampered);
+
+        fs::remove_file(temp.0.join(RUN).join("resolved-config.json")).unwrap();
+        temp.put("config.json", original.to_string());
+        assert_eq!(load(), tampered);
+        (verified, tampered)
+    }
+
     #[test]
     fn live_discovery_requires_a_matching_save_binding_even_for_a_valid_recording() {
         let temp = Temp::new();
@@ -714,7 +757,16 @@ pub mod m8c3_tests {
         let Discovery::Associated(sample) = load(&world_a) else {
             panic!("own save did not reconnect")
         };
-        assert_eq!(sample.metrics.unwrap().ticks, Some(16));
+        let metrics = sample.metrics.unwrap();
+        assert_eq!(metrics.ticks, Some(16));
+        assert_eq!(metrics.effective[0], "Historical run metadata");
+        assert!(
+            metrics
+                .effective
+                .iter()
+                .any(|row| row.contains("Action v3"))
+        );
+        assert!(!metrics.effective.iter().any(|row| row == "Config SHA-256"));
         assert_eq!(sample.candidates.unwrap().recordings[0].manifest.episode, 1);
     }
 

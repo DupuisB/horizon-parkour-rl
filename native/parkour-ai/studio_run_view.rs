@@ -849,6 +849,46 @@ mod m8_run_view_tests {
         assert!(studio.setup_detail().is_none());
     }
 
+    #[test]
+    fn effective_config_screen_rejects_a_changed_projection_with_the_original_digest() {
+        use crate::{archived_config::UNAVAILABLE, best_files::m8c3_tests::studio_archive_rows};
+
+        for (task, reward, profile) in [
+            ("guided_parkour_v1", "guided_potential_v1", "Guided G1"),
+            (
+                "autonomous_parkour_v1",
+                "goal_potential_v1",
+                "Autonomous A1",
+            ),
+        ] {
+            let (verified, tampered) = studio_archive_rows(task, reward);
+            let render = |effective| {
+                let mut studio = selected_studio(Source::Owned, true);
+                studio.training_view = Some(TrainingView {
+                    effective,
+                    ..running()
+                });
+                studio
+                    .archived_config_rows()
+                    .into_iter()
+                    .filter_map(|row| match row {
+                        Row::Text(line) => Some(line),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let rows = render(verified);
+            assert!(
+                rows.iter()
+                    .any(|row| row == "Verified archived configuration")
+            );
+            assert!(rows.iter().any(|row| row == profile));
+            assert!(rows.iter().any(|row| row.contains("Observation v6")));
+            assert!(rows.iter().any(|row| row == "Config SHA-256"));
+            assert_eq!(render(tampered), ["current-run", UNAVAILABLE]);
+        }
+    }
+
     fn running() -> TrainingView {
         TrainingView {
             run: "current-run".into(),

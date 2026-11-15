@@ -155,6 +155,11 @@ experimental profiles use their published semantic contracts and PPO defaults.
 The confirmation shows the selected source digest. When Studio materializes an
 import or bundled course as a save-owned export, the archive binds the verified
 export bytes and Training Status shows that digest and the config digest.
+The native status reader checks the archived canonical bytes with the same
+Rust validator and compares the worker projection before displaying the
+versions. It reports unavailable metadata on verification failure while the
+replay reader continues applying its existing course and recording checks.
+Runs from before the resolved-config format display historical metadata.
 
 Ordinary `start`, archived replay and earlier research scripts retain their
 existing defaults and formats. Managed resume

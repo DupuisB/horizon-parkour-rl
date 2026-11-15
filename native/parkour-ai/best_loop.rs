@@ -1,4 +1,5 @@
 use crate::{
+    archived_config,
     best_files::{self, Candidate, Discovery, Evaluation, Metrics, Mode},
     replay::{Frame, Status},
     replay_geometry::ReplayGeometry,
@@ -814,6 +815,7 @@ impl BestLoop {
                         if let Some((run, _, _, metrics)) = &mut self.metrics {
                             if *run == sample.run {
                                 metrics.stale = true;
+                                metrics.effective = vec![archived_config::UNAVAILABLE.into()];
                             } else {
                                 self.metrics = None;
                                 self.previous_evaluation = None;

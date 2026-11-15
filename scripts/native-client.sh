@@ -50,6 +50,10 @@ case "${1:-}" in
           cp "$file" "$dest"
         fi
       done
+      resolved="$source/crates/horizon-client/src/resolved_config.rs"
+      if ! cmp -s rl-config/src/lib.rs "$resolved"; then
+        cp rl-config/src/lib.rs "$resolved"
+      fi
 
       if [[ "$action" == build ]]; then
         cargo build --locked --bin parkour-export --target-dir "$work/tools"
