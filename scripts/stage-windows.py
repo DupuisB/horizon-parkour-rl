@@ -38,7 +38,7 @@ if not applied(origin):
 for patch in patches:
     if not applied(patch):
         subprocess.run(["git", "apply", str(patch)], cwd=SOURCE, env=env, check=True)
-files = [*ROOT.glob("native/parkour-ai/*.rs"), ROOT / "native/parkour-ai/training-presets.json"]
+files = [*patch_root.glob("*.rs"), *patch_root.glob("*.json")]
 files += [ROOT / f"src/{name}.rs" for name in ("authoring", "course", "replay")]
 files += [ROOT / f"fixtures/courses/{name}.json" for name in ("six-jump", "ceiling-two-jump")]
 for file in files:

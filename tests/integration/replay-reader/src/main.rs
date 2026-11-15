@@ -12,6 +12,8 @@ mod replay;
 mod replay_files;
 #[path = "../../../../native/parkour-ai/replay_geometry.rs"]
 mod replay_geometry;
+#[path = "../../../../native/parkour-ai/studio_profiles.rs"]
+mod studio_profiles;
 mod training {
     pub const LAUNCH_GUIDANCE: &str = "Configure the disposable run and control roots.";
 

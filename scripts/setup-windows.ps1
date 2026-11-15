@@ -10,7 +10,6 @@ try {
     # Preserve the editable native package installed by maturin. All declared
     # dependencies still resolve to the checked-in lockfile's exact versions.
     Run 'uv' @('sync','--locked','--no-install-project','--inexact','--group','ppo','--python','3.12.14')
-    Run 'uv' @('sync','--project','configs','--locked','--python','3.12.14')
     $sdkRoot = Join-Path $Root 'resources\windows-sdk'
     $version = '10.0.26100.9457'
     $packages = @{
@@ -54,6 +53,10 @@ try {
     if (!(Test-Path -LiteralPath "$env:HORIZON_RESOURCES\horizon-resources.json" -PathType Leaf)) {
         throw "Copy the full prepared Minecraft 26.3 bundle to '$env:HORIZON_RESOURCES' and rerun setup. See docs/HORIZON_INTEGRATION.md."
     }
-    if (!$SkipBuild) { & "$PSScriptRoot\build-windows.ps1" }
+    if ($SkipBuild) {
+        Run 'uv' @('sync','--project','configs','--locked','--python','3.12.14')
+    } else {
+        & "$PSScriptRoot\build-windows.ps1"
+    }
     Write-Host 'Native Windows setup passed.'
 } finally { Pop-Location }

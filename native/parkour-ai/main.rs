@@ -22,6 +22,7 @@ mod run_index;
 #[path = "parkour_studio.rs"]
 mod studio;
 mod studio_editor;
+mod studio_profiles;
 mod training;
 mod world_identity;
 

@@ -4,6 +4,7 @@ use crate::{
     replay::{Replay, Status},
     replay_files::{ReplayDirectory, parse_recording, validate_path},
     replay_geometry::ReplayGeometry,
+    studio_profiles::{HISTORICAL_TIMEOUT, definitions, digest_lines, version_rows},
     training::{LAUNCH_GUIDANCE, managed_root},
 };
 use serde::Deserialize;
@@ -33,12 +34,90 @@ pub enum Mode {
 #[derive(Deserialize)]
 struct Config {
     course_id: String,
+    action_version: Option<u8>,
+    observation_version: Option<u8>,
     reward_version: Option<String>,
+    task_version: Option<String>,
+    policy_version: Option<String>,
+    termination_version: Option<String>,
+    resolved_config_sha256: Option<String>,
+    seconds: Option<u64>,
+    // Replay discovery predates the episode settings object. Keep display
+    // metadata from making an otherwise readable archive unavailable.
+    episode: Option<serde_json::Value>,
     course_sha256: Option<String>,
     geometry_sha256: Option<String>,
     #[serde(default)]
     record_attempts: bool,
     replay_retention: Option<Retention>,
+}
+
+#[derive(Deserialize)]
+struct Episode {
+    max_ticks: u32,
+    fall_below_y: f64,
+}
+
+impl Config {
+    fn effective(&self) -> Vec<String> {
+        let reward = self
+            .reward_version
+            .as_deref()
+            .unwrap_or("six_jump_route_v1");
+        let goal_distance = reward.starts_with("m1_goal_distance_");
+        let action = self.action_version.unwrap_or(3);
+        let observation = self
+            .observation_version
+            .unwrap_or(if goal_distance { 3 } else { 2 });
+        let task = self.task_version.as_deref().unwrap_or(match reward {
+            "six_jump_route_v1" => "named_route_v1",
+            "m1_ordered_route_v1" => "marked_route_v1",
+            _ if goal_distance => "custom_goal_v1",
+            _ => "Unavailable",
+        });
+        let policy = self.policy_version.as_deref().unwrap_or("sb3_ppo_mlp_v1");
+        let termination = self.termination_version.as_deref();
+        let profile = definitions().iter().find(|def| {
+            (
+                def.action,
+                def.observation,
+                def.reward,
+                def.task,
+                def.policy,
+                def.termination,
+            ) == (action, observation, reward, task, policy, termination)
+        });
+        let mut rows = Vec::new();
+        if let Some(def) = profile {
+            rows.push(def.label.into());
+        }
+        rows.extend(version_rows(
+            action,
+            observation,
+            reward,
+            task,
+            policy,
+            termination.unwrap_or(HISTORICAL_TIMEOUT),
+        ));
+        if let Some(seconds) = self.seconds {
+            rows.push(format!("Budget  {seconds} seconds"));
+        }
+        if let Some(episode) = self
+            .episode
+            .as_ref()
+            .and_then(|value| Episode::deserialize(value).ok())
+        {
+            rows.push(format!("Episode cap  {} ticks", episode.max_ticks));
+            rows.push(format!("Fall below Y  {}", episode.fall_below_y));
+        }
+        if let Some(digest) = &self.course_sha256 {
+            rows.extend(digest_lines("Source SHA-256", digest));
+        }
+        if let Some(digest) = &self.resolved_config_sha256 {
+            rows.extend(digest_lines("Config SHA-256", digest));
+        }
+        rows
+    }
 }
 
 #[derive(Deserialize)]
@@ -100,6 +179,10 @@ pub struct Metrics {
     pub stale: bool,
     #[serde(skip)]
     pub ordered_route: bool,
+    #[serde(skip)]
+    pub autonomous: bool,
+    #[serde(skip)]
+    pub effective: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -493,6 +576,8 @@ fn discover(
     validate_name(&config.course_id)?;
     let metrics = metrics(&directory, &run).map(|mut metrics| {
         metrics.ordered_route = config.reward_version.as_deref() == Some("m1_ordered_route_v1");
+        metrics.autonomous = config.task_version.as_deref() == Some("autonomous_parkour_v1");
+        metrics.effective = config.effective();
         metrics
     });
     let known = if previous == Some(run.as_str()) {

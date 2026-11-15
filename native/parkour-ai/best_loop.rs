@@ -290,6 +290,7 @@ pub struct TrainingView {
     pub episodes: Option<u64>,
     pub evaluation: Option<Evaluation>,
     pub previous_evaluation: Option<Evaluation>,
+    pub effective: Vec<String>,
 }
 
 impl TrainingView {
@@ -361,6 +362,7 @@ impl BestLoop {
             episodes: metrics.training_episodes,
             evaluation: metrics.latest_evaluation.clone(),
             previous_evaluation: self.previous_evaluation.clone(),
+            effective: metrics.effective.clone(),
         })
     }
 
@@ -614,6 +616,8 @@ impl BestLoop {
             ));
             let proximity = if *custom {
                 "Grounded goal proximity"
+            } else if m.autonomous {
+                "Native finish indicator"
             } else {
                 "Route progress"
             };

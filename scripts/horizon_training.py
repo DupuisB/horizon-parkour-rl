@@ -325,6 +325,7 @@ class Controller:
             "best_return": state.get("best_training_reward"),
             "training_proximity": state.get("best_training_progress"),
             "custom_course": config.get("reward_version", "").startswith("m1_goal_distance_"),
+            "task_version": config.get("task_version"),
             "stale": state["active"] and age >= STALE_SECONDS,
             "background": background,
         }

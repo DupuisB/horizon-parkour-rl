@@ -5,6 +5,7 @@ use crate::{
     replay_files::ReplayDirectory,
     replay_geometry::ReplayGeometry,
     run_index::{Index, Run, load_snapshot},
+    studio_profiles::Profile,
     world_identity,
 };
 use horizon_client::mod_api::{
@@ -75,7 +76,7 @@ impl Training {
         level: LevelRef,
         world: Option<&str>,
         args: &[&str],
-        expected_digest: Option<&str>,
+        selection: Option<(&str, Profile)>,
     ) -> Result<String, String> {
         let presets = || {
             serde_json::from_str::<BTreeMap<String, Preset>>(PRESETS)
@@ -117,6 +118,15 @@ impl Training {
                         "Preset course differs from the verified training configuration.".into(),
                     );
                 }
+                if selection.is_some_and(|(digest, profile)| {
+                    digest != preset.sha256
+                        || profile != Profile::LEGACY
+                        || *name != "six-jump-smoke"
+                }) {
+                    return Err(
+                        "The original six-jump smoke selection changed. Select it again.".into(),
+                    );
+                }
                 let height = level
                     .height(host)
                     .ok_or("The training level is unavailable.")?;
@@ -126,11 +136,11 @@ impl Training {
                         |cell| level.block_state(host, cell),
                     )
                     .map_err(|error| format!("Restore {} in this save. {error}", preset.course))?;
-                vec![
-                    "start".to_owned(),
-                    (*name).to_owned(),
-                    preset.sha256.clone(),
-                ]
+                if let Some((_, profile)) = selection {
+                    studio_operation(&preset.course, &preset.sha256, profile, preset.seconds)
+                } else {
+                    vec!["start".into(), (*name).into(), preset.sha256.clone()]
+                }
             }
             ["start", name] | ["start", "custom" | "route", name, ..] => {
                 let route = args.get(1) == Some(&"route");
@@ -160,7 +170,7 @@ impl Training {
                         format!("Cannot read {filename}. Check the export and the Horizon log.")
                     })?;
                 let digest = format!("{:x}", Sha256::digest(&definition));
-                if expected_digest.is_some_and(|expected| expected != digest) {
+                if selection.is_some_and(|(expected, _)| expected != digest) {
                     return Err("Course changed since preview. Select it again.".into());
                 }
                 let course = Course::from_json(&definition).map_err(|error| {
@@ -172,7 +182,10 @@ impl Training {
                         "Export ID must match the selected course name {name}."
                     ));
                 }
-                if route && course.route.is_none() {
+                if (route
+                    || selection.is_some_and(|(_, profile)| profile.definition().requires_route))
+                    && course.route.is_none()
+                {
                     return Err("Add intermediate targets with /parkour route add X Y Z and export with a new name.".into());
                 }
                 let height = level
@@ -190,14 +203,26 @@ impl Training {
                     |cell| level.block_state(host, cell),
                 )
                 .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
-                let mut operation = vec!["start-custom".into(), (*name).into(), digest];
-                if let Some(seconds) = seconds {
-                    operation.push(if route { "six-jump-route" } else { "m9a" }.into());
-                    operation.push(seconds.to_string());
-                } else if route {
-                    operation.push("six-jump-route".into());
+                if let Some((_, profile)) = selection {
+                    if profile == Profile::LEGACY {
+                        return Err("Select the built-in six-jump course for this mode.".into());
+                    }
+                    studio_operation(
+                        name,
+                        &digest,
+                        profile,
+                        seconds.ok_or("Choose a training duration.")?,
+                    )
+                } else {
+                    let mut operation = vec!["start-custom".into(), (*name).into(), digest];
+                    if let Some(seconds) = seconds {
+                        operation.push(if route { "six-jump-route" } else { "m9a" }.into());
+                        operation.push(seconds.to_string());
+                    } else if route {
+                        operation.push("six-jump-route".into());
+                    }
+                    operation
                 }
-                operation
             }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
             _ => {
@@ -261,6 +286,16 @@ impl Training {
         }
         None
     }
+}
+
+fn studio_operation(name: &str, digest: &str, profile: Profile, seconds: u64) -> Vec<String> {
+    vec![
+        "start-studio".into(),
+        name.into(),
+        digest.into(),
+        profile.0.into(),
+        seconds.to_string(),
+    ]
 }
 
 pub fn helper(words: &[impl AsRef<std::ffi::OsStr>]) -> Result<String, String> {
@@ -351,6 +386,7 @@ fn describe_status(data: &str) -> Result<String, String> {
         training_proximity: Option<f64>,
         #[serde(default)]
         custom_course: bool,
+        task_version: Option<String>,
         reward: Option<Reward>,
         error: Option<String>,
         warning: Option<String>,
@@ -407,6 +443,8 @@ fn describe_status(data: &str) -> Result<String, String> {
     let count = crate::run_index::ticks;
     let proximity = if status.custom_course {
         "Grounded goal proximity"
+    } else if status.task_version.as_deref() == Some("autonomous_parkour_v1") {
+        "Native finish indicator"
     } else {
         "Route progress"
     };
@@ -469,6 +507,17 @@ mod m8_tests {
     use serde_json::json;
 
     #[test]
+    fn every_studio_profile_dispatches_only_its_allowlisted_id_and_course_binding() {
+        for definition in crate::studio_profiles::definitions() {
+            let profile = definition.profile();
+            assert_eq!(
+                studio_operation("six-jump", &"a".repeat(64), profile, 60),
+                ["start-studio", "six-jump", &"a".repeat(64), profile.0, "60"]
+            );
+        }
+    }
+
+    #[test]
     fn chat_reports_effective_profile_and_lifecycle_without_confusing_metrics() {
         let mut data = json!({
             "run": {
@@ -494,6 +543,12 @@ mod m8_tests {
             status.contains("Native completions 0 / 8 episodes | Grounded goal proximity 99.0%")
         );
         assert!(status.contains("Heartbeat is stale. Check /parkour train logs."));
+
+        data["custom_course"] = json!(false);
+        data["task_version"] = json!("autonomous_parkour_v1");
+        data["training_proximity"] = json!(1.0);
+        let status = describe_status(&data.to_string()).unwrap();
+        assert!(status.contains("Native finish indicator 100.0%"));
 
         data["run"]["status"] = json!("interrupted");
         data["active"] = json!(false);
