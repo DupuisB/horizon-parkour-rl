@@ -89,9 +89,9 @@ fn requested_controls_keep_equivalent_native_movement_and_crouch_traces() {
     let course = course("flat-platform");
     let make = || ParkourEnvironment::new(&course, &resources, EpisodeConfig::default()).unwrap();
     for sprint in [false, true] {
-        let mut legacy = make();
-        let mut requested = make();
-        requested.requested_keys = Some(default_requested_keys());
+        let mut direct = make();
+        let mut held = make();
+        held.requested_keys = Some(Keys::default());
         // Walk with crouch toggles, or sprint and jump with one-tick press.
         for tick in 0..24 {
             let action = PlayerAction {
@@ -102,18 +102,12 @@ fn requested_controls_keep_equivalent_native_movement_and_crouch_traces() {
                 sprint,
                 ..PlayerAction::default()
             };
-            let old = legacy.step(action).unwrap();
-            let new = requested.step(action).unwrap();
+            let old = direct.step(action).unwrap();
+            let new = held.step(action).unwrap();
             assert_eq!(old, new, "sprint {sprint}, tick {tick}");
-            assert_eq!(
-                legacy.player.shift_key_down,
-                requested.player.shift_key_down
-            );
-            assert_eq!(
-                legacy.player.local_crouching,
-                requested.player.local_crouching
-            );
-            assert_eq!(legacy.player.pose, requested.player.pose);
+            assert_eq!(direct.player.shift_key_down, held.player.shift_key_down);
+            assert_eq!(direct.player.local_crouching, held.player.local_crouching);
+            assert_eq!(direct.player.pose, held.player.pose);
             if new.status != EpisodeStatus::Running {
                 break;
             }
@@ -123,9 +117,5 @@ fn requested_controls_keep_equivalent_native_movement_and_crouch_traces() {
 
 mod batch;
 mod benchmark;
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-mod benchmark_batch;
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-mod benchmark_set;
 mod independence;
 mod validation;

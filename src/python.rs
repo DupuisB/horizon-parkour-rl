@@ -1,11 +1,9 @@
 use crate::{
     course::Course,
     environment::{
-        BatchError, ControlAdapter, EnvironmentError, EnvironmentSpec, EpisodeConfig,
-        EpisodeStatus, Failure, HorizonResources, JUMP_BUFFER_TICKS, JumpGate,
-        ParkourEnvironmentSet, PlayerAction, StepResult,
+        BatchError, EnvironmentError, EnvironmentSpec, EpisodeConfig, EpisodeStatus, Failure,
+        HorizonResources, ParkourEnvironmentSet, PlayerAction, StepResult,
     },
-    reachability::candidate_headings,
 };
 use pyo3::{
     create_exception,
@@ -50,12 +48,7 @@ self_cell!(
     }
 );
 
-const YAW_CHOICES: usize = 7;
-const TURNS_V4: [f32; 7] = [-15.0, -6.0, -2.0, 0.0, 2.0, 6.0, 15.0];
-const HEADINGS_V3: [f32; 5] = [0.0, -22.5, -45.0, 22.5, 45.0];
-const CONTROL_OBSERVATION_WIDTH: usize = 3;
-const BUFFERED_OBSERVATION_WIDTH: usize = 10;
-const HELD_ACTION_VERSION: u8 = 7;
+const TURNS: [f32; 7] = [-15.0, -6.0, -2.0, 0.0, 2.0, 6.0, 15.0];
 type Movement = (
     Py<PyBytes>,
     Vec<bool>,
@@ -76,48 +69,29 @@ struct NativeBatch {
     set: OwnedSet,
     courses: Vec<Course>,
     max_ticks: u32,
-    headings: Vec<Vec<f32>>,
-    relative: bool,
-    action_version: u8,
     current_yaws: Vec<f32>,
     track_position: bool,
     track_movement: bool,
 }
 
-fn action(
-    keys: &[u8],
-    headings: &[f32],
-    action_version: u8,
-    current_yaw: Option<f32>,
-) -> PyResult<PlayerAction> {
-    let (longitudinal, lateral, jump, sprint, crouch, heading) = match (action_version >= 5, keys) {
-        (true, &[longitudinal, lateral, jump, sprint, crouch, heading]) => {
-            (longitudinal, lateral, jump, sprint, crouch, heading)
-        }
-        (false, &[longitudinal, lateral, jump, sprint, heading]) => {
-            (longitudinal, lateral, jump, sprint, 0, heading)
-        }
-        _ => return Err(PyValueError::new_err("invalid action width")),
+fn decode_action(keys: &[u8], current_yaw: f32) -> PyResult<PlayerAction> {
+    let &[longitudinal, lateral, jump, sprint, crouch, heading] = keys else {
+        return Err(PyValueError::new_err("invalid action width"));
     };
-    let out_of_range = || PyValueError::new_err("action out of range");
     if longitudinal > 2 || lateral > 2 || jump > 1 || sprint > 1 || crouch > 1 {
         return Err(PyValueError::new_err("action out of range"));
     }
-    let yaw = match (current_yaw, usize::from(heading)) {
-        (Some(yaw), index) => {
-            let turn = TURNS_V4.get(index).ok_or_else(out_of_range)?;
-            Some((yaw + turn + 180.0).rem_euclid(360.0) - 180.0)
-        }
-        (None, 0) => None,
-        (None, index) => Some(*headings.get(index - 1).ok_or_else(out_of_range)?),
-    };
+    let turn = TURNS
+        .get(usize::from(heading))
+        .ok_or_else(|| PyValueError::new_err("action out of range"))?;
+    let yaw = Some((current_yaw + turn + 180.0).rem_euclid(360.0) - 180.0);
     Ok(PlayerAction {
         forward: longitudinal == 1,
         backward: longitudinal == 2,
         left: lateral == 1,
         right: lateral == 2,
         jump: jump == 1,
-        sprint: (sprint == 1) != matches!(action_version, 5 | 6),
+        sprint: sprint == 1,
         sneak: crouch == 1,
         yaw,
     })
@@ -142,13 +116,7 @@ impl NativeBatch {
         results: Vec<StepResult>,
     ) -> Frames {
         let count = results.len();
-        let width = match self.action_version {
-            HELD_ACTION_VERSION => observation::HELD_WIDTH,
-            6 => observation::WIDTH + CONTROL_OBSERVATION_WIDTH + BUFFERED_OBSERVATION_WIDTH,
-            5 => observation::WIDTH + CONTROL_OBSERVATION_WIDTH,
-            _ => observation::WIDTH,
-        };
-        let mut bytes = Vec::with_capacity(count * width * size_of::<f32>());
+        let mut bytes = Vec::with_capacity(count * observation::WIDTH * size_of::<f32>());
         let mut rewards = Vec::with_capacity(count);
         let mut statuses = Vec::with_capacity(count);
         let mut ticks = Vec::with_capacity(count);
@@ -162,65 +130,15 @@ impl NativeBatch {
         for (id, result) in ids.zip(results) {
             self.current_yaws[id] = result.observation.yaw;
             let set = self.set.borrow_dependent();
-            if self.action_version == HELD_ACTION_VERSION {
-                let (ready, delay, _, pose) = set.control_state(id);
-                observation::encode_held(
-                    result.observation,
-                    &self.courses[id],
-                    self.max_ticks,
-                    set.requested_keys(id).expect("held action has an adapter"),
-                    (ready, delay, pose),
-                    &mut bytes,
-                );
-            } else {
-                observation::encode(
-                    result.observation,
-                    &self.courses[id],
-                    self.max_ticks,
-                    &mut bytes,
-                );
-                if let Some(keys) = set.requested_keys(id) {
-                    bytes.extend(
-                        [!keys.sprint, keys.shift, keys.jump]
-                            .into_iter()
-                            .flat_map(|state| f32::from(state).to_le_bytes()),
-                    );
-                }
-            }
-            if self.action_version == 6 {
-                use horizon_client_lib::pose::Pose;
-                let (ready, delay, pending, pose) = self.set.borrow_dependent().control_state(id);
-                let values = [
-                    f32::from(ready),
-                    delay as f32 / 10.0,
-                    f32::from(pending) / f32::from(JUMP_BUFFER_TICKS),
-                    f32::from(result.observation.supporting_block.is_some()),
-                    f32::from(pose == Pose::Crouching),
-                    f32::from(pose == Pose::Swimming),
-                    f32::from(!matches!(
-                        pose,
-                        Pose::Standing | Pose::Crouching | Pose::Swimming
-                    )),
-                ];
-                bytes.extend(values.into_iter().flat_map(f32::to_le_bytes));
-                // Signed logarithmic compression preserves direction and distinguishes
-                // far offsets that saturate the historical channels.
-                bytes.extend(
-                    result
-                        .observation
-                        .goal_offset
-                        .into_iter()
-                        .flat_map(|offset| {
-                            let encoded = if offset.is_finite() {
-                                offset.signum() * offset.abs().ln_1p()
-                                    / (1.0 + f64::from(u32::MAX)).ln()
-                            } else {
-                                0.0
-                            };
-                            (encoded.clamp(-1.0, 1.0) as f32).to_le_bytes()
-                        }),
-                );
-            }
+            let control = set.control_state(id);
+            observation::encode(
+                result.observation,
+                &self.courses[id],
+                self.max_ticks,
+                set.requested_keys(id).expect("held controls enabled"),
+                control,
+                &mut bytes,
+            );
             rewards.push(result.reward);
             statuses.push(status_code(result.status));
             ticks.push(result.observation.tick);
@@ -232,16 +150,9 @@ impl NativeBatch {
                         .into_iter()
                         .flat_map(f64::to_le_bytes),
                 );
-                jumped.push(
-                    result.observation.tick != 0 && self.set.borrow_dependent().emitted_jump(id),
-                );
+                jumped.push(result.observation.tick != 0 && set.emitted_jump(id));
                 yaws.push(result.observation.yaw);
-                landings.push(
-                    self.set
-                        .borrow_dependent()
-                        .landed_on(id)
-                        .map(|b| (b.x, b.y, b.z)),
-                );
+                landings.push(set.landed_on(id).map(|b| (b.x, b.y, b.z)));
             }
             if let Some(positions) = &mut positions {
                 positions.extend(
@@ -274,8 +185,6 @@ impl NativeBatch {
 #[pymethods]
 impl NativeBatch {
     #[new]
-    #[pyo3(signature = (resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version=2, controls=None))]
-    #[allow(clippy::too_many_arguments)] // Preserve the positional Python constructor.
     fn new(
         resources: PyRef<'_, Resources>,
         definitions: Vec<String>,
@@ -283,8 +192,6 @@ impl NativeBatch {
         fall_below_y: f64,
         track_position: bool,
         track_movement: bool,
-        action_version: u8,
-        controls: Option<(u8, bool, bool, bool)>,
     ) -> PyResult<Self> {
         let config = EpisodeConfig {
             max_ticks,
@@ -306,69 +213,16 @@ impl NativeBatch {
                 world_seed: 42,
             })
             .collect();
-        let headings = match action_version {
-            1 => vec![Vec::new(); courses.len()],
-            2 => courses
-                .iter()
-                .map(|course| {
-                    std::iter::once(0.0)
-                        .chain(candidate_headings(course))
-                        .collect()
-                })
-                .collect(),
-            3 => vec![HEADINGS_V3.to_vec(); courses.len()],
-            4..=HELD_ACTION_VERSION => vec![Vec::new(); courses.len()],
-            _ => return Err(PyValueError::new_err("unsupported action version")),
-        };
-        let adapter = match (action_version, controls) {
-            (6, settings) => {
-                let (jump, sprint_at_reset, force_sprint_off, double_tap) =
-                    settings.unwrap_or((2, true, true, false));
-                if force_sprint_off && double_tap {
-                    return Err(PyValueError::new_err(
-                        "double-tap sprint requires key-release semantics",
-                    ));
-                }
-                let jump = match jump {
-                    0 => JumpGate::Level,
-                    1 => JumpGate::Edge,
-                    2 => JumpGate::Buffered,
-                    _ => return Err(PyValueError::new_err("invalid jump gate")),
-                };
-                Some(ControlAdapter {
-                    jump,
-                    sprint_at_reset,
-                    force_sprint_off,
-                    double_tap,
-                })
-            }
-            (_, Some(_)) => {
-                return Err(PyValueError::new_err(
-                    "experimental controls require action v6",
-                ));
-            }
-            (5, None) => Some(ControlAdapter::default()),
-            (HELD_ACTION_VERSION, None) => Some(ControlAdapter {
-                jump: JumpGate::Level,
-                sprint_at_reset: false,
-                force_sprint_off: true,
-                double_tap: false,
-            }),
-            (_, None) => None,
-        };
         let set = OwnedSet::try_new(Rc::clone(&resources.0), |resources| {
-            ParkourEnvironmentSet::with_controls(resources, &specs, adapter)
+            ParkourEnvironmentSet::with_held_controls(resources, &specs)
         })
         .map_err(environment_error)?;
         Ok(Self {
             set,
-            relative: action_version >= 4,
-            action_version,
             current_yaws: courses
                 .iter()
                 .map(|course| course.spawn.yaw as f32)
                 .collect(),
-            headings,
             courses,
             max_ticks,
             track_position,
@@ -408,18 +262,10 @@ impl NativeBatch {
         }
         let actions = actions
             .into_iter()
-            .zip(&self.headings)
             .enumerate()
-            .map(|(id, (keys, headings))| {
-                keys.map(|keys| {
-                    action(
-                        &keys,
-                        headings,
-                        self.action_version,
-                        self.relative.then_some(self.current_yaws[id]),
-                    )
-                })
-                .transpose()
+            .map(|(id, keys)| {
+                keys.map(|keys| decode_action(&keys, self.current_yaws[id]))
+                    .transpose()
             })
             .collect::<PyResult<Vec<_>>>()?;
         let active = actions
@@ -456,15 +302,9 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "NativeBatchError",
         module.py().get_type::<NativeBatchError>(),
     )?;
-    module.add("OBSERVATION_WIDTH", observation::WIDTH)?;
-    module.add("HELD_OBSERVATION_WIDTH", observation::HELD_WIDTH)?;
-    module.add("HELD_STATE_WIDTH", observation::HELD_STATE_WIDTH)?;
-    module.add("YAW_CHOICES", YAW_CHOICES)?;
-    module.add("YAW_CHOICES_V3", HEADINGS_V3.len() + 1)?;
-    module.add("YAW_CHOICES_V4", TURNS_V4.len())?;
-    module.add("CONTROL_OBSERVATION_WIDTH", CONTROL_OBSERVATION_WIDTH)?;
-    module.add("BUFFERED_OBSERVATION_WIDTH", BUFFERED_OBSERVATION_WIDTH)?;
-    module.add("JUMP_BUFFER_TICKS", JUMP_BUFFER_TICKS)?;
+    module.add("HELD_OBSERVATION_WIDTH", observation::WIDTH)?;
+    module.add("HELD_STATE_WIDTH", observation::STATE_WIDTH)?;
+    module.add("YAW_CHOICES", TURNS.len())?;
     Ok(())
 }
 
@@ -487,14 +327,12 @@ mod tests {
                 60.0,
                 true,
                 true,
-                2,
-                None,
             )
             .unwrap();
             batch
                 .set
                 .with_dependent_mut(|_, set| set.clear_player_attributes_for_test(2));
-            let forward_sprint = || Some(vec![1, 0, 0, 1, 0]);
+            let forward_sprint = || Some(vec![1, 0, 0, 1, 0, 3]);
             let error = batch
                 .step(
                     py,

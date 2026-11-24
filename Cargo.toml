@@ -11,11 +11,6 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-flate2 = { version = "1", optional = true }
-glam = { version = "0.30", optional = true }
-pollster = { version = "0.4", optional = true }
-winit = { version = "0.30", optional = true }
-sha2 = { version = "0.10", optional = true }
 tempfile = "3"
 pyo3 = { version = "=0.28.2", optional = true }
 self_cell = { version = "=1.3.0", optional = true }
@@ -24,9 +19,8 @@ horizon-core = { git = "https://github.com/ludovic111/horizon.git", rev = "41f82
 horizon-world = { git = "https://github.com/ludovic111/horizon.git", rev = "41f822b659789780f58d32c63ddfb6887ea1b8bf", optional = true }
 
 [features]
-viewer = ["horizon", "dep:flate2", "dep:glam", "dep:pollster", "dep:winit"]
 python = ["horizon", "dep:pyo3", "dep:self_cell"]
-horizon = ["dep:horizon-client-lib", "dep:horizon-core", "dep:horizon-world", "dep:sha2"]
+horizon = ["dep:horizon-client-lib", "dep:horizon-core", "dep:horizon-world"]
 
 [[test]]
 name = "horizon_movement"
@@ -47,20 +41,3 @@ libmimalloc-sys = { git = "https://github.com/ludovic111/horizon.git", rev = "41
 
 [profile.dev]
 debug = "line-tables-only"
-
-[[bin]]
-name = "parkour-reachability"
-required-features = ["horizon"]
-
-[[bin]]
-name = "parkour-benchmark"
-required-features = ["horizon"]
-
-[[example]]
-name = "python-oracle"
-path = "tests/python/oracle.rs"
-required-features = ["horizon"]
-
-[[bin]]
-name = "replay-viewer"
-required-features = ["viewer"]

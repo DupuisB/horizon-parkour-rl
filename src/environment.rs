@@ -101,52 +101,6 @@ impl PlayerAction {
     }
 }
 
-fn default_requested_keys() -> Keys {
-    Keys {
-        sprint: true,
-        ..Keys::default()
-    }
-}
-
-#[cfg_attr(not(feature = "python"), allow(dead_code))]
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) enum JumpGate {
-    Level,
-    #[default]
-    Edge,
-    Buffered,
-}
-
-pub(crate) const JUMP_BUFFER_TICKS: u8 = 4;
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ControlAdapter {
-    pub jump: JumpGate,
-    pub sprint_at_reset: bool,
-    pub force_sprint_off: bool,
-    pub double_tap: bool,
-}
-
-impl Default for ControlAdapter {
-    fn default() -> Self {
-        Self {
-            jump: JumpGate::Edge,
-            sprint_at_reset: true,
-            force_sprint_off: true,
-            double_tap: false,
-        }
-    }
-}
-
-impl ControlAdapter {
-    fn reset_keys(self) -> Keys {
-        Keys {
-            sprint: self.sprint_at_reset,
-            ..default_requested_keys()
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Observation {
     /// Feet center in world [X, Y, Z], with +X east, +Y up and +Z south.
@@ -336,14 +290,9 @@ impl<'a> ParkourEnvironmentSet<'a> {
     pub(crate) fn control_state(
         &self,
         env_id: usize,
-    ) -> (bool, i32, u8, horizon_client_lib::pose::Pose) {
+    ) -> (bool, i32, horizon_client_lib::pose::Pose) {
         let env = &self.environments[env_id];
-        (
-            env.jump_ready(),
-            env.player.no_jump_delay,
-            env.jump_buffer,
-            env.player.pose,
-        )
+        (env.jump_ready(), env.player.no_jump_delay, env.player.pose)
     }
 
     /// Builds each world independently using one prepared resource bundle.
@@ -351,13 +300,21 @@ impl<'a> ParkourEnvironmentSet<'a> {
         resources: &'a HorizonResources,
         specs: &[EnvironmentSpec<'_>],
     ) -> Result<Self, EnvironmentError> {
-        Self::with_controls(resources, specs, None)
+        Self::build(resources, specs, false)
     }
 
-    pub(crate) fn with_controls(
+    #[cfg(feature = "python")]
+    pub(crate) fn with_held_controls(
         resources: &'a HorizonResources,
         specs: &[EnvironmentSpec<'_>],
-        controls: Option<ControlAdapter>,
+    ) -> Result<Self, EnvironmentError> {
+        Self::build(resources, specs, true)
+    }
+
+    fn build(
+        resources: &'a HorizonResources,
+        specs: &[EnvironmentSpec<'_>],
+        held_controls: bool,
     ) -> Result<Self, EnvironmentError> {
         let mut environments = Vec::with_capacity(specs.len());
         for spec in specs {
@@ -367,9 +324,8 @@ impl<'a> ParkourEnvironmentSet<'a> {
                 spec.config,
                 spec.world_seed,
             )?;
-            if let Some(controls) = controls {
-                environment.controls = controls;
-                environment.requested_keys = Some(controls.reset_keys());
+            if held_controls {
+                environment.requested_keys = Some(Keys::default());
             }
             environments.push(environment);
         }
@@ -491,8 +447,6 @@ pub struct ParkourEnvironment<'a> {
     status: EpisodeStatus,
     landed_on: Option<BlockPos>,
     requested_keys: Option<Keys>,
-    controls: ControlAdapter,
-    jump_buffer: u8,
 }
 
 impl<'a> ParkourEnvironment<'a> {
@@ -538,8 +492,6 @@ impl<'a> ParkourEnvironment<'a> {
             status: EpisodeStatus::Running,
             landed_on: None,
             requested_keys: None,
-            controls: ControlAdapter::default(),
-            jump_buffer: 0,
         };
         let bounds = environment.player.bounds();
         if !environment
@@ -559,8 +511,7 @@ impl<'a> ParkourEnvironment<'a> {
         self.tick = 0;
         self.status = EpisodeStatus::Running;
         self.landed_on = None;
-        self.requested_keys = self.requested_keys.map(|_| self.controls.reset_keys());
-        self.jump_buffer = 0;
+        self.requested_keys = self.requested_keys.map(|_| Keys::default());
         self.observe()
     }
 
@@ -634,38 +585,20 @@ impl<'a> ParkourEnvironment<'a> {
     }
 
     fn tick_controls(&mut self, action: PlayerAction) -> horizon_client_lib::Result<()> {
-        let mut keys = action.keys();
-        let Some(previous) = self.requested_keys else {
+        let keys = action.keys();
+        if self.requested_keys.is_none() {
             return self.motion().controlled_simulation_tick(keys);
-        };
-        if self.controls.force_sprint_off && !keys.sprint && self.player.sprinting {
+        }
+        if !keys.sprint && self.player.sprinting {
             // Key release alone leaves Horizon's sprint state active while moving forward.
             self.player.set_sprinting(false)?;
         }
         self.requested_keys = Some(keys);
-        keys.jump = match self.controls.jump {
-            JumpGate::Level => keys.jump,
-            JumpGate::Edge => keys.jump && !previous.jump,
-            JumpGate::Buffered => {
-                if !keys.jump {
-                    self.jump_buffer = 0;
-                } else if !previous.jump {
-                    self.jump_buffer = JUMP_BUFFER_TICKS;
-                }
-                let deliver = self.jump_buffer > 0 && self.jump_ready();
-                self.jump_buffer = if deliver {
-                    0
-                } else {
-                    self.jump_buffer.saturating_sub(1)
-                };
-                deliver
-            }
-        };
-        let sprint_window = if self.controls.double_tap { 7 } else { 0 };
         self.motion()
-            .controlled_simulation_tick_with_sprint_window(keys, sprint_window)
+            .controlled_simulation_tick_with_sprint_window(keys, 0)
     }
 
+    #[cfg(feature = "python")]
     fn jump_ready(&self) -> bool {
         // Horizon decrements the delay before evaluating the dry ground jump.
         self.player.ground.on_ground && self.player.no_jump_delay <= 1
