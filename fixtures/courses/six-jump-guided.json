@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "id": "six-jump-guided",
+  "blocks": [
+    {"position": {"x": 0, "y": 63, "z": 0}, "id": "minecraft:stone"},
+    {"position": {"x": 0, "y": 63, "z": 1}, "id": "minecraft:stone"},
+    {"position": {"x": 0, "y": 63, "z": 4}, "id": "minecraft:stone"},
+    {"position": {"x": 0, "y": 63, "z": 8}, "id": "minecraft:stone"},
+    {"position": {"x": 0, "y": 64, "z": 11}, "id": "minecraft:stone"},
+    {"position": {"x": 3, "y": 64, "z": 14}, "id": "minecraft:stone"},
+    {"position": {"x": 3, "y": 64, "z": 18}, "id": "minecraft:stone"},
+    {"position": {"x": 3, "y": 64, "z": 23}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [0.5, 64.0, 0.5], "yaw": 0.0, "pitch": 0.0},
+  "goal": {"min": {"x": 3, "y": 64, "z": 23}, "max": {"x": 3, "y": 64, "z": 23}},
+  "route": {
+    "version": 1,
+    "targets": [
+      {"x": 0, "y": 63, "z": 4},
+      {"x": 0, "y": 63, "z": 8},
+      {"x": 0, "y": 64, "z": 11},
+      {"x": 3, "y": 64, "z": 14},
+      {"x": 3, "y": 64, "z": 18}
+    ]
+  }
+}
