@@ -1,54 +1,46 @@
 # Horizon Parkour RL
 
-A headless Minecraft parkour environment using Horizon's controlled player tick. The Rust crate implements a portable static course format, individual episode reset and step, and synchronous batch stepping across independent environments. [Course format and examples](docs/COURSE_FORMAT.md), [environment API](docs/ENVIRONMENT.md).
+A reproducible, headless Minecraft parkour reinforcement-learning environment and in-game Creative studio built on Horizon's controlled player tick (pinned at `41f822b659789780f58d32c63ddfb6887ea1b8bf`, Minecraft Java 26.3).
 
-Read [AGENTS.md](AGENTS.md), the [specification](docs/SPEC.md), [architecture](docs/ARCHITECTURE.md), [milestones](docs/MILESTONES.md), [decisions](docs/DECISIONS.md), and [measured baseline](docs/BASELINE.md).
+## Core capabilities
 
-Install rustup and Rust 1.99.1 with rustfmt, Clippy, and a native C compiler and linker. Setup checks that `cc` (or the compiler executable named by `CC`) can compile and link a C program. Then run:
+- **Deterministic Rust simulation** (`src/`): Static v1 JSON courses, seeded procedural course generator (`generate-course`), and synchronous multi-slot batch stepping through Horizon's real movement and collision tick.
+- **Modern Full-Map RL stack** (`python/horizon_parkour/`, `configs/`, `rl-config/`):
+  - **Action v7**: Held movement, jump, sprint, crouch, and 7-choice relative yaw steering (`[-15°, -6°, -2°, 0°, +2°, +6°, +15°]`).
+  - **Observation v6**: 18 ego-frame player/control features, `7×9×9` local block occupancy, exact finish/target top-face rectangles, and canonical padded full-map block tokens (up to 8,192 blocks).
+  - **Full-Map PPO v2**: Stable-Baselines3 `MultiInputActorCriticPolicy` with masked multi-head attention over integer-relative map blocks.
+  - **Immutable profiles (`configs/`)**: Autonomous (`A0` sparse, `A1` goal potential) and Guided (`G0` sparse, `G1` guided potential, `G2` ordered landings) with `scored_deadline_v1` timeout semantics and SHA-256-bound canonical configs.
+- **Parkour Studio native mod** (`native/parkour-ai/`): Author courses in Horizon Creative, export them to v1 JSON, launch and monitor detached PPO runs, and watch live 20 Hz best/latest/swarm ghosts directly in-game.
 
-```sh
-./scripts/setup.sh
-./scripts/verify.sh
+## Quick start (Windows)
+
+Place the pinned Horizon clone at `minecraft/horizon` and prepared Minecraft 26.3 bundle at `minecraft/resources/26.3` (gitignored under `/minecraft/`), then run:
+
+```powershell
+.\scripts\setup-windows.ps1
+.\scripts\build-windows.ps1
+.\scripts\verify-windows.ps1
 ```
 
-Course verification needs no local Horizon checkout or game resources. Cargo may fetch pinned Horizon sources when resolving the lockfile. Set `HORIZON_DIR` to report the revision of another reference checkout.
+Launch Minecraft Creative with Parkour Studio:
 
-Use the seeded course generator to export straight, diagonal, or sequence layouts as v1 JSON. [Generator commands and parameters](docs/GENERATION.md).
+```powershell
+.\scripts\launch-minecraft.ps1
+```
 
-For the headless movement and environment tests, set `HORIZON_RESOURCES` to a prepared Minecraft 26.3 resource directory and run `./scripts/verify.sh --horizon`. See the [integration guide](docs/HORIZON_INTEGRATION.md) for resource preparation and expected results.
+Run a headless CLI training experiment:
 
-The opt-in `replay-viewer` opens M1 courses and archived parkour episodes with Horizon's renderer. With prepared resources and a display, run `cargo run --release --locked --features viewer --bin replay-viewer -- --example m6a6`. [Setup, camera controls and four debugging examples](docs/M7B_REPLAY_DEBUGGING.md).
+```powershell
+.\scripts\training-windows.ps1 start --profile A1 --course-file fixtures/courses/diagonal-jump.json --seconds 60 --steps 16384 --eval-samples 3 --root artifacts/cli-smoke
+.\scripts\training-windows.ps1 status --root artifacts/cli-smoke
+.\scripts\training-windows.ps1 stop --root artifacts/cli-smoke
+.\scripts\training-windows.ps1 open --root artifacts/cli-smoke
+```
 
-The Parkour AI native mod adds a coordinates HUD, course export and
-archived ghost playback, training history, and live best-run replay to Horizon Creative.
-[Build, mark and export a course](docs/M8A_COURSE_AUTHORING.md),
-[watch archived attempts in the game](docs/M8B_NATIVE_REPLAY.md),
-[browse experiments and play saved snapshots](docs/M8C1_TRAINING_HISTORY.md),
-[manage PPO training](docs/M8C2_TRAINING_CONTROLS.md), and
-[train on a Creative export with a live best-run ghost](docs/M8C3_CUSTOM_COURSE_TRAINING.md).
-Fresh custom-course runs use the [M9a controls and rewards](docs/M9A_CONTROLS_REWARDS.md).
+## Documentation
 
-The opt-in `parkour-reachability` CLI searches for straight and diagonal jump witnesses and replays their recorded actions through Horizon. [Commands and evaluation](docs/REACHABILITY.md).
-
-The `parkour-benchmark` CLI regenerates and checks the frozen M5b2 single-jump benchmark and exports its course references as v1 JSON. [Calibration results and reproduction commands](docs/CALIBRATION.md).
-
-The opt-in environment benchmarks cover the scripted gap jump and compare batch with individual stepping across up to 1,024 slots. The separate `./scripts/benchmark.sh` command runs the existing reference benchmark executable. [Environment throughput](docs/ENVIRONMENT.md#throughput), [batch scaling](docs/BATCH_SCALING.md), [baseline evidence](docs/BASELINE.md).
-
-The Gymnasium environment and synchronous Python batch share Horizon's controlled tick. [Pinned Python setup, interface and verification](docs/PYTHON_RL.md).
-
-The opt-in PPO runner trains and evaluates a single-threaded policy with reproducible seeds, checkpoints, and frozen course splits. [First experiment and reproduction commands](docs/M6A2_PPO.md).
-
-The authored six-jump course has a detached overnight PPO workflow with
-fixed-seed evaluations, Horizon replays, and a standalone HTML report.
-[Launch and verification](docs/SIX_JUMP_OVERNIGHT.md).
-
-The opt-in managed experiment launcher accepts a versioned, SHA-256-bound
-configuration composed from YAML.
-[Configuration schema and workflow](docs/research/VERSIONED_RL_CONFIG.md).
-
-## Native Windows
-
-For the migrated Windows installation, see [Windows setup and use](docs/WINDOWS.md).
-Run `C:\Users\benyo\Documents\MinecraftAI\launch-minecraft.ps1` to launch the
-already-built client. The Windows workflow does not require WSL.
-
+- [Design reasoning & decisions](docs/DECISIONS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [RL environment, rewards & configs](docs/RL_ENVIRONMENT.md)
+- [Course format](docs/COURSE_FORMAT.md)
+- [Windows setup & Parkour Studio](docs/WINDOWS.md)

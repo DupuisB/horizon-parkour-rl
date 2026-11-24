@@ -1,8 +1,0 @@
-16384/131072 ticks: {'success': 316, 'fell': 424, 'truncated': 25}
-32768/131072 ticks: {'fell': 399, 'success': 354, 'truncated': 11}
-49152/131072 ticks: {'success': 376, 'fell': 345, 'truncated': 24}
-65536/131072 ticks: {'success': 421, 'fell': 279, 'truncated': 17}
-81920/131072 ticks: {'success': 427, 'fell': 229, 'truncated': 13}
-98304/131072 ticks: {'success': 464, 'fell': 193, 'truncated': 13}
-114688/131072 ticks: {'success': 490, 'fell': 169, 'truncated': 16}
-131072/131072 ticks: {'success': 522, 'fell': 139, 'truncated': 14}

@@ -1,3 +1,0 @@
-+ taskset -c 0 python scripts/summarize-m6b5.py artifacts/m6b5
-Verified 24 training windows, 393216 additional ticks, 524288 branch ticks, and 12 final Adam entries at step 12288.
-Verified 477 matched M6b4/M6b5 episode summaries and traces and 261 shared M6b3 episode identities.

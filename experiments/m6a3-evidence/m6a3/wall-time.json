@@ -1,6 +1,0 @@
-{
-  "seconds": 53.04,
-  "timesteps": 131072,
-  "ticks_per_second": 2471.1915535444946,
-  "scope": "full training CLI including startup, evaluation and checkpoint writes"
-}

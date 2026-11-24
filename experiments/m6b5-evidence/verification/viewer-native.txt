@@ -1,3 +1,0 @@
-+ taskset -c 0 python -
-V06 standalone export matched 33 native frames through tick 32.
-V13 standalone export matched 21 native frames through tick 20.
