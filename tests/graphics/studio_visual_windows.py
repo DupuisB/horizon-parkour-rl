@@ -54,7 +54,7 @@ def training_fixture(scratch, stack):
     (run / "course.json").write_bytes(course)
     write_json(run / "config.json", {
         "schema": 1, "course_id": "six-jump", "course_sha256": digest,
-        "action_version": 5, "observation_version": 4, "reward_version": "m1_goal_distance_v4",
+        "action_version": 7, "observation_version": 6, "reward_version": "goal_potential_v1",
     })
     write_json(run / "save-association.json", {
         "world_id": world_id, "run": RUN, "course_sha256": digest,

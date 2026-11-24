@@ -37,31 +37,10 @@ try {
     Run "$probe\probe.exe" @()
     $pin = & git -C $script:HorizonDir rev-parse HEAD
     if ($pin -ne '41f822b659789780f58d32c63ddfb6887ea1b8bf') { throw 'The Horizon reference is not at the required pin.' }
-    if ($script:InstanceRoot -eq $Root) {
-        $wrappers = @{
-            'setup-windows' = 'param([switch]$SkipBuild)'
-            'build-windows' = 'param([switch]$Test, [switch]$PythonOnly)'
-            'launch-minecraft' = 'param([string]$World = ''Parkour-Windows'', [string[]]$ClientArguments = @())'
-            'verify-windows' = 'param([switch]$Graphics, [switch]$Integrity)'
-            'training-windows' = 'param([Parameter(ValueFromRemainingArguments=$true)][string[]]$TrainingArguments)'
-            'benchmark-windows' = 'param([int]$Episodes = 5000, [int]$Repeats = 5, [int]$Cpu = 0)'
-        }
-        foreach ($name in $wrappers.Keys) {
-            $body = $wrappers[$name] + "`n& `"`$PSScriptRoot\horizon-parkour-rl\scripts\$name.ps1`" @PSBoundParameters`n"
-            [IO.File]::WriteAllText((Join-Path $Root "$name.ps1"), $body)
-        }
-    }
-    $control = Join-Path $Project '.local\m8c2-training'
-    if (!(Test-Path "$control\latest.json") -and (Test-Path "$Root\migration\linux-controller\latest.json")) {
-        New-Item -ItemType Directory -Force $control | Out-Null
-        Copy-Item -LiteralPath "$Root\migration\linux-controller\latest.json" -Destination "$control\latest.json"
-    }
     if (!(Test-Path -LiteralPath "$env:HORIZON_RESOURCES\horizon-resources.json" -PathType Leaf)) {
-        throw "Copy the full prepared Minecraft 26.3 bundle to '$env:HORIZON_RESOURCES' and rerun setup. See docs/HORIZON_INTEGRATION.md."
+        throw "Copy the full prepared Minecraft 26.3 bundle to '$env:HORIZON_RESOURCES' and rerun setup."
     }
-    if ($SkipBuild) {
-        Run 'uv' @('sync','--project','configs','--locked','--python','3.12.14')
-    } else {
+    if (!$SkipBuild) {
         & "$PSScriptRoot\build-windows.ps1"
     }
     Write-Host 'Native Windows setup passed.'

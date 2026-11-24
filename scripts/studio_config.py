@@ -1,16 +1,14 @@
-"""Resolve fixed Studio profiles in the separate, locked Hydra environment."""
+"""Resolve fixed Studio profiles in the root Python environment."""
 
 from hashlib import sha256
 import json
-import os
-from pathlib import Path
 import subprocess
+import sys
 
 import rl_config
 
 ROOT = rl_config.ROOT
 PROFILES = ROOT / "native/parkour-ai/studio-profiles.json"
-HISTORICAL_TIMEOUT = "Historical timeout (bootstrap)"
 
 
 def profiles():
@@ -22,15 +20,12 @@ def components(config):
         "action": config["action"]["version"], "observation": config["observation"]["version"],
         "reward": config["reward"]["version"], "task": config["task"]["version"],
         "policy": config["policy"]["version"],
-        "termination": config.get("termination", {}).get("version"),
+        "termination": config["termination"]["version"],
         "episode_ticks": config["task"]["max_ticks"],
     }
 
 
 def resolve(profile, output, *, seconds, steps, eval_every, eval_samples, fall_below_y):
-    python = ROOT / "configs/.venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if not python.is_file():
-        raise ValueError("install the locked config authoring environment with uv sync --project configs --locked")
     overrides = [
         f"training.seconds={seconds}", f"training.steps={steps}", "training.record_attempts=true",
         f"training.evaluation.every_ticks={eval_every}", f"training.evaluation.sampled_episodes={eval_samples}",
@@ -38,7 +33,7 @@ def resolve(profile, output, *, seconds, steps, eval_every, eval_samples, fall_b
     if fall_below_y is not None:
         overrides.append(f"task.fall_below_y={fall_below_y}")
     result = subprocess.run(
-        [python, ROOT / "scripts/resolve-config.py", profile["id"], "--output", output, *overrides],
+        [sys.executable, ROOT / "scripts/resolve-config.py", profile["id"], "--output", output, *overrides],
         capture_output=True, check=False, text=True, encoding="utf-8",
     )
     if result.returncode:
@@ -66,7 +61,7 @@ def archive_lines(run, config):
     return (
         f"{label} | Action v{selected['action']} | Observation v{selected['observation']}\n"
         f"Reward {selected['reward']}\nTask {selected['task']}\nPPO {selected['policy']}\n"
-        f"Termination {selected['termination'] or HISTORICAL_TIMEOUT}\n"
+        f"Termination {selected['termination']}\n"
         f"Budget {payload['training']['seconds']} seconds | Episode cap {selected['episode_ticks']} ticks\n"
         f"Fall below Y {payload['task']['fall_below_y']:g}\n"
         f"Source SHA-256 {config['course_sha256']}\n"

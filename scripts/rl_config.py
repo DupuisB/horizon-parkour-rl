@@ -14,7 +14,6 @@ IDENTITY = "resolved_config_sha256"
 LAUNCH_IDENTITY = "PARKOUR_RESOLVED_CONFIG_SHA256"
 LAUNCH_SETTINGS = "PARKOUR_RUN_SETTINGS_SHA256"
 MAX_BYTES = 64 * 1024
-NAMED_TASK = "named_route_v1"
 FULL_MAP_POLICY = "sb3_ppo_full_map_v2"
 
 
@@ -59,15 +58,15 @@ def load(data, identity):
 
 
 def projection(payload):
-    """Translate validated settings to the existing worker's runtime keys."""
+    """Translate validated settings to the worker's runtime keys."""
     policy = payload["policy"].copy()
     policy_version = policy.pop("version")
     policy["policy_kwargs"] = {"net_arch": policy.pop("net_arch")}
     task = payload["task"]
     return {
-        **({"termination_version": payload["termination"]["version"]} if "termination" in payload else {}),
-        **({"policy_version": policy_version, "task_version": task["version"]}
-           if policy_version == FULL_MAP_POLICY else {}),
+        "termination_version": payload["termination"]["version"],
+        "policy_version": policy_version,
+        "task_version": task["version"],
         **payload["training"],
         "action_version": payload["action"]["version"],
         "observation_version": payload["observation"]["version"],
@@ -81,19 +80,12 @@ def projection(payload):
 def read_run(run, config, *, launched=None):
     identity = config.get(IDENTITY)
     if IDENTITY not in config:
-        try:
-            (run / RESOLVED).lstat()
-        except FileNotFoundError:
-            if launched is None:
-                return None
         raise ValueError("run is missing its resolved config identity")
     if launched is not None and identity != launched:
         raise ValueError("run resolved config identity differs from launch")
     payload = load(archive_bytes(run, RESOLVED, MAX_BYTES), identity)
     projected = projection(payload)
-    version_keys = {"policy_version", "task_version", "termination_version"}
     if (not projected.keys() <= config.keys()
-            or version_keys & (config.keys() - projected.keys())
             or encode(projected) != encode({key: config[key] for key in projected})):
         raise ValueError("worker settings differ from resolved config")
     return payload
@@ -103,8 +95,6 @@ def parent_payload(parent, before, selected_identity):
     identity = before.get(IDENTITY)
     if identity != selected_identity:
         raise ValueError("resume provenance resolved config identity mismatch")
-    if identity is None and IDENTITY not in before:
-        return None
     config = archive_json(archive_bytes(parent, "config.json"))
     if config.get(IDENTITY) != identity:
         raise ValueError("parent run resolved config identity differs from provenance")
@@ -114,7 +104,7 @@ def parent_payload(parent, before, selected_identity):
 
 
 def resume_contract(payload):
-    """Seed and fresh segment budgets may change on the existing resume path."""
+    """Seed and fresh segment budgets may change on resume."""
     return {
         **payload,
         "training": {key: value for key, value in payload["training"].items()

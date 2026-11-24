@@ -32,11 +32,11 @@ class BestRecordingTest(unittest.TestCase):
         row = {"id": f"train-{n:08}", "stream": "training", "ticks": 1, "status": "fell",
                "route_progress": 0.25, "reward": -0.175, "env_ticks": n * 8}
         spawn = self.course["spawn"]
-        trace = {"course": self.course["id"], "action_version": 3, "frames": [
+        trace = {"course": self.course["id"], "action_version": 7, "frames": [
             {"tick": 0, "status": "running", "position": spawn["position"], "yaw": spawn["yaw"],
-             "heading": None, "action": None},
+             "heading": None, "action": None, "crouch": None},
             {"tick": 1, "status": terminal, "position": spawn["position"], "yaw": spawn["yaw"],
-             "heading": 0, "action": [0, 0, 0, 0]},
+             "heading": 3, "action": [0, 0, 0, 0], "crouch": False},
         ]}
 
         self.publisher.publish(n, row, trace, best=best)

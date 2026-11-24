@@ -1,11 +1,11 @@
 use crate::{
-    authoring::{Cell, validate_name},
+    authoring::validate_name,
     commands::feedback,
     course::Course,
     replay_files::ReplayDirectory,
     replay_geometry::ReplayGeometry,
     run_index::{Index, Run, load_snapshot},
-    studio_profiles::Profile,
+    studio_profiles::{Profile, definitions},
     world_identity,
 };
 use horizon_client::mod_api::{
@@ -15,39 +15,21 @@ use horizon_client::mod_api::{
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
     env,
     path::PathBuf,
     process::{Command, Stdio},
     thread::{self, JoinHandle},
 };
 
-const PRESETS: &str = include_str!("training-presets.json");
-#[cfg(windows)]
-pub const LAUNCH_GUIDANCE: &str =
-    "Relaunch with launch-minecraft.ps1. If needed, run setup-windows.ps1 and build-windows.ps1.";
-#[cfg(not(windows))]
-pub const LAUNCH_GUIDANCE: &str =
-    "Relaunch with scripts/native-client.sh launch. If needed, run its build command.";
-const USAGES: [&str; 7] = [
-    "presets",
-    "start <name:word>",
-    "start custom <course:word>",
-    "start route <course:word>",
+pub const LAUNCH_GUIDANCE: &str = "Relaunch with scripts/launch-minecraft.ps1. If needed, run setup-windows.ps1 and build-windows.ps1.";
+const USAGES: [&str; 6] = [
+    "profiles",
+    "start <course:word>",
+    "start <course:word> <profile:word>",
     "status",
     "stop",
     "logs",
 ];
-
-#[derive(Deserialize)]
-struct Preset {
-    course: String,
-    sha256: String,
-    min: Cell,
-    max: Cell,
-    seconds: u64,
-    steps: u64,
-}
 
 struct Pending {
     epoch: NativeWorldEpoch,
@@ -78,19 +60,14 @@ impl Training {
         args: &[&str],
         selection: Option<(&str, Profile)>,
     ) -> Result<String, String> {
-        let presets = || {
-            serde_json::from_str::<BTreeMap<String, Preset>>(PRESETS)
-                .map_err(|error| format!("Invalid bundled training presets: {error}"))
-        };
-        if args == ["presets"] {
-            let mut lines = vec!["Training presets (first of wall time or tick limit):".into()];
-            lines.extend(presets()?.into_iter().map(|(name, preset)| {
-                format!(
-                    "{name} | {} seconds / {} environment ticks",
-                    preset.seconds, preset.steps
-                )
-            }));
-            lines.push("Custom exports: start custom COURSE (M9a) or start route COURSE (Six-jump-style route).".into());
+        if args == ["profiles"] {
+            let mut lines =
+                vec!["Training profiles (Action v7 · Observation v6 · Full-Map PPO v2):".into()];
+            lines.extend(
+                definitions()
+                    .iter()
+                    .map(|def| format!("{} ({}) | {}", def.id, def.label, def.description)),
+            );
             return Ok(lines.join("\n"));
         }
 
@@ -99,61 +76,41 @@ impl Training {
         }
         let world = world.ok_or(world_identity::UNAVAILABLE)?;
         let operation = match args {
-            ["start", name] if presets()?.contains_key(*name) => {
-                let presets = presets()?;
-                let preset = presets
-                    .get(*name)
-                    .ok_or("Unknown preset. Use /parkour train presets.")?;
-                let definition = match preset.course.as_str() {
-                    "six-jump" => include_str!("six-jump.json"),
-                    "ceiling-two-jump" => include_str!("ceiling-two-jump.json"),
-                    _ => return Err("Preset course is unavailable.".into()),
-                };
-                let course = Course::from_json(definition)
-                    .map_err(|error| format!("Invalid preset course: {error}"))?;
-                if course.id.0 != preset.course
-                    || format!("{:x}", Sha256::digest(definition)) != preset.sha256
-                {
-                    return Err(
-                        "Preset course differs from the verified training configuration.".into(),
-                    );
-                }
-                if selection.is_some_and(|(digest, profile)| {
-                    digest != preset.sha256
-                        || profile != Profile::LEGACY
-                        || *name != "six-jump-smoke"
-                }) {
-                    return Err(
-                        "The original six-jump smoke selection changed. Select it again.".into(),
-                    );
-                }
-                let height = level
-                    .height(host)
-                    .ok_or("The training level is unavailable.")?;
-                ReplayGeometry::for_course(&course, height, preset.min, preset.max)?
-                    .validate(
-                        |cell| level.is_loaded(host, cell),
-                        |cell| level.block_state(host, cell),
-                    )
-                    .map_err(|error| format!("Restore {} in this save. {error}", preset.course))?;
-                if let Some((_, profile)) = selection {
-                    studio_operation(&preset.course, &preset.sha256, profile, preset.seconds)
-                } else {
-                    vec!["start".into(), (*name).into(), preset.sha256.clone()]
-                }
-            }
-            ["start", name] | ["start", "custom" | "route", name, ..] => {
-                let route = args.get(1) == Some(&"route");
-                let seconds = match args.get(3..) {
-                    None | Some([]) => None,
-                    Some([seconds]) => Some(
-                        seconds
+            ["start", name, rest @ ..] => {
+                let (profile, seconds) = if let Some((_, profile)) = selection {
+                    let seconds = match rest {
+                        [_, seconds] | [seconds] => seconds
                             .parse::<u64>()
                             .ok()
-                            .filter(|value| (15..=600).contains(value))
-                            .ok_or("Use a training duration of 15 to 600 seconds.")?,
-                    ),
-                    _ => return Err("Enter one training duration in seconds.".into()),
+                            .filter(|value| matches!(value, 30 | 60 | 180 | 600))
+                            .ok_or("Choose a Studio duration of 30, 60, 180 or 600 seconds.")?,
+                        _ => return Err("Choose a training duration.".into()),
+                    };
+                    (profile, seconds)
+                } else {
+                    let (profile_id, seconds_str) = match rest {
+                        [] => (Profile::DEFAULT.0, None),
+                        [id] => (*id, None),
+                        [id, seconds] => (*id, Some(*seconds)),
+                        _ => {
+                            return Err(
+                                "Use /parkour train start COURSE [PROFILE] [SECONDS].".into()
+                            );
+                        }
+                    };
+                    let def = definitions()
+                        .iter()
+                        .find(|def| def.id == profile_id)
+                        .ok_or("Unknown profile. Use /parkour train profiles.")?;
+                    let seconds = match seconds_str {
+                        None => 600,
+                        Some(text) => text
+                            .parse::<u64>()
+                            .ok()
+                            .filter(|value| matches!(value, 30 | 60 | 180 | 600))
+                            .ok_or("Choose a duration of 30, 60, 180 or 600 seconds.")?,
+                    };
+                    (def.profile(), seconds)
                 };
                 validate_name(name)?;
                 let directory = world_identity::export_dir(world)?;
@@ -182,10 +139,7 @@ impl Training {
                         "Export ID must match the selected course name {name}."
                     ));
                 }
-                if (route
-                    || selection.is_some_and(|(_, profile)| profile.definition().requires_route))
-                    && course.route.is_none()
-                {
+                if profile.definition().requires_route && course.route.is_none() {
                     return Err("Add intermediate targets with /parkour route add X Y Z and export with a new name.".into());
                 }
                 let height = level
@@ -203,31 +157,13 @@ impl Training {
                     |cell| level.block_state(host, cell),
                 )
                 .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
-                if let Some((_, profile)) = selection {
-                    if profile == Profile::LEGACY {
-                        return Err("Select the built-in six-jump course for this mode.".into());
-                    }
-                    studio_operation(
-                        name,
-                        &digest,
-                        profile,
-                        seconds.ok_or("Choose a training duration.")?,
-                    )
-                } else {
-                    let mut operation = vec!["start-custom".into(), (*name).into(), digest];
-                    if let Some(seconds) = seconds {
-                        operation.push(if route { "six-jump-route" } else { "m9a" }.into());
-                        operation.push(seconds.to_string());
-                    } else if route {
-                        operation.push("six-jump-route".into());
-                    }
-                    operation
-                }
+                studio_operation(name, &digest, profile, seconds)
             }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
             _ => {
                 return Err(
-                    "Use /parkour train presets, start NAME, start custom COURSE, start route COURSE, status, stop or logs.".into(),
+                    "Use /parkour train profiles, start COURSE [PROFILE], status, stop or logs."
+                        .into(),
                 );
             }
         };
@@ -530,25 +466,22 @@ mod m8_tests {
                 "metrics": [],
                 "snapshots": [],
             },
-            "profile": "M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4",
+            "profile": "Autonomous A1 | Action v7 | Observation v6\nReward goal_potential_v1",
             "active": true, "stale": true, "heartbeat_age": 11,
             "optimized_ticks": 4096, "native_successes": 0, "training_episodes": 8,
-            "training_proximity": 0.99, "custom_course": true,
+            "training_proximity": 1.0, "custom_course": false,
+            "task_version": "autonomous_parkour_v1",
         });
         let status = describe_status(&data.to_string()).unwrap();
         assert!(status.contains("course-a | running"));
-        assert!(status.contains("M9a | Action v5 | Observation v4\nReward m1_goal_distance_v4"));
+        assert!(
+            status.contains("Autonomous A1 | Action v7 | Observation v6\nReward goal_potential_v1")
+        );
         assert!(status.contains("Applied ticks 4120 | Optimized ticks 4096"));
         assert!(
-            status.contains("Native completions 0 / 8 episodes | Grounded goal proximity 99.0%")
+            status.contains("Native completions 0 / 8 episodes | Native finish indicator 100.0%")
         );
         assert!(status.contains("Heartbeat is stale. Check /parkour train logs."));
-
-        data["custom_course"] = json!(false);
-        data["task_version"] = json!("autonomous_parkour_v1");
-        data["training_proximity"] = json!(1.0);
-        let status = describe_status(&data.to_string()).unwrap();
-        assert!(status.contains("Native finish indicator 100.0%"));
 
         data["run"]["status"] = json!("interrupted");
         data["active"] = json!(false);

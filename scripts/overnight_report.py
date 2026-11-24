@@ -10,7 +10,6 @@ import shlex
 import tempfile
 from time import monotonic, sleep
 from safe_files import open_shared_read
-from migration_paths import historical_path
 
 
 def windows_replace(source, destination, backup=None):
@@ -442,24 +441,12 @@ def report_contents(run, root):
             row["roles"].append(name)
     replay_rows = []
     for row in sorted(timeline.values(), key=lambda row: row["seconds"]):
-        cmd = (f"HORIZON_RESOURCES={shlex.quote(config['resources'])} " + shlex.join([
-            str(root / "target/release/replay-viewer"), "--course", str(run / "course.json"),
-            "--trace", str(run / row["trace"]), "--camera", "fixed",
-        ]))
-        if os.name == "nt":
-            def quote(value):
-                return "'" + str(value).replace("'", "''") + "'"
-            resources = historical_path(config["resources"])
-            cmd = (f"$env:HORIZON_RESOURCES = {quote(resources)}; & "
-                   f"{quote(root / 'target/release/replay-viewer.exe')} "
-                   f"--course {quote(run / 'course.json')} "
-                   f"--trace {quote(run / row['trace'])} --camera fixed")
         replay_rows.append((seconds(row["seconds"]), row["env_ticks"], row["id"],
                             ", ".join(row["roles"]), row["status"], label(episode_landed(row)),
-                            percent(row["route_progress"]), cmd))
+                            percent(row["route_progress"]), row["trace"]))
     replays = table(("Time", "Environment ticks", "Replay ID", "Why saved", "Outcome",
                      "Ordered targets landed" if experimental else "Landed", "Progress",
-                     "Command"), replay_rows)
+                     "Trace file"), replay_rows)
     checkpoint_table = table(("Time", "Run ticks optimized", "Cumulative model ticks", "Checkpoint"), [
         (seconds(row["seconds"]), row["trained_ticks"], row["model_ticks"], row["checkpoint"])
         for row in checkpoints

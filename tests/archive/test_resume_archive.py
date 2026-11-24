@@ -31,7 +31,7 @@ class ResumeArchiveTest(unittest.TestCase):
             b"".join(json.dumps(row).encode() + b"\n" for row in rows))
 
     def select(self, ticks=None, trusted=True):
-        return resume_source(self.run, ticks, trusted=trusted, allow_legacy=False)
+        return resume_source(self.run, ticks, trusted=trusted)
 
     def test_trust_and_tick_selection(self):
         with self.assertRaisesRegex(ValueError, "--trust-local-archive"):

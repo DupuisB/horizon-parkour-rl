@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from hashlib import sha256
-import process_lock as fcntl
 from heapq import nlargest
 import json
 from math import floor, isfinite
@@ -14,13 +13,13 @@ from tempfile import TemporaryDirectory
 from time import sleep, time
 
 from index_runs import MAX_JSON_BYTES, build_run
-from overnight import ROOT, ROUTE_PROFILE, launch, parser_for_commands, request_stop, validate_custom_geometry
+from overnight import ROOT, launch, parser_for_commands, request_stop, validate_custom_geometry
 from overnight_report import read_json, run_status, write_json
+import process_lock as fcntl
 from resume_archive import archive_json
 from safe_files import read_course_file
 import studio_config
 
-PRESETS = ROOT / "native/parkour-ai/training-presets.json"
 RUNS = ROOT / "artifacts/horizon-training"
 CONTROL = ROOT / ".local/m8c2-training"
 RUN_NAME = re.compile(r"run-\d{8}T\d{6}\.\d{6}Z-[a-z0-9_]+")
@@ -40,29 +39,9 @@ class ChatError(ValueError):
     """A short actionable error safe to return to the native chat client."""
 
 
-def profile(config):
-    # The original preset schema omits the versions. It uses the six-jump
-    # contract. Custom runs freeze all three versions in config.json.
-    reward = config.get("reward_version", "six_jump_route_v1")
-    label = {
-        "six_jump_route_v1": "Six-jump route",
-        "m1_ordered_route_v1": "Six-jump-style route",
-        "m1_goal_distance_v4": "M9a",
-    }.get(reward, "Custom course")
-    observation = 3 if reward.startswith("m1_goal_distance_") else 2
-    return {"name": label, "action": config.get("action_version", 3),
-            "observation": config.get("observation_version", observation), "reward": reward}
-
-
-def profile_line(config):
-    info = profile(config)
-    return (f"{info['name']} | Action v{info['action']} | Observation v{info['observation']}\n"
-            f"Reward {info['reward']}")
-
-
 def archived_profile(run, config):
     try:
-        return studio_config.archive_lines(run, config) or profile_line(config)
+        return studio_config.archive_lines(run, config) or "Archived effective configuration unavailable"
     except (OSError, TypeError, ValueError, KeyError) as error:
         print(f"Archived Studio configuration is unavailable: {error}", file=sys.stderr)
         return "Archived effective configuration unavailable"
@@ -99,8 +78,6 @@ def last_reward(run, state, age):
 
 
 def read_worker_state(run):
-    # ReplaceFileW can briefly hide the destination from an independent read.
-    # Retry only a missing file and preserve a real missing or invalid heartbeat.
     for attempt in range(4):
         try:
             modified = (run / "state.json").stat().st_mtime
@@ -141,7 +118,7 @@ class Controller:
     def latest(self):
         run = self.pointer("latest.json")
         if run is None:
-            raise ChatError("No Horizon training run recorded. Use /parkour train presets.")
+            raise ChatError("No Horizon training run recorded. Start one in Parkour Studio.")
         return run
 
     def world_pointer(self):
@@ -184,20 +161,8 @@ class Controller:
         elif world:
             label = "Run belongs to another save"
         else:
-            label = "Legacy or CLI run has no save association"
+            label = "CLI run has no save association"
         return f"{label} | {experiment_id(run)} | {state['status']}"
-
-    def start(self, name, expected_hash):
-        preset = read_json(PRESETS).get(name)
-        if preset is None or preset["sha256"] != expected_hash:
-            raise ChatError("Unknown or incompatible preset. Rebuild the client and use /parkour train presets.")
-        args = parser_for_commands().parse_args([
-            "start", "--root", str(self.root), "--course", preset["course"],
-            "--record-attempts",
-            "--seconds", str(preset["seconds"]), "--steps", str(preset["steps"]),
-            "--eval-every", str(preset["eval_every"]), "--eval-samples", str(preset["eval_samples"]),
-        ])
-        return self.launch(args, expected_hash)
 
     def course_path(self, name, expected_hash):
         if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
@@ -213,18 +178,6 @@ class Controller:
             raise ChatError(f"Export {name} in this save with /parkour export {name} first.")
         return course
 
-    def start_custom(self, name, expected_hash, profile_name="m9a", seconds=600):
-        if type(seconds) is not int or not 15 <= seconds <= 600:
-            raise ChatError("Use a training duration of 15 to 600 seconds.")
-        course = self.course_path(name, expected_hash)
-        args = parser_for_commands().parse_args([
-            "start", "--root", str(self.root), "--course-file", str(course),
-            "--custom-profile", profile_name,
-            "--record-attempts",
-            "--seconds", str(seconds), "--steps", "1048576", "--eval-samples", "3",
-        ])
-        return self.launch(args, expected_hash, name)
-
     def start_studio(self, name, expected_hash, profile_id, seconds):
         if self.world_id is None:
             raise ChatError("Studio training requires an active save.")
@@ -233,36 +186,28 @@ class Controller:
             raise ChatError("Unknown Studio training combination. Choose a listed training mode.")
         if seconds not in (30, 60, 180, 600):
             raise ChatError("Choose a Studio duration of 30, 60, 180 or 600 seconds.")
-        fall_below_y = None
-        if profile["task"] == "named_route_v1":
-            preset = read_json(PRESETS)["six-jump-smoke"]
-            if (name, expected_hash, seconds) != (preset["course"], preset["sha256"], preset["seconds"]):
-                raise ChatError("The original smoke run requires the built-in six-jump course and 60 seconds.")
-            course_args = ["--course", name]
-            steps, eval_every, eval_samples = (preset[key] for key in ("steps", "eval_every", "eval_samples"))
-        else:
-            course = self.course_path(name, expected_hash)
-            data = read_course_file(course)
-            if sha256(data).hexdigest() != expected_hash:
-                raise ChatError("The export changed. Verify the course and start it again.")
-            definition = archive_json(data)
-            if definition.get("id") != name:
-                raise ChatError("The export ID must match the selected course.")
-            if profile["requires_route"] and not definition.get("route"):
-                raise ChatError("This mode needs valid authored intermediate targets. Edit and export the course.")
-            axes = validate_custom_geometry(definition)
-            fall_below_y = float(min(floor(definition["spawn"]["position"][1]), min(axes[1])) - 4)
-            if not isfinite(fall_below_y):
-                raise ChatError("The course fall cutoff must be finite.")
-            course_args = ["--course-file", str(course)]
-            steps, eval_every, eval_samples = 1048576, 131072, 3
+        course = self.course_path(name, expected_hash)
+        data = read_course_file(course)
+        if sha256(data).hexdigest() != expected_hash:
+            raise ChatError("The export changed. Verify the course and start it again.")
+        definition = archive_json(data)
+        if definition.get("id") != name:
+            raise ChatError("The export ID must match the selected course.")
+        if profile["requires_route"] and not definition.get("route"):
+            raise ChatError("This mode needs valid authored intermediate targets. Edit and export the course.")
+        axes = validate_custom_geometry(definition)
+        fall_below_y = float(min(floor(definition["spawn"]["position"][1]), min(axes[1])) - 4)
+        if not isfinite(fall_below_y):
+            raise ChatError("The course fall cutoff must be finite.")
         with TemporaryDirectory(prefix="parkour-studio-") as scratch:
             output = Path(scratch) / "resolved-config.json"
-            identity = studio_config.resolve(profile, output, seconds=seconds, steps=steps,
-                                             eval_every=eval_every, eval_samples=eval_samples,
-                                             fall_below_y=fall_below_y)
+            identity = studio_config.resolve(
+                profile, output, seconds=seconds, steps=1048576,
+                eval_every=131072, eval_samples=3, fall_below_y=fall_below_y,
+            )
             args = parser_for_commands().parse_args([
-                "start-config", str(output), identity, "--root", str(self.root), *course_args,
+                "start-config", str(output), identity, "--root", str(self.root),
+                "--course-file", str(course),
             ])
             return self.launch(args, expected_hash, name)
 
@@ -281,7 +226,7 @@ class Controller:
                 notice = self.background(self.associated()) if self.world_id is not None else None
                 if notice:
                     notice = notice.split(" | ", 1)[0]
-                raise ChatError(f"A worker is already active. Check /parkour train status."
+                raise ChatError("A worker is already active. Check /parkour train status."
                                 + (f" {notice}." if notice else "")) from None
             run = launch(args, lifetime_lock=active, course_sha256=expected_hash,
                          expected_course_id=expected_course_id, on_create=publish)
@@ -324,7 +269,7 @@ class Controller:
             "training_episodes": state.get("training_episodes"),
             "best_return": state.get("best_training_reward"),
             "training_proximity": state.get("best_training_progress"),
-            "custom_course": config.get("reward_version", "").startswith("m1_goal_distance_"),
+            "custom_course": False,
             "task_version": config.get("task_version"),
             "stale": state["active"] and age >= STALE_SECONDS,
             "background": background,
@@ -377,18 +322,8 @@ def main(words):
             *([world] if scoped else []),
         )
         match words:
-            case ["start", preset, sha256]:
-                result = controller.start(preset, sha256)
-            case ["start-custom", name, sha256]:
-                result = controller.start_custom(name, sha256)
-            case ["start-custom", name, sha256, profile_name] if profile_name == ROUTE_PROFILE:
-                result = controller.start_custom(name, sha256, profile_name)
-            case ["start-custom", name, sha256, profile_name, seconds] if profile_name in {"m9a", ROUTE_PROFILE}:
-                if not re.fullmatch(r"[0-9]{1,3}", seconds):
-                    raise ChatError("Use a training duration of 15 to 600 seconds.")
-                result = controller.start_custom(name, sha256, profile_name, int(seconds))
-            case ["start-studio", name, sha256, profile_id, seconds] if seconds in {"30", "60", "180", "600"}:
-                result = controller.start_studio(name, sha256, profile_id, int(seconds))
+            case ["start-studio", name, sha256_digest, profile_id, seconds] if seconds in {"30", "60", "180", "600"}:
+                result = controller.start_studio(name, sha256_digest, profile_id, int(seconds))
             case ["stop"]:
                 result = controller.stop()
             case ["status"]:
@@ -409,9 +344,9 @@ def main(words):
         if scoped:
             if isinstance(error, ChatError):
                 message = str(error)
-            elif words[0] in {"start", "start-custom", "start-studio"}:
+            elif words[:1] == ["start-studio"]:
                 if "prepared Minecraft 26.3 bundle" in str(error):
-                    message = "Install the prepared Minecraft 26.3 bundle, then relaunch. See docs/HORIZON_INTEGRATION.md."
+                    message = "Install the prepared Minecraft 26.3 bundle, then relaunch."
                 elif "changed after verification" in str(error):
                     message = "The export changed. Verify the course and start it again."
                 else:

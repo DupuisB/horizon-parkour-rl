@@ -3,7 +3,7 @@ use crate::{
     replay::Status,
     run_browser::StudioSnapshot,
     run_index::ticks,
-    studio_profiles::{HISTORICAL_TIMEOUT, definitions, digest_lines, version_rows},
+    studio_profiles::{definitions, digest_lines, version_rows},
 };
 
 fn live_ghost(group: &'static str, args: &[&str]) -> Action {
@@ -113,10 +113,7 @@ fn unavailable(profile: Profile, detail: &Detail) -> Option<&str> {
         .as_ref()
         .err()
         .map(String::as_str)
-        .or(profile.unavailable(
-            detail.entry.source == Source::BuiltIn && detail.entry.name == "six-jump",
-            detail.course.route.is_some(),
-        ))
+        .or(profile.unavailable(detail.course.route.is_some()))
 }
 
 fn selected_versions(profile: Profile) -> impl Iterator<Item = Row> {
@@ -127,7 +124,7 @@ fn selected_versions(profile: Profile) -> impl Iterator<Item = Row> {
         def.reward,
         def.task,
         def.policy,
-        def.termination.unwrap_or(HISTORICAL_TIMEOUT),
+        def.termination,
     )
     .into_iter()
     .map(Row::label)
@@ -139,11 +136,7 @@ fn digest_rows(label: &str, digest: &str) -> impl Iterator<Item = Row> {
 
 impl Studio {
     fn training_seconds(&self) -> u64 {
-        if self.profile == Profile::LEGACY {
-            60
-        } else {
-            DURATIONS[self.duration]
-        }
+        DURATIONS[self.duration]
     }
 
     fn setup_detail(&self) -> Option<&Detail> {
@@ -247,9 +240,7 @@ impl Studio {
         let Some(detail) = self.setup_detail() else {
             return vec![Row::label("Choose a course without an active run.")];
         };
-        let mut rows = vec![Row::label(
-            "Other historical versions have no Studio preset.",
-        )];
+        let mut rows = vec![Row::label("Choose a version to see compatible modes.")];
         let mut shown = Vec::new();
         for def in definitions() {
             let value = component.value(def);
@@ -269,11 +260,7 @@ impl Studio {
                 ));
             } else {
                 rows.push(Row::controls(Control::disabled(value.label())));
-                if value == Version::Action(3) || value == Version::Observation(2) {
-                    rows.push(Row::label(
-                        "Requires authored targets or built-in six-jump.",
-                    ));
-                } else if let Some(reason) = unavailable(first.profile(), detail) {
+                if let Some(reason) = unavailable(first.profile(), detail) {
                     rows.push(Row::label(reason));
                 }
             }
@@ -332,14 +319,10 @@ impl Studio {
                 format!("Training mode · {}", self.profile.definition().label),
                 Action::Page(Page::TrainingMode),
             ));
-            if self.profile == Profile::LEGACY {
-                rows.push(Row::label("Duration  60 seconds"));
-            } else {
-                rows.push(Row::button(
-                    format!("Change duration · {} sec", self.training_seconds()),
-                    Action::CycleDuration,
-                ));
-            }
+            rows.push(Row::button(
+                format!("Change duration · {} sec", self.training_seconds()),
+                Action::CycleDuration,
+            ));
             rows.push(Row::label(
                 "Training checks the course blocks in this world.",
             ));
@@ -696,7 +679,7 @@ mod m8_run_view_tests {
     #[test]
     fn every_mode_is_reachable_through_each_version_selector() {
         let mut studio = selected_studio(Source::BuiltIn, true);
-        assert_eq!(studio.profile, Profile::M9A);
+        assert_eq!(studio.profile, Profile::DEFAULT);
         studio.go(Page::EnvironmentVersions);
         for component in [Component::Action, Component::Observation, Component::Reward] {
             for definition in definitions() {
@@ -736,22 +719,16 @@ mod m8_run_view_tests {
             .iter()
             .find(|def| def.label == "Guided G1")
             .unwrap();
-        for name in [
-            "Guided G0",
-            "Guided G1",
-            "Guided G2",
-            "Ordered objectives",
-            "Original six-jump smoke",
-        ] {
+        for name in ["Guided G0", "Guided G1", "Guided G2"] {
             let row = controls(&modes)
                 .find(|control| control.label == name)
                 .unwrap();
             assert!(row.action.is_none());
         }
         studio.activate(Action::Profile(guided.profile()));
-        assert_eq!(studio.profile, Profile::M9A);
-        for (component, value) in [(Component::Action, "v3"), (Component::Observation, "v2")] {
-            let choices = studio.version_choices(component);
+        assert_eq!(studio.profile, Profile::DEFAULT);
+        for value in ["guided_potential_v1", "ordered_landing_v1"] {
+            let choices = studio.version_choices(Component::Reward);
             assert!(
                 controls(&choices)
                     .find(|control| control.label == value)
@@ -761,13 +738,13 @@ mod m8_run_view_tests {
             );
         }
 
-        studio.go(Page::Combinations(Version::Action(5)));
+        studio.go(Page::Combinations(Version::Reward("goal_potential_v1")));
         studio.activate(Action::Profile(guided.profile()));
-        assert_eq!(studio.profile, Profile::M9A);
+        assert_eq!(studio.profile, Profile::DEFAULT);
         studio.go(Page::TrainingMode);
         let autonomous = definitions()
             .iter()
-            .find(|def| def.label == "Autonomous A1")
+            .find(|def| def.label == "Autonomous A0")
             .unwrap();
         studio.activate(Action::Profile(autonomous.profile()));
         assert_eq!(studio.profile, autonomous.profile());
@@ -775,7 +752,7 @@ mod m8_run_view_tests {
             source: Source::Import,
             name: "another".into(),
         });
-        assert_eq!(studio.profile, Profile::M9A);
+        assert_eq!(studio.profile, Profile::DEFAULT);
         assert!(studio.detail.is_none());
 
         let mut studio = selected_studio(Source::Owned, true);
@@ -783,7 +760,7 @@ mod m8_run_view_tests {
         studio.activate(Action::Profile(guided.profile()));
         assert_eq!(studio.profile, guided.profile());
         studio.reset_world(Some(NativeWorldEpoch::new(8)));
-        assert_eq!(studio.profile, Profile::M9A);
+        assert_eq!(studio.profile, Profile::DEFAULT);
         assert!(studio.detail.is_none() && studio.confirm.is_none());
         assert_eq!(studio.page, Page::Home);
     }
@@ -835,7 +812,7 @@ mod m8_run_view_tests {
             "Reward goal_potential_v1".into(),
         ];
         studio.training_view = Some(run);
-        assert_eq!(studio.profile, Profile::M9A);
+        assert_eq!(studio.profile, Profile::DEFAULT);
         let rows = studio.archived_config_rows();
         assert!(
             rows.iter()
@@ -844,7 +821,7 @@ mod m8_run_view_tests {
         assert!(
             !rows
                 .iter()
-                .any(|row| matches!(row, Row::Text(line) if line.contains("m1_goal_distance_v4")))
+                .any(|row| matches!(row, Row::Text(line) if line.contains("ordered_landing_v1")))
         );
         assert!(studio.setup_detail().is_none());
     }

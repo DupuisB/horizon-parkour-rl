@@ -180,7 +180,7 @@ def main():
         trace = (run / manifest["trace"]).read_bytes()
         assert manifest["trace_sha256"] == sha256(trace).hexdigest()
         recording = json.loads(trace)
-        assert recording["action_version"] == 5
+        assert recording["action_version"] == 7
         frames = recording["frames"]
         assert all(type(frame["crouch"]) is bool for frame in frames[1:])
         assert manifest["stream"] == "training"
@@ -233,9 +233,8 @@ def main():
         run = runs / json.loads((controller / "latest.json").read_text())
         config = json.loads((run / "config.json").read_text())
         assert (config["action_version"], config["observation_version"], config["reward_version"]) == (
-            5, 4, "m1_goal_distance_v4",
+            7, 6, "goal_potential_v1",
         )
-        assert config["reward"]["away"] == 0
         assert config["record_attempts"]
         assert (run / "course.json").read_bytes() == definition
         record("Frozen export", {"experiment": experiment, "course": course["id"],

@@ -83,14 +83,14 @@ def checkpoint_row(run, ticks=None):
     return rows[ticks]
 
 
-def resume_source(run, ticks, *, trusted, allow_legacy):
+def resume_source(run, ticks, *, trusted):
     if trusted is not True:
         raise ValueError("resume requires --trust-local-archive for a trusted local run")
     run = run.absolute()
     row = checkpoint_row(run, ticks)
     provenance = archive_bytes(run, "provenance.json")
     return {
-        "run": str(run), "trusted_local_archive": True, "allow_legacy": allow_legacy,
+        "run": str(run), "trusted_local_archive": True,
         "row": row, "provenance_sha256": sha256(provenance).hexdigest(),
     }
 

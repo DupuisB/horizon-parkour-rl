@@ -38,9 +38,11 @@ class IndexRunsTest(unittest.TestCase):
         self.journal("evaluations", self.evaluation)
         self.journal("replays", {"id": "initial", "trace": self.trace, "stream": "evaluation", "roles": ["evaluation"],
                                 "checkpoint": self.checkpoint, "status": "fell", "route_progress": 0.25, "ticks": 1})
-        self.put(self.trace, {"course": "six-jump", "frames": [
-            {"tick": 0, "position": self.course["spawn"]["position"], "status": "running"},
-            {"tick": 1, "position": [0.5, 63.5, 1.5], "status": "fell", "action": [1, 0, 0, 0]},
+        self.put(self.trace, {"course": "six-jump", "action_version": 7, "frames": [
+            {"tick": 0, "position": self.course["spawn"]["position"], "status": "running",
+             "yaw": 0.0, "crouch": None},
+            {"tick": 1, "position": [0.5, 63.5, 1.5], "status": "fell",
+             "action": [1, 0, 0, 0], "yaw": 0.0, "heading": 3, "crouch": False},
         ]})
         self.state = {"status": "running", "ticks": 24, "trained_ticks": 16, "seconds": 32.5, "max_progress": 0.7,
                       "best_checkpoint": self.checkpoint, "latest_checkpoint": {"checkpoint": self.checkpoint}}
@@ -98,12 +100,12 @@ class IndexRunsTest(unittest.TestCase):
         for version in (3, 5, 99):
             self.put(self.trace, {**trace, "action_version": version})
             self.assertEqual(self.index()[0]["snapshots"], [])
-        frames = [{**frame, "yaw": 0.0} for frame in trace["frames"]]
+        frames = [dict(frame) for frame in trace["frames"]]
         frames[1].update(heading=6, crouch=True)
-        self.put(self.trace, {**trace, "frames": frames, "action_version": 5})
+        self.put(self.trace, {**trace, "frames": frames, "action_version": 7})
         self.assertEqual(len(self.index()[0]["snapshots"]), 1)
         frames[1].pop("crouch")
-        self.put(self.trace, {**trace, "frames": frames, "action_version": 5})
+        self.put(self.trace, {**trace, "frames": frames, "action_version": 7})
         self.assertEqual(self.index()[0]["snapshots"], [])
 
     def test_truncated_checkpoint_is_excluded_without_reinterpreting_evaluation(self):

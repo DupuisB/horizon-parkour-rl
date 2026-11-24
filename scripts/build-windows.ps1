@@ -8,10 +8,8 @@ try {
     $env:PYO3_PYTHON = $python
     Run $python @('-m','maturin','develop','--release','--locked')
     if ($PythonOnly) { return }
-    Run 'uv' @('sync','--project','configs','--locked','--python','3.12.14')
     Run 'cargo' @('build','--locked','--manifest-path','rl-config/Cargo.toml')
-    Run 'cargo' @('build','--locked','--release','--features','viewer','--bins')
-    Run 'cargo' @('build','--locked','--bin','parkour-export')
+    Run 'cargo' @('build','--locked','--bin','parkour-export','--bin','generate-course')
     Run $python @('scripts/stage-windows.py')
     $env:HORIZON_COMMIT = '41f822b659789780f58d32c63ddfb6887ea1b8bf'
     $manifest = Join-Path $Project ".local\windows\horizon-$env:HORIZON_COMMIT\Cargo.toml"

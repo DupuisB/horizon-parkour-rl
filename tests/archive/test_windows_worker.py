@@ -1,7 +1,9 @@
 """Isolated native Windows process regressions; never runs PPO or Minecraft."""
 import ctypes
+from hashlib import sha256
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -9,13 +11,50 @@ from time import monotonic, sleep
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 import horizon_training
 import overnight
 import process_lock
-from overnight_report import read_json, run_status
+import rl_config
+from overnight_report import read_json, run_status, write_json
 
 FIXTURE = Path(__file__).with_name("windows_worker_fixture.py")
+
+RESOLVED_PAYLOAD = {
+    "schema": 1,
+    "action": {"version": 7},
+    "observation": {"version": 6},
+    "reward": {"version": "goal_potential_v1", "coefficients": {}},
+    "task": {"version": "autonomous_parkour_v1", "max_ticks": 600, "fall_below_y": 59.0},
+    "termination": {"version": "scored_deadline_v1"},
+    "policy": {
+        "version": "sb3_ppo_full_map_v2",
+        "net_arch": [128, 128],
+        "n_steps": 256,
+        "batch_size": 256,
+        "n_epochs": 4,
+        "learning_rate": 0.0003,
+        "gamma": 0.995,
+        "gae_lambda": 0.95,
+        "clip_range": 0.2,
+        "ent_coef": 0.015,
+    },
+    "training": {
+        "seed": 20261107,
+        "envs": 8,
+        "seconds": 60,
+        "steps": 16384,
+        "record_attempts": True,
+        "evaluation": {
+            "every_ticks": 131072,
+            "every_seconds": 300,
+            "sampled_episodes": 3,
+            "policy_seed": 61337,
+            "world_seed": 92611,
+        },
+    },
+}
 
 
 @unittest.skipUnless(os.name == "nt", "native Windows process semantics")
@@ -24,19 +63,31 @@ class WindowsWorkerTest(unittest.TestCase):
         temp = TemporaryDirectory(prefix="worker lifecycle ")
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
-        # A real venv with a dependency visible only in its installed site directory.
         subprocess.run([sys._base_executable, "-m", "venv", "--without-pip", str(self.base / "venv")],
                        check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         self.python = self.base / "venv/Scripts/python.exe"
-        (self.base / "venv/Lib/site-packages/worker_test_dependency.py").write_text("VALUE = 731\n")
-        (self.base / "horizon-resources.json").touch()
+        site = self.base / "venv/Lib/site-packages"
+        (site / "worker_test_dependency.py").write_text("VALUE = 731\n")
+        stub = site / "horizon_parkour"
+        stub.mkdir()
+        (stub / "__init__.py").write_text("class Resources:\n    def __init__(self, path): pass\n")
+        (stub / "full_map.py").write_text(
+            "class FullMapBatch:\n    def __init__(self, *a, **k): pass\n    def close(self): pass\n"
+        )
+        self.course = self.base / "course.json"
+        shutil.copyfile(ROOT / "fixtures/courses/flat-platform.json", self.course)
+        self.course_sha = sha256(self.course.read_bytes()).hexdigest()
+        resolved = rl_config.resolve(RESOLVED_PAYLOAD)
+        self.resolved = self.base / "resolved.json"
+        self.resolved.write_bytes(resolved)
+        self.config_sha = sha256(resolved).hexdigest()
+        write_json(self.base / "launch.json", {
+            "resolved": str(self.resolved), "config_sha": self.config_sha,
+            "course": str(self.course), "course_sha": self.course_sha,
+        })
         self.children = []
         self.addCleanup(self.cleanup_children)
         self.controller = horizon_training.Controller(self.base / "runs", self.base / "control")
-        self.hash = read_json(horizon_training.PRESETS)["six-jump-smoke"]["sha256"]
-        env = patch.dict(os.environ, HORIZON_RESOURCES=str(self.base))
-        env.start()
-        self.addCleanup(env.stop)
 
     def cleanup_children(self):
         for child in self.children:
@@ -51,7 +102,6 @@ class WindowsWorkerTest(unittest.TestCase):
                 if check():
                     return
             except (FileNotFoundError, PermissionError):
-                # Heartbeat replacement can transiently deny/open-miss a reader.
                 pass
             self.assertLess(monotonic(), deadline, "worker did not respond")
             sleep(0.01)
@@ -76,6 +126,12 @@ class WindowsWorkerTest(unittest.TestCase):
         self.children.append(child)
         return child
 
+    def launch_args(self):
+        return overnight.parser_for_commands().parse_args([
+            "start-config", str(self.resolved), self.config_sha,
+            "--root", str(self.base / "runs"), "--course-file", str(self.course),
+        ])
+
     def start(self, spawn=None):
         with patch.object(overnight, "__file__", str(FIXTURE)), \
                 patch.object(overnight.sys, "executable", str(self.python)), \
@@ -83,7 +139,7 @@ class WindowsWorkerTest(unittest.TestCase):
                 patch.object(overnight, "subprocess") as process:
             process.DEVNULL = subprocess.DEVNULL
             process.Popen.side_effect = spawn or self.spawn
-            self.controller.start("six-jump-smoke", self.hash)
+            self.controller.launch(self.launch_args(), self.course_sha, "flat-platform")
         run = self.controller.latest()
         self.wait(lambda: (run / "process.json").exists())
         return run
@@ -108,7 +164,7 @@ class WindowsWorkerTest(unittest.TestCase):
             self.assertEqual(Path(info["prefix"]), self.base / "venv")
             self.assertEqual(info["dependency"], 731)
             with self.assertRaisesRegex(ValueError, "already active"):
-                self.controller.start("six-jump-smoke", self.hash)
+                self.controller.launch(self.launch_args(), self.course_sha, "flat-platform")
             self.assertIn("Stop requested", self.stop())
             self.assertEqual(child.wait(timeout=5), 0)
             self.assert_inactive(run, "stopped")
@@ -118,12 +174,8 @@ class WindowsWorkerTest(unittest.TestCase):
         def hold_observer(command, **kwargs):
             run = Path(command[4])
             with (run / "worker.lock").open("r+b") as observer:
-                # Exactly the old failing interleaving: parent has unlocked,
-                # observer wins, then the real worker enters its acquisition path.
                 process_lock.flock(observer, process_lock.LOCK_EX | process_lock.LOCK_NB)
                 child = self.spawn(command, **kwargs)
-                # Two rejected acquisitions prove the worker actually retried
-                # while the observer still held the range; no timing guess.
                 self.wait(lambda: (run / "contended-twice").exists())
                 self.assertIsNone(child.poll())
                 self.assertFalse((run / "worker.ready").exists())
@@ -197,7 +249,7 @@ class WindowsWorkerTest(unittest.TestCase):
     def test_abrupt_termination_crash_detection_and_restart(self):
         run = self.start()
         self.wait(lambda: self.status(run).get("ticks", 0) > 1)
-        self.children[-1].terminate()  # retained handle, never a PID search
+        self.children[-1].terminate()
         self.children[-1].wait(timeout=5)
         self.assertEqual(read_json(run / "state.json")["status"], "running")
         self.assert_inactive(run, "interrupted")
@@ -208,14 +260,11 @@ class WindowsWorkerTest(unittest.TestCase):
         self.assert_inactive(recovered, "stopped")
 
     def controller_exit(self, mode):
-        # CREATE_NO_WINDOW is propagated by the venv shim for this test controller.
-        # Production's worker must independently detach its actual interpreter.
         child = self.spawn([str(self.python), str(FIXTURE), mode, str(self.base)],
                            creationflags=subprocess.CREATE_NO_WINDOW,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.assertEqual(child.wait(timeout=5), 0)
         run = Path(read_json(self.base / "launched.json"))
-        # Retain a process handle for cleanup before making assertions.
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.OpenProcess.restype = ctypes.c_void_p
         kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]

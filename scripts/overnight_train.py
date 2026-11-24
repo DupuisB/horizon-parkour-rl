@@ -1,12 +1,12 @@
-"""Detached worker. One synchronous PPO policy and one complete course."""
+"""Detached worker. One synchronous full-map PPO policy and one complete course."""
 
 from contextlib import ExitStack
 from hashlib import file_digest, sha256
 from importlib.metadata import version
 import json
 import os
-from pathlib import Path
 import platform
+from pathlib import Path
 from statistics import fmean, median
 import subprocess
 from time import monotonic
@@ -16,65 +16,28 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.logger import configure
 import torch
 
-from horizon_parkour import Resources, _native
-from horizon_parkour.custom_course import (
-    ControlRewards, GoalBatch, GoalRewards, REWARD_VERSION as GOAL_REWARD_VERSION,
-    REWARD_VERSIONS as GOAL_REWARD_VERSIONS, schemas as goal_schemas,
-)
+from horizon_parkour import ACTION_VERSION, Resources, _native
+from horizon_parkour import full_map
+from horizon_parkour.full_map import FullMapBatch, rank
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, observation_rows
-from horizon_parkour import experimental_rewards, full_map, route_course
-from horizon_parkour.six_jump import (
-    ACTION_VERSION, FINISH, OBSERVATION_VERSION, REWARD_VERSION, Rewards, SixJumpBatch, rank,
-)
-from best_recording import BestRecording, OptionalReplayPublication, immutable_json
+from overnight_report import atomic_replace, write_json
 from physics_provenance import LEGACY_FILES, load_snapshot, physics_snapshot
+from replay_retention import ManagedRecordings, POLICY
 from resume_archive import archive_bytes, archive_json, checkpoint_name, resume_record, verified_checkpoint
 from resume_ppo import make_model, semantics, verify_model
-from overnight_report import read_json, write_json, atomic_replace
-from replay_retention import ManagedRecordings, POLICY
 import rl_config
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
-SOURCE_FILES = ("scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
-                "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
-                "python/horizon_parkour/six_jump.py", "python/horizon_parkour/custom_course.py",
-                "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
-                "scripts/migration_paths.py")
-MANIFEST_SOURCE_FILES = (*SOURCE_FILES, "python/horizon_parkour/route_course.py",
-                         "scripts/resume_archive.py", "scripts/resume_ppo.py",
-                         "scripts/physics_provenance.py", "scripts/replay_retention.py")
-VERSIONED_SOURCE_FILES = (*MANIFEST_SOURCE_FILES, "scripts/rl_config.py",
-                          "rl-config/src/lib.rs", "rl-config/src/main.rs",
-                          "rl-config/Cargo.toml", "rl-config/Cargo.lock")
-FULL_MAP_SOURCE_FILES = (*VERSIONED_SOURCE_FILES, "python/horizon_parkour/full_map.py",
-                         "python/horizon_parkour/map_policy.py",
-                         "python/horizon_parkour/experimental_rewards.py")
-# Pre-registry managed runner sources at c1b9a5a (LF and CRLF).
-PRE_REGISTRY_SOURCE = {
-    "scripts/overnight.py": (
-        "5d06f1e6f486c7d4ed882989f7cf715f0aa0e6d4319d79af92853bf88c0c3e00",
-        "583847f0b31e5e9c8d5a558dd1e20fcfbec54131e022f2f440fca3b4f945f04e",
-    ),
-    "scripts/overnight_train.py": (
-        "60251e85f5fb4b3c78a0e2793e7d21f366f882834cd1a4a6db9c212955f60cf3",
-        "a2c4d13b8777b5aa196b3007c5e96d2005fc516a4fe516f8fc5c77569ecbc7db",
-    ),
-}
-# Exact pre-Wave 2E implementations reviewed for legacy resume (LF and CRLF).
-LEGACY_SOURCE = {
-    "scripts/overnight.py": (
-        "ce99b489938d5f50a7ff2a7dc5688028809554929df50a987ace3e81e6da6772",
-        "9c1984679f53e584f3881e4d301a7f25e021df0cf95f7b70cae62fddcf67527b",
-    ),
-    "scripts/overnight_train.py": (
-        "00c653c33bbf9b7aa2a4dbb68546b3f5a3b3657ad86d94a894ef4db3f134ee5c",
-        "700d20698bbae3da44807a2ca3a1f51d88ddd4a56cf7e6f68ef22329893f0704",
-    ),
-    "scripts/safe_files.py": (
-        "39e3d1d9bacbfd9ad96b026fc826ee7f2a5e244a3723db84ff4960a0d0c4a930",
-        "c57812e6850f7ccd8bfeb433fa22e5a08e2fa76b0e8610eb7a035f98eb955af6",
-    ),
-}
+SOURCE_FILES = (
+    "scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
+    "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
+    "scripts/resume_archive.py", "scripts/resume_ppo.py", "scripts/physics_provenance.py",
+    "scripts/replay_retention.py", "scripts/rl_config.py",
+    "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
+    "python/horizon_parkour/full_map.py", "python/horizon_parkour/map_policy.py",
+    "python/horizon_parkour/experimental_rewards.py",
+    "rl-config/src/lib.rs", "rl-config/src/main.rs", "rl-config/Cargo.toml", "rl-config/Cargo.lock",
+)
 
 
 def digest(path):
@@ -82,43 +45,29 @@ def digest(path):
         return file_digest(file, "sha256").hexdigest()
 
 
-def provenance(config, run, physics, payload=None):
-    reward_version = config.get("reward_version", REWARD_VERSION)
-    if reward_version == route_course.REWARD_VERSION:
-        action_version, observation_version = route_course.schemas(config)
-    elif reward_version in GOAL_REWARD_VERSIONS:
-        action_version, observation_version = goal_schemas(config)
-    elif reward_version in full_map.REWARD_VERSIONS:
-        action_version, observation_version = full_map.schemas(config)
-    else:
-        action_version, observation_version = ACTION_VERSION, OBSERVATION_VERSION
-    versioned = {} if payload is None else {
-        **({"termination_version": config["termination_version"]} if "termination_version" in config else {}),
+def provenance(config, physics, payload):
+    action_version, observation_version = full_map.schemas(config)
+    return {
+        "termination_version": config["termination_version"],
         rl_config.IDENTITY: config[rl_config.IDENTITY],
         "run_settings_sha256": rl_config.settings_identity(config),
         "task_version": payload["task"]["version"],
         "policy_version": payload["policy"]["version"],
         "config_validator_sha256": digest(rl_config.validator()),
-    }
-    source_files = MANIFEST_SOURCE_FILES if payload is None else VERSIONED_SOURCE_FILES
-    if config.get("policy_version") == full_map.POLICY_VERSION:
-        source_files = FULL_MAP_SOURCE_FILES
-    return {
-        **versioned,
         "project_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"])),
         "horizon_revision": HORIZON_REVISION, "minecraft_version": "26.3",
-        "course_sha256": (digest(run / "course.json") if payload is None else config["course_sha256"]),
+        "course_sha256": config["course_sha256"],
         "resource_sha256": {name: physics["sha256"][name] for name in LEGACY_FILES},
         "physics_manifest": physics,
         "physics_lineage": "manifest-v1",
         "native_sha256": digest(_native.__file__),
-        "source_sha256": {name: digest(name) for name in source_files},
+        "source_sha256": {name: digest(name) for name in SOURCE_FILES},
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],
         "action_version": action_version, "observation_version": observation_version,
-        "reward_version": reward_version, "python": platform.python_version(),
+        "reward_version": config["reward_version"], "python": platform.python_version(),
         "platform": platform.platform(),
         "rust": subprocess.check_output(["rustc", "--version"], text=True).strip(),
         "packages": {name: version(name) for name in ("horizon-parkour", "numpy", "gymnasium",
@@ -128,18 +77,10 @@ def provenance(config, run, physics, payload=None):
     }
 
 
-def statistics(episodes, platform_count=FINISH):
+def statistics(episodes, platform_count=0):
     rewards = [row["reward"] for row in episodes]
     length = len(episodes)
     successes = sum(row["status"] == "success" for row in episodes)
-    diagnostics = {}
-    if length and "controls" in episodes[0]:
-        diagnostics = {
-            "control_totals": {key: sum(row["controls"][key] for row in episodes)
-                               for key in episodes[0]["controls"]},
-            "mean_reward_components": {key: fmean(row["reward_components"][key] for row in episodes)
-                                       for key in episodes[0]["reward_components"]},
-        }
     return {
         "episodes": length,
         "mean_reward": fmean(rewards) if length else None,
@@ -149,11 +90,9 @@ def statistics(episodes, platform_count=FINISH):
         "success_rate": successes / length if length else None,
         "falls": sum(row["status"] == "fell" for row in episodes),
         "timeouts": sum(row["status"] == "truncated" for row in episodes),
-        "highest_reached": max((row["highest_reached"] for row in episodes
-                                if row["highest_reached"] is not None), default=None),
+        "highest_reached": None,
         "highest_landed": max((row["highest_landed"] for row in episodes), default=None),
         "max_progress": max((row["route_progress"] for row in episodes), default=None),
-        **diagnostics,
         **{f"{key}_rates": [
             sum(row[f"first_{key}_ticks"][i] is not None for row in episodes) / length
             if length and all(row[f"first_{key}_ticks"] is not None for row in episodes)
@@ -167,8 +106,8 @@ class RequiredPersistenceError(RuntimeError):
 
 
 class History:
-    def __init__(self, run, stack, start, publisher, action_version=ACTION_VERSION, *, reached_available=True):
-        self.action_version = action_version
+    def __init__(self, run, stack, start, publisher):
+        self.action_version = ACTION_VERSION
         self.run = run
         self.start = start
         self.ticks = 0
@@ -180,10 +119,9 @@ class History:
         self.best_training = None
         self.best_training_reward = None
         self.publisher = publisher
-        self.managed = isinstance(publisher, ManagedRecordings)
-        self.replay_publication = publisher.publication if self.managed else OptionalReplayPublication()
+        self.replay_publication = publisher.publication
         self.published_best = None
-        self.highest_reached = 0 if reached_available else None
+        self.highest_reached = None
         self.highest_landed = 0
         self.max_progress = 0.0
         self.best_complete = None
@@ -193,8 +131,7 @@ class History:
         self.heartbeat = 0.0
         (run / "replays").mkdir()
         (run / "checkpoints").mkdir()
-        if self.managed:
-            publisher.start()
+        publisher.start()
         self.logs = {name: stack.enter_context((run / f"{name}.jsonl").open("a", buffering=1, encoding="utf-8", newline="\n"))
                      for name in ("training-episodes", "training-updates", "evaluation-episodes",
                                   "evaluations", "checkpoints", "replays")}
@@ -217,8 +154,7 @@ class History:
             "highest_reached": self.highest_reached, "highest_landed": self.highest_landed,
             "max_progress": self.max_progress,
             "replay_publication": dict(self.replay_publication.diagnostics),
-            "best_replay": ((f"train-{self.publisher.best:08}" if self.publisher.best else None)
-                            if self.managed else (self.best["id"] if self.best else None)),
+            "best_replay": f"train-{self.publisher.best:08}" if self.publisher.best else None,
             "latest_checkpoint": self.latest_checkpoint,
             "best_checkpoint": self.best_evaluation["checkpoint"] if self.best_evaluation else None,
             "latest_evaluation": None if self.latest_evaluation is None else {
@@ -232,21 +168,12 @@ class History:
 
     def replay(self, row, trace, roles):
         if not roles:
-            return
+            return False
         path = Path("replays") / f"{row['id']}.json"
-        if self.managed:
-            digest = self.publisher.archive_evaluation(row["id"], trace, roles)
-            if digest is None:
-                return
-            self.log("replays", **row, trace=path.as_posix(), roles=roles, trace_sha256=digest)
-            return True
-        if row["stream"] == "training":
-            if not self.replay_publication.run(
-                    lambda: immutable_json(self.run / path, trace), self.training_episodes):
-                return
-        elif not (self.run / path).exists():
-            write_json(self.run / path, trace, pretty=False)
-        self.log("replays", **row, trace=path.as_posix(), roles=roles)
+        trace_digest = self.publisher.archive_evaluation(row["id"], trace, roles)
+        if trace_digest is None:
+            return False
+        self.log("replays", **row, trace=path.as_posix(), roles=roles, trace_sha256=trace_digest)
         return True
 
     def attempt(self, episode, frames, course, *, stream, trace_id, **extra):
@@ -264,11 +191,6 @@ class History:
         if self.best is None or rank(row) > rank(self.best):
             self.best = row
             roles.append("deepest")
-        if row["highest_reached"] is None:
-            self.highest_reached = None
-        elif self.highest_reached is not None and row["highest_reached"] > self.highest_reached:
-            self.highest_reached = row["highest_reached"]
-            roles.append(f"first_reached_{self.highest_reached}")
         if row["highest_landed"] > self.highest_landed:
             self.highest_landed = row["highest_landed"]
             roles.append(f"first_landed_{self.highest_landed}")
@@ -284,24 +206,16 @@ class History:
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
                 self.best_training_reward = row["reward"]
             best = self.best_training is None or rank(row) > rank(self.best_training)
-            if self.managed:
-                publish_best = self.published_best is None or rank(row) > rank(self.published_best)
-                published, selected = self.publisher.publish(self.training_episodes, row, trace, best=publish_best)
-                if published and publish_best:
-                    self.published_best = row
-                if selected:
-                    path = f"replays/{row['id']}.json"
-                    self.log("replays", **row, trace=path, roles=[*roles, "selected_success"],
-                             trace_sha256=self.publisher.committed[0]["trace_sha256"])
-            else:
-                self.replay_publication.run(
-                    lambda: self.publisher.publish(self.training_episodes, row, trace, best=best),
-                    self.training_episodes)
+            publish_best = self.published_best is None or rank(row) > rank(self.published_best)
+            published, selected = self.publisher.publish(self.training_episodes, row, trace, best=publish_best)
+            if published and publish_best:
+                self.published_best = row
+            if selected:
+                path = f"replays/{row['id']}.json"
+                self.log("replays", **row, trace=path, roles=[*roles, "selected_success"],
+                         trace_sha256=self.publisher.committed[0]["trace_sha256"])
             if best:
                 self.best_training = row
-                roles.append("live_best")
-        if not self.managed:
-            self.replay(row, trace, roles)
         return row, trace
 
     def checkpoint(self, model):
@@ -384,10 +298,11 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
         roles.append("final_policy")
     row, trace = best
     archived = history.replay(row, trace, roles)
-    summary = {**episodes, "best_attempt": row["id"], "best_attempt_status": row["status"],
-               "best_attempt_landed": row["highest_landed"], "best_attempt_progress": row["route_progress"]}
-    if history.managed:
-        summary["best_attempt_archived"] = bool(archived)
+    summary = {
+        **episodes, "best_attempt": row["id"], "best_attempt_status": row["status"],
+        "best_attempt_landed": row["highest_landed"], "best_attempt_progress": row["route_progress"],
+        "best_attempt_archived": bool(archived),
+    }
     entry = {
         "trained_ticks": history.trained_ticks, "env_ticks": history.ticks,
         "seconds": history.seconds, "summary": summary, "checkpoint": checkpoint["checkpoint"],
@@ -400,11 +315,8 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
         history.replay(row, trace, ["best_policy"])
     history.latest_evaluation = entry
     history.log("evaluations", **entry)
-    progress = (f"Best landing {row['highest_landed']}/{batch.platform_count}."
-                if batch.platform_count else f"Best goal progress {row['route_progress']:.1%}.")
-    if isinstance(batch, full_map.FullMapBatch) and batch.reward_system is not None:
-        progress = (f"Best ordered intermediate landings {row['highest_landed']}/{batch.platform_count}."
-                    if batch.platform_count else f"Native finish indicator {row['route_progress']:.1%}.")
+    progress = (f"Best ordered intermediate landings {row['highest_landed']}/{batch.platform_count}."
+                if batch.platform_count else f"Native finish indicator {row['route_progress']:.1%}.")
     print(f"Evaluated {history.trained_ticks} optimized ticks. {progress} "
           f"Sampled success {episodes['sampled']['success_rate']:.1%}.", flush=True)
     return row, trace
@@ -433,148 +345,94 @@ class Budget(BaseCallback):
     def _on_step(self):
         if self.history.seconds - self.history.heartbeat >= 2:
             self.history.state()
-        # Let the optimizer consume a complete final rollout when a budget ends on its last tick.
         return self.num_timesteps == self.end_tick or self.reason() is None
 
 
-def prepare_resume(config, metadata, payload=None):
+def prepare_resume(config, metadata, payload):
     source = config["resume"]
     if source is None:
         return None
     parent, row, before = resume_record(source)
     previous = rl_config.parent_payload(parent, before, source.get(rl_config.IDENTITY))
-    if (previous is None) != (payload is None):
-        raise ValueError("resume requires matching resolved config contracts")
-    if before.get("termination_version") != metadata.get("termination_version"):
-        raise ValueError("resume provenance mismatch: termination_version")
-    if previous is not None:
-        if "physics_manifest" not in before:
-            raise ValueError("versioned source is missing physics provenance")
-        if rl_config.resume_contract(previous) != rl_config.resume_contract(payload):
-            raise ValueError("resume resolved config compatibility mismatch")
-        for key in ("task_version", "policy_version", "config_validator_sha256"):
-            if before.get(key) != metadata[key]:
-                raise ValueError(f"resume provenance mismatch: {key}")
-    for key in ("action_version", "observation_version", "reward_version", "native_sha256",
-                "course_sha256", "geometry_sha256", "horizon_revision", "resource_sha256",
-                "packages", "training_settings"):
+    if rl_config.resume_contract(previous) != rl_config.resume_contract(payload):
+        raise ValueError("resume resolved config compatibility mismatch")
+    for key in (
+        "termination_version", "task_version", "policy_version", "config_validator_sha256",
+        "action_version", "observation_version", "reward_version", "native_sha256",
+        "course_sha256", "geometry_sha256", "horizon_revision", "resource_sha256",
+        "packages", "training_settings", "physics_manifest", "source_sha256",
+    ):
         if before.get(key) != metadata[key]:
             raise ValueError(f"resume provenance mismatch: {key}")
-
-    legacy = "physics_manifest" not in before
-    if legacy:
-        if source["allow_legacy"] is not True:
-            raise ValueError("source has partial physics provenance; --allow-legacy-physics is required")
-        hashes = before.get("source_sha256")
-        if (not isinstance(hashes, dict) or hashes.keys() != set(SOURCE_FILES)
-                or any(hashes[name] not in LEGACY_SOURCE.get(name, (metadata["source_sha256"][name],))
-                       for name in SOURCE_FILES)):
-            raise ValueError("resume provenance mismatch: legacy source_sha256")
-        metadata["physics_lineage"] = "legacy-partial"
-    else:
-        if type(before["physics_manifest"]) is not dict or type(before["physics_manifest"].get("schema")) is not int:
-            raise ValueError("resume provenance mismatch: physics_manifest")
-        if before["physics_manifest"] != metadata["physics_manifest"]:
-            raise ValueError("resume provenance mismatch: physics_manifest")
-        hashes = before.get("source_sha256")
-        current = metadata["source_sha256"]
-        if hashes != current and not (
-            payload is None and isinstance(hashes, dict) and hashes.keys() == current.keys()
-            and all(hashes[name] in PRE_REGISTRY_SOURCE.get(name, (value,)) for name, value in current.items())
-        ):
-            raise ValueError("resume provenance mismatch: source_sha256")
-        if before.get("physics_lineage") not in ("manifest-v1", "legacy-partial"):
-            raise ValueError("resume provenance mismatch: physics_lineage")
-        metadata["physics_lineage"] = before["physics_lineage"]
-    return parent, row, legacy, before.get(rl_config.IDENTITY)
+    if before.get("physics_lineage") != "manifest-v1":
+        raise ValueError("resume provenance mismatch: physics_lineage")
+    return parent, row, before.get(rl_config.IDENTITY)
 
 
 def restore(config, env, metadata, resume):
     if resume is None:
         model = make_model(config, env)
     else:
-        parent, row, legacy, identity = resume
+        parent, row, identity = resume
         with verified_checkpoint(parent, row) as checkpoint:
             expected = make_model(config, env)
-            # Passing env to SB3 load() overwrites the archived environment count.
             model = TimedPPO.load(checkpoint, device="cpu", seed=config["seed"], force_reset=True)
-        saved_identity = getattr(model, "parkour_resolved_config_sha256", None)
-        if saved_identity != identity:
+        if getattr(model, "parkour_resolved_config_sha256", None) != identity:
             raise ValueError("checkpoint resolved config identity mismatch")
-        verify_model(model, expected, row, metadata, legacy=legacy)
+        verify_model(model, expected, row, metadata)
         model.set_env(env, force_reset=True)
     model.parkour_semantics = semantics(metadata)
-    if rl_config.IDENTITY in metadata:
-        model.parkour_resolved_config_sha256 = metadata[rl_config.IDENTITY]
+    model.parkour_resolved_config_sha256 = metadata[rl_config.IDENTITY]
     return model
 
 
 def train(run):
     start = monotonic()
     launch_identity = os.environ.get(rl_config.LAUNCH_IDENTITY)
-    config = (archive_json(archive_bytes(run, "config.json")) if launch_identity is not None
-              else read_json(run / "config.json"))
+    config = archive_json(archive_bytes(run, "config.json"))
     if launch_identity is not None and os.environ.get(rl_config.LAUNCH_SETTINGS) != rl_config.settings_identity(config):
         raise ValueError("worker settings differ from launch")
     payload = rl_config.read_run(run, config, launched=launch_identity)
-    if payload is not None:
-        config.update(rl_config.projection(payload))
-        if config.get("replay_retention") != POLICY:
-            raise ValueError("versioned run replay policy differs from the managed policy")
-        if version("stable-baselines3") != "2.7.1":
-            raise ValueError(f"{payload['policy']['version']} requires stable-baselines3==2.7.1")
+    config.update(rl_config.projection(payload))
+    if config.get("replay_retention") != POLICY:
+        raise ValueError("versioned run replay policy differs from the managed policy")
+    if version("stable-baselines3") != "2.7.1":
+        raise ValueError(f"{payload['policy']['version']} requires stable-baselines3==2.7.1")
     configure_runtime()
-    if payload is None:
-        definition = (run / "course.json").read_text()
-    else:
-        course = archive_bytes(run, "course.json")
-        if sha256(course).hexdigest() != config.get("course_sha256"):
-            raise ValueError("course differs from frozen launch identity")
-        definition = course.decode("utf-8")
-        if json.loads(definition).get("id") != config.get("course_id"):
-            raise ValueError("course ID differs from worker settings")
-    reward_version = config.get("reward_version", REWARD_VERSION)
-    if reward_version == route_course.REWARD_VERSION:
-        batch_type, reward_type = route_course.RouteBatch, Rewards
-    elif reward_version in GOAL_REWARD_VERSIONS:
-        batch_type = GoalBatch
-        reward_type = ControlRewards if reward_version == GOAL_REWARD_VERSION else GoalRewards
-    elif reward_version == REWARD_VERSION:
-        batch_type, reward_type = SixJumpBatch, Rewards
-    elif reward_version in full_map.REWARD_VERSIONS and payload is not None:
-        batch_type, reward_type = full_map.FullMapBatch, None
-    else:
-        raise ValueError(f"unsupported reward version {reward_version}")
-    reward_kwargs = {} if reward_type is None else {"rewards": reward_type(**config["reward"])}
+
+    course = archive_bytes(run, "course.json")
+    if sha256(course).hexdigest() != config.get("course_sha256"):
+        raise ValueError("course differs from frozen launch identity")
+    definition = course.decode("utf-8")
+    if json.loads(definition).get("id") != config.get("course_id"):
+        raise ValueError("course ID differs from worker settings")
+
     with physics_snapshot(config["resources"], scratch=run) as (snapshot, physics):
-        metadata = provenance(config, run, physics, payload)
+        metadata = provenance(config, physics, payload)
         resume = prepare_resume(config, metadata, payload)
         resources = load_snapshot(Resources, snapshot)
-    publisher_type = ManagedRecordings if "replay_retention" in config else BestRecording
-    policy = {"policy": config["replay_retention"]} if publisher_type is ManagedRecordings else {}
-    publisher = publisher_type(run, json.loads(definition), metadata["course_sha256"],
-                               record_attempts=config.get("record_attempts", False), **policy)
+
+    publisher = ManagedRecordings(
+        run, json.loads(definition), metadata["course_sha256"],
+        record_attempts=config.get("record_attempts", False), policy=config["replay_retention"],
+    )
     if (publisher.course_sha256 != config["course_sha256"]
             or publisher.geometry_sha256 != config["geometry_sha256"]):
         raise ValueError("frozen course differs from its launch hashes")
     write_json(run / "provenance.json", metadata)
+
     with ExitStack() as stack:
-        history = History(run, stack, start, publisher, metadata["action_version"],
-                          reached_available=reward_version not in experimental_rewards.VERSIONS)
+        history = History(run, stack, start, publisher)
         history.state("starting")
         settings = config["evaluation"]
-        kwargs = dict(resources=resources, record=True, **reward_kwargs, **config["episode"])
-        if batch_type is GoalBatch:
-            kwargs["action_version"] = metadata["action_version"]
-        elif batch_type is SixJumpBatch:
-            kwargs["course_id"] = config.get("course_id", "six-jump")
-        elif batch_type is full_map.FullMapBatch:
-            kwargs["task"] = config["task_version"]
-            kwargs["reward_version"] = reward_version
-            kwargs["termination_version"] = config.get("termination_version")
-        env = TrainingEnv(batch_type(definition, config["envs"], **kwargs), history, config["seed"])
+        kwargs = dict(
+            resources=resources, record=True,
+            task=config["task_version"], reward_version=config["reward_version"],
+            termination_version=config["termination_version"], **config["episode"],
+        )
+        env = TrainingEnv(FullMapBatch(definition, config["envs"], **kwargs), history, config["seed"])
         stack.callback(env.close)
-        evaluation = batch_type(definition, settings["sampled_episodes"], **kwargs)
+        evaluation = FullMapBatch(definition, settings["sampled_episodes"], **kwargs)
         stack.callback(evaluation.close)
         model = restore(config, env, metadata, resume)
         model.set_logger(configure(folder=str(run), format_strings=[]))
@@ -612,7 +470,6 @@ def train(run):
 
         reason = budget.reason()
         history.state("finalizing", reason=reason)
-        # A partial rollout advanced the native worlds but did not update the policy or Adam.
         model.num_timesteps = base_ticks + history.trained_ticks
         if history.latest_checkpoint["trained_ticks"] != history.trained_ticks:
             evaluate(model, evaluation, settings, history, history.checkpoint(model), final=True)

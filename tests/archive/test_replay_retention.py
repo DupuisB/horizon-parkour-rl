@@ -46,7 +46,7 @@ def attempt(writer, episode, *, outcome="fell", ticks=2, best=False):
                "status": outcome if i == ticks else "running",
                "action": [1, 0, 0, 0] if i else None, "heading": 0 if i else None,
                "crouch": False if i else None} for i in range(ticks + 1)]
-    return writer.publish(episode, row, {"course": writer.course["id"], "action_version": 5, "frames": frames},
+    return writer.publish(episode, row, {"course": writer.course["id"], "action_version": 7, "frames": frames},
                           best=best)
 
 

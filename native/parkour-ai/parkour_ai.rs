@@ -269,26 +269,12 @@ impl ParkourAi {
                         "Training requires the local Creative owner with commands enabled.".into(),
                     );
                 }
-                if profile == Profile::LEGACY {
-                    if entry.source != parkour_library::Source::BuiltIn || entry.name != "six-jump"
-                    {
-                        return Err(
-                            "Select the original built-in six-jump course for this preset.".into(),
-                        );
-                    }
-                    return self.training_command(
-                        host,
-                        player,
-                        &["start", "six-jump-smoke"],
-                        Some((&digest, profile)),
-                    );
-                }
                 let verified =
                     parkour_library::prepare_training(&entry, authoring.world()?, &digest)?;
                 self.training_command(
                     host,
                     player,
-                    &["start", "custom", &entry.name, &seconds.to_string()],
+                    &["start", &entry.name, profile.0, &seconds.to_string()],
                     Some((&verified, profile)),
                 )
             }

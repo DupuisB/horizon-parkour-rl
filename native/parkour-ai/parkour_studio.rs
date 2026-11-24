@@ -973,7 +973,7 @@ mod m8_studio_tests {
             source: Source::BuiltIn,
             name: "six-jump".into(),
         };
-        let start = Request::Start(entry, "preview-digest".into(), Profile::M9A, 30);
+        let start = Request::Start(entry, "preview-digest".into(), Profile::DEFAULT, 30);
         studio.activate(Action::Confirm("Start?".into(), start.clone()));
         assert_eq!(studio.page, Page::Confirm);
         assert!(studio.request.is_none());
@@ -984,7 +984,7 @@ mod m8_studio_tests {
         studio.activate(Action::Request(start));
         assert!(matches!(
             studio.request.take(),
-            Some(Request::Start(_, _, Profile::M9A, 30))
+            Some(Request::Start(_, _, Profile::DEFAULT, 30))
         ));
         let stop = Request::Train(vec!["stop".into()]);
         studio.activate(Action::Confirm("Stop?".into(), stop.clone()));

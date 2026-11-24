@@ -1,20 +1,17 @@
 use serde::Deserialize;
 use std::sync::OnceLock;
 
-pub const HISTORICAL_TIMEOUT: &str = "Historical timeout (bootstrap)";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile(pub &'static str);
 
 impl Default for Profile {
     fn default() -> Self {
-        Self::M9A
+        Self::DEFAULT
     }
 }
 
 impl Profile {
-    pub const M9A: Self = Self("managed_m9a");
-    pub const LEGACY: Self = Self("managed_named_route");
+    pub const DEFAULT: Self = Self("A1");
 
     pub fn definition(self) -> &'static Definition {
         definitions()
@@ -23,10 +20,8 @@ impl Profile {
             .expect("bundled Studio profile")
     }
 
-    pub fn unavailable(self, built_in_six_jump: bool, has_route: bool) -> Option<&'static str> {
-        if self == Self::LEGACY && !built_in_six_jump {
-            Some("Select the built-in six-jump course.")
-        } else if self.definition().requires_route && !has_route {
+    pub fn unavailable(self, has_route: bool) -> Option<&'static str> {
+        if self.definition().requires_route && !has_route {
             Some("Add valid intermediate targets in the course editor.")
         } else {
             None
@@ -36,7 +31,7 @@ impl Profile {
 
 #[derive(Deserialize)]
 pub struct Definition {
-    id: &'static str,
+    pub id: &'static str,
     pub label: &'static str,
     pub description: &'static str,
     pub action: u8,
@@ -44,7 +39,7 @@ pub struct Definition {
     pub reward: &'static str,
     pub task: &'static str,
     pub policy: &'static str,
-    pub termination: Option<&'static str>,
+    pub termination: &'static str,
     pub requires_route: bool,
     pub episode_ticks: u32,
 }
@@ -114,11 +109,7 @@ impl Version {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Action(3) => "Original discrete route movement.",
-            Self::Action(5) => "Relative steering with sprint and crouch toggles.",
             Self::Action(7) => "Held movement, camera, jump, sprint and crouch controls.",
-            Self::Observation(2) => "Original route movement and target features.",
-            Self::Observation(4) => "Goal and local terrain with control state.",
             Self::Observation(6) => "Full course map with player state and task features.",
             _ => "",
         }

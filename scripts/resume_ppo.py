@@ -1,34 +1,28 @@
-"""Compatibility checks for the managed worker's constant-schedule PPO."""
+"""Compatibility checks for the managed worker's constant-schedule full-map PPO."""
 
 from copy import deepcopy
 
 from stable_baselines3.common.utils import ConstantSchedule, FloatSchedule
 import torch
 
-import rl_config
+from horizon_parkour.map_policy import FullMapExtractorV2, FullMapPolicyV2
 from horizon_parkour.ppo import TimedPPO
 
 
-SEMANTICS = ("action_version", "observation_version", "reward_version")
+SEMANTICS = ("action_version", "observation_version", "reward_version", "termination_version")
 SETTINGS = ("n_steps", "n_envs", "batch_size", "n_epochs", "learning_rate", "gamma", "gae_lambda",
             "ent_coef", "vf_coef", "max_grad_norm", "normalize_advantage", "target_kl",
             "use_sde", "sde_sample_freq", "rollout_buffer_class", "rollout_buffer_kwargs")
 
 
 def semantics(metadata):
-    return {**{key: metadata[key] for key in SEMANTICS},
-            **({"termination_version": metadata["termination_version"]} if "termination_version" in metadata else {})}
+    return {key: metadata[key] for key in SEMANTICS}
 
 
 def make_model(config, env):
-    policy = "MlpPolicy"
     settings = deepcopy(config["ppo"])
-    if config.get("policy_version") == rl_config.FULL_MAP_POLICY:
-        from horizon_parkour.map_policy import FullMapExtractorV2, FullMapPolicyV2
-
-        policy = FullMapPolicyV2
-        settings["policy_kwargs"]["features_extractor_class"] = FullMapExtractorV2
-    return TimedPPO(policy, env, device="cpu", seed=config["seed"], **settings)
+    settings["policy_kwargs"]["features_extractor_class"] = FullMapExtractorV2
+    return TimedPPO(FullMapPolicyV2, env, device="cpu", seed=config["seed"], **settings)
 
 
 def schedule_value(schedule):
@@ -71,9 +65,9 @@ def verify_optimizer(model, expected, steps):
                 raise ValueError(f"checkpoint PPO optimizer state mismatch: {key}")
 
 
-def verify_model(model, expected, row, metadata, *, legacy):
+def verify_model(model, expected, row, metadata):
     recorded_semantics = getattr(model, "parkour_semantics", None)
-    if (not legacy or recorded_semantics is not None) and recorded_semantics != semantics(metadata):
+    if recorded_semantics != semantics(metadata):
         raise ValueError("checkpoint PPO action, observation or reward semantics mismatch")
     for key in SETTINGS:
         if getattr(model, key) != getattr(expected, key):
@@ -96,9 +90,8 @@ def verify_model(model, expected, row, metadata, *, legacy):
             or ticks % rollout or row["trained_ticks"] % rollout):
         raise ValueError("checkpoint model timestep mismatch")
     trained_ticks = getattr(model, "parkour_trained_ticks", None)
-    if not legacy or trained_ticks is not None:
-        if type(trained_ticks) is not int or trained_ticks != row["trained_ticks"]:
-            raise ValueError("checkpoint run-local trained tick mismatch")
+    if type(trained_ticks) is not int or trained_ticks != row["trained_ticks"]:
+        raise ValueError("checkpoint run-local trained tick mismatch")
     epochs = ticks // rollout * expected.n_epochs
     if model._n_updates != epochs:
         raise ValueError("checkpoint PPO inherited update count mismatch")

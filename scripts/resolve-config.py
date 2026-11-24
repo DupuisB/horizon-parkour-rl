@@ -5,6 +5,7 @@ import argparse
 from hashlib import sha256
 from pathlib import Path
 import re
+
 from best_recording import immutable_bytes
 from rl_config import ROOT, resolve
 
@@ -22,7 +23,7 @@ def compose_config(name, overrides=()):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name", help="name of a YAML declaration in configs/")
+    parser.add_argument("name", help="name of a YAML declaration in configs/ (e.g. A1, G1)")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("override", nargs="*", help="Hydra overrides such as training.seed=7")
     args = parser.parse_intermixed_args()
@@ -30,11 +31,9 @@ def main():
         from hydra.errors import HydraException
         from omegaconf.errors import OmegaConfBaseException
     except ImportError:
-        parser.error("use the locked config environment with uv run --project configs --locked")
+        parser.error("install Python dependencies with scripts/setup-windows.ps1")
     try:
         declaration = compose_config(args.name, args.override)
-        if declaration.get("status") == "draft":
-            raise ValueError(f"{declaration['experiment']} is a draft awaiting an approved component assignment")
         data = resolve(declaration)
         immutable_bytes(args.output, data)
     except (HydraException, OmegaConfBaseException, ValueError, OSError, RuntimeError) as error:

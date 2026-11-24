@@ -759,14 +759,10 @@ pub mod m8c3_tests {
         };
         let metrics = sample.metrics.unwrap();
         assert_eq!(metrics.ticks, Some(16));
-        assert_eq!(metrics.effective[0], "Historical run metadata");
-        assert!(
-            metrics
-                .effective
-                .iter()
-                .any(|row| row.contains("Action v3"))
+        assert_eq!(
+            metrics.effective,
+            ["Archived effective configuration unavailable"]
         );
-        assert!(!metrics.effective.iter().any(|row| row == "Config SHA-256"));
         assert_eq!(sample.candidates.unwrap().recordings[0].manifest.episode, 1);
     }
 

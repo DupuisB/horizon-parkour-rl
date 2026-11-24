@@ -106,9 +106,13 @@ if __name__ == "__main__":
             job = enclosing_job(sys.argv[1] == "controller-job")
         overnight.__file__ = __file__
         controller = horizon_training.Controller(base / "runs", base / "control")
-        preset = read_json(horizon_training.PRESETS)["six-jump-smoke"]
+        launch_info = read_json(base / "launch.json")
+        args = overnight.parser_for_commands().parse_args([
+            "start-config", launch_info["resolved"], launch_info["config_sha"],
+            "--root", str(base / "runs"), "--course-file", launch_info["course"],
+        ])
         try:
-            controller.start("six-jump-smoke", preset["sha256"])
+            controller.launch(args, launch_info["course_sha"], "flat-platform")
         except OSError as error:
             write_json(base / "launch-error.json", {"winerror": error.winerror})
             sys.exit(1)
