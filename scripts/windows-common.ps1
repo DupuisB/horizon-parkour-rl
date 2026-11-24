@@ -1,9 +1,15 @@
 $ErrorActionPreference = 'Stop'
 $script:Project = Split-Path $PSScriptRoot -Parent
 $script:Root = Split-Path $Project -Parent
+$script:InRepoInstance = Join-Path $Project 'minecraft'
+$script:InstanceRoot = if (Test-Path $script:InRepoInstance) { $script:InRepoInstance } else { $script:Root }
+$script:HorizonDir = if ($env:HORIZON_DIR) { $env:HORIZON_DIR } else { Join-Path $script:InstanceRoot 'horizon' }
+$script:ResourcesRoot = Join-Path $script:InstanceRoot 'resources'
 $env:PYTHONUTF8 = '1'
-$env:UV_PYTHON_INSTALL_DIR = Join-Path $Root 'resources\python'
-$env:HORIZON_RESOURCES = Join-Path $Root 'resources\26.3'
+$env:UV_PYTHON_INSTALL_DIR = Join-Path $script:ResourcesRoot 'python'
+if (!$env:HORIZON_RESOURCES) {
+    $env:HORIZON_RESOURCES = Join-Path $script:ResourcesRoot '26.3'
+}
 $env:RUST_TEST_THREADS = '1'
 $env:CARGO_BUILD_JOBS = '4'
 $env:HORIZON_TELEMETRY_URL = 'off'
@@ -21,8 +27,8 @@ function Enable-NativeBuild {
     $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Visual Studio x64 C++ tools are missing.' }
     $vc = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1
-    $sdk = Join-Path $Root 'resources\windows-sdk\microsoft.windows.sdk.cpp\c'
-    $sdkArch = Join-Path $Root 'resources\windows-sdk\microsoft.windows.sdk.cpp.x64\c'
+    $sdk = Join-Path $script:ResourcesRoot 'windows-sdk\microsoft.windows.sdk.cpp\c'
+    $sdkArch = Join-Path $script:ResourcesRoot 'windows-sdk\microsoft.windows.sdk.cpp.x64\c'
     if (Test-Path "$sdk\Include") {
         $ver = (Get-ChildItem "$sdk\Include" -Directory | Sort-Object Name -Descending | Select-Object -First 1).Name
         $libRoot = $sdkArch
@@ -37,7 +43,9 @@ function Enable-NativeBuild {
     $env:INCLUDE = "$($vc.FullName)\include;$sdk\Include\$ver\ucrt;$sdk\Include\$ver\shared;$sdk\Include\$ver\um;$sdk\Include\$ver\winrt"
     $env:LIB = "$($vc.FullName)\lib\x64;$libRoot\ucrt\x64;$libRoot\um\x64"
     $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
-    $env:GIT_CONFIG_COUNT = '1'
-    $env:GIT_CONFIG_KEY_0 = "url.file:///$((Join-Path $Root 'horizon').Replace('\','/')).insteadOf"
-    $env:GIT_CONFIG_VALUE_0 = 'https://github.com/ludovic111/horizon.git'
+    if (Test-Path (Join-Path $script:HorizonDir '.git')) {
+        $env:GIT_CONFIG_COUNT = '1'
+        $env:GIT_CONFIG_KEY_0 = "url.file:///$($script:HorizonDir.Replace('\','/')).insteadOf"
+        $env:GIT_CONFIG_VALUE_0 = 'https://github.com/ludovic111/horizon.git'
+    }
 }

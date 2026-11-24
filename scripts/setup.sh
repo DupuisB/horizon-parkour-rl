@@ -14,7 +14,13 @@ if ! "$compiler" "$probe_dir/probe.c" -o "$probe_dir/probe"; then
   printf 'C compiler/linker check failed for %s. Install a native C toolchain (for example, build-essential on Ubuntu) or set CC to a working compiler executable.\n' "$compiler" >&2
   exit 1
 fi
-horizon=${HORIZON_DIR:-../horizon}
+if [[ -n "${HORIZON_DIR:-}" ]]; then
+  horizon=$HORIZON_DIR
+elif [[ -d "$PWD/minecraft/horizon" ]]; then
+  horizon="$PWD/minecraft/horizon"
+else
+  horizon=../horizon
+fi
 if git -C "$horizon" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   commit=$(git -C "$horizon" rev-parse HEAD)
   printf 'Horizon reference available: %s (%s)\n' "$horizon" "$commit"

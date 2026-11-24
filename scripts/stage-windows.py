@@ -15,18 +15,31 @@ def copy(source, destination):
     if not destination.exists() or destination.read_bytes() != data:
         destination.write_bytes(data)
 
+def resolve_horizon():
+    override = os.environ.get("HORIZON_DIR")
+    if override:
+        return Path(override)
+    in_repo = ROOT / "minecraft/horizon"
+    if in_repo.exists():
+        return in_repo
+    return ROOT.parent / "horizon"
+
 WORK.mkdir(parents=True, exist_ok=True)
 if not SOURCE.exists():
     archive = WORK / "source.tar"
-    subprocess.run(["git", "-C", str(ROOT.parent / "horizon"), "archive", PIN, "--output", str(archive)], check=True)
+    subprocess.run(["git", "-C", str(resolve_horizon()), "archive", PIN, "--output", str(archive)], check=True)
     SOURCE.mkdir()
     with tarfile.open(archive) as file:
         file.extractall(SOURCE, filter="data")
     archive.unlink()
 env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORK)}
+def patch_bytes(patch):
+    return patch.read_bytes().replace(b"\r\n", b"\n")
+
 def applied(patch):
-    return subprocess.run(["git", "apply", "--reverse", "--check", str(patch)],
-                          cwd=SOURCE, env=env, capture_output=True).returncode == 0
+    return subprocess.run(["git", "apply", "--reverse", "--check", "-"],
+                          cwd=SOURCE, env=env, input=patch_bytes(patch),
+                          capture_output=True).returncode == 0
 
 patch_root = ROOT / "native/parkour-ai"
 patches = [patch_root / name for name in ("local-owner.patch", "world-save.patch")]
@@ -37,7 +50,8 @@ if not applied(origin):
     patches.extend((patch_root / "studio-worlds.patch", origin))
 for patch in patches:
     if not applied(patch):
-        subprocess.run(["git", "apply", str(patch)], cwd=SOURCE, env=env, check=True)
+        subprocess.run(["git", "apply", "-"], cwd=SOURCE, env=env,
+                       input=patch_bytes(patch), check=True)
 files = [*patch_root.glob("*.rs"), *patch_root.glob("*.json")]
 files += [ROOT / f"src/{name}.rs" for name in ("authoring", "course", "replay")]
 files += [ROOT / f"fixtures/courses/{name}.json" for name in ("six-jump", "ceiling-two-jump")]

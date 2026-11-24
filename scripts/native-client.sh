@@ -3,7 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 revision=41f822b659789780f58d32c63ddfb6887ea1b8bf
-horizon=${HORIZON_DIR:-../horizon}
+if [[ -n "${HORIZON_DIR:-}" ]]; then
+  horizon=$HORIZON_DIR
+elif [[ -d "$PWD/minecraft/horizon" ]]; then
+  horizon="$PWD/minecraft/horizon"
+else
+  horizon=../horizon
+fi
 work="$PWD/.local/m8a0"
 source="$work/horizon-$revision"
 target="$work/target"
