@@ -13,6 +13,5 @@ __pycache__/
 /python/horizon_parkour/*.so
 /python/horizon_parkour/*.pyd
 /python/horizon_parkour/*.pdb
-/configs/.venv/
 /rl-config/target/
 /minecraft/

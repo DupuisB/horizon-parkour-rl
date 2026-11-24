@@ -1,22 +1,17 @@
 """Shared Guided and Autonomous observation v6 over native held controls."""
 
 import json
-from math import dist
 
 import gymnasium as gym
 import numpy as np
 
-from . import _native
-from .custom_course import goal_bounds
-from .six_jump import RecordedBatch
+from . import ACTION_VERSION, ParkourBatch
 from . import experimental_rewards as experimental
 
-ACTION_VERSION = 7
 OBSERVATION_VERSION = 6
 GUIDED_TASK = "guided_parkour_v1"
 AUTONOMOUS_TASK = "autonomous_parkour_v1"
-REWARD_VERSION = "native_sparse_v1"
-REWARD_VERSIONS = (REWARD_VERSION, *experimental.VERSIONS)
+REWARD_VERSIONS = experimental.VERSIONS
 POLICY_VERSION = "sb3_ppo_full_map_v2"
 MAX_BLOCKS = 8192
 LOCAL_SHAPE = (7, 9, 9)
@@ -25,6 +20,21 @@ FINISH_WIDTH = 11
 ROUTE_HINT_WIDTH = 2 + FINISH_WIDTH
 NEAR_SCALE = 16.0
 WIDE_LOG_SCALE = np.log(2.0**32)
+
+
+def goal_bounds(course):
+    goal = course["goal"]
+    low = tuple(goal["min"][axis] + (axis == "y") for axis in "xyz")
+    high = tuple(goal["max"][axis] + 1 for axis in "xyz")
+    return low, high
+
+
+def rank(episode):
+    """Rank native completions first, followed by valid landings and approach."""
+    success = episode["status"] == "success"
+    return (success, episode["highest_landed"],
+            episode["route_progress"], episode["highest_reached"] or 0,
+            -episode["closest_to_next"], -episode["ticks"] if success else 0)
 
 
 def schemas(config):
@@ -69,41 +79,14 @@ def landing_features(feet, low, high):
                             lower[:, 1], lower[:, 2], upper[:, 2]))
 
 
-class FullMapAttempt:
-    def __init__(self):
-        self.frames = []
-        self.next_target = 0
-        self.reward = 0.0
-        self.closest = float("inf")
+class FullMapBatch(ParkourBatch):
+    """Synchronous slots on one course with full-map observations and immutable rewards."""
 
-    def summary(self, status, ticks):
-        success = int(status == "success")
-        return {
-            "status": status, "ticks": ticks, "reward": self.reward,
-            "reward_components": {"native": self.reward}, "closest_to_next": self.closest,
-            "route_progress": float(success), "goal_landings": success,
-            "first_reached_ticks": [], "first_landed_ticks": [],
-            "highest_reached": 0, "highest_landed": 0,
-        }
-
-
-class FullMapBatch(RecordedBatch):
-    """Synchronous slots on one course with independently versioned rewards."""
-
-    platform_count = 0
-
-    def __init__(self, definition, slots, *, task, record=False,
-                 reward_version=REWARD_VERSION, termination_version=None, **kwargs):
-        if task not in (GUIDED_TASK, AUTONOMOUS_TASK):
-            raise ValueError("unknown full-map task")
-        if reward_version == REWARD_VERSION:
-            if termination_version is not None:
-                raise ValueError("historical native sparse reward requires historical timeout semantics")
-        else:
-            experimental.validate_contract(task, reward_version, termination_version)
+    def __init__(self, definition, slots, *, task, reward_version,
+                 termination_version=experimental.SCORED_DEADLINE, record=False, **kwargs):
+        experimental.validate_contract(task, reward_version, termination_version)
         self.reward_version = reward_version
         self.termination_version = termination_version
-        self.reward_system = None
         course = json.loads(definition)
         entries = course.get("blocks") if isinstance(course, dict) else None
         if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_BLOCKS:
@@ -111,19 +94,16 @@ class FullMapBatch(RecordedBatch):
         course_id = course.get("id")
         if not isinstance(course_id, str):
             raise ValueError("expected an M1 course ID")
+        self.course_id = course_id
+        self.record = record
         # Native construction validates the entire course before building observation arrays.
-        super().__init__(definition, slots, action_version=ACTION_VERSION, rewards=None,
-                         record=record, course_id=course_id, **kwargs)
-        route = course.get("route") if task == GUIDED_TASK else None
-        if task == GUIDED_TASK and not route:
-            raise ValueError("Guided Parkour requires authored intermediate targets in course.route")
-        self.targets = () if route is None else tuple(cell(target) for target in route["targets"])
-        if reward_version != REWARD_VERSION:
-            self.reward_system = experimental.RewardSystem.from_course(
-                course, task, reward_version, termination_version,
-            )
-            self.platform_count = len(self.targets)
-            self.attempts = [self._attempt() for _ in range(slots)]
+        super().__init__([definition] * slots, track_position=True, track_movement=True, **kwargs)
+        self.reward_system = experimental.RewardSystem.from_course(
+            course, task, reward_version, termination_version,
+        )
+        self.targets = self.reward_system.targets
+        self.platform_count = len(self.targets)
+        self.attempts = [experimental.RewardState(self.reward_system) for _ in range(slots)]
         self.bounds = np.asarray(goal_bounds(course), dtype=np.float64)
         if self.targets:
             cells = np.asarray(self.targets, dtype=np.float64)
@@ -145,27 +125,23 @@ class FullMapBatch(RecordedBatch):
         self.single_observation_space = observation_space()
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
 
-    def _attempt(self):
-        if self.reward_system is not None:
-            return experimental.RewardState(self.reward_system)
-        return FullMapAttempt()
+    def _frame(self, slot, obs, info, action=None, parts=None):
+        return {
+            "tick": int(info["tick"][slot]),
+            "status": str(info["status"][slot]),
+            "position": info["position"][slot].tolist(),
+            "velocity": info["velocity"][slot].tolist(),
+            "yaw": float(info["yaw"][slot]),
+            "grounded": bool(obs[slot, 3]),
+            "jumped": bool(info["jumped"][slot]),
+            "action": None if action is None else action[:4],
+            "heading": None if action is None else action[-1],
+            "crouch": None if action is None else bool(action[4]),
+            "landed_on": info["landed_on"][slot],
+            "reward_components": parts,
+        }
 
-    def _score(self, attempt, tick, info, obs, slot, status, action):
-        if self.reward_system is not None:
-            return attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
-        if status in ("invalid_player_state", "physics_error"):
-            raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
-        reward = float(status == "success") - float(status == "fell")
-        attempt.reward += reward
-        position = info["position"][slot]
-        attempt.closest = min(attempt.closest, dist(position, np.clip(position, *self.bounds)))
-        if (attempt.next_target < len(self.targets)
-                and status != "fell"
-                and info["landed_on"][slot] == self.targets[attempt.next_target]):
-            attempt.next_target += 1
-        return {"native": reward}
-
-    def _observe_route(self, obs, info):
+    def _observe(self, obs, info):
         positions = info["position"]
         valid = np.isfinite(positions).all(axis=1)
         feet = positions[valid]
@@ -195,3 +171,31 @@ class FullMapBatch(RecordedBatch):
             "valid_blocks": np.broadcast_to(self._valid_blocks, (self.num_envs, MAX_BLOCKS)).copy(),
             "route_hint": hint,
         }
+
+    def reset(self, *, seed=None, mask=None):
+        mask = self._mask(mask)
+        obs, info = super().reset(seed=seed, mask=mask)
+        for slot in np.flatnonzero(mask):
+            self.attempts[slot] = experimental.RewardState(self.reward_system)
+            if self.record:
+                self.attempts[slot].frames.append(self._frame(slot, obs, info))
+        return self._observe(obs, info), info
+
+    def step(self, actions, *, active=None):
+        obs, rewards, terminated, truncated, info = super().step(actions, active=active)
+        finished = {}
+        components = {}
+        for slot in np.flatnonzero(info["stepped"]):
+            attempt = self.attempts[slot]
+            status = str(info["status"][slot])
+            tick = int(info["tick"][slot])
+            parts = attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
+            components[slot] = parts
+            rewards[slot] = sum(parts.values())
+            if self.record:
+                attempt.frames.append(self._frame(slot, obs, info, list(map(int, actions[slot])), parts))
+            if terminated[slot] or truncated[slot]:
+                finished[slot] = (attempt.summary(status, tick), attempt.frames)
+        info["reward_components"] = components
+        info["finished"] = finished
+        return self._observe(obs, info), rewards, terminated, truncated, info

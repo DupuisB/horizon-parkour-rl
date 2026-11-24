@@ -9,8 +9,9 @@ from gymnasium import spaces
 import numpy as np
 import torch
 
+from horizon_parkour.experimental_rewards import SCORED_DEADLINE, SPARSE
 from horizon_parkour.full_map import AUTONOMOUS_TASK, POLICY_VERSION, FullMapBatch
-from horizon_parkour.map_policy import FullMapExtractorV1, FullMapExtractorV2
+from horizon_parkour.map_policy import FullMapExtractorV2
 from horizon_parkour.ppo import ParkourVecEnv, observation_rows
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +26,7 @@ class FullMapPPOTest(TestCase):
     def setUp(self):
         torch.set_num_threads(1)
         batch = FullMapBatch((ROOT / "fixtures/courses/flat-platform.json").read_text(), 2,
-                             task=AUTONOMOUS_TASK, max_ticks=2)
+                             task=AUTONOMOUS_TASK, reward_version=SPARSE, max_ticks=2)
         self.env = ParkourVecEnv(batch)
         self.addCleanup(self.env.close)
         self.config = {
@@ -51,8 +52,6 @@ class FullMapPPOTest(TestCase):
                         torch.testing.assert_close(left.logits, right.logits, rtol=0, atol=0)
                 else:
                     torch.testing.assert_close(base, actual, rtol=0, atol=0)
-            # Even when a larger companion row keeps padding in the attention matrix,
-            # changing masked values cannot influence the first row.
             shifted["valid_blocks"][1, 6] = 1
             masked = model.policy.extract_features(shifted)
             torch.testing.assert_close(masked[0], model.policy.extract_features(unpadded)[0])
@@ -66,7 +65,7 @@ class FullMapPPOTest(TestCase):
         reset, _, done, infos = self.env.step(neutral)
         np.testing.assert_array_equal(done, [True, True])
         for index, info in enumerate(infos):
-            self.assertTrue(info["TimeLimit.truncated"])
+            self.assertFalse(info["TimeLimit.truncated"])
             terminal = info["terminal_observation"]
             self.assertTrue(self.env.observation_space.contains(terminal))
             self.assertEqual(terminal["player"][14], 0)
@@ -76,7 +75,8 @@ class FullMapPPOTest(TestCase):
             np.testing.assert_array_equal(terminal["blocks"], initial["blocks"][index])
 
         metadata = {rl_config.IDENTITY: "a" * 64, "action_version": 7,
-                    "observation_version": 6, "reward_version": "native_sparse_v1"}
+                    "observation_version": 6, "reward_version": SPARSE,
+                    "termination_version": SCORED_DEADLINE}
         model = worker.restore(self.config, self.env, metadata, None)
         extractor = model.policy.features_extractor
         self.assertIs(type(extractor), FullMapExtractorV2)
@@ -104,13 +104,13 @@ class FullMapPPOTest(TestCase):
             model.save(path)
             row = {"checkpoint": relative, "sha256": worker.digest(path), "trained_ticks": 4, "model_ticks": 4}
             child = {**metadata, rl_config.IDENTITY: "b" * 64}
-            restored = worker.restore(self.config, self.env, child, (root, row, False, metadata[rl_config.IDENTITY]))
+            restored = worker.restore(self.config, self.env, child, (root, row, metadata[rl_config.IDENTITY]))
             self.assertEqual(restored.parkour_resolved_config_sha256, child[rl_config.IDENTITY])
             obs = observation_rows(self.env.reset(), 0)
             np.testing.assert_array_equal(restored.predict(obs, deterministic=True)[0],
                                           model.predict(obs, deterministic=True)[0])
             with self.assertRaisesRegex(ValueError, "checkpoint resolved config identity mismatch"):
-                worker.restore(self.config, self.env, child, (root, row, False, "c" * 64))
+                worker.restore(self.config, self.env, child, (root, row, "c" * 64))
 
     def test_resume_rejects_same_space_task_mismatch_before_deserialization(self):
         parent = {"task": {"version": AUTONOMOUS_TASK}, "training": {"seed": 42}}
@@ -121,10 +121,7 @@ class FullMapPPOTest(TestCase):
             with self.assertRaisesRegex(ValueError, "resume resolved config compatibility mismatch"):
                 worker.prepare_resume({"resume": {}}, {}, child)
 
-    def test_old_extractor_dimensions_and_wrong_schema_rejection(self):
-        legacy = FullMapExtractorV1(self.env.observation_space)
-        self.assertEqual(legacy.query.in_features, 24)
-        self.assertEqual(legacy.state[0].in_features, 28)
+    def test_wrong_schema_rejection(self):
         old = spaces.Dict({**self.env.observation_space.spaces,
                            "finish": spaces.Box(-np.inf, np.inf, (6,), np.float64),
                            "route_hint": spaces.Box(-np.inf, np.inf, (4,), np.float32)})

@@ -1,4 +1,4 @@
-"""Versioned SB3 PPO policies and full-map feature extractors."""
+"""SB3 PPO policy and full-map feature extractor for observation v6."""
 
 from stable_baselines3.common.policies import MultiInputActorCriticPolicy
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
@@ -8,30 +8,28 @@ from torch import nn
 from .full_map import FINISH_WIDTH, PLAYER_WIDTH, ROUTE_HINT_WIDTH
 
 
-class FullMapExtractorV1(BaseFeaturesExtractor):
-    """Extractor used by the pre-review smoke checkpoints."""
+class FullMapExtractorV2(BaseFeaturesExtractor):
+    """Attention extractor over canonical padded blocks plus player and local grids."""
 
     QUERIES = 8
     WIDTH = 64
-    FINISH_WIDTH = 6
-    HINT_WIDTH = 4
 
     def __init__(self, observation_space):
+        if (observation_space["finish"].shape != (FINISH_WIDTH,)
+                or observation_space["route_hint"].shape != (ROUTE_HINT_WIDTH,)):
+            raise ValueError("full-map PPO v2 requires the reviewed observation v6 shapes")
         super().__init__(observation_space, features_dim=self.QUERIES * self.WIDTH + 2 * self.WIDTH)
         self.block_mlp = nn.Sequential(nn.Linear(4, 64), nn.ReLU(), nn.Linear(64, 64))
-        self.query = nn.Linear(PLAYER_WIDTH + self.FINISH_WIDTH, self.QUERIES * self.WIDTH)
+        self.query = nn.Linear(PLAYER_WIDTH + FINISH_WIDTH, self.QUERIES * self.WIDTH)
         self.attention = nn.MultiheadAttention(self.WIDTH, 4, batch_first=True)
         self.local = nn.Sequential(nn.Flatten(), nn.Linear(7 * 9 * 9, self.WIDTH), nn.ReLU())
-        self.state = nn.Sequential(nn.Linear(PLAYER_WIDTH + self.FINISH_WIDTH + self.HINT_WIDTH, self.WIDTH),
+        self.state = nn.Sequential(nn.Linear(PLAYER_WIDTH + FINISH_WIDTH + ROUTE_HINT_WIDTH, self.WIDTH),
                                    nn.ReLU())
 
-    def context_features(self, obs):
-        finish = obs["finish"].float() / 16
-        hint = torch.cat((obs["route_hint"][:, :1], obs["route_hint"][:, 1:] / 16), dim=1)
-        return finish, hint
-
     def forward(self, obs):
-        finish, hint = self.context_features(obs)
+        finish, hint = obs["finish"].float(), obs["route_hint"].float()
+        finish = torch.cat((finish[:, :6], finish[:, 6:] / 16), dim=1)
+        hint = torch.cat((hint[:, :8], hint[:, 8:] / 16), dim=1)
         context = torch.cat((obs["player"], finish), dim=1)
         queries = self.query(context).reshape(-1, self.QUERIES, self.WIDTH)
 
@@ -52,14 +50,12 @@ class FullMapExtractorV1(BaseFeaturesExtractor):
                           self.state(torch.cat((context, hint), dim=1))), dim=1)
 
 
-class FullMapPolicyV1(MultiInputActorCriticPolicy):
+class FullMapPolicyV2(MultiInputActorCriticPolicy):
     """Keep coordinate tensors integral through SB3 inference and optimization."""
-
-    extractor_class = FullMapExtractorV1
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not self.share_features_extractor or type(self.features_extractor) is not self.extractor_class:
+        if not self.share_features_extractor or type(self.features_extractor) is not FullMapExtractorV2:
             raise ValueError("full-map PPO requires its matching shared feature extractor")
 
     def extract_features(self, obs, features_extractor=None):
@@ -74,27 +70,3 @@ class FullMapPolicyV1(MultiInputActorCriticPolicy):
     def predict_values(self, obs):
         latent = self.mlp_extractor.forward_critic(self.extract_features(obs))
         return self.value_net(latent)
-
-
-class FullMapExtractorV2(FullMapExtractorV1):
-    """Extractor for observation v6 with the reviewed goal and route channels."""
-
-    FINISH_WIDTH = FINISH_WIDTH
-    HINT_WIDTH = ROUTE_HINT_WIDTH
-
-    def __init__(self, observation_space):
-        if (observation_space["finish"].shape != (self.FINISH_WIDTH,)
-                or observation_space["route_hint"].shape != (self.HINT_WIDTH,)):
-            raise ValueError("full-map PPO v2 requires the reviewed observation v6 shapes")
-        super().__init__(observation_space)
-
-    def context_features(self, obs):
-        finish, hint = obs["finish"].float(), obs["route_hint"].float()
-        return (
-            torch.cat((finish[:, :6], finish[:, 6:] / 16), dim=1),
-            torch.cat((hint[:, :8], hint[:, 8:] / 16), dim=1),
-        )
-
-
-class FullMapPolicyV2(FullMapPolicyV1):
-    extractor_class = FullMapExtractorV2

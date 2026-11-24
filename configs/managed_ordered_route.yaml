@@ -1,9 +1,0 @@
-defaults:
-  - action: v3
-  - observation: v2
-  - reward: ordered_route
-  - task: marked_route
-  - policy: managed_ppo
-  - training: managed
-  - _self_
-schema: 1

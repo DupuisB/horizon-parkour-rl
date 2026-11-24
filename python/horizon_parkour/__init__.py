@@ -9,20 +9,10 @@ import numpy as np
 from . import _native
 
 Resources = _native.Resources
-OBSERVATION_WIDTH = _native.OBSERVATION_WIDTH
-ACTION_SIZES = (3, 3, 2, 2)
-ACTION_SIZES_V2 = (*ACTION_SIZES, _native.YAW_CHOICES)
-ACTION_SIZES_V3 = (*ACTION_SIZES, _native.YAW_CHOICES_V3)
-ACTION_SIZES_V4 = (*ACTION_SIZES, _native.YAW_CHOICES_V4)
-ACTION_SIZES_V5 = (*ACTION_SIZES, 2, _native.YAW_CHOICES_V4)
-ACTION_SIZES_V6 = ACTION_SIZES_V5
-ACTION_SIZES_V7 = ACTION_SIZES_V5
-_ACTION_VERSIONS = {
-    1: ACTION_SIZES, 2: ACTION_SIZES_V2, 3: ACTION_SIZES_V3, 4: ACTION_SIZES_V4, 5: ACTION_SIZES_V5,
-    6: ACTION_SIZES_V6, 7: ACTION_SIZES_V7,
-}
-CONTROL_STATE_START = OBSERVATION_WIDTH + _native.CONTROL_OBSERVATION_WIDTH
-OBSERVATION_VERSION = 1
+ACTION_VERSION = 7
+ACTION_SIZES = (3, 3, 2, 2, 2, _native.YAW_CHOICES)
+OBSERVATION_WIDTH = _native.HELD_OBSERVATION_WIDTH
+STATE_WIDTH = _native.HELD_STATE_WIDTH
 _STATUS = np.array(
     ["running", "success", "fell", "invalid_player_state", "truncated", "physics_error", "needs_reset"]
 )
@@ -61,7 +51,7 @@ class ParkourBatch:
 
     def __init__(
         self, courses, *, resources=None, max_ticks=200, fall_below_y=-64.0,
-        action_version=1, track_position=False, track_movement=False, controls=None,
+        track_position=False, track_movement=False,
     ):
         if isinstance(courses, str):
             raise TypeError("courses must be an iterable of v1 course JSON strings")
@@ -74,26 +64,16 @@ class ParkourBatch:
                 raise ValueError("set HORIZON_RESOURCES to the prepared Minecraft 26.3 bundle")
             resources = Resources(root)
         self.num_envs = len(definitions)
-        if action_version not in _ACTION_VERSIONS:
-            raise ValueError("action_version must be between 1 and 7")
-        self.action_version = action_version
-        self.single_action_space = gym.spaces.MultiDiscrete(_ACTION_VERSIONS[action_version])
-        width = CONTROL_STATE_START if action_version >= 5 else OBSERVATION_WIDTH
-        if action_version == 6:
-            width += _native.BUFFERED_OBSERVATION_WIDTH
-        if action_version == 7:
-            width = _native.HELD_OBSERVATION_WIDTH
-        self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (width,), np.float32)
-        self.neutral_action = np.zeros(len(self.single_action_space.nvec), dtype=np.int64)
-        if action_version >= 4:
-            self.neutral_action[-1] = 3  # Keep yaw.
+        self.action_version = ACTION_VERSION
+        self.single_action_space = gym.spaces.MultiDiscrete(ACTION_SIZES)
+        self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
+        self.neutral_action = np.array([0, 0, 0, 0, 0, 3], dtype=np.int64)  # Keep yaw.
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
         self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
         self._native = _native.NativeBatch(
-            resources, definitions, max_ticks, fall_below_y, track_position, track_movement, action_version,
-            **({} if controls is None else {"controls": controls}),
+            resources, definitions, max_ticks, fall_below_y, track_position, track_movement,
         )
-        self._observations = np.zeros((self.num_envs, width), np.float32)
+        self._observations = np.zeros((self.num_envs, OBSERVATION_WIDTH), np.float32)
         self._positions = np.full((self.num_envs, 3), np.nan) if track_position else None
         self._velocities = np.full((self.num_envs, 3), np.nan) if track_movement else None
         self._jumped = np.zeros(self.num_envs, dtype=bool) if track_movement else None
@@ -114,7 +94,7 @@ class ParkourBatch:
 
     def _update(self, ids, frames):
         data, rewards, statuses, ticks, positions, movement = frames
-        self._observations[ids] = np.frombuffer(data, dtype="<f4").reshape(-1, self._observations.shape[1])
+        self._observations[ids] = np.frombuffer(data, dtype="<f4").reshape(-1, OBSERVATION_WIDTH)
         if self._positions is not None:
             self._positions[ids] = np.frombuffer(positions, dtype="<f8").reshape(-1, 3)
         if movement is not None:
@@ -130,19 +110,10 @@ class ParkourBatch:
 
     def _info(self):
         info = {"status": _STATUS[self._status], "tick": self._ticks.copy()}
-        if self.action_version in (5, 6):
-            disabled, crouch, jump = self._observations[:, OBSERVATION_WIDTH:CONTROL_STATE_START].T.astype(bool)
-            info.update(sprint_requested=~disabled, crouch_requested=crouch, jump_held=jump)
-        if self.action_version == 6:
-            state = self._observations[:, CONTROL_STATE_START:]
-            info.update(jump_ready=state[:, 0].astype(bool),
-                        jump_buffer_ticks=np.rint(state[:, 2] * _native.JUMP_BUFFER_TICKS).astype(np.uint8),
-                        supported=state[:, 3].astype(bool), crouching=state[:, 4].astype(bool))
-        if self.action_version == 7:
-            state = self._observations[:, :_native.HELD_STATE_WIDTH]
-            for field, channel in (("crouching", 7), ("jump_ready", 8), ("supported", 9), ("jump_held", 11),
-                                   ("sprint_requested", 12), ("crouch_requested", 13)):
-                info[field] = state[:, channel].astype(bool)
+        state = self._observations[:, :STATE_WIDTH]
+        for field, channel in (("crouching", 7), ("jump_ready", 8), ("supported", 9), ("jump_held", 11),
+                               ("sprint_requested", 12), ("crouch_requested", 13)):
+            info[field] = state[:, channel].astype(bool)
         if self._positions is not None:
             info["position"] = self._positions.copy()
         if self._velocities is not None:
@@ -188,9 +159,6 @@ class ParkourBatch:
             raise gym.error.ResetNeeded(f"slot {slot} is {_STATUS[self._status[slot]]}; reset before stepping")
         ids = np.flatnonzero(active)
         rows = actions.tolist()
-        if self.action_version == 1:
-            for row in rows:
-                row.append(0)  # Keep the current yaw.
         native_actions = [tuple(row) if enabled else None for row, enabled in zip(rows, active)]
         try:
             frames = self._native.step(native_actions)
@@ -210,10 +178,9 @@ class ParkourEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, course, *, resources=None, max_ticks=200, fall_below_y=-64.0, action_version=1):
+    def __init__(self, course, *, resources=None, max_ticks=200, fall_below_y=-64.0):
         self._batch = ParkourBatch(
             [course], resources=resources, max_ticks=max_ticks, fall_below_y=fall_below_y,
-            action_version=action_version,
         )
         self.observation_space = self._batch.single_observation_space
         self.action_space = self._batch.single_action_space

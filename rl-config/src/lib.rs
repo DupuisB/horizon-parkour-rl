@@ -13,9 +13,7 @@ pub struct ResolvedConfig {
     pub observation: Version<u8>,
     pub reward: Reward,
     pub task: Task,
-    // Absence preserves the schema-1 historical canonical bytes and bootstrap rule.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub termination: Option<Version<String>>,
+    pub termination: Version<String>,
     pub policy: Policy,
     pub training: Training,
 }
@@ -79,44 +77,18 @@ pub struct Evaluation {
     pub world_seed: u32,
 }
 
-const MANAGED_POLICY: &str = "sb3_ppo_mlp_v1";
-const DRAFT_FULL_MAP_POLICY: &str = "sb3_ppo_full_map_v1";
-const FULL_MAP_POLICY: &str = "sb3_ppo_full_map_v2";
-const TASK_NAMED: &str = "named_route_v1";
-const TASK_MARKED: &str = "marked_route_v1";
-const TASK_GOAL: &str = "custom_goal_v1";
+pub const FULL_MAP_POLICY: &str = "sb3_ppo_full_map_v2";
 const TASK_GUIDED: &str = "guided_parkour_v1";
 const TASK_AUTONOMOUS: &str = "autonomous_parkour_v1";
+const TERMINATION: &str = "scored_deadline_v1";
 
-// Registration records existing semantic IDs. Only the compatibility table
-// below admits combinations to the versioned managed worker.
-const ACTIONS: &[u8] = &[1, 2, 3, 4, 5, 6, 7];
-const OBSERVATIONS: &[u8] = &[1, 2, 3, 4, 5, 6];
 const REWARDS: &[&str] = &[
-    "six_jump_route_v1",
-    "m1_ordered_route_v1",
-    "m1_goal_distance_v1",
-    "m1_goal_distance_v2",
-    "m1_goal_distance_v3",
-    "m1_goal_distance_v4",
-    "m1_goal_experiment_v5",
-    "native_sparse_v1",
     "experimental_sparse_v1",
     "guided_potential_v1",
     "ordered_landing_v1",
     "goal_potential_v1",
 ];
-const TASKS: &[&str] = &[
-    TASK_NAMED,
-    TASK_MARKED,
-    TASK_GOAL,
-    TASK_GUIDED,
-    TASK_AUTONOMOUS,
-    "parkour_landing_v1",
-    "grounded_runway_approach_v1",
-    "forward_takeoff_v1",
-];
-const POLICIES: &[&str] = &[MANAGED_POLICY, DRAFT_FULL_MAP_POLICY, FULL_MAP_POLICY];
+const TASKS: &[&str] = &[TASK_GUIDED, TASK_AUTONOMOUS];
 
 fn optional_steps<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -168,51 +140,33 @@ impl ResolvedConfig {
         let reward = self.reward.version.as_str();
         let task = self.task.version.as_str();
         let policy = self.policy.version.as_str();
-        let experimental = matches!(
-            reward,
-            "experimental_sparse_v1"
-                | "guided_potential_v1"
-                | "ordered_landing_v1"
-                | "goal_potential_v1"
-        );
-        match self.termination.as_ref().map(|contract| contract.version.as_str()) {
-            Some("scored_deadline_v1") if experimental => {}
-            None if !experimental => {}
-            _ => return Err("incompatible termination version: experimental rewards require scored_deadline_v1; historical rewards retain their timeout contract".into()),
-        }
-        if experimental && self.policy.gamma != 0.995 {
-            return Err("experimental reward v1 requires PPO gamma 0.995".into());
-        }
-        known("action", action, ACTIONS)?;
-        known("observation", observation, OBSERVATIONS)?;
+        known("action", action, &[7])?;
+        known("observation", observation, &[6])?;
         known("reward", reward, REWARDS)?;
         known("task", task, TASKS)?;
-        known("policy", policy, POLICIES)?;
-        match (action, observation, reward, task, policy) {
-            (3, 2, "six_jump_route_v1", TASK_NAMED, MANAGED_POLICY)
-            | (3, 2, "m1_ordered_route_v1", TASK_MARKED, MANAGED_POLICY)
-            | (
-                3 | 4,
-                3,
-                "m1_goal_distance_v1" | "m1_goal_distance_v2" | "m1_goal_distance_v3",
-                TASK_GOAL,
-                MANAGED_POLICY,
-            )
-            | (5, 4, "m1_goal_distance_v4", TASK_GOAL, MANAGED_POLICY)
-            | (7, 6, "native_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY) => {}
-            (7, 6, "experimental_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY)
-            | (7, 6, "guided_potential_v1" | "ordered_landing_v1", TASK_GUIDED, FULL_MAP_POLICY)
-            | (7, 6, "goal_potential_v1", TASK_AUTONOMOUS, FULL_MAP_POLICY) => {}
-            (7, 6, "native_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, DRAFT_FULL_MAP_POLICY) => {
-                return Err("pre-review full-map config requires its original build".into());
-            }
+        known("policy", policy, &[FULL_MAP_POLICY])?;
+        if self.termination.version != TERMINATION {
+            return Err(format!(
+                "unsupported termination version: {}",
+                self.termination.version
+            ));
+        }
+        if self.policy.gamma != 0.995 {
+            return Err("experimental reward v1 requires PPO gamma 0.995".into());
+        }
+        match (reward, task) {
+            ("experimental_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS)
+            | ("guided_potential_v1" | "ordered_landing_v1", TASK_GUIDED)
+            | ("goal_potential_v1", TASK_AUTONOMOUS) => {}
             _ => {
                 return Err(
                     "incompatible component versions for the versioned managed worker".into(),
                 );
             }
         }
-        self.reward.validate()?;
+        if !self.reward.coefficients.is_empty() {
+            return Err("immutable reward versions have no configurable coefficients".into());
+        }
         self.task.validate()?;
         let training = &self.training;
         let evaluation = &training.evaluation;
@@ -252,8 +206,6 @@ impl ResolvedConfig {
         if input.len() > MAX_BYTES {
             return Err("resolved config exceeds size limit".into());
         }
-        // Serde's derived structs also accept positional sequences. The wire
-        // schema requires named objects, with the typed pass enforcing unique keys.
         let value: serde_json::Value =
             serde_json::from_slice(input).map_err(|error| error.to_string())?;
         if !value.is_object()
@@ -262,15 +214,13 @@ impl ResolvedConfig {
                 "observation",
                 "reward",
                 "task",
+                "termination",
                 "policy",
                 "training",
             ]
             .iter()
             .any(|key| !value[*key].is_object())
             || !value["training"]["evaluation"].is_object()
-            || value
-                .get("termination")
-                .is_some_and(|contract| !contract.is_object())
         {
             return Err("resolved config and its groups must be JSON objects".into());
         }
@@ -298,76 +248,8 @@ impl ResolvedConfig {
 
 impl Task {
     fn validate(&self) -> Result<(), String> {
-        // Match the native range in src/environment.rs. Custom courses
-        // retain the tighter limit used by the managed controller.
-        let native_max = i32::MAX as u32;
-        if !(1..=native_max).contains(&self.max_ticks)
-            || (self.version != TASK_NAMED && self.max_ticks > 1200)
-            || !self.fall_below_y.is_finite()
-        {
+        if !(1..=1200).contains(&self.max_ticks) || !self.fall_below_y.is_finite() {
             return Err("invalid task episode limits".into());
-        }
-        Ok(())
-    }
-}
-
-impl Reward {
-    fn validate(&self) -> Result<(), String> {
-        if matches!(
-            self.version.as_str(),
-            "native_sparse_v1"
-                | "experimental_sparse_v1"
-                | "guided_potential_v1"
-                | "ordered_landing_v1"
-                | "goal_potential_v1"
-        ) {
-            return if self.coefficients.is_empty() {
-                Ok(())
-            } else {
-                Err("this immutable reward version has no configurable coefficients".into())
-            };
-        }
-        let route = matches!(
-            self.version.as_str(),
-            "six_jump_route_v1" | "m1_ordered_route_v1"
-        );
-        let controls = self.version == "m1_goal_distance_v4";
-        let mut keys = vec!["finish", "progress", "fell", "timeout"];
-        if route {
-            keys.push("landing");
-        } else {
-            keys.extend(["tick", "away"]);
-        }
-        if controls {
-            keys.extend(["jump", "sprint_transition", "crouch_transition"]);
-        }
-        let c = &self.coefficients;
-        if c.len() != keys.len() || keys.iter().any(|key| !c.contains_key(*key)) {
-            return Err("invalid reward coefficient fields for this version".into());
-        }
-        if c.values().any(|value| !value.is_finite())
-            || c["finish"] <= 0.0
-            || c["fell"] > 0.0
-            || c["timeout"] > 0.0
-        {
-            return Err("invalid reward coefficients: require finite values, positive finish, and nonpositive fall and timeout".into());
-        }
-
-        let progress = c["progress"];
-        if route {
-            if !(0.0..=0.1 * c["landing"]).contains(&progress) || c["landing"] >= c["finish"] {
-                return Err("invalid route reward coefficients: progress must be within 10% of landing, with landing below finish".into());
-            }
-        } else if !(0.0..=c["finish"] / 10.0).contains(&progress)
-            || c["tick"] > 0.0
-            || c["away"] > 0.0
-            || (controls
-                && (c["jump"] != 0.0
-                    || c["away"] != 0.0
-                    || c["sprint_transition"] > 0.0
-                    || c["crouch_transition"] > 0.0))
-        {
-            return Err("invalid goal reward coefficients for this version".into());
         }
         Ok(())
     }
@@ -396,17 +278,12 @@ impl Policy {
 
 #[cfg(test)]
 mod tests {
-    use super::{TASK_GOAL, TASK_MARKED, TASK_NAMED, Task};
+    use super::{TASK_AUTONOMOUS, TASK_GUIDED, Task};
 
     #[test]
-    fn episode_tick_limits_match_native_and_custom_bounds() {
-        let native_max = i32::MAX as u32;
-        for (version, limit) in [
-            (TASK_NAMED, native_max),
-            (TASK_MARKED, 1200),
-            (TASK_GOAL, 1200),
-        ] {
-            for max_ticks in [0, 1, 1200, 1201, native_max, native_max + 1] {
+    fn episode_tick_limits_match_bounds() {
+        for version in [TASK_GUIDED, TASK_AUTONOMOUS] {
+            for max_ticks in [0, 1, 600, 1200, 1201] {
                 let task = Task {
                     version: version.into(),
                     max_ticks,
@@ -414,7 +291,7 @@ mod tests {
                 };
                 assert_eq!(
                     task.validate().is_ok(),
-                    (1..=limit).contains(&max_ticks),
+                    (1..=1200).contains(&max_ticks),
                     "{version} with {max_ticks} ticks"
                 );
             }

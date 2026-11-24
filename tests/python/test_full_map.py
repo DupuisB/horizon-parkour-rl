@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 from horizon_parkour import ParkourBatch, Resources
+from horizon_parkour.experimental_rewards import SPARSE
 from horizon_parkour.full_map import AUTONOMOUS_TASK, GUIDED_TASK, MAX_BLOCKS, FullMapBatch
 
 FLAT = Path("fixtures/courses/flat-platform.json").read_text()
@@ -48,8 +49,9 @@ class FullMapObservationTest(unittest.TestCase):
     def setUpClass(cls):
         cls.resources = Resources(os.environ["HORIZON_RESOURCES"])
 
-    def batch(self, course, task=AUTONOMOUS_TASK, slots=1, **kwargs):
-        batch = FullMapBatch(course, slots, task=task, resources=self.resources, **kwargs)
+    def batch(self, course, task=AUTONOMOUS_TASK, slots=1, reward_version=SPARSE, **kwargs):
+        batch = FullMapBatch(course, slots, task=task, reward_version=reward_version,
+                             resources=self.resources, **kwargs)
         self.addCleanup(batch.close)
         return batch
 
@@ -90,7 +92,7 @@ class FullMapObservationTest(unittest.TestCase):
             self.assertEqual(info["tick"].tolist(), [tick, 0])
             self.assertEqual(term.tolist(), [False, False])
             self.assertEqual(trunc.tolist(), [tick == 3, False])
-            self.assertEqual(reward.tolist(), [0, 0])
+            self.assertEqual(reward.tolist(), [-0.2 if tick == 3 else 0.0, 0.0])
             self.assertTrue(batch.observation_space.contains(obs))
             for key, value in obs.items():
                 np.testing.assert_array_equal(value[1], pristine[key][1])
@@ -158,7 +160,7 @@ class FullMapObservationTest(unittest.TestCase):
         np.testing.assert_allclose(g["route_hint"][0], initial_hint)
         for key in a:
             np.testing.assert_array_equal(a[key], b[key])
-        with self.assertRaisesRegex(ValueError, "requires authored"):
+        with self.assertRaisesRegex(ValueError, "requires?.*authored"):
             self.batch(SIX_JUMP, GUIDED_TASK)
         for tick in range(1, 20):
             forward = int(3 <= tick <= 8)
@@ -208,7 +210,7 @@ class FullMapObservationTest(unittest.TestCase):
                 if term.item():
                     break
             self.assertEqual(info["status"][0], "success")
-            self.assertEqual(reward.item(), 1)
+            self.assertEqual(reward.item(), 10.0)
             np.testing.assert_array_equal(obs["route_hint"][0, :2], [0, .5 if task == GUIDED_TASK else 0])
             np.testing.assert_array_equal(obs["route_hint"][0, 2:], 0)
 
@@ -220,7 +222,7 @@ class FullMapObservationTest(unittest.TestCase):
             if term.item():
                 break
         self.assertEqual(info["status"][0], "fell")
-        self.assertEqual(reward.item(), -1)
+        self.assertEqual(reward.item(), -0.2)
         expected = expected_landing(info["position"][0], [0, 64, 1], [1, 64, 2])
         np.testing.assert_allclose(obs["route_hint"][0], [1, 0, *expected])
 
@@ -237,15 +239,15 @@ class FullMapObservationTest(unittest.TestCase):
             native.reset()
             for _ in range(12):
                 obs, reward, term, trunc, info = batch.step([NEUTRAL])
-                _, native_reward, native_term, native_trunc, native_info = native.step([[0, 0, 0, 0]])
-                for left, right in ((reward, native_reward), (term, native_term), (trunc, native_trunc)):
+                _, _, native_term, native_trunc, native_info = native.step([NEUTRAL])
+                for left, right in ((term, native_term), (trunc, native_trunc)):
                     np.testing.assert_array_equal(left, right)
                 self.assertEqual(info["status"][0], native_info["status"][0])
                 if term[0] or trunc[0]:
                     break
             summary, frames = info["finished"][0]
             self.assertEqual(summary["status"], expected)
-            self.assertEqual(summary["reward"], float(expected == "success"))
+            self.assertEqual(summary["reward"], 10.0 if expected == "success" else -0.2)
             self.assertEqual(frames[0]["action"], None)
             self.assertEqual(frames[-1]["action"], NEUTRAL[:4])
             self.assertEqual(frames[-1]["crouch"], False)

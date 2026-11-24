@@ -16,8 +16,8 @@ class HeldControlsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.resources = Resources(os.environ["HORIZON_RESOURCES"])
 
-    def batch(self, definition=FLAT, version=7):
-        batch = ParkourBatch([definition], resources=self.resources, action_version=version,
+    def batch(self, definition=FLAT):
+        batch = ParkourBatch([definition], resources=self.resources,
                              track_position=True, track_movement=True, max_ticks=100)
         self.addCleanup(batch.close)
         batch.reset()
@@ -25,18 +25,13 @@ class HeldControlsTest(unittest.TestCase):
 
     def test_categories_match_native_direction_and_turn(self):
         held = self.batch(DIAGONAL)
-        old = self.batch(DIAGONAL, 4)
         self.assertEqual(held.single_action_space.nvec.tolist(), [3, 3, 2, 2, 2, 7])
         for long in range(3):
             for side in range(3):
                 for turn, angle in enumerate([-15, -6, -2, 0, 2, 6, 15]):
                     with self.subTest(long=long, side=side, turn=turn):
                         held.reset()
-                        old.reset()
                         obs, *_, info = held.step([[long, side, 0, 0, 0, turn]])
-                        *_, reference = old.step([[long, side, 0, 0, turn]])
-                        for key in ("position", "velocity", "yaw"):
-                            np.testing.assert_array_equal(info[key], reference[key])
                         yaw = -45 + angle
                         self.assertEqual(info["yaw"][0], yaw)
                         sin, cos = np.sin(np.deg2rad(yaw)), np.cos(np.deg2rad(yaw))
@@ -44,7 +39,7 @@ class HeldControlsTest(unittest.TestCase):
                         x, y, z = info["velocity"][0]
                         np.testing.assert_allclose(obs[0, :3], [x * cos + z * sin, y, -x * sin + z * cos],
                                                    atol=1e-7)
-        env = ParkourEnv(FLAT, resources=self.resources, action_version=7)
+        env = ParkourEnv(FLAT, resources=self.resources)
         self.addCleanup(env.close)
         env.reset()
         for _ in range(12):
@@ -79,11 +74,6 @@ class HeldControlsTest(unittest.TestCase):
 
     def test_native_level_jump_release_and_reset(self):
         held = self.batch()
-        old = ParkourBatch([FLAT], resources=self.resources, action_version=6,
-                           controls=(0, False, True, False),
-                           track_position=True, track_movement=True, max_ticks=100)
-        self.addCleanup(old.close)
-        old.reset()
         previous = held.reset()[0]
         jump_ticks = []
         delays = []
@@ -91,14 +81,8 @@ class HeldControlsTest(unittest.TestCase):
         for tick in range(1, 32):
             jump = int(2 <= tick <= 28 and tick != 8)
             obs, *_, info = held.step([[0, 0, jump, 0, 0, 3]])
-            legacy, *_, reference = old.step([[0, 0, jump, 1, 0, 3]])
-            for key in ("position", "velocity", "jumped", "landed_on"):
-                np.testing.assert_array_equal(info[key], reference[key])
             self.assertEqual(info["tick"].item(), tick)
             self.assertEqual(info["jump_held"].item(), bool(jump))
-            self.assertEqual(obs[0, 10], legacy[0, 425])
-            self.assertEqual(obs[0, 9], reference["supported"].item())
-            self.assertEqual(info["supported"].item(), reference["supported"].item())
             delays.append(obs[0, 10])
             supported.append(info["supported"].item())
             if info["jumped"].item():

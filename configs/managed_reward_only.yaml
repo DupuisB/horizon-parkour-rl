@@ -1,9 +1,0 @@
-defaults:
-  - action: v4
-  - observation: v3
-  - reward: goal_distance_v3
-  - task: custom_goal
-  - policy: managed_ppo
-  - training: managed
-  - _self_
-schema: 1

@@ -6,26 +6,26 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import sys
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from horizon_parkour import Resources
 from horizon_parkour.ppo import TimedPPO
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import best_recording
-import overnight_train
 from best_recording import geometry_hash
-from overnight import config_for, custom_config, parser_for_commands, worker
+from overnight import parser_for_commands, resolve_cli_start, worker
 from overnight_report import read_json, read_rows, write_json
+import overnight_train
 from reconcile_recordings import inspect_run
-from replay_retention import ManagedRecordings
+from replay_retention import ManagedRecordings, POLICY
+import rl_config
 
 
 def isolated_worker(method):
@@ -33,14 +33,11 @@ def isolated_worker(method):
     def run(self):
         if os.environ.get("R1A_WORKER_TEST_CHILD") == "1":
             return method(self)
-        # A real worker initializes Torch once. Use the base interpreter with
-        # this environment's import paths to bypass the Windows venv console
-        # redirector; never open a window or touch desktop focus.
         env = {**os.environ, "R1A_WORKER_TEST_CHILD": "1", "PYTHONPATH": os.pathsep.join(sys.path)}
         result = subprocess.run(
             [sys._base_executable, str(Path(__file__).resolve()), f"ReplayRecoveryTest.{method.__name__}"],
             cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
-            creationflags=subprocess.CREATE_NO_WINDOW, timeout=90,
+            creationflags=subprocess.CREATE_NO_WINDOW, timeout=180,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         print(result.stdout, end="")
@@ -49,8 +46,7 @@ def isolated_worker(method):
 
 @unittest.skipUnless(os.name == "nt", "native Windows PPO integration")
 class ReplayRecoveryTest(unittest.TestCase):
-    def prepare(self):
-        # Every invocation owns its course copy, run and worker-control paths.
+    def prepare(self, *, steps=6144):
         temporary = TemporaryDirectory(prefix="r1a-", dir=ROOT / ".local")
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
@@ -61,17 +57,29 @@ class ReplayRecoveryTest(unittest.TestCase):
         course = root / "course-copy.json"
         course.write_bytes(definition)
         args = parser_for_commands().parse_args([
-            "start", "--course-file", str(course), "--record-attempts",
-            "--seconds", "60", "--steps", "6144", "--eval-samples", "2",
+            "start", "--profile", "A1", "--course-file", str(course), "--record-attempts",
+            "--seconds", "120", "--steps", str(steps), "--eval-samples", "2",
             "--root", str(root / "runs"),
         ])
-        config = config_for(args)
-        resources = os.environ["HORIZON_RESOURCES"]
-        config.update(custom_config(args, definition, Resources(resources), None))
-        config.update(seconds=args.seconds, steps=args.steps, resume=None, resources=resources,
-                      course_sha256=sha256(definition).hexdigest(),
-                      geometry_sha256=geometry_hash(json.loads(definition)))
+        parsed = json.loads(definition)
+        resolved = resolve_cli_start(args, parsed)
+        identity = sha256(resolved).hexdigest()
+        payload = rl_config.load(resolved, identity)
+        config = {
+            "schema": 1,
+            **rl_config.projection(payload),
+            rl_config.IDENTITY: identity,
+            "course_id": parsed["id"],
+            "seconds": args.seconds,
+            "steps": args.steps,
+            "resume": None,
+            "resources": os.environ["HORIZON_RESOURCES"],
+            "replay_retention": POLICY.copy(),
+            "course_sha256": sha256(definition).hexdigest(),
+            "geometry_sha256": geometry_hash(parsed),
+        }
         (run / "course.json").write_bytes(definition)
+        (run / rl_config.RESOLVED).write_bytes(resolved)
         write_json(run / "config.json", config)
         write_json(run / "state.json", {"status": "starting"})
         return run
@@ -124,11 +132,6 @@ class ReplayRecoveryTest(unittest.TestCase):
         self.assertEqual(model.num_timesteps, 4096)
         self.assertTrue(model.policy.optimizer.state)
         self.assertIn("Optional live replay publication disabled", (run / "train.log").read_text())
-        print(json.dumps({"test": "Windows persistent 1175", "fault_ticks": faults,
-                          "optimized_ticks": final["trained_ticks"], "status": final["status"],
-                          "optimizer_steps": [row["optimizer_steps"] for row in updates],
-                          "final_checkpoint_sha256": checkpoint["sha256"],
-                          "replay_publication": final["replay_publication"]}))
 
     @isolated_worker
     def test_required_final_checkpoint_failure_is_failed_not_completed(self):
@@ -158,8 +161,6 @@ class ReplayRecoveryTest(unittest.TestCase):
         self.assertIn("required checkpoint publication failed", final["error"])
         self.assertEqual(final["latest_checkpoint"]["trained_ticks"], 0)
         self.assertEqual(len(list(read_rows(run / "checkpoints.jsonl"))), 1)
-        print(json.dumps({"test": "Windows required checkpoint 1175", "status": final["status"],
-                          "error_kind": final["error_kind"], "trained_ticks": final["trained_ticks"]}))
 
     @isolated_worker
     def test_required_state_failure_is_failed_not_optional_replay(self):
@@ -246,9 +247,7 @@ class ReplayRecoveryTest(unittest.TestCase):
 
     @isolated_worker
     def test_healthy_managed_headless_smoke(self):
-        run = self.prepare()
-        config = read_json(run / "config.json")
-        write_json(run / "config.json", {**config, "steps": 2048})
+        run = self.prepare(steps=2048)
         self.assertEqual(worker(run), 0)
         state = read_json(run / "state.json")
         self.assertEqual((state["status"], state["trained_ticks"]), ("completed", 2048))

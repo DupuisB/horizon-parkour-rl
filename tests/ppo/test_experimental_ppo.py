@@ -44,9 +44,8 @@ class ExperimentalPPOTest(TestCase):
         course["route"] = {"version": 1, "targets": [{"x": 0, "y": 63, "z": 1}]}
         if position is not None:
             course["spawn"]["position"] = position
-        experimental = reward != "native_sparse_v1"
         batch = FullMapBatch(json.dumps(course), slots, task=task, reward_version=reward,
-                             termination_version=SCORED_DEADLINE if experimental else None,
+                             termination_version=SCORED_DEADLINE,
                              max_ticks=cap, fall_below_y=cutoff)
         self.addCleanup(batch.close)
         return batch
@@ -57,7 +56,7 @@ class ExperimentalPPOTest(TestCase):
                         "gamma": GAMMA, "policy_kwargs": {"net_arch": [128, 128]}}}
 
     def test_fixed_critic_deadline_success_fall_and_last_tick_success(self):
-        for task, reward in (*PROFILES, (AUTONOMOUS_TASK, "native_sparse_v1")):
+        for task, reward in PROFILES:
             for case, position, cap, cutoff, status in (
                 ("deadline", None, 2, 59, "truncated"),
                 ("success", [1.5, 65, 2.5], 12, 59, "success"),
@@ -73,8 +72,6 @@ class ExperimentalPPOTest(TestCase):
                             break
                     self.assertEqual(info["status"][0], status)
                     if cap is None:
-                        # The second run shortens the cap to the observed success tick.
-                        # Its native pose is identical, but its remaining-time channel is zero.
                         terminal["player"][:, 14] = 0
                     batch = self.batch(task, reward, position=position, cap=cap or steps, cutoff=cutoff)
                     env = ParkourVecEnv(batch)
@@ -86,7 +83,6 @@ class ExperimentalPPOTest(TestCase):
                     def capture():
                         result = real_step()
                         if result[2][0]:
-                            # SB3 can add timeout value in place after env.step returns.
                             captured.append((result[0], result[1].copy(), result[2], result[3]))
                         return result
 
@@ -101,18 +97,16 @@ class ExperimentalPPOTest(TestCase):
                           patch.object(model.policy, "predict_values", side_effect=value)):
                         model.collect_rollouts(env, callback, model.rollout_buffer, steps)
                     reset, rewards, done, (final,) = captured[0]
-                    bootstrap = reward == "native_sparse_v1" and status == "truncated"
                     self.assertTrue(done[0])
                     self.assertEqual(final["status"], status)
-                    self.assertEqual(final["TimeLimit.truncated"], bootstrap)
-                    self.assertEqual(final.get("termination_version"), None if reward == "native_sparse_v1" else SCORED_DEADLINE)
+                    self.assertFalse(final["TimeLimit.truncated"])
+                    self.assertEqual(final.get("termination_version"), SCORED_DEADLINE)
                     for key in terminal:
                         np.testing.assert_array_equal(final["terminal_observation"][key], terminal[key][0])
                     self.assertEqual(reset["player"][0, 14], 1)
                     self.assertAlmostEqual(rewards[0], paid[0], places=6)
-                    target = paid[0] + (GAMMA * 2 if bootstrap else 0)
-                    self.assertAlmostEqual(model.rollout_buffer.rewards[steps - 1, 0], target, places=5)
-                    self.assertAlmostEqual(model.rollout_buffer.returns[steps - 1, 0], target, places=5)
+                    self.assertAlmostEqual(model.rollout_buffer.rewards[steps - 1, 0], paid[0], places=5)
+                    self.assertAlmostEqual(model.rollout_buffer.returns[steps - 1, 0], paid[0], places=5)
 
     def test_segment_stop_retains_nonterminal_potential_and_has_no_deadline_cost(self):
         for task, reward in PROFILES:
@@ -158,7 +152,7 @@ class ExperimentalPPOTest(TestCase):
                     path.parent.mkdir()
                     model.save(path)
                     row = {"checkpoint": relative, "sha256": worker.digest(path), "trained_ticks": 4, "model_ticks": 4}
-                    resume = (root, row, False, metadata[rl_config.IDENTITY])
+                    resume = (root, row, metadata[rl_config.IDENTITY])
                     restored = worker.restore(config, env, metadata, resume)
                     obs = env.reset()
                     np.testing.assert_array_equal(restored.predict(obs, deterministic=True)[0],
@@ -167,11 +161,11 @@ class ExperimentalPPOTest(TestCase):
                         torch.testing.assert_close(parameter, saved, rtol=0, atol=0)
                         for key, original in model.policy.optimizer.state[parameter].items():
                             torch.testing.assert_close(original, restored.policy.optimizer.state[saved][key], rtol=0, atol=0)
-                    for wrong in ({"termination_version": "scored_deadline_v2"}, {"reward_version": "native_sparse_v1"}):
+                    for wrong in ({"termination_version": "scored_deadline_v2"}, {"reward_version": "other"}):
                         with self.assertRaisesRegex(ValueError, "semantics mismatch"):
                             worker.restore(config, env, {**metadata, **wrong}, resume)
                     with self.assertRaisesRegex(ValueError, "resolved config identity mismatch"):
-                        worker.restore(config, env, metadata, (root, row, False, "b" * 64))
+                        worker.restore(config, env, metadata, (root, row, "b" * 64))
 
     def test_termination_and_reward_transfer_rejected_before_checkpoint_deserialization(self):
         parent = {"task": {"version": AUTONOMOUS_TASK}, "reward": {"version": SPARSE},

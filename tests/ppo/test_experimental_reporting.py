@@ -23,7 +23,7 @@ from horizon_parkour.experimental_rewards import (
     GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, SCORED_DEADLINE, SPARSE,
 )
 from horizon_parkour.full_map import AUTONOMOUS_TASK, GUIDED_TASK, POLICY_VERSION, FullMapBatch
-from horizon_parkour.six_jump import rank
+from horizon_parkour.full_map import rank
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -107,7 +107,7 @@ class ExperimentalReportingTest(TestCase):
         write_json(run / "provenance.json", {"course_sha256": sha256(data).hexdigest()})
         publisher = ManagedRecordings(run, course, sha256(data).hexdigest(), POLICY, record_attempts=True)
         with ExitStack() as stack:
-            history = worker.History(run, stack, monotonic(), publisher, 7, reached_available=False)
+            history = worker.History(run, stack, monotonic(), publisher)
             self.assertIsNone(history.highest_reached)
             batch = self.batch(course, reward, task)
             env = worker.TrainingEnv(batch, history, 42)

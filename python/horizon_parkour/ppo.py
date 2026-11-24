@@ -1,7 +1,6 @@
 """Single-threaded Stable-Baselines3 PPO over the public Horizon batch API."""
 
 from collections import Counter
-from hashlib import sha256
 from time import perf_counter
 
 import numpy as np
@@ -9,13 +8,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecEnv
 import torch
 
-from . import ParkourBatch
-from .approach import TASK, ApproachTaskBatch
-from .reward import ApproachRewardBatch
-from .takeoff import TASK as TAKEOFF_TASK, TakeoffTaskBatch
 from .experimental_rewards import SCORED_DEADLINE
-
-LANDING_TASK = "parkour_landing_v1"
 
 
 def observation_rows(observations, rows):
@@ -31,27 +24,24 @@ def configure_runtime():
 
 
 class Metrics:
-    def __init__(self, sizes, *, shaped=False):
+    def __init__(self, sizes):
         self.actions = [np.zeros(size, dtype=np.int64) for size in sizes]
         self.outcomes = Counter()
         self.returns = 0.0
         self.ticks = 0
-        self.shaped_returns = 0.0 if shaped else None
 
     def record_actions(self, actions):
         for counts, column in zip(self.actions, actions.T):
             counts += np.bincount(column, minlength=counts.size)
 
-    def record_episodes(self, statuses, returns, ticks, shaped_returns):
+    def record_episodes(self, statuses, returns, ticks):
         self.outcomes.update(statuses.tolist())
         self.returns += float(np.sum(returns))
         self.ticks += int(np.sum(ticks))
-        if self.shaped_returns is not None:
-            self.shaped_returns += float(np.sum(shaped_returns))
 
     def report(self):
         episodes = self.outcomes.total()
-        result = {
+        return {
             "episodes": episodes,
             "outcomes": dict(self.outcomes),
             "success_rate": self.outcomes["success"] / episodes if episodes else None,
@@ -59,9 +49,6 @@ class Metrics:
             "mean_length": self.ticks / episodes if episodes else None,
             "action_counts": [counts.tolist() for counts in self.actions],
         }
-        if self.shaped_returns is not None:
-            result["mean_shaped_return"] = self.shaped_returns / episodes if episodes else None
-        return result
 
 
 class ParkourVecEnv(VecEnv):
@@ -75,12 +62,10 @@ class ParkourVecEnv(VecEnv):
                          batch.single_observation_space, batch.single_action_space)
         self.actions = None
         self.returns = np.zeros(self.num_envs)
-        self.shaped = isinstance(batch, ApproachRewardBatch)
-        self.shaped_returns = np.zeros(self.num_envs) if self.shaped else self.returns
         self.start_window()
 
     def start_window(self):
-        self.metrics = Metrics(self.action_space.nvec, shaped=self.shaped)
+        self.metrics = Metrics(self.action_space.nvec)
         self.step_seconds = 0.0
         self.reset_seconds = 0.0
 
@@ -93,7 +78,6 @@ class ParkourVecEnv(VecEnv):
         self.reset_seconds += perf_counter() - start
         self.reset_infos = [{"status": str(status), "tick": 0} for status in info["status"]]
         self.returns.fill(0)
-        self.shaped_returns.fill(0)
         self._reset_seeds()
         self._reset_options()
         return observations
@@ -116,12 +100,8 @@ class ParkourVecEnv(VecEnv):
         self.step_seconds += perf_counter() - start
         done = terminated | truncated
         self.metrics.record_actions(actions)
-        self.returns += info.get("original_reward", rewards)
-        if self.shaped:
-            self.shaped_returns += rewards
-        self.metrics.record_episodes(
-            info["status"][done], self.returns[done], info["tick"][done], self.shaped_returns[done],
-        )
+        self.returns += rewards
+        self.metrics.record_episodes(info["status"][done], self.returns[done], info["tick"][done])
         scored = getattr(self.batch, "termination_version", None) == SCORED_DEADLINE
         infos = [{"status": str(status), "tick": int(tick),
                   "TimeLimit.truncated": bool(timeout) and not scored,
@@ -135,15 +115,12 @@ class ParkourVecEnv(VecEnv):
                 else:
                     terminal = terminal.copy()
                 infos[i]["terminal_observation"] = terminal
-                infos[i]["episode"] = {"r": float(self.shaped_returns[i]), "l": int(info["tick"][i])}
-                if self.shaped:
-                    infos[i]["episode"]["original_r"] = float(self.returns[i])
+                infos[i]["episode"] = {"r": float(self.returns[i]), "l": int(info["tick"][i])}
                 self.reset_infos[i] = {"status": "running", "tick": 0}
             start = perf_counter()
             obs, _ = self._reset_batch(mask=done)
             self.reset_seconds += perf_counter() - start
             self.returns[done] = 0
-            self.shaped_returns[done] = 0
         return obs, rewards.astype(np.float32), done, infos
 
     def close(self):
@@ -211,81 +188,3 @@ class TimedPPO(PPO):
                 for key, value in self.logger.name_to_value.items() if key.startswith("train/")
             },
         }
-
-
-def make_batch(ids, courses, config, resources, *, track_position=False):
-    definitions = [courses[course_id] for course_id in ids]
-    kwargs = dict(resources=resources, action_version=config["action_version"], **config["episode"])
-    scale = config.get("approach_reward_scale", 0.0)
-    task = config.get("task", LANDING_TASK)
-    if task == TASK:
-        if scale != 0 or kwargs["action_version"] != 1:
-            raise ValueError("grounded approach requires v1 actions and its own reward")
-        return ApproachTaskBatch(definitions, **kwargs)
-    if task == TAKEOFF_TASK:
-        if scale != 0 or kwargs["action_version"] != 1:
-            raise ValueError("forward takeoff requires v1 actions and its own reward")
-        return TakeoffTaskBatch(definitions, **kwargs)
-    if task != LANDING_TASK:
-        raise ValueError(f"unknown PPO task: {task}")
-    if scale != 0:
-        return ApproachRewardBatch(definitions, scale=scale, gamma=config["ppo"]["gamma"], **kwargs)
-    return ParkourBatch(definitions, track_position=track_position, **kwargs)
-
-
-def evaluate(batch, ids, predict, seed, *, trace_rows=None):
-    """Run one episode per slot. predict receives observations of the active slots."""
-    obs, info = batch.reset(seed=seed)
-    if trace_rows is not None:
-        trace_rows.append((obs, info))
-    sizes = batch.single_action_space.nvec
-    active = np.ones(batch.num_envs, dtype=bool)
-    shaped = isinstance(batch, ApproachRewardBatch)
-    metrics = Metrics(sizes, shaped=shaped)
-    by_course = {course_id: Metrics(sizes, shaped=shaped) for course_id in dict.fromkeys(ids)}
-    masks = {course_id: np.asarray(ids) == course_id for course_id in by_course}
-    returns = np.zeros(batch.num_envs)
-    shaped_returns = np.zeros(batch.num_envs) if shaped else returns
-    actions = np.zeros((batch.num_envs, sizes.size), dtype=np.int64)
-    trace = sha256(obs.astype("<f4", copy=False).tobytes())
-    while active.any():
-        actions[active] = predict(obs[active])
-        metrics.record_actions(actions[active])
-        for course_id, mask in masks.items():
-            by_course[course_id].record_actions(actions[active & mask])
-        obs, reward, terminated, truncated, info = batch.step(actions, active=active)
-        if trace_rows is not None:
-            trace_rows.append((actions.copy(), active.copy(), obs, reward, info))
-        original = info.get("original_reward", reward)
-        returns += original
-        if shaped:
-            shaped_returns += reward
-        done = active & (terminated | truncated)
-        metrics.record_episodes(info["status"][done], returns[done], info["tick"][done], shaped_returns[done])
-        for course_id, mask in masks.items():
-            finished = done & mask
-            by_course[course_id].record_episodes(
-                info["status"][finished], returns[finished], info["tick"][finished],
-                shaped_returns[finished],
-            )
-        trace.update(active.tobytes())
-        trace.update(actions.astype(np.uint8).tobytes())
-        trace.update(obs.astype("<f4", copy=False).tobytes())
-        trace.update(original.astype("<f8", copy=False).tobytes())
-        trace.update("\0".join(info["status"]).encode())
-        active &= ~done
-    return {
-        **metrics.report(),
-        "per_course": {course_id: values.report() for course_id, values in by_course.items()},
-        "trace_sha256": trace.hexdigest(),
-    }
-
-
-def evaluate_policy(model, batch, ids, seed, deterministic, *, world_seed=None, trace_rows=None):
-    # Periodic evaluation must leave PPO's training random stream intact.
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(seed)
-        return evaluate(
-            batch, ids, lambda obs: model.predict(obs, deterministic=deterministic)[0],
-            seed if world_seed is None else world_seed, trace_rows=trace_rows,
-        )

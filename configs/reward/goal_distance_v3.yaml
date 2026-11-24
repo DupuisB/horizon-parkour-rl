@@ -1,8 +1,0 @@
-version: m1_goal_distance_v3
-coefficients:
-  finish: 10.0
-  progress: 0.1
-  fell: -0.2
-  timeout: -0.2
-  tick: -0.0001
-  away: 0.0

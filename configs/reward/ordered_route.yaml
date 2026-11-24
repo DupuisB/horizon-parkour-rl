@@ -1,4 +1,0 @@
-defaults:
-  - six_jump
-  - _self_
-version: m1_ordered_route_v1
