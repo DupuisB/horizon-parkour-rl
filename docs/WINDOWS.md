@@ -63,3 +63,54 @@ Training runs in an independent detached worker process. Reopen the save at any 
 .\scripts\training-windows.ps1 stop --root artifacts/cli-smoke
 .\scripts\training-windows.ps1 open --root artifacts/cli-smoke
 ```
+
+## Staged training on one authored course
+
+Export the course with ordered `route.targets` and a separate finish. For the bundled
+six-jump course, compare fresh PPO policies using one-tick controls and selectable
+one-, four-, or eight-tick holds. Its spawn already faces the straight opening
+jump. Omit `--fixed-opening-yaw` on a course that requires opening steering.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/staged_training.py pilot --course fixtures/courses/six-jump-guided.json --fixed-opening-yaw --out artifacts/staged-pilot
+.\.venv\Scripts\python.exe scripts/staged_training.py course --pilot artifacts/staged-pilot --out artifacts/staged-course
+```
+
+The pilot uses three paired seeds and 131,072 Horizon training ticks per arm
+and seed by default. Budgets round up to a complete PPO rollout. Compare the
+actual ticks, repeat landing rates, and timing breakdown in
+`artifacts/staged-pilot/comparison.json`. The curriculum continues the arm
+with the highest mean sampled landing rate, with greedy rates and discovery
+time breaking ties. It defaults to that arm's strongest seed. Use `--arm` and
+`--seed` to override the selection, or `course --course FILE` for a fresh start.
+Run directories must be new.
+
+The same policy learns each successive stage. It advances after a greedy
+attempt and at least 80 of 100 sampled attempts from spawn reach the stage
+in order. Each stage has a separate `--ticks` budget. Earlier landings can be
+replayed as practice starts, and their physics ticks count in that budget.
+Evaluation always runs continuously from the original spawn. The run's
+`summary.json` gives the final passing depth and CPU timings, and
+`evaluations.jsonl` and `evaluation-episodes.jsonl` contain checkpoint and
+per-attempt results.
+
+To watch the course run in-game, open the matching course geometry in a
+local Creative world. While the trainer is running, launch the client with
+its replay directory and load either ghost in chat.
+
+```powershell
+.\scripts\launch-minecraft.ps1 -ReplayRoot artifacts/staged-course/ghosts
+```
+
+```text
+/parkour replay load latest
+/parkour replay play
+/parkour replay load best
+/parkour replay play
+```
+
+Load `latest` again after a new evaluation to refresh the replay. The
+trainer publishes new files at evaluation boundaries. For an already
+running client launched with the default replay directory, pass
+`--ghost-dir artifacts/replays` to the trainer and use
+`/parkour replay load staged-six-jump-guided-latest` for this fixture.

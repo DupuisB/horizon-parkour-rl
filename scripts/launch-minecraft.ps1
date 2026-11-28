@@ -2,7 +2,8 @@ param(
     [string]$World = 'Parkour-Windows',
     [string[]]$ClientArguments = @(),
     [switch]$Title,
-    [string]$ArchiveRoot
+    [string]$ArchiveRoot,
+    [string]$ReplayRoot
 )
 . "$PSScriptRoot\windows-common.ps1"
 $binary = Join-Path $Project '.local\windows\target\fast\horizon-client.exe'
@@ -43,7 +44,9 @@ foreach ($path in @($binary,$python,$exporter)) {
 $env:HORIZON_RESOURCES = $resources
 $env:PARKOUR_EXPORTER = $exporter
 $env:PARKOUR_EXPORT_DIR = Join-Path $Project 'artifacts\courses'
-$env:PARKOUR_REPLAY_DIR = Join-Path $Project 'artifacts\replays'
+$env:PARKOUR_REPLAY_DIR = if ($ReplayRoot) {
+    Resolve-LaunchPath $ReplayRoot
+} else { Join-Path $Project 'artifacts\replays' }
 $env:PARKOUR_TRAIN_PYTHON = $python
 $env:PARKOUR_TRAIN_HELPER = Join-Path $Project 'scripts\horizon_training.py'
 $env:PARKOUR_TRAIN_DIR = Join-Path $Project 'artifacts\horizon-training'

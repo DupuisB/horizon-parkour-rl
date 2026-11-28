@@ -76,3 +76,23 @@ This document records the core technical and scientific decisions behind Horizon
 ### Windows-owned lifetime locks and atomic immutable replays
 - **Decision:** Hand off worker/controller locks via an acknowledged startup handshake (`worker.ready`), use cooperative `stop.requested` files instead of PIDs, write immutable episode traces once with SHA-256 digests, and swap `latest-best.json`/`latest-attempt.json` heads via `ReplaceFileW` with bounded retry/degradation for optional live replays.
 - **Reasoning:** Windows locks cannot be inherited across detached processes and NTFS fails plain renames while a reader holds a file open. `ReplaceFileW` lets the live 20 Hz ghost reader finish reading the prior manifest cleanly, while bounding optional replay I/O failures ensures a transient sharing error never aborts PPO training or checkpointing.
+
+## 6. Fixed-course landing curriculum
+
+- Train a compact goal-conditioned PPO policy on ordered native contacts. Each
+  new landing pays one point, while a fall or a scored deadline pays zero. Each
+  landing refreshes the hop deadline, subject to the native course limit.
+- Compare one-tick decisions with learned holds of one, four, or eight ticks.
+  Sample the duration as part of the PPO action. Apply yaw once, stop at
+  landings or terminal events, discount reward and value by elapsed physics
+  ticks, and use per-tick GAE decay. The two arms share the same physics and
+  episode rules.
+- Save up to 16 distinct native arrivals per stage, grouped by feet position,
+  velocity, and heading. Replay the actual native inputs and seed to restore an
+  arrival. Charge those ticks to the budget and exclude them from PPO samples.
+  Mix prefix practice with ordinary starts. Evaluation and in-game ghosts always
+  come from continuous policy attempts from the original spawn.
+- Keep the staged runner separate from the existing managed profile contract.
+  It verifies the pilot's course and physics identity before loading its policy,
+  optimizer, and arrivals. Continuation begins with fresh episodes and a fresh
+  sampling stream.
