@@ -9,8 +9,8 @@ import numpy as np
 import torch
 
 from horizon_parkour import ParkourBatch
-from horizon_parkour.staged import ArrivalArchive, StagedBatch
-from horizon_parkour.staged_ppo import NativeTickBuffer
+from horizon_parkour.staged import ArrivalArchive, StagedBatch, ego_landing_features
+from horizon_parkour.staged_ppo import NativeTickBuffer, RecordDurations
 
 
 COURSE = (Path(__file__).resolve().parents[2] / "fixtures/courses/six-jump-guided.json").read_text()
@@ -96,3 +96,61 @@ class NativeStagedTest(unittest.TestCase):
         np.testing.assert_array_equal(info["tick"], [1, 0])
         with self.assertRaises(ValueError):
             native.reset(seed=5, seeds=[3, 4])
+
+    def test_ego_landing_features_rotate_with_yaw(self):
+        feet = np.array([[0.5, 65.0, 11.5], [0.5, 65.0, 11.5]])
+        low = np.array([[3.0, 65.0, 14.0], [3.0, 65.0, 14.0]])
+        high = np.array([[4.0, 65.0, 15.0], [4.0, 65.0, 15.0]])
+        features = ego_landing_features(feet, np.array([0.0, -45.0]), low, high)
+        # Facing +Z (yaw=0): target at (+3, +3) is equally forward and left.
+        self.assertAlmostEqual(features[0, 0], features[0, 2], places=6)
+        # Facing +45 deg toward (+X, +Z) (yaw=-45): ego_left is 0 and ego_forward > 0.
+        self.assertAlmostEqual(features[1, 0], 0.0, places=6)
+        self.assertGreater(features[1, 2], 0.0)
+        self.assertAlmostEqual(features[1, 6], -features[1, 7], places=6)
+
+    def test_progress_shaping_and_crouch_penalty(self):
+        env = self.batch(progress_weight=0.15, crouch_penalty=0.02)
+        env.reset(seed=2)
+        _, reward_move, *_ = env.step([[1, 0, 0, 1, 0, 3, 0], WAIT])
+        self.assertGreater(reward_move[0], 0.0)
+        env.reset(seed=2)
+        _, reward_crouch, *_ = env.step([[0, 0, 0, 0, 1, 3, 2], WAIT])
+        self.assertAlmostEqual(reward_crouch[0], -0.02 * 8, places=6)
+
+    def test_adaptive_entropy_scales_with_discovery_and_success_rate(self):
+        class StubBatch:
+            depth = 2
+            first_landings = {}
+
+        class StubMetrics:
+            def __init__(self, sr):
+                self.sr = sr
+
+            def report(self):
+                return {"success_rate": self.sr}
+
+        class StubEnv:
+            def __init__(self, sr):
+                self.batch = StubBatch()
+                self.metrics = StubMetrics(sr)
+
+        class StubModel:
+            ent_coef = 0.0
+            env = None
+
+            def get_env(self):
+                return self.env
+
+        callback = RecordDurations(adaptive_entropy=True)
+        callback.model = StubModel()
+        callback.model.env = StubEnv(0.8)
+        callback._on_rollout_end()
+        self.assertEqual(callback.model.ent_coef, 0.015)
+        StubBatch.first_landings = {2: 100}
+        callback.model.env = StubEnv(0.25)
+        callback._on_rollout_end()
+        self.assertEqual(callback.model.ent_coef, 0.006)
+        callback.model.env = StubEnv(0.55)
+        callback._on_rollout_end()
+        self.assertEqual(callback.model.ent_coef, 0.002)

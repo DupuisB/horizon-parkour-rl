@@ -8,11 +8,37 @@ import numpy as np
 
 from . import ACTION_SIZES, STATE_WIDTH, ParkourBatch, _seed_value
 from .experimental_rewards import SCORED_DEADLINE
-from .full_map import cell, goal_bounds, landing_features, replay_frame
+from .full_map import NEAR_SCALE, WIDE_LOG_SCALE, cell, goal_bounds, replay_frame
 
 
 HOLDS = (1, 4, 8)
 NEUTRAL_YAW = 3
+
+
+def ego_landing_features(feet, yaw_deg, low, high):
+    """Ego-frame (left, y, forward) near/wide vectors and target top-face bounds."""
+    yaw = np.deg2rad(yaw_deg)
+    s, c = np.sin(yaw), np.cos(yaw)
+    center_w = (low + high) * 0.5 - feet
+    cx, cy, cz = center_w[:, 0], center_w[:, 1], center_w[:, 2]
+    center = np.column_stack((cx * c + cz * s, cy, -cx * s + cz * c))
+    near = np.clip(center / NEAR_SCALE, -1.0, 1.0)
+    wide = np.clip(np.sign(center) * np.log1p(np.abs(center)) / WIDE_LOG_SCALE, -1.0, 1.0)
+    lx, ux = low[:, 0] - feet[:, 0], high[:, 0] - feet[:, 0]
+    lz, uz = low[:, 2] - feet[:, 2], high[:, 2] - feet[:, 2]
+    corners_x = np.stack((lx, ux, lx, ux), axis=1)
+    corners_z = np.stack((lz, lz, uz, uz), axis=1)
+    corners_left = corners_x * c[:, None] + corners_z * s[:, None]
+    corners_fwd = -corners_x * s[:, None] + corners_z * c[:, None]
+    return np.column_stack((
+        near,
+        wide,
+        corners_left.min(axis=1),
+        corners_left.max(axis=1),
+        low[:, 1] - feet[:, 1],
+        corners_fwd.min(axis=1),
+        corners_fwd.max(axis=1),
+    ))
 
 
 @dataclass(frozen=True)
@@ -64,6 +90,7 @@ class StagedBatch(ParkourBatch):
 
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
+                 progress_weight=0.0, crouch_penalty=0.0,
                  reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         self.targets = tuple(cell(p) for p in course.get("route", {}).get("targets", ()))
@@ -71,6 +98,8 @@ class StagedBatch(ParkourBatch):
             raise ValueError("staged training requires authored route.targets")
         if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
             raise ValueError("invalid hop deadline or practice probability")
+        if progress_weight < 0 or crouch_penalty < 0:
+            raise ValueError("progress weight and crouch penalty must be nonnegative")
         self.stage_count = len(self.targets) + 1
         self.hop_ticks = hop_ticks
         self.depth = 1
@@ -78,6 +107,8 @@ class StagedBatch(ParkourBatch):
         self.fixed_opening_yaw = fixed_opening_yaw
         self.archive = archive
         self.practice_probability = practice_probability
+        self.progress_weight = float(progress_weight)
+        self.crouch_penalty = float(crouch_penalty)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
         self.record = record
@@ -126,7 +157,9 @@ class StagedBatch(ParkourBatch):
 
     def _observe(self, obs, info):
         targets = self._target_indices()
-        features = landing_features(info["position"], self.lows[targets], self.highs[targets])
+        features = ego_landing_features(
+            info["position"], info["yaw"], self.lows[targets], self.highs[targets],
+        )
         features[:, 6:] = np.clip(features[:, 6:] / 16, -1, 1)
         player = obs[:, :STATE_WIDTH].copy()
         # Use a fresh hop deadline at every ordered landing. The native course
@@ -236,6 +269,8 @@ class StagedBatch(ParkourBatch):
             native_actions[self.passed == 0, -1] = NEUTRAL_YAW
         holds = np.asarray(self.holds)[actions[:, -1]]
         rewards = np.zeros(self.num_envs)
+        initial_active = active.copy()
+        prev_closest = self.closest.copy()
         self.last_durations = np.zeros(self.num_envs, dtype=np.int64)
         for tick in range(int(holds[active].max())):
             obs, info, gained = self._advance(native_actions, active)
@@ -246,6 +281,14 @@ class StagedBatch(ParkourBatch):
                 break
             # Yaw is an impulse, so a hold never repeats the chosen turn.
             native_actions[:, -1] = NEUTRAL_YAW
+        if self.progress_weight:
+            progressed = initial_active & np.isfinite(self.closest) & np.isfinite(prev_closest)
+            rewards[progressed] += self.progress_weight * np.maximum(
+                0.0, prev_closest[progressed] - self.closest[progressed],
+            )
+        if self.crouch_penalty:
+            crouched = initial_active & (actions[:, 4] == 1)
+            rewards[crouched] -= self.crouch_penalty * self.last_durations[crouched]
         terminated = (self.status == "success") | (self.status == "fell")
         return self._observe(obs, info), rewards, terminated, self.status == "truncated", {
             **info, "passed": self.passed.copy(), "start_stage": self.start_stage.copy(),

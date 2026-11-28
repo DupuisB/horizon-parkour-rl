@@ -30,15 +30,38 @@ class NativeTickBuffer(RolloutBuffer):
 
 
 class RecordDurations(BaseCallback):
+    def __init__(self, *, adaptive_entropy=False, explore_ent_coef=0.015,
+                 mid_ent_coef=0.006, sharpen_ent_coef=0.002):
+        super().__init__()
+        self.adaptive_entropy = adaptive_entropy
+        self.explore_ent_coef = explore_ent_coef
+        self.mid_ent_coef = mid_ent_coef
+        self.sharpen_ent_coef = sharpen_ent_coef
+
     def _on_step(self):
         # SB3 calls this after VecEnv.step and before storing the same decision.
         buffer = self.model.rollout_buffer
         buffer.durations[buffer.pos] = self.training_env.batch.last_durations
         return True
 
+    def _on_rollout_end(self):
+        if not self.adaptive_entropy:
+            return
+        batch = self.training_env.batch
+        if batch.depth not in batch.first_landings:
+            self.model.ent_coef = self.explore_ent_coef
+            return
+        success_rate = self.training_env.metrics.report().get("success_rate") or 0.0
+        if success_rate >= 0.5:
+            self.model.ent_coef = self.sharpen_ent_coef
+        elif success_rate >= 0.15:
+            self.model.ent_coef = self.mid_ent_coef
+        else:
+            self.model.ent_coef = self.explore_ent_coef
+
 
 def make_model(env, seed):
-    return TimedPPO("MlpPolicy", env, device="cpu", seed=seed, n_steps=32,
-                    batch_size=128, n_epochs=4, gamma=0.995, gae_lambda=0.95,
-                    learning_rate=0.0003, ent_coef=0.015, policy_kwargs={"net_arch": [64, 64]},
+    return TimedPPO("MlpPolicy", env, device="cpu", seed=seed, n_steps=64,
+                    batch_size=256, n_epochs=4, gamma=0.995, gae_lambda=0.95,
+                    learning_rate=0.0003, ent_coef=0.015, policy_kwargs={"net_arch": [128, 128]},
                     rollout_buffer_class=NativeTickBuffer)
