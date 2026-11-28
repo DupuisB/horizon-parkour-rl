@@ -574,23 +574,28 @@ impl Hooks for ParkourAi {
     fn client_tick_post(&self, host: &mut dyn Host, _: &mut ClientTickPostEvent) {
         self.studio.lock().unwrap().tick(host);
         if host.mod_screen() != Some(studio::ID) {
-            self.replay.lock().unwrap().client_tick(in_overworld(host));
+            let overworld = in_overworld(host);
+            let poses = {
+                let mut replay = self.replay.lock().unwrap();
+                replay.client_tick(overworld);
+                overworld.then(|| replay.poses_with_state().collect::<Vec<_>>())
+            };
+            if let Some(poses) = poses {
+                self.ghost.sync(host, &poses);
+            }
         }
     }
 
     fn world_submit(&self, host: &dyn Host, event: &mut WorldSubmitEvent<'_>) {
         if in_overworld(host) {
-            let poses = self.replay.lock().unwrap().poses().collect::<Vec<_>>();
+            let poses = self
+                .replay
+                .lock()
+                .unwrap()
+                .poses_with_state()
+                .collect::<Vec<_>>();
             let colors = [0x28ffff, 0xffaf54, 0xd79aff, 0x9cff6b, 0xff87b4, 0x83aaff];
-            for (index, (frame, angles)) in poses.into_iter().enumerate() {
-                self.ghost.draw(
-                    host,
-                    event.draw,
-                    frame,
-                    angles,
-                    colors[index % colors.len()],
-                );
-            }
+            self.ghost.draw_all(host, event.draw, &poses, &colors);
         }
     }
 
@@ -608,7 +613,7 @@ impl Hooks for ParkourAi {
         if in_overworld(host)
             && let Some((frame, _)) = self.replay.lock().unwrap().pose()
         {
-            let [x, y, z] = frame.position;
+            let [x, y, z] = self.ghost.label_position(0, 1.0).unwrap_or(frame.position);
             event
                 .primitives
                 .text([x, y + 2.05, z], "Ghost", 0xffb8dbe4, 0.75)

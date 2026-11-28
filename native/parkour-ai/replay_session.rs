@@ -488,6 +488,22 @@ impl ReplaySession {
             .chain(self.best.poses())
     }
 
+    pub fn poses_with_state(&self) -> impl Iterator<Item = (Frame, [f32; 2], bool)> + '_ {
+        let best_playing = self.best.is_playing();
+        self.active
+            .as_ref()
+            .into_iter()
+            .map(|active| {
+                let (frame, angles) = active.playback.pose();
+                (frame, angles, active.playback.playing)
+            })
+            .chain(
+                self.best
+                    .poses()
+                    .map(move |(frame, angles)| (frame, angles, best_playing)),
+            )
+    }
+
     pub fn training_view(&self) -> Option<TrainingView> {
         self.best.training_view()
     }

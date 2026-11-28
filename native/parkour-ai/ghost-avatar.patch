@@ -1,0 +1,96 @@
+--- a/tools/native-hook-fragments/world_canvas.json
++++ b/tools/native-hook-fragments/world_canvas.json
+@@ -11,7 +11,8 @@
+   ],
+   "helpers": [
+     {"name": "world_quad", "target": "horizon_client::game::native_world_draw::Game<'_>::native_world_quad", "mod_api": {}},
+-    {"name": "world_text", "target": "horizon_client::game::native_world_draw::Game<'_>::native_world_text", "mod_api": {}}
++    {"name": "world_text", "target": "horizon_client::game::native_world_draw::Game<'_>::native_world_text", "mod_api": {}},
++    {"name": "draw_player_avatar", "target": "horizon_client::game::native_world_draw::Game<'_>::native_draw_player_avatar", "mod_api": {}}
+   ],
+   "rust_summary": "a world-space text/quad canvas (`native_world_submit`, `native_world_quad`, `native_world_text`).",
+   "doc_summary": "`native_world_submit(draw)` runs once per extracted client world frame. `NativeWorldDraw` supplies the camera, partial tick, game time, light and a pose stack starting camera-relative; `translate_world([x,y,z])` subtracts the f64 camera before converting to f32. `native_world_quad(draw,sprite,corners,uv,rgba)` draws an unshaded atlas quad (UVs in 16 texels per sprite side; RGBA is four bytes). `native_world_text(draw,text,color,outline)` draws the actual styled font at (0,0), with ARGB colors and an optional eight-offset outline, and returns its advance. Both use lightmap light, normal fog, back-face culling, alpha blending and ordinary depth testing/writes. The outlined text's front uses the existing polygon-offset text pipeline. Geometry draws after particles, independently of block entities or source blocks, before the hand/HUD. No GPU objects are exposed. Bundles need \"hooks\": @API:world_canvas@.",
+--- a/crates/horizon-client/src/game/native_world_draw.rs
++++ b/crates/horizon-client/src/game/native_world_draw.rs
+@@ -6,6 +6,7 @@ use horizon_client::{
+     gfx::{WORLD_TEXT_OVERLAY, WORLD_TEXT_POLYGON_OFFSET_OVERLAY},
+     hud::{HudBatch, Rect, rgba},
+     mesher::Vertex,
++    mobs::{Mob, render::render_with},
+     text::Text,
+ };
+ use std::ops::{Deref, DerefMut};
+@@ -190,6 +191,73 @@ impl Game<'_> {
+         draw.text(batch, front);
+         advance
+     }
++
++    /// Draw a client-only player avatar using Horizon's real humanoid/avatar
++    /// animation and renderer with `alpha` sub-tick interpolation and `0xRRGGBB` `tint`.
++    #[allow(clippy::too_many_arguments)]
++    pub(super) fn native_draw_player_avatar(
++        &self,
++        draw: &mut NativeWorldDraw,
++        pos: [f64; 3],
++        prev_pos: [f64; 3],
++        yaw: [f32; 2],
++        body_yaw: [f32; 2],
++        pitch: [f32; 2],
++        limb: [f32; 3],
++        age: u32,
++        crouching: bool,
++        tint: u32,
++        alpha: f32,
++    ) -> bool {
++        let Some(kind) = self.res.player_type().clone() else {
++            return false;
++        };
++        let mut mob = Mob::new(0, kind, Default::default(), yaw[0]);
++        mob.position.x = pos[0];
++        mob.position.y = pos[1];
++        mob.position.z = pos[2];
++        mob.previous.x = prev_pos[0];
++        mob.previous.y = prev_pos[1];
++        mob.previous.z = prev_pos[2];
++        mob.yaw = yaw[0];
++        mob.previous_yaw = yaw[1];
++        mob.head_yaw = yaw[0];
++        mob.previous_head_yaw = yaw[1];
++        mob.body_yaw = body_yaw[0];
++        mob.previous_body_yaw = body_yaw[1];
++        mob.head_pitch = pitch[0];
++        mob.previous_head_pitch = pitch[1];
++        mob.limb_position = limb[0];
++        mob.limb_speed = limb[1];
++        mob.previous_limb_speed = limb[2];
++        mob.age = age;
++        mob.extra.crouching = crouching;
++
++        let camera = DVec3::from_array(draw.camera);
++        let light = draw.light;
++        let out = draw.vertices_mut();
++        let start = out.len();
++        render_with(
++            &mob,
++            alpha,
++            camera,
++            &|name| self.gui.atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]),
++            light,
++            self.res.mob_data(),
++            &[],
++            out,
++        );
++        if tint != 0x00FF_FFFF {
++            let (tr, tg, tb) = ((tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
++            for v in &mut out[start..] {
++                let r = ((v.color & 255) * tr) / 255;
++                let g = (((v.color >> 8) & 255) * tg) / 255;
++                let b = (((v.color >> 16) & 255) * tb) / 255;
++                v.color = (v.color & 0xFF00_0000) | (b << 16) | (g << 8) | r;
++            }
++        }
++        out.len() > start
++    }
+ }
+ 
+ #[cfg(test)]

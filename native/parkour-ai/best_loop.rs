@@ -531,6 +531,10 @@ impl BestLoop {
             .is_some_and(|mode| mode.playback.kind == Mode::Swarm)
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.mode.as_ref().is_some_and(|mode| !mode.paused)
+    }
+
     pub fn client_tick(&mut self, in_overworld: bool) {
         if in_overworld
             && let Some(mode) = &mut self.mode

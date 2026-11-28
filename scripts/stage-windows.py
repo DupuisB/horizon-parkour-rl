@@ -42,16 +42,21 @@ def applied(patch):
                           capture_output=True).returncode == 0
 
 patch_root = ROOT / "native/parkour-ai"
-patches = [patch_root / name for name in ("local-owner.patch", "world-save.patch")]
+patches = [patch_root / name for name in ("local-owner.patch", "world-save.patch", "ghost-avatar.patch")]
 origin = patch_root / "studio-origin.patch"
 # The origin patch extends hunks from the first preset patch, so the older
 # hunks no longer reverse cleanly once both are present.
 if not applied(origin):
     patches.extend((patch_root / "studio-worlds.patch", origin))
+changed = False
 for patch in patches:
     if not applied(patch):
         subprocess.run(["git", "apply", "-"], cwd=SOURCE, env=env,
                        input=patch_bytes(patch), check=True)
+        changed = True
+if changed:
+    build_rs = SOURCE / "crates/horizon-client/build.rs"
+    build_rs.write_bytes(build_rs.read_bytes())
 files = [*patch_root.glob("*.rs"), *patch_root.glob("*.json")]
 files += [ROOT / f"src/{name}.rs" for name in ("authoring", "course", "replay")]
 files += [ROOT / f"fixtures/courses/{name}.json" for name in ("six-jump", "ceiling-two-jump")]
