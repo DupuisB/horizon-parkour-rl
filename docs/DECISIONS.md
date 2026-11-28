@@ -79,9 +79,18 @@ This document records the core technical and scientific decisions behind Horizon
 
 ## 6. Fixed-course landing curriculum
 
-- Train a compact goal-conditioned PPO policy on ordered native contacts. Each
-  new landing pays one point, while a fall or a scored deadline pays zero. Each
-  landing refreshes the hop deadline, subject to the native course limit.
+- Train a compact goal-conditioned PPO policy (`[128, 128]` MLP, `n_steps=64`,
+  `batch_size=256`) on ordered native contacts with ego-frame target features
+  (`ego_left`, `dy`, `ego_forward` vectors and rotated top-face bounds). Each new
+  landing pays one point, bounded monotonic closest-approach shaping (`0.15` per
+  meter by default) bridges multi-block gaps, and crouching incurs a small
+  per-tick penalty (`0.02` by default) to prevent crouch-walking collapse while
+  preserving ceiling crouches. A fall or scored deadline pays zero, and each
+  landing refreshes the hop deadline subject to the native course limit.
+- Adapt PPO entropy across discovery and sharpening (`0.015` before a stage's
+  first landing or below `15%` rollout success, `0.006` in `[15%, 50%)`, and
+  `0.002` at `>= 50%`) so policies explore turns on new stages without sacrificing
+  multi-jump precision.
 - Compare one-tick decisions with learned holds of one, four, or eight ticks.
   Sample the duration as part of the PPO action. Apply yaw once, stop at
   landings or terminal events, discount reward and value by elapsed physics

@@ -119,6 +119,7 @@ def train(run, raw_course, settings, args, resources, *, warm_start=None):
     )
     shared = {"variable_holds": settings["arm"] == "hold", "hop_ticks": settings["hop_ticks"],
               "fall_below_y": settings["fall_below_y"], "fixed_opening_yaw": settings["fixed_opening_yaw"],
+              "progress_weight": settings["progress_weight"], "crouch_penalty": settings["crouch_penalty"],
               "reset_seed": seed, "resources": resources}
     write_json(run / "config.json", settings)
     start = perf_counter()
@@ -185,7 +186,8 @@ def train(run, raw_course, settings, args, resources, *, warm_start=None):
                 while batch.native_ticks < boundary:
                     ticks_before = batch.native_ticks
                     before = perf_counter()
-                    stats = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
+                    stats = model.learn_window(model.n_steps * env.num_envs, env,
+                                               callback=RecordDurations(adaptive_entropy=True))
                     train_seconds += perf_counter() - before
                     for key in timings:
                         timings[key] += stats[key]
@@ -253,6 +255,8 @@ def main():
     shared.add_argument("--slots", type=positive, default=16)
     shared.add_argument("--hop-ticks", type=positive, default=80)
     shared.add_argument("--fixed-opening-yaw", action="store_true")
+    shared.add_argument("--progress-weight", type=float, default=0.15)
+    shared.add_argument("--crouch-penalty", type=float, default=0.02)
     commands = parser.add_subparsers(dest="command", required=True)
     pilot = commands.add_parser("pilot", parents=[shared], help="train matched fresh policies on the first jump")
     pilot.add_argument("--course", type=Path, required=True)
@@ -267,6 +271,8 @@ def main():
     args = parser.parse_args()
     if not 0 < args.pass_rate <= 1 or args.hop_ticks > 1200:
         parser.error("pass rate must be in (0, 1] and hop ticks must be at most 1200")
+    if args.progress_weight < 0 or args.crouch_penalty < 0:
+        parser.error("progress weight and crouch penalty must be nonnegative")
     if args.command == "pilot":
         args.ghost_dir = None
         if len(set(args.seeds)) != len(args.seeds):
@@ -286,6 +292,8 @@ def main():
         prior_settings = json.loads((warm_start / "config.json").read_text(encoding="utf-8"))
         args.hop_ticks = prior_settings["hop_ticks"]
         args.fixed_opening_yaw = prior_settings["fixed_opening_yaw"]
+        args.progress_weight = prior_settings.get("progress_weight", 0.0)
+        args.crouch_penalty = prior_settings.get("crouch_penalty", 0.0)
     raw_course = read_course_file(args.course)
     course = json.loads(raw_course)
     code = check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip()
@@ -295,6 +303,7 @@ def main():
         "horizon_revision": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
         "packages": {name: version(name) for name in ("stable-baselines3", "torch", "numpy", "gymnasium")},
         "hop_ticks": args.hop_ticks, "fixed_opening_yaw": args.fixed_opening_yaw,
+        "progress_weight": args.progress_weight, "crouch_penalty": args.crouch_penalty,
         "fall_below_y": min(floor(course["spawn"]["position"][1]),
                             min(block["position"]["y"] for block in course["blocks"])) - 4,
         "slots": args.slots, "target_native_ticks": args.ticks, "eval_every": args.eval_every,
