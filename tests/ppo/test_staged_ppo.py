@@ -83,9 +83,30 @@ class NativeStagedTest(unittest.TestCase):
         self.assertEqual(env.policy_ticks, 19)
         self.assertEqual(env.practice_starts, 1)
         self.assertEqual(env.start_stage[1], 1)
-        _, reward, terminated, _, _ = env.step([WAIT, WAIT], active=[False, True])
+        _, reward, terminated, _, info_practice = env.step([WAIT, WAIT], active=[False, True])
         self.assertEqual(reward[1], 0)
         self.assertFalse(terminated[1])
+        self.assertEqual(info_practice["finished"], {})
+
+        # Verify stage-1 finished summary & frame status when depth < stage_count.
+        env.set_depth(1)
+        env.reset(seed=2, mask=[True, False])
+        for tick in range(1, 9):
+            forward = int(3 <= tick <= 8)
+            env.step([[forward, 0, int(tick == 8), forward, 0, 3, 0], WAIT], active=[True, False])
+        env.step([long_wait, WAIT], active=[True, False])
+        _, _, term_stage, _, info_stage = env.step([long_wait, WAIT], active=[True, False])
+        self.assertTrue(term_stage[0])
+        self.assertEqual(info_stage["status"][0], "success")
+        episode, frames = info_stage["finished"][0]
+        self.assertEqual(episode["status"], "truncated")
+        self.assertEqual(frames[-1]["status"], "truncated")
+        self.assertEqual(len(frames), episode["ticks"] + 1)
+        self.assertTrue(episode["from_spawn"])
+        self.assertEqual(episode["highest_landed"], 1)
+        self.assertEqual(episode["first_landed_ticks"][0], 19)
+        self.assertTrue(np.isfinite(episode["closest_to_next"]))
+        self.assertAlmostEqual(episode["route_progress"], 1 / env.stage_count)
 
     def test_seed_per_slot_respects_mask_and_rejects_ambiguous_reset(self):
         native = ParkourBatch([COURSE, COURSE])

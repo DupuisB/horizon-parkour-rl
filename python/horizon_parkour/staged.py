@@ -93,6 +93,10 @@ class StagedBatch(ParkourBatch):
                  progress_weight=0.0, crouch_penalty=0.0,
                  reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
+        course_id = course.get("id")
+        if not isinstance(course_id, str):
+            raise ValueError("expected an M1 course ID")
+        self.course_id = course_id
         self.targets = tuple(cell(p) for p in course.get("route", {}).get("targets", ()))
         if not self.targets:
             raise ValueError("staged training requires authored route.targets")
@@ -100,6 +104,7 @@ class StagedBatch(ParkourBatch):
             raise ValueError("invalid hop deadline or practice probability")
         if progress_weight < 0 or crouch_penalty < 0:
             raise ValueError("progress weight and crouch penalty must be nonnegative")
+        self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
         self.hop_ticks = hop_ticks
         self.depth = 1
@@ -120,6 +125,8 @@ class StagedBatch(ParkourBatch):
         self.status = np.full(slots, "needs_reset", dtype="<U24")
         self.closest = np.full(slots, np.inf)
         self.last_durations = np.zeros(slots, dtype=np.int64)
+        self.episode_rewards = np.zeros(slots, dtype=np.float64)
+        self.landed_ticks = [[None] * self.platform_count for _ in range(slots)]
         self.first_landings = {}
         self.practice_starts = 0
         self.policy_ticks = 0
@@ -192,6 +199,8 @@ class StagedBatch(ParkourBatch):
             if self.archive is not None:
                 self.actions_taken[slot].append(tuple(map(int, actions[slot])))
             if landing and status in ("running", "success", "truncated"):
+                if stage < self.platform_count:
+                    self.landed_ticks[slot][stage] = int(info["tick"][slot])
                 self.passed[slot] += 1
                 self.hop_start[slot] = info["tick"][slot]
                 self.closest[slot] = np.inf
@@ -210,9 +219,15 @@ class StagedBatch(ParkourBatch):
         info["status"] = self.status.copy()
         gained = self.passed != previous_stage
         if self.record:
+            frame_status = np.where(
+                (self.status == "success") & (self.passed < self.stage_count),
+                "truncated",
+                self.status,
+            )
+            frame_info = {**info, "status": frame_status}
             for slot in np.flatnonzero(active):
                 self.frames[slot].append(replay_frame(
-                    slot, obs, info, list(map(int, actions[slot])), {"landing": float(gained[slot])},
+                    slot, obs, frame_info, list(map(int, actions[slot])), {"landing": float(gained[slot])},
                 ))
         return obs, info, gained
 
@@ -226,6 +241,8 @@ class StagedBatch(ParkourBatch):
             self.status[slot] = "running"
             self.passed[slot] = self.hop_start[slot] = self.start_stage[slot] = 0
             self.actions_taken[slot] = []
+            self.episode_rewards[slot] = 0.0
+            self.landed_ticks[slot] = [None] * self.platform_count
             if seed is not None:
                 self.seeds[slot] = seed + int(slot)
             elif entries and self.rng.random() < self.practice_probability:
@@ -289,8 +306,42 @@ class StagedBatch(ParkourBatch):
         if self.crouch_penalty:
             crouched = initial_active & (actions[:, 4] == 1)
             rewards[crouched] -= self.crouch_penalty * self.last_durations[crouched]
+        self.episode_rewards[initial_active] += rewards[initial_active]
         terminated = (self.status == "success") | (self.status == "fell")
-        return self._observe(obs, info), rewards, terminated, self.status == "truncated", {
+        truncated = self.status == "truncated"
+        finished = {}
+        for slot in np.flatnonzero(initial_active & (terminated | truncated)):
+            native_success = bool(self.passed[slot] == self.stage_count)
+            landed = min(int(self.passed[slot]), self.platform_count)
+            episode_status = (
+                "truncated"
+                if self.status[slot] == "success" and not native_success
+                else str(self.status[slot])
+            )
+            closest = (
+                0.0
+                if native_success
+                else float(self._distances(info["position"])[slot])
+                if not np.isfinite(self.closest[slot])
+                else float(self.closest[slot])
+            )
+            finished[int(slot)] = ({
+                "status": episode_status,
+                "ticks": int(info["tick"][slot]),
+                "reward": float(self.episode_rewards[slot]),
+                "reward_components": {"stage_reward": float(self.episode_rewards[slot])},
+                "closest_to_next": closest,
+                "route_progress": (landed + int(native_success)) / self.stage_count,
+                "completed_targets": landed,
+                "goal_landings": int(native_success),
+                "first_reached_ticks": None,
+                "first_landed_ticks": self.landed_ticks[slot].copy(),
+                "highest_reached": None,
+                "highest_landed": landed,
+                "from_spawn": bool(self.start_stage[slot] == 0),
+            }, self.frames[slot])
+        return self._observe(obs, info), rewards, terminated, truncated, {
             **info, "passed": self.passed.copy(), "start_stage": self.start_stage.copy(),
             "closest": self.closest.copy(), "duration": self.last_durations.copy(),
+            "finished": finished,
         }
