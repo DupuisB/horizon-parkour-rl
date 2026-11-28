@@ -1,0 +1,253 @@
+"""Compact goal-conditioned tasks using the unchanged Horizon tick and landing rule."""
+
+from dataclasses import asdict, dataclass
+import json
+
+import gymnasium as gym
+import numpy as np
+
+from . import ACTION_SIZES, STATE_WIDTH, ParkourBatch, _seed_value
+from .experimental_rewards import SCORED_DEADLINE
+from .full_map import cell, goal_bounds, landing_features, replay_frame
+
+
+HOLDS = (1, 4, 8)
+NEUTRAL_YAW = 3
+
+
+@dataclass(frozen=True)
+class Arrival:
+    seed: int
+    actions: tuple[tuple[int, ...], ...]
+    state: tuple[float, ...]
+
+
+class ArrivalArchive:
+    """Keep a bounded set of arrivals with different feet, velocity, or yaw."""
+
+    def __init__(self, size=16):
+        self.size = size
+        self.stages = {}
+
+    def add(self, stage, arrival):
+        scales = (8, 8, 8, 16, 16, 16, 0.1)
+        key = tuple(round(value * scale) for value, scale in zip(arrival.state, scales))
+        entries = self.stages.setdefault(stage, {})
+        if key in entries:
+            return
+        if len(entries) == self.size:
+            del entries[next(iter(entries))]
+        entries[key] = arrival
+
+    def at(self, stage):
+        return tuple(self.stages.get(stage, {}).values())
+
+    def to_json(self):
+        return {stage: [asdict(entry) for entry in entries.values()]
+                for stage, entries in self.stages.items()}
+
+    @classmethod
+    def from_json(cls, data):
+        archive = cls()
+        for stage, entries in data.items():
+            for entry in entries:
+                archive.add(int(stage), Arrival(
+                    entry["seed"], tuple(map(tuple, entry["actions"])), tuple(entry["state"]),
+                ))
+        return archive
+
+
+class StagedBatch(ParkourBatch):
+    """End the training task at an ordered target and optionally reset via a native prefix."""
+
+    termination_version = SCORED_DEADLINE
+
+    def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
+                 fixed_opening_yaw=False, archive=None, practice_probability=0.5,
+                 reset_seed=42, record=False, resources=None):
+        course = json.loads(definition)
+        self.targets = tuple(cell(p) for p in course.get("route", {}).get("targets", ()))
+        if not self.targets:
+            raise ValueError("staged training requires authored route.targets")
+        if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
+            raise ValueError("invalid hop deadline or practice probability")
+        self.stage_count = len(self.targets) + 1
+        self.hop_ticks = hop_ticks
+        self.depth = 1
+        self.holds = HOLDS if variable_holds else (1,)
+        self.fixed_opening_yaw = fixed_opening_yaw
+        self.archive = archive
+        self.practice_probability = practice_probability
+        self.rng = np.random.default_rng(reset_seed)
+        self.seeds = [reset_seed + i for i in range(slots)]
+        self.record = record
+        self.actions_taken = [[] for _ in range(slots)]
+        self.frames = [[] for _ in range(slots)]
+        self.passed = np.zeros(slots, dtype=np.intp)
+        self.hop_start = np.zeros(slots, dtype=np.int64)
+        self.start_stage = np.zeros(slots, dtype=np.intp)
+        self.status = np.full(slots, "needs_reset", dtype="<U24")
+        self.closest = np.full(slots, np.inf)
+        self.last_durations = np.zeros(slots, dtype=np.int64)
+        self.first_landings = {}
+        self.practice_starts = 0
+        self.policy_ticks = 0
+        self.prefix_ticks = 0
+        targets = np.asarray(self.targets)
+        goal_low, goal_high = goal_bounds(course)
+        self.lows = np.vstack((targets + [0, 1, 0], goal_low))
+        self.highs = np.vstack((targets + 1, goal_high))
+        super().__init__([definition] * slots, resources=resources,
+                         max_ticks=min(1200, hop_ticks * self.stage_count),
+                         fall_below_y=fall_below_y, track_position=True, track_movement=True)
+        self.single_observation_space = gym.spaces.Box(-1, 1, (STATE_WIDTH + 11,), np.float32)
+        self.single_action_space = gym.spaces.MultiDiscrete((*ACTION_SIZES, len(self.holds)))
+        self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
+        self.action_space = gym.vector.utils.batch_space(self.single_action_space, slots)
+        self.neutral_action = np.append(self.neutral_action, 0)
+
+    @property
+    def native_ticks(self):
+        return self.policy_ticks + self.prefix_ticks
+
+    def set_depth(self, depth):
+        if not 1 <= depth <= self.stage_count:
+            raise ValueError("depth exceeds the course")
+        self.depth = depth
+        self.status.fill("needs_reset")
+
+    def _target_indices(self):
+        return np.minimum(self.passed, self.stage_count - 1)
+
+    def _distances(self, position):
+        targets = self._target_indices()
+        delta = position - np.clip(position, self.lows[targets], self.highs[targets])
+        return np.linalg.norm(delta, axis=1)
+
+    def _observe(self, obs, info):
+        targets = self._target_indices()
+        features = landing_features(info["position"], self.lows[targets], self.highs[targets])
+        features[:, 6:] = np.clip(features[:, 6:] / 16, -1, 1)
+        player = obs[:, :STATE_WIDTH].copy()
+        # Use a fresh hop deadline at every ordered landing. The native course
+        # deadline is still available through the minimum.
+        remaining = 1 - (info["tick"] - self.hop_start) / self.hop_ticks
+        course_remaining = min(1200, self.hop_ticks * self.stage_count) - info["tick"]
+        player[:, 14] = np.clip(np.minimum(remaining, course_remaining / self.hop_ticks), 0, 1)
+        return np.column_stack((player, features)).astype(np.float32)
+
+    @staticmethod
+    def _state(info, slot):
+        return (*info["position"][slot].tolist(), *info["velocity"][slot].tolist(),
+                float(info["yaw"][slot]))
+
+    def _advance(self, actions, active, *, restoring=False):
+        obs, _, terminated, truncated, info = super().step(actions, active=active)
+        if restoring:
+            self.prefix_ticks += int(active.sum())
+        else:
+            self.policy_ticks += int(active.sum())
+        previous_stage = self.passed.copy()
+        self.closest[active] = np.minimum(self.closest, self._distances(info["position"]))[active]
+        for slot in np.flatnonzero(active):
+            status = str(info["status"][slot])
+            if status in ("invalid_player_state", "physics_error"):
+                raise RuntimeError(f"Horizon simulation failed in slot {slot}: {status}")
+            stage = previous_stage[slot]
+            landing = (info["landed_on"][slot] == self.targets[stage]
+                       if stage < len(self.targets) else status == "success")
+            if self.archive is not None:
+                self.actions_taken[slot].append(tuple(map(int, actions[slot])))
+            if landing and status in ("running", "success", "truncated"):
+                self.passed[slot] += 1
+                self.hop_start[slot] = info["tick"][slot]
+                self.closest[slot] = np.inf
+                if not restoring:
+                    self.first_landings.setdefault(int(stage + 1), self.native_ticks)
+                    if self.archive is not None and status == "running":
+                        self.archive.add(int(stage + 1), Arrival(
+                            self.seeds[slot], tuple(self.actions_taken[slot]), self._state(info, slot),
+                        ))
+            if self.passed[slot] == self.depth:
+                self.status[slot] = "success"
+            elif terminated[slot] or truncated[slot]:
+                self.status[slot] = "fell" if status == "fell" else "truncated"
+            elif info["tick"][slot] - self.hop_start[slot] >= self.hop_ticks:
+                self.status[slot] = "truncated"
+        info["status"] = self.status.copy()
+        gained = self.passed != previous_stage
+        if self.record:
+            for slot in np.flatnonzero(active):
+                self.frames[slot].append(replay_frame(
+                    slot, obs, info, list(map(int, actions[slot])), {"landing": float(gained[slot])},
+                ))
+        return obs, info, gained
+
+    def reset(self, *, seed=None, mask=None):
+        mask = self._mask(mask)
+        seed = _seed_value(seed)
+        slots = np.flatnonzero(mask)
+        chosen = {}
+        entries = self.archive.at(self.depth - 1) if self.archive is not None and seed is None else ()
+        for slot in slots:
+            self.status[slot] = "running"
+            self.passed[slot] = self.hop_start[slot] = self.start_stage[slot] = 0
+            self.actions_taken[slot] = []
+            if seed is not None:
+                self.seeds[slot] = seed + int(slot)
+            elif entries and self.rng.random() < self.practice_probability:
+                entry = entries[self.rng.integers(len(entries))]
+                chosen[slot] = entry
+                self.seeds[slot] = entry.seed
+        obs, info = super().reset(seeds=self.seeds, mask=mask)
+        self.closest[mask] = self._distances(info["position"])[mask]
+        if self.record:
+            for slot in slots:
+                self.frames[slot] = [replay_frame(slot, obs, info)]
+        actions = np.tile(self.neutral_action[:-1], (self.num_envs, 1))
+        for tick in range(max((len(entry.actions) for entry in chosen.values()), default=0)):
+            active = np.zeros(self.num_envs, dtype=bool)
+            for slot, entry in chosen.items():
+                if tick < len(entry.actions):
+                    active[slot] = True
+                    actions[slot] = entry.actions[tick]
+            obs, info, _ = self._advance(actions, active, restoring=True)
+            if np.any(self.status[active] != "running"):
+                raise RuntimeError("archived prefix ended before practice could start")
+        for slot, entry in chosen.items():
+            if self.passed[slot] != self.depth - 1 or self._state(info, slot) != entry.state:
+                raise RuntimeError("archived landing did not reproduce")
+            self.start_stage[slot] = self.passed[slot]
+        self.practice_starts += len(chosen)
+        return self._observe(obs, info), {**info, "status": self.status.copy()}
+
+    def step(self, actions, *, active=None, gamma=0.995):
+        active = self._mask(active).copy()
+        actions = np.asarray(actions)
+        sizes = self.single_action_space.nvec
+        if (actions.shape != (self.num_envs, len(sizes))
+                or not np.issubdtype(actions.dtype, np.integer)
+                or np.any(actions < 0) or np.any(actions >= sizes)):
+            raise ValueError("invalid staged controls")
+        if not active.any() or np.any(self.status[active] != "running"):
+            raise gym.error.ResetNeeded("select at least one running slot")
+        native_actions = actions[:, :-1].copy()
+        if self.fixed_opening_yaw:
+            native_actions[self.passed == 0, -1] = NEUTRAL_YAW
+        holds = np.asarray(self.holds)[actions[:, -1]]
+        rewards = np.zeros(self.num_envs)
+        self.last_durations = np.zeros(self.num_envs, dtype=np.int64)
+        for tick in range(int(holds[active].max())):
+            obs, info, gained = self._advance(native_actions, active)
+            self.last_durations += active
+            rewards += gamma**tick * gained
+            active &= (self.status == "running") & ~gained & (tick + 1 < holds)
+            if not active.any():
+                break
+            # Yaw is an impulse, so a hold never repeats the chosen turn.
+            native_actions[:, -1] = NEUTRAL_YAW
+        terminated = (self.status == "success") | (self.status == "fell")
+        return self._observe(obs, info), rewards, terminated, self.status == "truncated", {
+            **info, "passed": self.passed.copy(), "start_stage": self.start_stage.copy(),
+            "closest": self.closest.copy(), "duration": self.last_durations.copy(),
+        }

@@ -123,12 +123,19 @@ class ParkourBatch:
             info["landed_on"] = self._landed_on.copy()
         return info
 
-    def reset(self, *, seed=None, mask=None):
-        """Reset the selected slots. An explicit seed initializes slot i with seed + i."""
+    def reset(self, *, seed=None, seeds=None, mask=None):
+        """Reset selected slots using a base seed or one seed per slot."""
         mask = self._mask(mask)
         seed = _seed_value(seed)
         ids = np.flatnonzero(mask)
-        slots = [(int(i), None if seed is None else _world_seed(seed + int(i))) for i in ids]
+        if seeds is None:
+            seeds = [None if seed is None else seed + i for i in range(self.num_envs)]
+        elif seed is not None or len(seeds) != self.num_envs:
+            raise ValueError("supply a base seed or one seed per slot")
+        slots = []
+        for i in ids:
+            value = _seed_value(seeds[i])
+            slots.append((int(i), None if value is None else _world_seed(value)))
         self._update(ids, self._native.reset(slots))
         return self._observations.copy(), self._info()
 
@@ -146,7 +153,7 @@ class ParkourBatch:
         """Advance active slots once, returning rows for all slots in construction order."""
         active = self._mask(active)
         actions = np.asarray(actions)
-        sizes = self.single_action_space.nvec
+        sizes = ACTION_SIZES
         if actions.shape != (self.num_envs, len(sizes)):
             raise ValueError(f"expected actions of shape ({self.num_envs}, {len(sizes)})")
         if not np.issubdtype(actions.dtype, np.integer):

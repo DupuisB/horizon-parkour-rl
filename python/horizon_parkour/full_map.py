@@ -69,6 +69,23 @@ def cell(position):
     return tuple(position[axis] for axis in "xyz")
 
 
+def replay_frame(slot, obs, info, action=None, parts=None):
+    return {
+        "tick": int(info["tick"][slot]),
+        "status": str(info["status"][slot]),
+        "position": info["position"][slot].tolist(),
+        "velocity": info["velocity"][slot].tolist(),
+        "yaw": float(info["yaw"][slot]),
+        "grounded": bool(obs[slot, 3]),
+        "jumped": bool(info["jumped"][slot]),
+        "action": None if action is None else action[:4],
+        "heading": None if action is None else action[-1],
+        "crouch": None if action is None else bool(action[4]),
+        "landed_on": info["landed_on"][slot],
+        "reward_components": parts,
+    }
+
+
 def landing_features(feet, low, high):
     """Near and wide center vectors followed by exact relative top-face bounds."""
     center = (low + high) * 0.5 - feet
@@ -125,22 +142,6 @@ class FullMapBatch(ParkourBatch):
         self.single_observation_space = observation_space()
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
 
-    def _frame(self, slot, obs, info, action=None, parts=None):
-        return {
-            "tick": int(info["tick"][slot]),
-            "status": str(info["status"][slot]),
-            "position": info["position"][slot].tolist(),
-            "velocity": info["velocity"][slot].tolist(),
-            "yaw": float(info["yaw"][slot]),
-            "grounded": bool(obs[slot, 3]),
-            "jumped": bool(info["jumped"][slot]),
-            "action": None if action is None else action[:4],
-            "heading": None if action is None else action[-1],
-            "crouch": None if action is None else bool(action[4]),
-            "landed_on": info["landed_on"][slot],
-            "reward_components": parts,
-        }
-
     def _observe(self, obs, info):
         positions = info["position"]
         valid = np.isfinite(positions).all(axis=1)
@@ -178,7 +179,7 @@ class FullMapBatch(ParkourBatch):
         for slot in np.flatnonzero(mask):
             self.attempts[slot] = experimental.RewardState(self.reward_system)
             if self.record:
-                self.attempts[slot].frames.append(self._frame(slot, obs, info))
+                self.attempts[slot].frames.append(replay_frame(slot, obs, info))
         return self._observe(obs, info), info
 
     def step(self, actions, *, active=None):
@@ -193,7 +194,7 @@ class FullMapBatch(ParkourBatch):
             components[slot] = parts
             rewards[slot] = sum(parts.values())
             if self.record:
-                attempt.frames.append(self._frame(slot, obs, info, list(map(int, actions[slot])), parts))
+                attempt.frames.append(replay_frame(slot, obs, info, list(map(int, actions[slot])), parts))
             if terminated[slot] or truncated[slot]:
                 finished[slot] = (attempt.summary(status, tick), attempt.frames)
         info["reward_components"] = components
