@@ -1,8 +1,13 @@
-"""Check duration credit and exact native prefix restoration."""
+"""Check duration credit, exact native prefix restoration, and S1 worker integration."""
 
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from gymnasium import spaces
 import numpy as np
@@ -11,6 +16,17 @@ import torch
 from horizon_parkour import ParkourBatch
 from horizon_parkour.staged import ArrivalArchive, StagedBatch, ego_landing_features
 from horizon_parkour.staged_ppo import NativeTickBuffer, RecordDurations
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from best_recording import geometry_hash
+from overnight import parser_for_commands, resolve_cli_start, worker
+from overnight_report import read_json, read_rows, write_json
+import overnight_train
+from reconcile_recordings import inspect_run
+from replay_retention import POLICY
+from resume_archive import resume_source
+import rl_config
 
 
 COURSE = (Path(__file__).resolve().parents[2] / "fixtures/courses/six-jump-guided.json").read_text()
@@ -175,3 +191,154 @@ class NativeStagedTest(unittest.TestCase):
         callback.model.env = StubEnv(0.55)
         callback._on_rollout_end()
         self.assertEqual(callback.model.ent_coef, 0.002)
+
+
+class StagedWorkerIntegrationTest(unittest.TestCase):
+    def prepare_run(self, root, name, definition, *, steps=1024, eval_every=512, resume=None, seed=20261107):
+        run = root / name
+        run.mkdir(parents=True)
+        (run / "worker.lock").touch()
+        parsed = json.loads(definition)
+        if resume is None:
+            course = root / f"{name}-course.json"
+            course.write_bytes(definition)
+            args = parser_for_commands().parse_args([
+                "start", "--profile", "S1", "--course-file", str(course), "--record-attempts",
+                "--seconds", "120", "--steps", str(steps), "--eval-every", str(eval_every),
+                "--eval-samples", "3", "--seed", str(seed), "--root", str(root / "runs"),
+            ])
+            resolved = resolve_cli_start(args, parsed)
+        else:
+            parent_run, parent_payload = resume
+            parent_payload["training"].update(seed=seed, seconds=120, steps=steps)
+            resolved = rl_config.resolve(parent_payload)
+            source = {
+                **resume_source(parent_run, None, trusted=True),
+                rl_config.IDENTITY: read_json(parent_run / "config.json")[rl_config.IDENTITY],
+            }
+        identity = sha256(resolved).hexdigest()
+        payload = rl_config.load(resolved, identity)
+        config = {
+            "schema": 1,
+            **rl_config.projection(payload),
+            rl_config.IDENTITY: identity,
+            "course_id": parsed["id"],
+            "seconds": 120,
+            "steps": steps,
+            "resume": source if resume is not None else None,
+            "resources": os.environ["HORIZON_RESOURCES"],
+            "replay_retention": POLICY.copy(),
+            "course_sha256": sha256(definition).hexdigest(),
+            "geometry_sha256": geometry_hash(parsed),
+        }
+        (run / "course.json").write_bytes(definition)
+        (run / rl_config.RESOLVED).write_bytes(resolved)
+        write_json(run / "config.json", config)
+        write_json(run / "state.json", {"status": "starting"})
+        return run, payload
+
+    def test_s1_worker_publishes_ghosts_checkpoints_report_and_resumes(self):
+        with TemporaryDirectory(prefix="s1-worker-", dir=ROOT / ".local") as scratch:
+            root = Path(scratch).resolve()
+            definition = (ROOT / "fixtures/courses/six-jump-guided.json").read_bytes()
+            run, payload = self.prepare_run(root, "initial", definition, steps=1024, eval_every=512)
+            with patch.object(overnight_train, "configure_runtime"):
+                self.assertEqual(worker(run), 0)
+
+            state = read_json(run / "state.json")
+            self.assertEqual(state["status"], "completed")
+            self.assertEqual(state["trained_ticks"], 1024)
+            self.assertGreater(state["training_episodes"], 0)
+            self.assertTrue((run / "latest-best.json").is_file())
+            self.assertTrue((run / "latest-attempt.json").is_file())
+            self.assertTrue((run / "report.html").is_file())
+
+            provenance = read_json(run / "provenance.json")
+            self.assertEqual(provenance["policy_version"], "sb3_ppo_staged_v1")
+            self.assertEqual(provenance["task_version"], "staged_parkour_v1")
+            self.assertEqual(provenance["reward_version"], "staged_v1")
+            self.assertEqual(provenance["observation_version"], 7)
+
+            corrupt = False
+
+            def record(_path, status, _detail):
+                nonlocal corrupt
+                corrupt |= status == "corrupt"
+
+            inspect_run(run, record)
+            self.assertFalse(corrupt)
+
+            child, _ = self.prepare_run(
+                root, "resumed", definition, steps=512, eval_every=512,
+                resume=(run, payload), seed=20261108,
+            )
+            with patch.object(overnight_train, "configure_runtime"):
+                self.assertEqual(worker(child), 0)
+            child_state = read_json(child / "state.json")
+            self.assertEqual(child_state["status"], "completed")
+            self.assertEqual(child_state["trained_ticks"], 512)
+            rows = list(read_rows(child / "checkpoints.jsonl"))
+            self.assertEqual([(r["trained_ticks"], r["model_ticks"]) for r in rows], [(0, 1024), (512, 1536)])
+
+    def test_stage_advancement_and_from_spawn_ghost_filter(self):
+        class StubBatch:
+            depth = 1
+            stage_count = 3
+            native_ticks = 42
+
+            def set_depth(self, depth):
+                self.depth = depth
+
+        class StubEnv:
+            def __init__(self):
+                self.batch = StubBatch()
+
+        class StubModel:
+            def __init__(self):
+                self.reset_calls = 0
+
+            def set_env(self, env, force_reset=False):
+                if force_reset:
+                    self.reset_calls += 1
+
+        class StubHistory:
+            ticks = 0
+            latest_evaluation = {
+                "summary": {
+                    "greedy": {"landed_rates": [1.0, 0.0]},
+                    "sampled": {"landed_rates": [0.85, 0.2]},
+                }
+            }
+
+        env = StubEnv()
+        model = StubModel()
+        history = StubHistory()
+        overnight_train.advance_staged_depth(env, model, history)
+        self.assertEqual(env.batch.depth, 2)
+        self.assertEqual(model.reset_calls, 1)
+        self.assertEqual(history.ticks, 42)
+
+        with TemporaryDirectory() as scratch:
+            run = Path(scratch)
+            course = json.loads(COURSE)
+            publisher = overnight_train.ManagedRecordings(
+                run, course, sha256(COURSE.encode()).hexdigest(), POLICY, record_attempts=True,
+            )
+            with overnight_train.ExitStack() as stack:
+                h = overnight_train.History(run, stack, 0.0, publisher)
+                h.training_episodes = 1
+                ep = {
+                    "status": "fell", "ticks": 5, "reward": 0.1,
+                    "reward_components": {"stage_reward": 0.1},
+                    "closest_to_next": 1.0, "route_progress": 0.1,
+                    "completed_targets": 1, "goal_landings": 0,
+                    "first_reached_ticks": None, "first_landed_ticks": [2, None, None, None, None, None],
+                    "highest_reached": None, "highest_landed": 1, "from_spawn": False,
+                }
+                frames = [{"tick": 0, "status": "running", "position": course["spawn"]["position"],
+                           "velocity": [0, 0, 0], "yaw": 0.0, "grounded": True, "jumped": False,
+                           "action": None, "heading": None, "crouch": None, "landed_on": None,
+                           "reward_components": None}]
+                h.attempt(ep, frames, course["id"], stream="training", trace_id="train-00000001")
+                self.assertFalse((run / "latest-best.json").exists())
+                self.assertFalse((run / "latest-attempt.json").exists())

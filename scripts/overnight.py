@@ -27,7 +27,7 @@ from safe_files import read_course_file
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/training"
 DEFAULT_RESOURCES = ROOT / "minecraft/resources/26.3"
-PROFILES = ("A1", "A0", "G0", "G1", "G2")
+PROFILES = ("A1", "A0", "G0", "G1", "G2", "S1")
 STARTUP_SECONDS = 15
 
 
@@ -111,9 +111,10 @@ def resolve_cli_start(args, parsed):
         f"training.evaluation.every_ticks={args.eval_every}",
         f"training.evaluation.every_seconds={args.eval_seconds}",
         f"training.evaluation.sampled_episodes={args.eval_samples}",
-        f"task.max_ticks={args.episode_ticks}",
         f"task.fall_below_y={fall_below_y}",
     ]
+    if args.episode_ticks is not None:
+        overrides.append(f"task.max_ticks={args.episode_ticks}")
     declaration = module.compose_config(args.profile, overrides)
     return rl_config.resolve(declaration)
 
@@ -174,16 +175,25 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
 
     if not parent:
         from horizon_parkour import Resources
-        from horizon_parkour.full_map import FullMapBatch
         from physics_provenance import load_snapshot, physics_snapshot
 
         with physics_snapshot(resource_dir) as (snapshot, _):
             resources = load_snapshot(Resources, snapshot)
-        FullMapBatch(
-            definition.decode("utf-8"), 1, resources=resources,
-            task=config["task_version"], reward_version=config["reward_version"],
-            termination_version=config["termination_version"], **config["episode"],
-        ).close()
+        if config["task_version"] == "staged_parkour_v1":
+            from horizon_parkour.staged import StagedBatch
+            StagedBatch(
+                definition.decode("utf-8"), 1, resources=resources,
+                variable_holds=False, hop_ticks=config["episode"]["max_ticks"],
+                fall_below_y=config["episode"]["fall_below_y"],
+                fixed_opening_yaw=False, progress_weight=0.15, crouch_penalty=0.02,
+            ).close()
+        else:
+            from horizon_parkour.full_map import FullMapBatch
+            FullMapBatch(
+                definition.decode("utf-8"), 1, resources=resources,
+                task=config["task_version"], reward_version=config["reward_version"],
+                termination_version=config["termination_version"], **config["episode"],
+            ).close()
 
     geometry = geometry_hash(parsed)
     if parent and (config.get("course_sha256", fingerprint) != fingerprint
@@ -291,7 +301,7 @@ def parser_for_commands():
     course = start.add_mutually_exclusive_group()
     course.add_argument("--course", default="six-jump", help="fixture name under fixtures/courses/ (default six-jump)")
     course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
-    start.add_argument("--episode-ticks", type=positive, default=600, help="episode tick limit (1..1200)")
+    start.add_argument("--episode-ticks", type=positive, default=None, help="episode tick limit (1..1200)")
     start.add_argument("--record-attempts", action="store_true", help="publish the bounded live attempt feed")
     start.add_argument("--envs", type=positive, default=8)
     start.add_argument("--seed", type=int, default=20261107)

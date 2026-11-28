@@ -201,12 +201,12 @@ def report_contents(run, root):
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
     experimental = config.get("reward_version") in (
-        "experimental_sparse_v1", "guided_potential_v1", "ordered_landing_v1", "goal_potential_v1",
+        "experimental_sparse_v1", "guided_potential_v1", "ordered_landing_v1", "goal_potential_v1", "staged_v1",
     )
-    guided = experimental and config.get("task_version") == "guided_parkour_v1"
+    guided = experimental and config.get("task_version") in ("guided_parkour_v1", "staged_parkour_v1")
     custom = (config.get("reward_version", "").startswith("m1_goal_distance_v")
               or config.get("reward_version") == "native_sparse_v1"
-              or config.get("policy_version") == "sb3_ppo_full_map_v2")
+              or config.get("policy_version") in ("sb3_ppo_full_map_v2", "sb3_ppo_staged_v1"))
     ordered = config.get("reward_version") == "m1_ordered_route_v1"
     if guided:
         targets = read_json(run / "course.json")["route"]["targets"]

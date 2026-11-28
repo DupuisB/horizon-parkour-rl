@@ -201,9 +201,12 @@ class Controller:
             raise ChatError("The course fall cutoff must be finite.")
         with TemporaryDirectory(prefix="parkour-studio-") as scratch:
             output = Path(scratch) / "resolved-config.json"
+            staged = profile["task"] == "staged_parkour_v1"
             identity = studio_config.resolve(
                 profile, output, seconds=seconds, steps=1048576,
-                eval_every=131072, eval_samples=3, fall_below_y=fall_below_y,
+                eval_every=32768 if staged else 131072,
+                eval_samples=15 if staged else 3,
+                fall_below_y=fall_below_y,
             )
             args = parser_for_commands().parse_args([
                 "start-config", str(output), identity, "--root", str(self.root),

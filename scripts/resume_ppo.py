@@ -7,6 +7,8 @@ import torch
 
 from horizon_parkour.map_policy import FullMapExtractorV2, FullMapPolicyV2
 from horizon_parkour.ppo import TimedPPO
+from horizon_parkour.staged_ppo import NativeTickBuffer
+import rl_config
 
 
 SEMANTICS = ("action_version", "observation_version", "reward_version", "termination_version")
@@ -21,6 +23,11 @@ def semantics(metadata):
 
 def make_model(config, env):
     settings = deepcopy(config["ppo"])
+    if config.get("policy_version") == rl_config.STAGED_POLICY:
+        return TimedPPO(
+            "MlpPolicy", env, device="cpu", seed=config["seed"],
+            rollout_buffer_class=NativeTickBuffer, **settings,
+        )
     settings["policy_kwargs"]["features_extractor_class"] = FullMapExtractorV2
     return TimedPPO(FullMapPolicyV2, env, device="cpu", seed=config["seed"], **settings)
 
@@ -70,6 +77,10 @@ def verify_model(model, expected, row, metadata):
     if recorded_semantics != semantics(metadata):
         raise ValueError("checkpoint PPO action, observation or reward semantics mismatch")
     for key in SETTINGS:
+        if key == "ent_coef" and expected.rollout_buffer_class is NativeTickBuffer:
+            if model.ent_coef not in (0.015, 0.006, 0.002):
+                raise ValueError("checkpoint PPO adaptive entropy coefficient out of range")
+            continue
         if getattr(model, key) != getattr(expected, key):
             raise ValueError(f"checkpoint PPO setting mismatch: {key}")
     for key in ("lr_schedule", "clip_range", "clip_range_vf"):

@@ -58,11 +58,12 @@ def archive_lines(run, config):
          if all(entry[key] == value for key, value in selected.items())),
         "Versioned PPO",
     )
+    cap_label = "Stage hop cap" if selected["task"] == "staged_parkour_v1" else "Episode cap"
     return (
         f"{label} | Action v{selected['action']} | Observation v{selected['observation']}\n"
         f"Reward {selected['reward']}\nTask {selected['task']}\nPPO {selected['policy']}\n"
         f"Termination {selected['termination']}\n"
-        f"Budget {payload['training']['seconds']} seconds | Episode cap {selected['episode_ticks']} ticks\n"
+        f"Budget {payload['training']['seconds']} seconds | {cap_label} {selected['episode_ticks']} ticks\n"
         f"Fall below Y {payload['task']['fall_below_y']:g}\n"
         f"Source SHA-256 {config['course_sha256']}\n"
         f"Config SHA-256 {config[rl_config.IDENTITY]}"

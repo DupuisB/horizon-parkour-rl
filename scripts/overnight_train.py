@@ -20,6 +20,8 @@ from horizon_parkour import ACTION_VERSION, Resources, _native
 from horizon_parkour import full_map
 from horizon_parkour.full_map import FullMapBatch, rank
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, observation_rows
+from horizon_parkour.staged import ArrivalArchive, StagedBatch
+from horizon_parkour.staged_ppo import RecordDurations
 from overnight_report import atomic_replace, write_json
 from physics_provenance import LEGACY_FILES, load_snapshot, physics_snapshot
 from replay_retention import ManagedRecordings, POLICY
@@ -36,6 +38,7 @@ SOURCE_FILES = (
     "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
     "python/horizon_parkour/full_map.py", "python/horizon_parkour/map_policy.py",
     "python/horizon_parkour/experimental_rewards.py",
+    "python/horizon_parkour/staged.py", "python/horizon_parkour/staged_ppo.py",
     "rl-config/src/lib.rs", "rl-config/src/main.rs", "rl-config/Cargo.toml", "rl-config/Cargo.lock",
 )
 
@@ -45,8 +48,16 @@ def digest(path):
         return file_digest(file, "sha256").hexdigest()
 
 
+def schemas(config):
+    if config.get("task_version") == "staged_parkour_v1":
+        if (config.get("action_version"), config.get("observation_version")) != (ACTION_VERSION, 7):
+            raise ValueError("staged tasks require action v7 and observation v7")
+        return ACTION_VERSION, 7
+    return full_map.schemas(config)
+
+
 def provenance(config, physics, payload):
-    action_version, observation_version = full_map.schemas(config)
+    action_version, observation_version = schemas(config)
     return {
         "termination_version": config["termination_version"],
         rl_config.IDENTITY: config[rl_config.IDENTITY],
@@ -205,17 +216,18 @@ class History:
         if stream == "training":
             if self.best_training_reward is None or row["reward"] > self.best_training_reward:
                 self.best_training_reward = row["reward"]
-            best = self.best_training is None or rank(row) > rank(self.best_training)
-            publish_best = self.published_best is None or rank(row) > rank(self.published_best)
-            published, selected = self.publisher.publish(self.training_episodes, row, trace, best=publish_best)
-            if published and publish_best:
-                self.published_best = row
-            if selected:
-                path = f"replays/{row['id']}.json"
-                self.log("replays", **row, trace=path, roles=[*roles, "selected_success"],
-                         trace_sha256=self.publisher.committed[0]["trace_sha256"])
-            if best:
-                self.best_training = row
+            if row.get("from_spawn", True):
+                best = self.best_training is None or rank(row) > rank(self.best_training)
+                publish_best = self.published_best is None or rank(row) > rank(self.published_best)
+                published, selected = self.publisher.publish(self.training_episodes, row, trace, best=publish_best)
+                if published and publish_best:
+                    self.published_best = row
+                if selected:
+                    path = f"replays/{row['id']}.json"
+                    self.log("replays", **row, trace=path, roles=[*roles, "selected_success"],
+                             trace_sha256=self.publisher.committed[0]["trace_sha256"])
+                if best:
+                    self.best_training = row
         return row, trace
 
     def checkpoint(self, model):
@@ -224,6 +236,12 @@ class History:
         temp = path.with_suffix(".tmp.zip")
         try:
             model.parkour_trained_ticks = self.trained_ticks
+            env = getattr(model, "get_env", lambda: None)()
+            batch = getattr(env, "batch", None)
+            if hasattr(batch, "archive") and batch.archive is not None:
+                model.parkour_staged_depth = batch.depth
+                model.parkour_staged_arrivals = batch.archive.to_json()
+                model.parkour_staged_first_landings = {str(k): v for k, v in batch.first_landings.items()}
             model.save(temp)
             atomic_replace(temp, path)
             checkpoint = {
@@ -247,7 +265,7 @@ class TrainingEnv(ParkourVecEnv):
 
     def _step_batch(self, actions):
         result = super()._step_batch(actions)
-        self.history.ticks += self.num_envs
+        self.history.ticks = getattr(self.batch, "native_ticks", self.history.ticks + self.num_envs)
         for slot, (episode, frames) in result[-1]["finished"].items():
             self.history.training_episodes += 1
             self.history.training_successes += int(episode["status"] == "success")
@@ -264,6 +282,8 @@ def evaluate(model, batch, settings, history, checkpoint, *, initial=False, fina
     episodes = {}
     best = None
     policy_seed, world_seed = settings["policy_seed"], settings["world_seed"]
+    if hasattr(batch, "set_depth"):
+        batch.set_depth(batch.stage_count)
     with torch.random.fork_rng(devices=[]):
         for mode, count in (("greedy", 1), ("sampled", batch.num_envs)):
             torch.manual_seed(policy_seed)
@@ -380,10 +400,36 @@ def restore(config, env, metadata, resume):
         if getattr(model, "parkour_resolved_config_sha256", None) != identity:
             raise ValueError("checkpoint resolved config identity mismatch")
         verify_model(model, expected, row, metadata)
+        if hasattr(env.batch, "archive"):
+            if getattr(model, "parkour_staged_arrivals", None) is not None:
+                env.batch.archive = ArrivalArchive.from_json(model.parkour_staged_arrivals)
+            if getattr(model, "parkour_staged_depth", None) is not None:
+                env.batch.set_depth(int(model.parkour_staged_depth))
+            if getattr(model, "parkour_staged_first_landings", None) is not None:
+                env.batch.first_landings = {int(k): v for k, v in model.parkour_staged_first_landings.items()}
         model.set_env(env, force_reset=True)
     model.parkour_semantics = semantics(metadata)
     model.parkour_resolved_config_sha256 = metadata[rl_config.IDENTITY]
     return model
+
+
+def advance_staged_depth(env, model, history):
+    batch = env.batch
+    summary = history.latest_evaluation["summary"]
+    greedy_rates = summary["greedy"]["landed_rates"]
+    sampled_rates = summary["sampled"]["landed_rates"]
+    previous = batch.depth
+    while batch.depth < batch.stage_count:
+        index = batch.depth - 1
+        greedy_ok = greedy_rates[index] == 1.0
+        sampled_ok = sampled_rates[index] is not None and sampled_rates[index] >= 0.8
+        if not (greedy_ok and sampled_ok):
+            break
+        batch.set_depth(batch.depth + 1)
+    if batch.depth != previous:
+        model.set_env(env, force_reset=True)
+        history.ticks = batch.native_ticks
+        print(f"Advanced staged curriculum to depth {batch.depth}/{batch.stage_count}.", flush=True)
 
 
 def train(run):
@@ -425,27 +471,52 @@ def train(run):
         history = History(run, stack, start, publisher)
         history.state("starting")
         settings = config["evaluation"]
-        kwargs = dict(
-            resources=resources, record=True,
-            task=config["task_version"], reward_version=config["reward_version"],
-            termination_version=config["termination_version"], **config["episode"],
-        )
-        env = TrainingEnv(FullMapBatch(definition, config["envs"], **kwargs), history, config["seed"])
-        stack.callback(env.close)
-        evaluation = FullMapBatch(definition, settings["sampled_episodes"], **kwargs)
-        stack.callback(evaluation.close)
+        staged = config["task_version"] == "staged_parkour_v1"
+        if staged:
+            staged_kwargs = dict(
+                resources=resources, record=True, variable_holds=False,
+                hop_ticks=config["episode"]["max_ticks"],
+                fall_below_y=config["episode"]["fall_below_y"],
+                fixed_opening_yaw=False, progress_weight=0.15, crouch_penalty=0.02,
+            )
+            env = TrainingEnv(
+                StagedBatch(definition, config["envs"], archive=ArrivalArchive(),
+                            reset_seed=config["seed"], **staged_kwargs),
+                history, config["seed"],
+            )
+            stack.callback(env.close)
+            evaluation = StagedBatch(
+                definition, settings["sampled_episodes"], archive=None,
+                reset_seed=settings["world_seed"], **staged_kwargs,
+            )
+            evaluation.set_depth(evaluation.stage_count)
+            stack.callback(evaluation.close)
+        else:
+            kwargs = dict(
+                resources=resources, record=True,
+                task=config["task_version"], reward_version=config["reward_version"],
+                termination_version=config["termination_version"], **config["episode"],
+            )
+            env = TrainingEnv(FullMapBatch(definition, config["envs"], **kwargs), history, config["seed"])
+            stack.callback(env.close)
+            evaluation = FullMapBatch(definition, settings["sampled_episodes"], **kwargs)
+            stack.callback(evaluation.close)
         model = restore(config, env, metadata, resume)
         model.set_logger(configure(folder=str(run), format_strings=[]))
         print(f"Initialized PPO from {metadata['initialization']} with seed {config['seed']}.", flush=True)
         history.state()
         budget = Budget(history, config)
+        callbacks = [RecordDurations(adaptive_entropy=True), budget] if staged else budget
         base_ticks = model.num_timesteps
         rollout = config["ppo"]["n_steps"] * config["envs"]
         representative = evaluate(model, evaluation, settings, history, history.checkpoint(model), initial=True)
+        if staged:
+            advance_staged_depth(env, model, history)
         history.state()
         while budget.reason() is None:
             env.episodes.clear()
-            metrics = model.learn_window(rollout, env, callback=budget)
+            metrics = model.learn_window(rollout, env, callback=callbacks)
+            history.ticks = getattr(env.batch, "native_ticks", history.ticks)
             optimized = metrics["timesteps"] == rollout
             if optimized:
                 history.trained_ticks = model.num_timesteps - base_ticks
@@ -466,6 +537,8 @@ def train(run):
                     and (history.trained_ticks - history.latest_checkpoint["trained_ticks"] >= settings["every_ticks"]
                          or history.seconds - history.latest_evaluation["seconds"] >= settings["every_seconds"])):
                 representative = evaluate(model, evaluation, settings, history, history.checkpoint(model))
+                if staged:
+                    advance_staged_depth(env, model, history)
             history.state()
 
         reason = budget.reason()
