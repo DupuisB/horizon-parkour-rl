@@ -14,7 +14,7 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from best_recording import replace_head, validate_recording
+from best_recording import OptionalReplayPublication, replace_head, validate_recording
 from horizon_parkour import Resources, _native
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
@@ -137,6 +137,9 @@ def train(run, raw_course, settings, args, resources, *, warm_start=None):
         overall_best = None
         eval_count = 0
         ghost_name = f"staged-{course['id'][:49]}"
+        ghost_targets = [(run / "ghosts", "latest", OptionalReplayPublication())]
+        if args.ghost_dir is not None:
+            ghost_targets.append((args.ghost_dir, f"{ghost_name}-latest", OptionalReplayPublication()))
 
         def evaluate_checkpoint(depth):
             nonlocal evaluation_seconds, evaluation_ticks, eval_count, overall_best
@@ -154,15 +157,14 @@ def train(run, raw_course, settings, args, resources, *, warm_start=None):
                 log(run / "evaluation-episodes.jsonl", {"native_ticks": batch.native_ticks, "depth": depth, **row})
             checkpoint = f"eval-{eval_count:03}.zip"
             model.save(run / checkpoint)
-            ghosts = [(run / "ghosts", "latest")]
-            if args.ghost_dir is not None:
-                ghosts.append((args.ghost_dir, f"{ghost_name}-latest"))
             improved = overall_best is None or rank(best) > rank(overall_best)
-            for root, name in ghosts:
-                publish_ghost(root, name, raw_course, course, best, frames, checkpoint, batch)
-                if improved:
-                    publish_ghost(root, name.removesuffix("latest") + "best", raw_course, course, best,
-                                  frames, checkpoint, batch)
+            for root, name, publication in ghost_targets:
+                def publish():
+                    publish_ghost(root, name, raw_course, course, best, frames, checkpoint, batch)
+                    if improved:
+                        publish_ghost(root, name.removesuffix("latest") + "best", raw_course, course, best,
+                                      frames, checkpoint, batch)
+                publication.run(publish, eval_count)
             if improved:
                 overall_best = best
             print(json.dumps({"run": run.name, **data}), flush=True)
@@ -209,6 +211,8 @@ def train(run, raw_course, settings, args, resources, *, warm_start=None):
             "archived_arrivals": {stage: len(entries) for stage, entries in archive.stages.items()},
             "evaluation_ticks": evaluation_ticks, "evaluation_seconds": evaluation_seconds,
             "training_seconds": train_seconds, "seconds": perf_counter() - start, **timings,
+            "replay_publication": {str(root): publication.diagnostics
+                                   for root, _, publication in ghost_targets},
             "full_course_passed": len(stage_rows) == batch.stage_count and stage_rows[-1]["passed"],
         }
         write_json(run / "summary.json", summary)
