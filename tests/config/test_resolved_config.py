@@ -29,24 +29,29 @@ class ResolvedConfigTest(unittest.TestCase):
 
     def test_experimental_profiles_are_deterministic_and_pin_contracts(self):
         identities = set()
-        for name, task, reward in (("G0", "guided", "experimental_sparse_v1"),
-                                   ("G1", "guided", "guided_potential_v1"),
-                                   ("G2", "guided", "ordered_landing_v1"),
-                                   ("A0", "autonomous", "experimental_sparse_v1"),
-                                   ("A1", "autonomous", "goal_potential_v1")):
+        profiles = (
+            ("G0", 6, "guided_parkour_v1", "experimental_sparse_v1", "sb3_ppo_full_map_v2", 600),
+            ("G1", 6, "guided_parkour_v1", "guided_potential_v1", "sb3_ppo_full_map_v2", 600),
+            ("G2", 6, "guided_parkour_v1", "ordered_landing_v1", "sb3_ppo_full_map_v2", 600),
+            ("A0", 6, "autonomous_parkour_v1", "experimental_sparse_v1", "sb3_ppo_full_map_v2", 600),
+            ("A1", 6, "autonomous_parkour_v1", "goal_potential_v1", "sb3_ppo_full_map_v2", 600),
+            ("S1", 7, "staged_parkour_v1", "staged_v1", "sb3_ppo_staged_v1", 80),
+        )
+        for name, obs, task, reward, policy, max_ticks in profiles:
             with self.subTest(name=name), TemporaryDirectory() as scratch:
                 data = compose(name, ["task.fall_below_y=59"])
                 canonical = rl_config.resolve(data)
                 identity = sha256(canonical).hexdigest()
                 identities.add(identity)
                 projected = rl_config.projection(rl_config.load(canonical, identity))
-                self.assertEqual((projected["action_version"], projected["observation_version"]), (7, 6))
-                self.assertEqual(projected["task_version"], f"{task}_parkour_v1")
+                self.assertEqual((projected["action_version"], projected["observation_version"]), (7, obs))
+                self.assertEqual(projected["task_version"], task)
                 self.assertEqual(projected["reward_version"], reward)
                 self.assertEqual(projected["reward"], {})
                 self.assertEqual(projected["termination_version"], "scored_deadline_v1")
+                self.assertEqual(projected["episode"]["max_ticks"], max_ticks)
                 self.assertEqual(projected["ppo"]["gamma"], .995)
-                self.assertEqual(projected["policy_version"], "sb3_ppo_full_map_v2")
+                self.assertEqual(projected["policy_version"], policy)
                 path = Path(scratch) / "resolved.json"
                 for index in range(2):
                     result = subprocess.run(
@@ -56,10 +61,10 @@ class ResolvedConfigTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout.strip(), identity)
                     self.assertEqual(path.read_bytes(), canonical)
-        self.assertEqual(len(identities), 5)
+        self.assertEqual(len(identities), 6)
 
     def test_experimental_contract_rejects_semantic_overrides(self):
-        for name in ("G0", "G1", "G2", "A0", "A1"):
+        for name in ("G0", "G1", "G2", "A0", "A1", "S1"):
             for override in ("termination.version=scored_deadline_v2", "policy.gamma=0.99",
                              "+reward.coefficients.finish=10", "action.version=5", "observation.version=4",
                              "policy.version=sb3_ppo_full_map_v1", "reward.version=experimental_sparse_v2"):
@@ -70,12 +75,14 @@ class ResolvedConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rl_config.resolve(data)
         for name, override in (("G1", "task=autonomous_parkour"), ("G2", "task=autonomous_parkour"),
-                                ("A1", "task=guided_parkour")):
+                                ("A1", "task=guided_parkour"), ("S1", "task=guided_parkour"),
+                                ("S1", "observation=v6"), ("S1", "policy=full_map_ppo"),
+                                ("G2", "policy=staged_ppo"), ("G2", "observation=v7")):
             with self.assertRaisesRegex(ValueError, "incompatible component"):
                 rl_config.resolve(compose(name, [override, "task.fall_below_y=59"]))
 
     def test_episode_tick_boundaries(self):
-        for name in ("A1", "G1"):
+        for name in ("A1", "G1", "S1"):
             config = compose(name, ["task.fall_below_y=59"])
             for ticks in (0, 1, 600, 1200, 1201):
                 with self.subTest(name=name, ticks=ticks):

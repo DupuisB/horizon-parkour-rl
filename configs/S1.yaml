@@ -1,0 +1,11 @@
+defaults:
+  - action: v7
+  - observation: v7
+  - reward: staged
+  - task: staged_parkour
+  - policy: staged_ppo
+  - training: managed
+  - _self_
+schema: 1
+termination:
+  version: scored_deadline_v1

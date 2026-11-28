@@ -78,8 +78,10 @@ pub struct Evaluation {
 }
 
 pub const FULL_MAP_POLICY: &str = "sb3_ppo_full_map_v2";
+pub const STAGED_POLICY: &str = "sb3_ppo_staged_v1";
 const TASK_GUIDED: &str = "guided_parkour_v1";
 const TASK_AUTONOMOUS: &str = "autonomous_parkour_v1";
+const TASK_STAGED: &str = "staged_parkour_v1";
 const TERMINATION: &str = "scored_deadline_v1";
 
 const REWARDS: &[&str] = &[
@@ -87,8 +89,9 @@ const REWARDS: &[&str] = &[
     "guided_potential_v1",
     "ordered_landing_v1",
     "goal_potential_v1",
+    "staged_v1",
 ];
-const TASKS: &[&str] = &[TASK_GUIDED, TASK_AUTONOMOUS];
+const TASKS: &[&str] = &[TASK_GUIDED, TASK_AUTONOMOUS, TASK_STAGED];
 
 fn optional_steps<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -141,10 +144,10 @@ impl ResolvedConfig {
         let task = self.task.version.as_str();
         let policy = self.policy.version.as_str();
         known("action", action, &[7])?;
-        known("observation", observation, &[6])?;
+        known("observation", observation, &[6, 7])?;
         known("reward", reward, REWARDS)?;
         known("task", task, TASKS)?;
-        known("policy", policy, &[FULL_MAP_POLICY])?;
+        known("policy", policy, &[FULL_MAP_POLICY, STAGED_POLICY])?;
         if self.termination.version != TERMINATION {
             return Err(format!(
                 "unsupported termination version: {}",
@@ -154,10 +157,11 @@ impl ResolvedConfig {
         if self.policy.gamma != 0.995 {
             return Err("experimental reward v1 requires PPO gamma 0.995".into());
         }
-        match (reward, task) {
-            ("experimental_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS)
-            | ("guided_potential_v1" | "ordered_landing_v1", TASK_GUIDED)
-            | ("goal_potential_v1", TASK_AUTONOMOUS) => {}
+        match (observation, reward, task, policy) {
+            (6, "experimental_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY)
+            | (6, "guided_potential_v1" | "ordered_landing_v1", TASK_GUIDED, FULL_MAP_POLICY)
+            | (6, "goal_potential_v1", TASK_AUTONOMOUS, FULL_MAP_POLICY)
+            | (7, "staged_v1", TASK_STAGED, STAGED_POLICY) => {}
             _ => {
                 return Err(
                     "incompatible component versions for the versioned managed worker".into(),
@@ -278,11 +282,15 @@ impl Policy {
 
 #[cfg(test)]
 mod tests {
-    use super::{TASK_AUTONOMOUS, TASK_GUIDED, Task};
+    use super::{
+        FULL_MAP_POLICY, ResolvedConfig, STAGED_POLICY, TASK_AUTONOMOUS, TASK_GUIDED, TASK_STAGED,
+        Task,
+    };
+    use serde_json::json;
 
     #[test]
     fn episode_tick_limits_match_bounds() {
-        for version in [TASK_GUIDED, TASK_AUTONOMOUS] {
+        for version in [TASK_GUIDED, TASK_AUTONOMOUS, TASK_STAGED] {
             for max_ticks in [0, 1, 600, 1200, 1201] {
                 let task = Task {
                     version: version.into(),
@@ -295,6 +303,59 @@ mod tests {
                     "{version} with {max_ticks} ticks"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn staged_profile_requires_matching_observation_reward_task_and_policy() {
+        let valid = json!({
+            "schema": 1,
+            "action": {"version": 7},
+            "observation": {"version": 7},
+            "reward": {"version": "staged_v1", "coefficients": {}},
+            "task": {"version": TASK_STAGED, "max_ticks": 80, "fall_below_y": 59.0},
+            "termination": {"version": "scored_deadline_v1"},
+            "policy": {
+                "version": STAGED_POLICY,
+                "net_arch": [128, 128],
+                "n_steps": 64,
+                "batch_size": 256,
+                "n_epochs": 4,
+                "learning_rate": 0.0003,
+                "gamma": 0.995,
+                "gae_lambda": 0.95,
+                "clip_range": 0.2,
+                "ent_coef": 0.015
+            },
+            "training": {
+                "seed": 20261107,
+                "envs": 8,
+                "seconds": 60,
+                "steps": null,
+                "record_attempts": true,
+                "evaluation": {
+                    "every_ticks": 32768,
+                    "every_seconds": 300,
+                    "sampled_episodes": 15,
+                    "policy_seed": 61337,
+                    "world_seed": 92611
+                }
+            }
+        });
+        let canonical = ResolvedConfig::canonicalize(&serde_json::to_vec(&valid).unwrap()).unwrap();
+        assert!(ResolvedConfig::canonicalize(&canonical).is_ok());
+
+        for mutate in [
+            |cfg: &mut serde_json::Value| cfg["observation"]["version"] = json!(6),
+            |cfg: &mut serde_json::Value| cfg["reward"]["version"] = json!("ordered_landing_v1"),
+            |cfg: &mut serde_json::Value| cfg["task"]["version"] = json!(TASK_GUIDED),
+            |cfg: &mut serde_json::Value| cfg["policy"]["version"] = json!(FULL_MAP_POLICY),
+        ] {
+            let mut bad = valid.clone();
+            mutate(&mut bad);
+            let error =
+                ResolvedConfig::canonicalize(&serde_json::to_vec(&bad).unwrap()).unwrap_err();
+            assert!(error.contains("incompatible component"), "{error}");
         }
     }
 }
