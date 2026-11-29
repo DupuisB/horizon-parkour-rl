@@ -60,8 +60,9 @@ pub struct Policy {
 pub struct Training {
     pub seed: u32,
     pub envs: u32,
-    pub seconds: u64,
-    #[serde(deserialize_with = "optional_steps")]
+    #[serde(deserialize_with = "optional_u64")]
+    pub seconds: Option<u64>,
+    #[serde(deserialize_with = "optional_u64")]
     pub steps: Option<u64>,
     pub record_attempts: bool,
     pub evaluation: Evaluation,
@@ -88,12 +89,13 @@ const REWARDS: &[&str] = &[
     "experimental_sparse_v1",
     "guided_potential_v1",
     "ordered_landing_v1",
+    "ordered_landing_v2",
     "goal_potential_v1",
     "staged_v1",
 ];
 const TASKS: &[&str] = &[TASK_GUIDED, TASK_AUTONOMOUS, TASK_STAGED];
 
-fn optional_steps<'de, D: serde::Deserializer<'de>>(
+fn optional_u64<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<u64>, D::Error> {
     Option::deserialize(deserializer)
@@ -159,7 +161,12 @@ impl ResolvedConfig {
         }
         match (observation, reward, task, policy) {
             (6, "experimental_sparse_v1", TASK_GUIDED | TASK_AUTONOMOUS, FULL_MAP_POLICY)
-            | (6, "guided_potential_v1" | "ordered_landing_v1", TASK_GUIDED, FULL_MAP_POLICY)
+            | (
+                6,
+                "guided_potential_v1" | "ordered_landing_v1" | "ordered_landing_v2",
+                TASK_GUIDED,
+                FULL_MAP_POLICY,
+            )
             | (6, "goal_potential_v1", TASK_AUTONOMOUS, FULL_MAP_POLICY)
             | (7, "staged_v1", TASK_STAGED, STAGED_POLICY) => {}
             _ => {
@@ -175,7 +182,7 @@ impl ResolvedConfig {
         let training = &self.training;
         let evaluation = &training.evaluation;
         if training.envs == 0
-            || training.seconds == 0
+            || training.seconds.is_some_and(|seconds| seconds == 0)
             || training
                 .steps
                 .is_some_and(|steps| steps < u64::from(training.envs))
@@ -357,5 +364,49 @@ mod tests {
                 ResolvedConfig::canonicalize(&serde_json::to_vec(&bad).unwrap()).unwrap_err();
             assert!(error.contains("incompatible component"), "{error}");
         }
+    }
+
+    #[test]
+    fn unlimited_seconds_and_ordered_landing_v2_contracts() {
+        let mut valid = json!({
+            "schema": 1,
+            "action": {"version": 7},
+            "observation": {"version": 6},
+            "reward": {"version": "ordered_landing_v2", "coefficients": {}},
+            "task": {"version": TASK_GUIDED, "max_ticks": 600, "fall_below_y": 59.0},
+            "termination": {"version": "scored_deadline_v1"},
+            "policy": {
+                "version": FULL_MAP_POLICY,
+                "net_arch": [128, 128],
+                "n_steps": 256,
+                "batch_size": 256,
+                "n_epochs": 4,
+                "learning_rate": 0.0003,
+                "gamma": 0.995,
+                "gae_lambda": 0.95,
+                "clip_range": 0.2,
+                "ent_coef": 0.015
+            },
+            "training": {
+                "seed": 20261107,
+                "envs": 8,
+                "seconds": null,
+                "steps": null,
+                "record_attempts": true,
+                "evaluation": {
+                    "every_ticks": 131072,
+                    "every_seconds": 300,
+                    "sampled_episodes": 3,
+                    "policy_seed": 61337,
+                    "world_seed": 92611
+                }
+            }
+        });
+        let canonical = ResolvedConfig::canonicalize(&serde_json::to_vec(&valid).unwrap()).unwrap();
+        assert!(ResolvedConfig::canonicalize(&canonical).is_ok());
+
+        valid["training"]["seconds"] = json!(0);
+        let error = ResolvedConfig::canonicalize(&serde_json::to_vec(&valid).unwrap()).unwrap_err();
+        assert!(error.contains("invalid training budget"), "{error}");
     }
 }

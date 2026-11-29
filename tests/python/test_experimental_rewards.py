@@ -8,16 +8,16 @@ import unittest
 import numpy as np
 
 from horizon_parkour.experimental_rewards import (
-    GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, SCORED_DEADLINE,
-    SPARSE,
+    GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, ORDERED_LANDING_V2,
+    SCORED_DEADLINE, SPARSE, STAGED_LIKE_CROUCH_PENALTY,
 )
 from horizon_parkour.full_map import AUTONOMOUS_TASK, GUIDED_TASK, FullMapBatch
 
 ROOT = Path(__file__).resolve().parents[2]
 NEUTRAL = [0, 0, 0, 0, 0, 3]
 PROFILES = ((GUIDED_TASK, SPARSE), (GUIDED_TASK, GUIDED_POTENTIAL),
-            (GUIDED_TASK, ORDERED_LANDING), (AUTONOMOUS_TASK, SPARSE),
-            (AUTONOMOUS_TASK, GOAL_POTENTIAL))
+            (GUIDED_TASK, ORDERED_LANDING), (GUIDED_TASK, ORDERED_LANDING_V2),
+            (AUTONOMOUS_TASK, SPARSE), (AUTONOMOUS_TASK, GOAL_POTENTIAL))
 
 
 def fixture(name, *, marked=True):
@@ -170,10 +170,23 @@ class ExperimentalNativeTest(unittest.TestCase):
                     self.assertEqual(attempt.next_target, 0)
                     self.assertEqual(attempt.potential, 0)
                     component = {"success": "finish", "fell": "fell", "truncated": "deadline"}[expected]
-                    self.assertEqual(info["reward_components"][0][component], 10 if expected == "success" else -.2)
+                    expected_value = (
+                        (1.0 if expected == "success" else 0.0)
+                        if reward == ORDERED_LANDING_V2
+                        else (10 if expected == "success" else -.2)
+                    )
+                    self.assertEqual(info["reward_components"][0][component], expected_value)
                     self.assertAlmostEqual(paid[0], sum(info["reward_components"][0].values()))
                     if reward in (SPARSE, ORDERED_LANDING):
                         self.assertEqual(attempt.reward, 10 if expected == "success" else -.2)
+
+    def test_ordered_landing_v2_applies_crouch_penalty_in_full_map_batch(self):
+        course = fixture("flat-platform")
+        batch = self.batch(course, GUIDED_TASK, ORDERED_LANDING_V2, max_ticks=6, fall_below_y=59)
+        batch.reset()
+        _, paid, _, _, info = batch.step([[0, 0, 0, 0, 1, 3]])
+        self.assertAlmostEqual(info["reward_components"][0]["crouch"], -STAGED_LIKE_CROUCH_PENALTY)
+        self.assertAlmostEqual(paid[0], sum(info["reward_components"][0].values()))
 
     def test_autonomous_routes_leave_observations_outcomes_and_rewards_identical(self):
         for reward in (SPARSE, GOAL_POTENTIAL):

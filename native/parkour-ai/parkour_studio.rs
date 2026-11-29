@@ -94,6 +94,7 @@ enum Action {
     Copy(Entry, bool),
     TrainCourse,
     WorldTraining,
+    BackgroundTraining,
     ChooseTrainingCourse(Entry),
     CycleDuration,
     Profile(Profile),
@@ -121,7 +122,7 @@ pub enum Request {
     Playback(&'static str),
 }
 
-const DURATIONS: [u64; 4] = [30, 60, 180, 600];
+const DURATIONS: [u64; 5] = [30, 60, 180, 600, 0];
 
 impl Request {
     pub fn requires_creative(&self) -> bool {
@@ -178,6 +179,7 @@ pub struct Studio {
     pub runs: Vec<StudioRun>,
     pub world_name: Option<String>,
     pub training_view: Option<TrainingView>,
+    pub background_run: Option<TrainingView>,
     pub replay_view: Option<ReplayView>,
     pub training_status: Vec<String>,
     pub replay_status: Vec<String>,
@@ -185,6 +187,7 @@ pub struct Studio {
     duration: usize,
     advanced: bool,
     training_save_wide: bool,
+    training_inspect_background: bool,
     run: Option<String>,
     replay_filter: Option<String>,
     selected: Option<Entry>,
@@ -433,6 +436,10 @@ impl Studio {
             Page::Home | Page::Import | Page::Course | Page::Settings => {
                 self.world_name.as_deref().unwrap_or("Local world")
             }
+            Page::Training if self.training_inspect_background => self
+                .background_run
+                .as_ref()
+                .map_or("Background run", |run| run.course.as_str()),
             Page::Training if self.training_save_wide => {
                 self.world_name.as_deref().unwrap_or("This save")
             }
@@ -476,9 +483,9 @@ impl Studio {
             Page::Version(component) => self.version_choices(component),
             Page::Combinations(version) => self.mode_rows(Some(version)),
             Page::TrainingConfig => self.archived_config_rows(),
-            Page::TrainingCourse if self.entries.is_empty() => vec![Row::label(
-                "No courses found. Return to the library to create or import one.",
-            )],
+            Page::TrainingCourse if self.entries.is_empty() => {
+                vec![Row::label("No courses found.")]
+            }
             Page::TrainingCourse => self
                 .entries
                 .iter()
@@ -495,8 +502,7 @@ impl Studio {
             Page::Save => vec![
                 Row::heading("Course name"),
                 Row::field(format!("{}_", self.name)),
-                Row::label("Use lowercase letters, numbers, hyphens or underscores."),
-                Row::label("Each name creates a separate course file."),
+                Row::label("Lowercase a-z, 0-9, - or _."),
             ],
             Page::Confirm => self
                 .confirm
@@ -543,10 +549,8 @@ impl Studio {
                     Action::ToggleMarkers,
                 ),
                 Row::heading("Minecraft options"),
-                Row::label("Change the Studio shortcut in Options > Mods."),
-                Row::label(
-                    "Find Void Parkour World and Sandstone Workshop under the Superflat presets.",
-                ),
+                Row::label("Shortcut: Options > Mods"),
+                Row::label("Superflat: Void Parkour World, Sandstone Workshop"),
             ],
         }
     }
@@ -624,36 +628,23 @@ impl Studio {
         let mut rows = Vec::new();
         if imports_only {
             rows.push(Row::label(
-                "Drop a course JSON file in artifacts/courses/_imports.",
-            ));
-            rows.push(Row::label(
-                "Choose Check for files, then select the course to preview its placement.",
+                "Place .json files in artifacts/courses/_imports.",
             ));
         } else {
             if self.owner.is_none() {
-                rows.push(Row::label("Open a local Creative world to build courses or a local Spectator world to watch replays."));
+                rows.push(Row::label("Open a local Creative or Spectator world."));
             } else if self.entries.is_empty() {
                 rows.push(Row::label(if self.busy() || self.load_library_on_open {
-                    "Looking for courses in this save…"
+                    "Loading courses…"
                 } else {
-                    "No courses are available. Build a course or check the library again."
+                    "No courses found."
                 }));
                 rows.push(Row::button(
                     "Refresh library",
                     Action::Request(Request::Library),
                 ));
             }
-            if let Some(view) = self
-                .training_view
-                .as_ref()
-                .filter(|view| view.active() || view.stale)
-            {
-                rows.push(Row::entry(
-                    &view.course,
-                    view.status_label(),
-                    Action::WorldTraining,
-                ));
-            }
+            rows.extend(self.active_run_section(false));
         }
         for (source, label) in [
             (Source::BuiltIn, "Built-in courses"),
@@ -671,7 +662,7 @@ impl Studio {
             if entries.peek().is_none() {
                 if imports_only {
                     rows.push(Row::heading(label));
-                    rows.push(Row::label("No files found yet."));
+                    rows.push(Row::label("None found."));
                 }
                 continue;
             }
@@ -709,9 +700,9 @@ impl Studio {
     fn course_rows(&self) -> Vec<Row> {
         let Some(detail) = &self.detail else {
             return vec![Row::label(if self.busy() {
-                "Reading and validating the course file…"
+                "Loading course…"
             } else {
-                "The course could not be opened. Go back and select it again."
+                "Could not open course."
             })];
         };
         let entry = &detail.entry;
@@ -752,7 +743,7 @@ impl Studio {
             Control::new("Manage course", Action::Page(Page::CourseActions)),
         ));
         if !self.creative {
-            rows.push(Row::label("Switch to Creative to load, edit or train."));
+            rows.push(Row::label("Creative mode required to edit or train."));
         }
         rows.push(Row::heading("Route markers"));
         rows.push(Row::label(format!(
@@ -788,7 +779,7 @@ impl Studio {
     fn objective_rows(&self) -> Vec<Row> {
         let i = self.objective;
         let Some(cell) = self.draft.route.get(i) else {
-            return vec![Row::label("This objective has already been removed.")];
+            return vec![Row::label("Objective removed.")];
         };
         let index = i.to_string();
         let move_control = |label, verb, enabled| {
@@ -892,17 +883,26 @@ impl Studio {
             }
             Action::TrainCourse => {
                 self.training_save_wide = false;
+                self.training_inspect_background = false;
                 self.go(Page::Training);
                 self.queue(Request::Train(vec!["status".into()]));
             }
             Action::WorldTraining => {
                 self.training_save_wide = true;
+                self.training_inspect_background = false;
+                self.go(Page::Training);
+                self.queue(Request::Train(vec!["status".into()]));
+            }
+            Action::BackgroundTraining => {
+                self.training_save_wide = true;
+                self.training_inspect_background = true;
                 self.go(Page::Training);
                 self.queue(Request::Train(vec!["status".into()]));
             }
             Action::ChooseTrainingCourse(entry) if !self.busy() => {
                 self.back();
                 self.training_save_wide = false;
+                self.training_inspect_background = false;
                 self.select(entry);
             }
             Action::ChooseTrainingCourse(_) => {}
@@ -1093,5 +1093,108 @@ mod m8_studio_tests {
         assert_eq!(studio.page, Page::Course);
         studio.activate(Action::Back);
         assert_eq!(studio.page, Page::Home);
+    }
+
+    #[test]
+    fn home_surfaces_own_and_background_active_runs_with_quick_actions() {
+        use crate::best_loop::TrainingView;
+
+        let studio = Studio {
+            owner: Some(7),
+            creative: true,
+            training_view: Some(TrainingView {
+                run: "horizon-own".into(),
+                course: "six-jump".into(),
+                profile_id: Some("S1"),
+                profile_label: Some("Staged S1"),
+                status: "running".into(),
+                elapsed_seconds: Some(90.0),
+                optimized_ticks: Some(4096),
+                native_successes: Some(2),
+                episodes: Some(40),
+                ..TrainingView::default()
+            }),
+            background_run: Some(TrainingView {
+                run: "horizon-bg".into(),
+                course: "diagonal-jump".into(),
+                profile_id: Some("A1"),
+                profile_label: Some("Autonomous A1"),
+                origin: Some("Other save"),
+                status: "running".into(),
+                elapsed_seconds: Some(12.0),
+                optimized_ticks: Some(512),
+                native_successes: Some(0),
+                episodes: Some(4),
+                ..TrainingView::default()
+            }),
+            ..Studio::default()
+        };
+        let rows = studio.rows();
+        let text = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Heading(line) | Row::Text(line) => Some(line.as_str()),
+                Row::Controls(a, b) => Some(if b.is_some() {
+                    a.label.as_str()
+                } else {
+                    a.label.as_str()
+                }),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let controls = rows
+            .iter()
+            .flat_map(|row| match row {
+                Row::Controls(a, b) => [Some(a), b.as_ref()].into_iter().flatten().collect(),
+                _ => Vec::new(),
+            })
+            .collect::<Vec<_>>();
+
+        assert!(text.contains("Active training"));
+        assert!(
+            controls
+                .iter()
+                .any(|c| c.label.contains("[RUNNING] six-jump · S1"))
+        );
+        assert!(controls.iter().any(|c| {
+            c.label
+                .contains("[RUNNING] diagonal-jump · A1 (Other save)")
+        }));
+        assert!(controls.iter().any(|c| c.label == "Watch Best"));
+        assert!(controls.iter().any(|c| c.label == "Watch Latest"));
+        assert!(controls.iter().any(|c| c.label == "Inspect"));
+        assert!(controls.iter().any(|c| c.label == "Stop training…"));
+    }
+
+    #[test]
+    fn studio_pages_avoid_verbose_tutorial_prose() {
+        let mut studio = Studio {
+            owner: Some(7),
+            creative: true,
+            ..Studio::default()
+        };
+        for page in [
+            Page::Home,
+            Page::Editor,
+            Page::Save,
+            Page::Settings,
+            Page::Replays,
+        ] {
+            studio.page = page;
+            let labels = studio
+                .rows()
+                .into_iter()
+                .filter_map(|row| match row {
+                    Row::Text(line) => Some(line),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(!labels.contains("Hold a stick"));
+            assert!(!labels.contains("Use stone or cobblestone"));
+            assert!(!labels.contains("Each name creates"));
+            assert!(!labels.contains("Load Best or Latest"));
+        }
     }
 }

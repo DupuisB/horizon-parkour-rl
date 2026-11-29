@@ -112,3 +112,11 @@ This document records the core technical and scientific decisions behind Horizon
   `depth` on evaluation boundaries (`greedy == 1.0` and `sampled >= 0.8`), and
   publishes only continuous from-spawn attempts to `latest-best.json` and
   `latest-attempt.json`.
+- Allow unlimited Studio training runs (`DURATIONS` option `0` / chat `unlimited`,
+  resolved as `training.seconds = null` and `training.steps = null`) that run
+  until cooperative `/parkour train stop`, and update Guided `G2` to
+  `ordered_landing_v2` (retaining `ordered_landing_v1` in `experimental_rewards.py`
+  and `rl-config` for archived runs) so non-staged `FullMapBatch` /
+  `sb3_ppo_full_map_v2` can use staged-like rewards (`+1.0` per ordered landing
+  and finish, `0.0` fall/deadline, `0.15` monotonic closest-approach shaping,
+  `-0.02` crouch penalty per tick).

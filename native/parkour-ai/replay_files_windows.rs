@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-fn open_checked(path: &Path, directory: bool) -> Result<File, String> {
+fn open_checked(path: &Path, directory: bool, max_bytes: Option<u64>) -> Result<File, String> {
     let file = OpenOptions::new()
         .read(true)
         // Parents cannot be renamed/deleted during traversal. Leaf handles
@@ -24,7 +24,7 @@ fn open_checked(path: &Path, directory: bool) -> Result<File, String> {
         return Err("Expected a regular archive entry without reparse points".into());
     }
     if !directory
-        && (info.len() > MAX_BYTES
+        && (max_bytes.is_some_and(|limit| info.len() > limit)
             || parkour_windows_files::link_count(&file).map_err(|e| e.to_string())? != 1)
     {
         return Err("Expected a regular file with one link, at most 4 MiB".into());
@@ -37,11 +37,19 @@ impl ReplayDirectory {
         // The configured root may resolve through a user-selected directory,
         // as on Unix. Descendants must never traverse junctions or symlinks.
         let path = fs::canonicalize(path).map_err(|e| e.to_string())?;
-        let root = open_checked(&path, true)?;
+        let root = open_checked(&path, true, None)?;
         Ok(Self { path, _root: root })
     }
 
     pub fn open_file(&self, filename: &str) -> Result<File, String> {
+        self.open_file_bounded(filename, Some(MAX_BYTES))
+    }
+
+    pub fn open_tail_file(&self, filename: &str) -> Result<File, String> {
+        self.open_file_bounded(filename, None)
+    }
+
+    fn open_file_bounded(&self, filename: &str, max_bytes: Option<u64>) -> Result<File, String> {
         validate_path(filename)?;
         let mut path = self.path.clone();
         let mut parents = Vec::new();
@@ -49,10 +57,32 @@ impl ReplayDirectory {
         for (index, part) in parts.iter().enumerate() {
             path.push(part);
             if index + 1 != parts.len() {
-                parents.push(open_checked(&path, true)?);
+                parents.push(open_checked(&path, true, None)?);
             }
         }
-        open_checked(&path, false)
+        open_checked(&path, false, max_bytes)
+    }
+
+    pub fn list_subdirs(&self, prefix: &str, limit: usize) -> Result<Vec<String>, String> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(&self.path).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if !name.starts_with(prefix) || validate_path(&name).is_err() {
+                continue;
+            }
+            if entry
+                .file_type()
+                .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+            {
+                names.push(name);
+            }
+        }
+        names.sort_unstable_by(|a, b| b.cmp(a));
+        names.truncate(limit);
+        Ok(names)
     }
 
     pub fn list(&self) -> Result<Vec<String>, String> {

@@ -22,14 +22,27 @@ use std::{
 };
 
 pub const LAUNCH_GUIDANCE: &str = "Relaunch with scripts/launch-minecraft.ps1. If needed, run setup-windows.ps1 and build-windows.ps1.";
-const USAGES: [&str; 6] = [
+const USAGES: [&str; 7] = [
     "profiles",
     "start <course:word>",
     "start <course:word> <profile:word>",
+    "start <course:word> <profile:word> <duration:word>",
     "status",
     "stop",
     "logs",
 ];
+
+fn parse_duration(text: &str) -> Result<u64, String> {
+    if text.eq_ignore_ascii_case("unlimited") {
+        return Ok(0);
+    }
+    text.parse::<u64>()
+        .ok()
+        .filter(|value| matches!(value, 0 | 30 | 60 | 180 | 600))
+        .ok_or_else(|| {
+            "Choose a duration of 30, 60, 180, 600 seconds, 0, or unlimited.".to_string()
+        })
+}
 
 struct Pending {
     epoch: NativeWorldEpoch,
@@ -78,11 +91,7 @@ impl Training {
             ["start", name, rest @ ..] => {
                 let (profile, seconds) = if let Some((_, profile)) = selection {
                     let seconds = match rest {
-                        [_, seconds] | [seconds] => seconds
-                            .parse::<u64>()
-                            .ok()
-                            .filter(|value| matches!(value, 30 | 60 | 180 | 600))
-                            .ok_or("Choose a Studio duration of 30, 60, 180 or 600 seconds.")?,
+                        [_, seconds] | [seconds] => parse_duration(seconds)?,
                         _ => return Err("Choose a training duration.".into()),
                     };
                     (profile, seconds)
@@ -93,7 +102,8 @@ impl Training {
                         [id, seconds] => (*id, Some(*seconds)),
                         _ => {
                             return Err(
-                                "Use /parkour train start COURSE [PROFILE] [SECONDS].".into()
+                                "Use /parkour train start COURSE [PROFILE] [SECONDS|unlimited]."
+                                    .into(),
                             );
                         }
                     };
@@ -102,12 +112,8 @@ impl Training {
                         .find(|def| def.id == profile_id)
                         .ok_or("Unknown profile. Use /parkour train profiles.")?;
                     let seconds = match seconds_str {
-                        None => 600,
-                        Some(text) => text
-                            .parse::<u64>()
-                            .ok()
-                            .filter(|value| matches!(value, 30 | 60 | 180 | 600))
-                            .ok_or("Choose a duration of 30, 60, 180 or 600 seconds.")?,
+                        None => 0,
+                        Some(text) => parse_duration(text)?,
                     };
                     (def.profile(), seconds)
                 };
@@ -449,7 +455,16 @@ mod m8_tests {
                 studio_operation("six-jump", &"a".repeat(64), profile, 60),
                 ["start-studio", "six-jump", &"a".repeat(64), profile.0, "60"]
             );
+            assert_eq!(
+                studio_operation("six-jump", &"a".repeat(64), profile, 0),
+                ["start-studio", "six-jump", &"a".repeat(64), profile.0, "0"]
+            );
         }
+        assert_eq!(parse_duration("unlimited"), Ok(0));
+        assert_eq!(parse_duration("UNLIMITED"), Ok(0));
+        assert_eq!(parse_duration("0"), Ok(0));
+        assert_eq!(parse_duration("600"), Ok(600));
+        assert!(parse_duration("45").is_err());
     }
 
     #[test]

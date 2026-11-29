@@ -18,6 +18,8 @@ pub struct Display {
     pub rows: Vec<String>,
     pub reward: Option<String>,
     pub autonomous: bool,
+    pub profile_id: Option<&'static str>,
+    pub profile_label: Option<&'static str>,
 }
 
 pub fn read(_root: &Path, directory: &ReplayDirectory, run: &str, data: &str) -> Display {
@@ -25,13 +27,46 @@ pub fn read(_root: &Path, directory: &ReplayDirectory, run: &str, data: &str) ->
         Ok(display) => display,
         Err(error) => {
             log::debug!("Parkour archived configuration for {run}: {error}");
+            let (profile_id, profile_label) = unverified_profile(data);
             Display {
                 rows: vec![UNAVAILABLE.into()],
                 reward: None,
                 autonomous: false,
+                profile_id,
+                profile_label,
             }
         }
     }
+}
+
+fn unverified_profile(data: &str) -> (Option<&'static str>, Option<&'static str>) {
+    let Ok(config) = serde_json::from_str::<Value>(data) else {
+        return (None, None);
+    };
+    let (
+        Some(action),
+        Some(observation),
+        Some(reward),
+        Some(task),
+        Some(policy),
+        Some(termination),
+    ) = (
+        config["action_version"]
+            .as_u64()
+            .and_then(|v| u8::try_from(v).ok()),
+        config["observation_version"]
+            .as_u64()
+            .and_then(|v| u8::try_from(v).ok()),
+        config["reward_version"].as_str(),
+        config["task_version"].as_str(),
+        config["policy_version"].as_str(),
+        config["termination_version"].as_str(),
+    )
+    else {
+        return (None, None);
+    };
+    matched_profile(action, observation, reward, task, policy, termination)
+        .map_or((None, None), |def| (Some(def.id), Some(def.label)))
 }
 
 fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Display, String> {
@@ -46,6 +81,14 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
     check_projection(&config, &resolved)?;
 
     let mut rows = vec!["Verified archived configuration".into()];
+    let profile = matched_profile(
+        resolved.action.version,
+        resolved.observation.version,
+        &resolved.reward.version,
+        &resolved.task.version,
+        &resolved.policy.version,
+        &resolved.termination.version,
+    );
     rows.extend(semantic_rows(
         resolved.action.version,
         resolved.observation.version,
@@ -54,7 +97,10 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
         &resolved.policy.version,
         &resolved.termination.version,
     ));
-    rows.push(format!("Budget  {} seconds", resolved.training.seconds));
+    rows.push(match resolved.training.seconds {
+        Some(seconds) => format!("Budget  {seconds} seconds"),
+        None => "Budget  Unlimited".into(),
+    });
     rows.push(format!(
         "{}  {} ticks",
         if resolved.task.version == "staged_parkour_v1" {
@@ -73,6 +119,8 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
         rows,
         reward: Some(resolved.reward.version),
         autonomous: resolved.task.version == "autonomous_parkour_v1",
+        profile_id: profile.map(|def| def.id),
+        profile_label: profile.map(|def| def.label),
     })
 }
 
@@ -119,15 +167,15 @@ fn as_object(value: &impl Serialize) -> Result<Map<String, Value>, String> {
     Ok(object)
 }
 
-fn semantic_rows(
+fn matched_profile(
     action: u8,
     observation: u8,
     reward: &str,
     task: &str,
     policy: &str,
     termination: &str,
-) -> Vec<String> {
-    let profile = definitions().iter().find(|def| {
+) -> Option<&'static crate::studio_profiles::Definition> {
+    definitions().iter().find(|def| {
         (
             def.action,
             def.observation,
@@ -136,8 +184,18 @@ fn semantic_rows(
             def.policy,
             def.termination,
         ) == (action, observation, reward, task, policy, termination)
-    });
-    profile
+    })
+}
+
+fn semantic_rows(
+    action: u8,
+    observation: u8,
+    reward: &str,
+    task: &str,
+    policy: &str,
+    termination: &str,
+) -> Vec<String> {
+    matched_profile(action, observation, reward, task, policy, termination)
         .into_iter()
         .map(|def| def.label.into())
         .chain(version_rows(

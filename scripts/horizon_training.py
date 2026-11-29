@@ -184,8 +184,8 @@ class Controller:
         profile = studio_config.profiles().get(profile_id)
         if profile is None:
             raise ChatError("Unknown Studio training combination. Choose a listed training mode.")
-        if seconds not in (30, 60, 180, 600):
-            raise ChatError("Choose a Studio duration of 30, 60, 180 or 600 seconds.")
+        if seconds not in (0, 30, 60, 180, 600):
+            raise ChatError("Choose a Studio duration of 30, 60, 180, 600 seconds or 0 for unlimited.")
         course = self.course_path(name, expected_hash)
         data = read_course_file(course)
         if sha256(data).hexdigest() != expected_hash:
@@ -203,7 +203,9 @@ class Controller:
             output = Path(scratch) / "resolved-config.json"
             staged = profile["task"] == "staged_parkour_v1"
             identity = studio_config.resolve(
-                profile, output, seconds=seconds, steps=1048576,
+                profile, output,
+                seconds=None if seconds == 0 else seconds,
+                steps=None if seconds == 0 else 1048576,
                 eval_every=32768 if staged else 131072,
                 eval_samples=15 if staged else 3,
                 fall_below_y=fall_below_y,
@@ -325,7 +327,7 @@ def main(words):
             *([world] if scoped else []),
         )
         match words:
-            case ["start-studio", name, sha256_digest, profile_id, seconds] if seconds in {"30", "60", "180", "600"}:
+            case ["start-studio", name, sha256_digest, profile_id, seconds] if seconds in {"0", "30", "60", "180", "600"}:
                 result = controller.start_studio(name, sha256_digest, profile_id, int(seconds))
             case ["stop"]:
                 result = controller.stop()

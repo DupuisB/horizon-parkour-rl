@@ -112,6 +112,7 @@ impl ParkourAi {
             studio.creative = false;
             studio.draft = Default::default();
             studio.training_view = None;
+            studio.background_run = None;
             studio.replay_view = None;
             return;
         };
@@ -140,9 +141,13 @@ impl ParkourAi {
             studio.confirm_restart(target);
             return;
         }
-        let (training_view, replay_view) = {
+        let (training_view, background_run, replay_view) = {
             let replay = self.replay.lock().unwrap();
-            (replay.training_view(), replay.replay_view())
+            (
+                replay.training_view(),
+                replay.background_training_view(),
+                replay.replay_view(),
+            )
         };
         let mut studio = self.studio.lock().unwrap();
         studio.finish_request();
@@ -150,6 +155,7 @@ impl ParkourAi {
         studio.creative = player.game_mode == 1;
         studio.draft = authoring.draft(player.uuid, level);
         studio.training_view = training_view;
+        studio.background_run = background_run;
         studio.replay_view = replay_view;
         if let Some(result) = result {
             if pick.is_some() && result.is_ok() && studio.draft.step() == Step::CourseComplete {
@@ -627,7 +633,7 @@ impl Hooks for ParkourAi {
             return;
         }
 
-        let notice = {
+        let left_notice = {
             let studio = self.studio.lock().unwrap();
             if studio.preview_destination {
                 let mut body = Vec::new();
@@ -652,43 +658,58 @@ impl Hooks for ParkourAi {
                 None
             }
         };
-        let notice = notice.or_else(|| {
+        let (ghost, active_run) = {
             let replay = self.replay.lock().unwrap();
-            let ghost = replay.replay_view();
-            let training = replay.training_view();
-            playback_or_training_notice(ghost.as_ref(), training.as_ref())
-        });
-        let Some(notice) = notice else { return };
+            let active_run = replay
+                .training_view()
+                .filter(|run| run.active())
+                .or_else(|| replay.background_training_view().filter(|run| run.active()));
+            (replay.replay_view(), active_run)
+        };
+        let left_notice = left_notice.or_else(|| playback_notice(ghost.as_ref()));
 
         let (width, height) = (event.batch.width, event.batch.height);
-        let (bounds, rows) = hud_panel(width, height, event.corners, notice, |line| {
-            host.text_width(line)
-        });
-        if rows.is_empty() {
-            return;
+        if let Some(notice) = left_notice {
+            let (bounds, rows) = hud_panel(width, height, event.corners, notice, |line| {
+                host.text_width(line)
+            });
+            if !rows.is_empty() {
+                let [x, y, _, h] = bounds;
+                host.fill(event.batch, bounds, HUD_SURFACE);
+                host.fill(event.batch, [x, y, 2.0, h], rows[0].1 | 0xff000000);
+                for (row, (label, color)) in rows.iter().enumerate() {
+                    host.text(
+                        event.batch,
+                        label,
+                        [x + HUD_PAD, y + HUD_PAD + row as f32 * HUD_ROW],
+                        *color,
+                        true,
+                    );
+                }
+            }
         }
 
-        let [x, y, _, h] = bounds;
-        host.fill(event.batch, bounds, HUD_SURFACE);
-        host.fill(event.batch, [x, y, 2.0, h], rows[0].1 | 0xff000000);
-        for (row, (label, color)) in rows.iter().enumerate() {
-            host.text(
-                event.batch,
-                label,
-                [x + HUD_PAD, y + HUD_PAD + row as f32 * HUD_ROW],
-                *color,
-                true,
-            );
+        if let Some(run) = active_run {
+            let lines = training_metrics_hud(width, height, event.corners, &run, |line| {
+                host.text_width(line)
+            });
+            for (label, pos, color) in lines {
+                host.text(event.batch, &label, pos, color, true);
+            }
         }
     }
 }
 
-// The pinned tutorial toast is 160 GUI pixels wide even during animation.
+// The pinned tutorial toast is 160 GUI pixels wide and up to 43 px tall.
 const TOAST_WIDTH: f32 = 160.0;
 const TOAST_GAP: f32 = 8.0;
+const TOAST_CLEARANCE: f32 = 46.0;
 const HUD_MAX_WIDTH: f32 = 230.0;
 const HUD_PAD: f32 = 6.0;
 const HUD_ROW: f32 = 11.0;
+const METRICS_MAX_WIDTH: f32 = 240.0;
+const METRICS_RIGHT_MARGIN: f32 = 6.0;
+const METRICS_ROW: f32 = 10.0;
 const HUD_SURFACE: u32 = 0xe821251f;
 const HUD_TEXT: u32 = 0xf3f1e8;
 const HUD_MOSS: u32 = 0xb8d792;
@@ -713,63 +734,113 @@ impl HudNotice {
     }
 }
 
-fn playback_or_training_notice(
-    ghost: Option<&crate::best_loop::ReplayView>,
-    training: Option<&crate::best_loop::TrainingView>,
-) -> Option<HudNotice> {
-    if let Some(ghost) = ghost
-        && let Some((tick, end)) = ghost.cursor
-    {
-        let title = match ghost.source {
-            "Best" => "Best ghost",
-            "Latest" => "Latest ghost",
-            "Swarm" => "Latest swarm",
-            "Archive" => "Archived ghost",
-            _ => "Replay ghost",
-        };
-        let mut body = vec![format!("{}  ·  Tick {tick}/{end}", ghost.state)];
-        if ghost.outcome.is_some() {
-            body.push(ghost.outcome_label().into());
-        }
-        body.push("Open Studio for controls.".into());
-        return Some(HudNotice::new(title, HUD_BLUE, body));
+fn playback_notice(ghost: Option<&crate::best_loop::ReplayView>) -> Option<HudNotice> {
+    let ghost = ghost?;
+    let (tick, end) = ghost.cursor?;
+    let title = match ghost.source {
+        "Best" => "Best ghost",
+        "Latest" => "Latest ghost",
+        "Swarm" => "Latest swarm",
+        "Archive" => "Archived ghost",
+        _ => "Replay ghost",
+    };
+    let mut body = vec![format!("{}  ·  Tick {tick}/{end}", ghost.state)];
+    if ghost.outcome.is_some() {
+        body.push(ghost.outcome_label().into());
     }
-    let run = training.filter(|run| run.active())?;
+    body.push("Open Studio for controls.".into());
+    Some(HudNotice::new(title, HUD_BLUE, body))
+}
+
+fn compact_course(name: &str) -> String {
+    if name.chars().count() > 20 {
+        let prefix: String = name.chars().take(19).collect();
+        format!("{prefix}…")
+    } else {
+        name.to_owned()
+    }
+}
+
+fn format_hud_landed_rates(rates: &[Option<f64>]) -> String {
+    const LIMIT: usize = 6;
+    let formatted = rates
+        .iter()
+        .take(LIMIT)
+        .map(|rate| rate.map_or_else(|| "—".into(), |v| format!("{:.0}", v * 100.0)))
+        .collect::<Vec<_>>()
+        .join("/");
+    if rates.len() > LIMIT {
+        format!("{formatted}% ({})", rates.len())
+    } else {
+        format!("{formatted}%")
+    }
+}
+
+fn training_metrics_rows(run: &crate::best_loop::TrainingView) -> Vec<HudRow> {
+    let mode = run.profile_label.or(run.profile_id).unwrap_or("Training");
     let status = if run.stale {
-        "Updates delayed"
+        "Delayed"
     } else {
         run.status_label()
     };
-    let mut body = Vec::new();
-    if let Some(ticks) = run.optimized_ticks {
-        body.push(format!("{ticks} optimized ticks"));
+    let origin = run.origin.map_or(String::new(), |o| format!(" · {o}"));
+    let header = format!(
+        "{} · {mode} · {status}{origin}",
+        compact_course(&run.course)
+    );
+    let accent = if run.stale { HUD_GOLD } else { HUD_MOSS };
+
+    let timing = format!(
+        "{} · {} ticks · {} fin",
+        run.elapsed_label(),
+        run.ticks_label(),
+        run.finishes_label()
+    );
+
+    let reward = match (run.mean_reward, run.best_reward) {
+        (Some(mean), _) => format!("Mean {mean:+.2}"),
+        (None, Some(best)) => format!("Best {best:+.2}"),
+        (None, None) => "Mean —".into(),
+    };
+    let progress = if !run.landed_rates.is_empty() {
+        format!("Land {}", format_hud_landed_rates(&run.landed_rates))
+    } else {
+        format!("Max {}", run.max_progress_label())
+    };
+    let perf = format!("{reward} · {progress}");
+
+    let mut rows = vec![(header, accent), (timing, HUD_TEXT), (perf, HUD_TEXT)];
+
+    if let Some(eval) = &run.evaluation {
+        let landed = match (
+            eval.best_attempt_landed,
+            run.target_count.filter(|&count| count > 0),
+        ) {
+            (Some(landed), Some(total)) => format!(" · Land {landed}/{total}"),
+            _ => String::new(),
+        };
+        rows.push((
+            format!(
+                "Eval G {:.0}% · S {:.0}%{landed}",
+                eval.greedy_success_rate * 100.0,
+                eval.sampled_success_rate * 100.0
+            ),
+            HUD_BLUE,
+        ));
+    } else if let (Some(landed), Some(total)) = (
+        run.highest_landed,
+        run.target_count.filter(|&count| count > 0),
+    ) {
+        rows.push((format!("Best landed {landed}/{total}"), HUD_BLUE));
     }
-    if let (Some(successes), Some(episodes)) = (run.native_successes, run.episodes) {
-        body.push(format!("{successes}/{episodes} native completions"));
-    }
-    if body.is_empty() {
-        body.push("Waiting for the first update.".into());
-    }
-    Some(HudNotice::new(
-        format!("Training  ·  {status}"),
-        if run.stale { HUD_GOLD } else { HUD_MOSS },
-        body,
-    ))
+    rows
 }
 
-fn hud_panel(
-    width: f32,
-    height: f32,
-    corners: &mut Corners,
-    notice: HudNotice,
-    measure: impl Fn(&str) -> f32,
-) -> ([f32; 4], Vec<HudRow>) {
-    let available = (width - TOAST_WIDTH - TOAST_GAP).min(HUD_MAX_WIDTH) - 2.0 * HUD_PAD;
-    if available < 16.0 {
-        return ([0.0; 4], Vec::new());
-    }
-    let labels = std::iter::once((notice.title, notice.accent))
-        .chain(notice.body.into_iter().map(|line| (line, HUD_TEXT)));
+fn wrap_lines(
+    labels: impl IntoIterator<Item = HudRow>,
+    available: f32,
+    measure: &impl Fn(&str) -> f32,
+) -> Vec<HudRow> {
     let mut rows = Vec::new();
     for (label, color) in labels {
         let mut line = String::new();
@@ -802,6 +873,67 @@ fn hud_panel(
             rows.push((line, color));
         }
     }
+    rows
+}
+
+fn training_metrics_hud(
+    width: f32,
+    height: f32,
+    corners: &mut Corners,
+    run: &crate::best_loop::TrainingView,
+    measure: impl Fn(&str) -> f32,
+) -> Vec<(String, [f32; 2], u32)> {
+    let available = (width - 2.0 * METRICS_RIGHT_MARGIN).min(METRICS_MAX_WIDTH);
+    if available < 24.0 {
+        return Vec::new();
+    }
+    let mut rows = wrap_lines(training_metrics_rows(run), available, &measure);
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let box_width = rows
+        .iter()
+        .map(|(line, _)| measure(line))
+        .fold(0.0, f32::max);
+    let box_height = rows.len() as f32 * METRICS_ROW;
+    let (_, corner_y) = corners.place(Corner::TopRight, box_width, box_height);
+    let y = if corner_y < TOAST_CLEARANCE {
+        if TOAST_CLEARANCE - corner_y > 2.0 {
+            corners.place(
+                Corner::TopRight,
+                box_width,
+                TOAST_CLEARANCE - corner_y - 2.0,
+            );
+        }
+        TOAST_CLEARANCE
+    } else {
+        corner_y
+    };
+    let max_rows = ((height - y - 4.0) / METRICS_ROW).max(0.0) as usize;
+    rows.truncate(max_rows);
+    rows.into_iter()
+        .enumerate()
+        .map(|(i, (line, color))| {
+            let x = (width - METRICS_RIGHT_MARGIN - measure(&line)).max(2.0);
+            (line, [x, y + i as f32 * METRICS_ROW], color)
+        })
+        .collect()
+}
+
+fn hud_panel(
+    width: f32,
+    height: f32,
+    corners: &mut Corners,
+    notice: HudNotice,
+    measure: impl Fn(&str) -> f32,
+) -> ([f32; 4], Vec<HudRow>) {
+    let available = (width - TOAST_WIDTH - TOAST_GAP).min(HUD_MAX_WIDTH) - 2.0 * HUD_PAD;
+    if available < 16.0 {
+        return ([0.0; 4], Vec::new());
+    }
+    let labels = std::iter::once((notice.title, notice.accent))
+        .chain(notice.body.into_iter().map(|line| (line, HUD_TEXT)));
+    let mut rows = wrap_lines(labels, available, &measure);
     let box_width = rows
         .iter()
         .map(|(line, _)| measure(line))
@@ -858,6 +990,84 @@ mod m8_tests {
                         .flat_map(str::split_whitespace)
                         .collect::<Vec<_>>(),
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn top_right_metrics_hud_respects_corners_and_toast_clearance_and_coexists_with_ghost() {
+        use crate::best_files::Evaluation;
+        use crate::best_loop::{ReplayView, TrainingView};
+        use crate::replay::Status;
+
+        let run = TrainingView {
+            run: "horizon-run".into(),
+            course: "six-jump".into(),
+            profile_id: Some("S1"),
+            profile_label: Some("Staged S1"),
+            status: "running".into(),
+            elapsed_seconds: Some(134.0),
+            optimized_ticks: Some(65536),
+            native_successes: Some(3),
+            episodes: Some(120),
+            mean_reward: Some(7.92),
+            max_progress: Some(0.83),
+            target_count: Some(5),
+            landed_rates: vec![Some(1.0), Some(1.0), Some(0.95), Some(0.6), Some(0.0)],
+            evaluation: Some(Evaluation {
+                trained_ticks: 65536,
+                sampled_success_rate: 0.4,
+                greedy_success_rate: 0.2,
+                best_attempt_landed: Some(5),
+            }),
+            ..TrainingView::default()
+        };
+        let ghost = ReplayView {
+            source: "Best",
+            run: Some("horizon-run".into()),
+            course: Some("six-jump".into()),
+            recording: Some("train-00000010".into()),
+            model_ticks: None,
+            state: "Playing",
+            cursor: Some((12, 40)),
+            outcome: Some(Status::Success),
+        };
+        assert!(playback_notice(Some(&ghost)).is_some());
+
+        let measure = |text: &str| text.chars().count() as f32 * 6.0;
+        for (width, height) in [(800, 540), (960, 640), (1280, 720), (1600, 900)] {
+            for dpi in [1, 2] {
+                let batch = HudBatch::new([width * dpi, height * dpi]);
+                let (w, h) = (batch.width, batch.height);
+                for effects_height in [0.0, 25.0, 50.0] {
+                    let mut corners = Corners::new(w, h, effects_height);
+                    let lines = training_metrics_hud(w, h, &mut corners, &run, measure);
+                    assert!(!lines.is_empty());
+                    let min_y = lines
+                        .iter()
+                        .map(|(_, [_, y], _)| *y)
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(min_y >= TOAST_CLEARANCE);
+                    assert!(min_y >= effects_height + 2.0);
+                    for (line, [x, y], _) in &lines {
+                        assert!(*x >= 2.0);
+                        assert!((x + measure(line) - (w - METRICS_RIGHT_MARGIN)).abs() < 0.01);
+                        assert!(*y + METRICS_ROW <= h);
+                    }
+                    let joined = lines
+                        .iter()
+                        .map(|(line, _, _)| line.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    assert!(joined.contains("six-jump"));
+                    assert!(joined.contains("Staged S1"));
+                    assert!(joined.contains("2m 14s"));
+                    assert!(joined.contains("65.5k ticks"));
+                    assert!(joined.contains("3/120 fin"));
+                    assert!(joined.contains("Mean +7.92"));
+                    assert!(joined.contains("100/100/95/60/0%"));
+                    assert!(joined.contains("Eval G 20% · S 40% · Land 5/5"));
+                }
             }
         }
     }

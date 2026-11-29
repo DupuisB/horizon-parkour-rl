@@ -8,7 +8,12 @@ use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, open, openat, statat};
 use serde::Deserialize;
 #[cfg(unix)]
 use std::os::fd::OwnedFd;
-use std::{env, fs::File, io::Read, path::Path};
+use std::{
+    env,
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::Path,
+};
 #[cfg(windows)]
 #[path = "replay_files_windows.rs"]
 mod windows;
@@ -122,6 +127,16 @@ impl ReplayDirectory {
 
     #[cfg(unix)]
     pub fn open_file(&self, filename: &str) -> Result<File, String> {
+        self.open_file_bounded(filename, Some(MAX_BYTES))
+    }
+
+    #[cfg(unix)]
+    pub fn open_tail_file(&self, filename: &str) -> Result<File, String> {
+        self.open_file_bounded(filename, None)
+    }
+
+    #[cfg(unix)]
+    fn open_file_bounded(&self, filename: &str, max_bytes: Option<u64>) -> Result<File, String> {
         validate_path(filename)?;
         let error = |message: &dyn std::fmt::Display| format!("{filename}: {message}");
         let mut components = filename.rsplitn(2, '/');
@@ -153,10 +168,32 @@ impl ReplayDirectory {
         if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
             return Err(error(&"expected a regular file with one link"));
         }
-        if !(0..=MAX_BYTES as i64).contains(&stat.st_size) {
+        if max_bytes.is_some_and(|limit| stat.st_size < 0 || stat.st_size as u64 > limit) {
             return Err(error(&"file exceeds 4 MiB"));
         }
         Ok(file)
+    }
+
+    #[cfg(unix)]
+    pub fn list_subdirs(&self, prefix: &str, limit: usize) -> Result<Vec<String>, String> {
+        let mut names = Vec::new();
+        for entry in Dir::read_from(&self.0).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let Ok(name) = entry.file_name().to_str() else {
+                continue;
+            };
+            if !name.starts_with(prefix) || validate_path(name).is_err() {
+                continue;
+            }
+            if statat(&self.0, name, AtFlags::SYMLINK_NOFOLLOW)
+                .is_ok_and(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::Directory)
+            {
+                names.push(name.into());
+            }
+        }
+        names.sort_unstable_by(|a, b| b.cmp(a));
+        names.truncate(limit);
+        Ok(names)
     }
 
     pub fn available(&self, filename: &str) -> bool {
@@ -180,6 +217,31 @@ impl ReplayDirectory {
             ));
         }
         Ok(data)
+    }
+
+    pub fn read_tail(&self, filename: &str, max_bytes: u64) -> Result<String, String> {
+        let mut file = self.open_tail_file(filename)?;
+        let len = file
+            .metadata()
+            .map_err(|e| format!("{filename}: {e}"))?
+            .len();
+        let offset = len.saturating_sub(max_bytes);
+        if offset > 0 {
+            file.seek(SeekFrom::Start(offset))
+                .map_err(|e| format!("{filename}: {e}"))?;
+        }
+        let mut bytes = Vec::new();
+        file.take(max_bytes)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("{filename}: {e}"))?;
+        let text = String::from_utf8_lossy(&bytes);
+        if offset > 0 {
+            Ok(text
+                .split_once('\n')
+                .map_or_else(String::new, |(_, rest)| rest.to_owned()))
+        } else {
+            Ok(text.into_owned())
+        }
     }
 
     pub fn load(&self, name: &str) -> Result<(Course, Replay, Metadata), String> {

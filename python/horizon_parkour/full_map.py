@@ -190,7 +190,10 @@ class FullMapBatch(ParkourBatch):
             attempt = self.attempts[slot]
             status = str(info["status"][slot])
             tick = int(info["tick"][slot])
-            parts = attempt.step(tick, info["position"][slot], info["landed_on"][slot], status)
+            parts = attempt.step(
+                tick, info["position"][slot], info["landed_on"][slot], status,
+                crouched=bool(actions[slot][4] == 1),
+            )
             components[slot] = parts
             rewards[slot] = sum(parts.values())
             if self.record:

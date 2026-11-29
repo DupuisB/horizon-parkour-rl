@@ -9,8 +9,9 @@ import unittest
 # Import the standalone engine without loading the package's native extension.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python/horizon_parkour"))
 from experimental_rewards import (
-    GAMMA, GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, SCORED_DEADLINE,
-    SPARSE, RewardState, RewardSystem, rectangle_distance,
+    GAMMA, GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, ORDERED_LANDING_V2,
+    SCORED_DEADLINE, SPARSE, STAGED_LIKE_CROUCH_PENALTY, STAGED_LIKE_PROGRESS_WEIGHT,
+    RewardState, RewardSystem, rectangle_distance,
 )
 
 GUIDED_TASK = "guided_parkour_v1"
@@ -184,3 +185,25 @@ class ExperimentalArithmeticTest(unittest.TestCase):
                 course["route"] = route
             with self.assertRaisesRegex(ValueError, "at least one authored target"):
                 system(GUIDED_POTENTIAL, course)
+
+    def test_ordered_landing_v2_matches_staged_rewards(self):
+        state = RewardState(system(ORDERED_LANDING_V2))
+        approach = state.step(1, [2, 64, .5], None, "running")
+        self.assertAlmostEqual(approach["shaping"], STAGED_LIKE_PROGRESS_WEIGHT * 2.0)
+        self.assertEqual(approach["crouch"], 0.0)
+        retreat = state.step(2, [1, 64, .5], None, "running", crouched=True)
+        self.assertEqual(retreat["shaping"], 0.0)
+        self.assertAlmostEqual(retreat["crouch"], -STAGED_LIKE_CROUCH_PENALTY)
+        landing = state.step(3, [4.5, 64, .5], (4, 63, 0), "running")
+        self.assertEqual(landing["landing"], 1.0)
+        self.assertEqual(landing["shaping"], 0.0)
+        self.assertEqual(state.next_target, 1)
+        second = state.step(4, [8.5, 66, .5], (8, 65, 0), "running")
+        self.assertEqual(second["landing"], 1.0)
+        finish = state.step(5, [12, 64, .5], None, "success")
+        self.assertEqual(finish["finish"], 1.0)
+        self.assertEqual(finish["shaping"], 0.0)
+        for status in ("fell", "truncated"):
+            terminal = RewardState(system(ORDERED_LANDING_V2)).step(1, [0, 64, .5], None, status)
+            self.assertEqual(terminal["fell"], 0.0)
+            self.assertEqual(terminal["deadline"], 0.0)

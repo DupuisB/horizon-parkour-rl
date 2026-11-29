@@ -13,7 +13,8 @@ import torch
 from stable_baselines3.common.callbacks import BaseCallback
 
 from horizon_parkour.experimental_rewards import (
-    GAMMA, GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, SCORED_DEADLINE, SPARSE,
+    GAMMA, GOAL_POTENTIAL, GUIDED_POTENTIAL, ORDERED_LANDING, ORDERED_LANDING_V2,
+    SCORED_DEADLINE, SPARSE,
 )
 from horizon_parkour.full_map import AUTONOMOUS_TASK, GUIDED_TASK, POLICY_VERSION, FullMapBatch
 from horizon_parkour.ppo import ParkourVecEnv
@@ -25,8 +26,8 @@ import rl_config
 from resume_ppo import make_model
 
 PROFILES = ((GUIDED_TASK, SPARSE), (GUIDED_TASK, GUIDED_POTENTIAL),
-            (GUIDED_TASK, ORDERED_LANDING), (AUTONOMOUS_TASK, SPARSE),
-            (AUTONOMOUS_TASK, GOAL_POTENTIAL))
+            (GUIDED_TASK, ORDERED_LANDING), (GUIDED_TASK, ORDERED_LANDING_V2),
+            (AUTONOMOUS_TASK, SPARSE), (AUTONOMOUS_TASK, GOAL_POTENTIAL))
 NEUTRAL = [0, 0, 0, 0, 0, 3]
 
 
