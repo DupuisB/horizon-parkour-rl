@@ -101,7 +101,14 @@ This document records the core technical and scientific decisions behind Horizon
   arrival. Charge those ticks to the budget and exclude them from PPO samples.
   Mix prefix practice with ordinary starts. Evaluation and in-game ghosts always
   come from continuous policy attempts from the original spawn.
-- Keep the staged runner separate from the existing managed profile contract.
-  It verifies the pilot's course and physics identity before loading its policy,
-  optimizer, and arrivals. Continuation begins with fresh episodes and a fresh
-  sampling stream.
+- Keep the standalone pilot/course runner (`scripts/staged_training.py`)
+  available for paired hold-vs-tick comparisons, and also expose the Phase 1
+  one-tick curriculum (`variable_holds=False`, `fixed_opening_yaw=False`,
+  `progress_weight=0.15`, `crouch_penalty=0.02`, `hop_ticks=80`) as the
+  SHA-256-bound Studio profile `S1` (`observation v7`, `staged_v1`,
+  `staged_parkour_v1`, `sb3_ppo_staged_v1`). The Studio worker gates `S1` on
+  authored `course.route.targets`, runs `StagedBatch` + `TimedPPO` +
+  `NativeTickBuffer` + `RecordDurations(adaptive_entropy=True)`, advances
+  `depth` on evaluation boundaries (`greedy == 1.0` and `sampled >= 0.8`), and
+  publishes only continuous from-spawn attempts to `latest-best.json` and
+  `latest-attempt.json`.

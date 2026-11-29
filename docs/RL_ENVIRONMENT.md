@@ -38,6 +38,7 @@ All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `score
 | `G0` | `guided_parkour_v1` | `experimental_sparse_v1` | Yes | None (route hint in observation only) |
 | `G1` | `guided_parkour_v1` | `guided_potential_v1` | Yes | Discounted potential (`scale = 0.5`) across ordered route objectives |
 | `G2` | `guided_parkour_v1` | `ordered_landing_v1` | Yes | `+1.0 / N` once per ordered intermediate native landing |
+| `S1` | `staged_parkour_v1` | `staged_v1` | Yes | Staged ordered landings (`+1` per landing, `+0.15/m` closest-approach shaping, `-0.02/tick` crouch penalty, `Observation v7`, `sb3_ppo_staged_v1`, `80` ticks/hop) |
 
 ## Resolving and Running Configs
 

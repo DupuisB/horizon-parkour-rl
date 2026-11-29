@@ -41,6 +41,7 @@ Pass `-World NAME` to open a specific save or `-Title` to open the title screen.
 /parkour export my-course
 /parkour train profiles
 /parkour train start my-course A1
+/parkour train start my-course S1
 /parkour train status
 /parkour best loop
 /parkour latest loop
@@ -48,6 +49,10 @@ Pass `-World NAME` to open a specific save or `-Title` to open the title screen.
 /parkour train stop
 /parkour best stop
 ```
+
+`S1` (`Staged S1`) runs the Phase 1 staged landing curriculum (`StagedBatch`,
+`TimedPPO`, `NativeTickBuffer`, `RecordDurations(adaptive_entropy=True)`) and
+requires authored intermediate targets (`/parkour route add X Y Z`).
 
 Training runs in an independent detached worker process. Reopen the save at any time and run `/parkour best loop` to recover live ghost playback.
 
