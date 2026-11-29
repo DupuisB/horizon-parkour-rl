@@ -131,7 +131,7 @@ sys.exit(overnight.main())
         own = training.Controller(self.root, self.control, WORLD_A)
         other = training.Controller(self.root, self.control, WORLD_B)
         with patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)):
-            for selected in ("G1", "A1"):
+            for selected in ("G1", "A1", "S1"):
                 with self.subTest(selected=selected):
                     run, message = self.start_worker(own, ("flat-platform", digest, selected, 30))
                     self.assertIn(selected, message)
@@ -142,10 +142,18 @@ sys.exit(overnight.main())
                     self.assertEqual(payload["task"]["fall_below_y"], 59.0)
                     self.assertEqual(own.bound_world(run), WORLD_A)
                     self.assertIsNone(other.status()["run"])
-                    for expected in ("Action v7", "Observation v6", "scored_deadline_v1",
-                                     "sb3_ppo_full_map_v2", "30 seconds", "600 ticks", digest,
-                                     config[rl_config.IDENTITY], payload["task"]["version"],
-                                     payload["reward"]["version"]):
+                    expected_items = (
+                        ("Action v7", "Observation v7", "scored_deadline_v1",
+                         "sb3_ppo_staged_v1", "30 seconds", "80 ticks", digest,
+                         config[rl_config.IDENTITY], payload["task"]["version"],
+                         payload["reward"]["version"])
+                        if selected == "S1" else
+                        ("Action v7", "Observation v6", "scored_deadline_v1",
+                         "sb3_ppo_full_map_v2", "30 seconds", "600 ticks", digest,
+                         config[rl_config.IDENTITY], payload["task"]["version"],
+                         payload["reward"]["version"])
+                    )
+                    for expected in expected_items:
                         self.assertIn(expected, status["profile"])
                     with self.assertRaisesRegex(ValueError, "already active"):
                         other.start_studio("flat-platform", digest_b, "A1", 30)
@@ -167,6 +175,7 @@ sys.exit(overnight.main())
             for config, course_hash, expected in (
                 ("../G1.yaml", digest, "Unknown Studio"),
                 ("G1", digest, "needs valid authored"),
+                ("S1", digest, "needs valid authored"),
                 ("A1", "0" * 64, "export changed"),
                 ("managed_m9a", digest, "Unknown Studio"),
             ):

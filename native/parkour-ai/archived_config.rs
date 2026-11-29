@@ -55,7 +55,15 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
         &resolved.termination.version,
     ));
     rows.push(format!("Budget  {} seconds", resolved.training.seconds));
-    rows.push(format!("Episode cap  {} ticks", resolved.task.max_ticks));
+    rows.push(format!(
+        "{}  {} ticks",
+        if resolved.task.version == "staged_parkour_v1" {
+            "Stage hop cap"
+        } else {
+            "Episode cap"
+        },
+        resolved.task.max_ticks
+    ));
     rows.push(format!("Fall below Y  {}", resolved.task.fall_below_y));
     if let Some(digest) = config["course_sha256"].as_str() {
         rows.extend(digest_lines("Source SHA-256", digest));

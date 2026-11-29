@@ -616,17 +616,23 @@ pub mod m8c3_tests {
         temp.put("course.json", COURSE);
         temp.put("latest-best.json", manifest(1).to_string());
         temp.put("replays/train-00000001.json", TRACE);
+        let staged = task == "staged_parkour_v1";
+        let (observation, policy, max_ticks, n_steps, batch_size, envs, every_ticks, sampled) =
+            if staged {
+                (7, "sb3_ppo_staged_v1", 80, 64, 256, 4, 32768, 15)
+            } else {
+                (6, "sb3_ppo_full_map_v2", 600, 4, 8, 2, 100, 1)
+            };
         let ppo = json!({
-            "n_steps": 4, "batch_size": 8, "n_epochs": 1, "learning_rate": 0.0003,
+            "n_steps": n_steps, "batch_size": batch_size, "n_epochs": 1, "learning_rate": 0.0003,
             "gamma": 0.995, "gae_lambda": 0.95, "clip_range": 0.2, "ent_coef": 0.015,
         });
         let training = json!({
-            "seed": 1, "envs": 2, "seconds": 30, "steps": null, "record_attempts": true,
-            "evaluation": {"every_ticks": 100, "every_seconds": 30, "sampled_episodes": 1,
+            "seed": 1, "envs": envs, "seconds": 30, "steps": null, "record_attempts": true,
+            "evaluation": {"every_ticks": every_ticks, "every_seconds": 30, "sampled_episodes": sampled,
                            "policy_seed": 2, "world_seed": 3},
         });
-        let episode = json!({"max_ticks": 600, "fall_below_y": 59.0});
-        let policy = "sb3_ppo_full_map_v2";
+        let episode = json!({"max_ticks": max_ticks, "fall_below_y": 59.0});
         let termination = "scored_deadline_v1";
         let mut canonical_policy = ppo.clone();
         canonical_policy["version"] = json!(policy);
@@ -634,7 +640,7 @@ pub mod m8c3_tests {
         let mut canonical_task = episode.clone();
         canonical_task["version"] = json!(task);
         let resolved = ResolvedConfig::canonicalize(&serde_json::to_vec(&json!({
-            "schema": 1, "action": {"version": 7}, "observation": {"version": 6},
+            "schema": 1, "action": {"version": 7}, "observation": {"version": observation},
             "reward": {"version": reward, "coefficients": {}}, "task": canonical_task,
             "policy": canonical_policy, "termination": {"version": termination}, "training": training,
         })).unwrap()).unwrap();
@@ -650,7 +656,7 @@ pub mod m8c3_tests {
         config["ppo"] = ppo;
         config["ppo"]["policy_kwargs"] = json!({"net_arch": [128, 128]});
         config["action_version"] = json!(7);
-        config["observation_version"] = json!(6);
+        config["observation_version"] = json!(observation);
         config["reward_version"] = json!(reward);
         config["reward"] = json!({});
         config["task_version"] = json!(task);
@@ -683,9 +689,10 @@ pub mod m8c3_tests {
         let tampered = load();
         assert_eq!(tampered, [archived_config::UNAVAILABLE]);
 
+        let needle = format!("\"observation_version\":{observation}");
         let duplicate = original.to_string().replacen(
-            "\"observation_version\":6",
-            "\"observation_version\":4,\"observation_version\":6",
+            &needle,
+            &format!("\"observation_version\":4,{needle}"),
             1,
         );
         assert_ne!(duplicate, original.to_string());

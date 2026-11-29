@@ -61,8 +61,7 @@ impl Training {
         selection: Option<(&str, Profile)>,
     ) -> Result<String, String> {
         if args == ["profiles"] {
-            let mut lines =
-                vec!["Training profiles (Action v7 · Observation v6 · Full-Map PPO v2):".into()];
+            let mut lines = vec!["Training profiles (Action v7 · Observation v6/v7):".into()];
             lines.extend(
                 definitions()
                     .iter()

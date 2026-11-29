@@ -111,6 +111,7 @@ impl Version {
         match self {
             Self::Action(7) => "Held movement, camera, jump, sprint and crouch controls.",
             Self::Observation(6) => "Full course map with player state and task features.",
+            Self::Observation(7) => "Player state and ego-frame next-landing features.",
             _ => "",
         }
     }

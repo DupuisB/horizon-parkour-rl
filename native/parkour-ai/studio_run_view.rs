@@ -182,7 +182,9 @@ impl Studio {
                 Row::label("Choose the full combination to apply this version."),
             ]
         } else {
-            vec![Row::label("Guided and Autonomous modes are experimental.")]
+            vec![Row::label(
+                "Guided, Staged and Autonomous modes are experimental.",
+            )]
         };
         for def in definitions()
             .iter()
@@ -281,8 +283,13 @@ impl Studio {
         let mut rows = vec![
             Row::heading(format!("{} · {}", entry.name, profile.definition().label)),
             Row::label(format!(
-                "{seconds} seconds · {} ticks per episode",
-                profile.definition().episode_ticks
+                "{seconds} seconds · {} ticks per {}",
+                profile.definition().episode_ticks,
+                if profile.definition().task == "staged_parkour_v1" {
+                    "stage"
+                } else {
+                    "episode"
+                }
             )),
         ];
         rows.extend(selected_versions(profile));
@@ -719,7 +726,7 @@ mod m8_run_view_tests {
             .iter()
             .find(|def| def.label == "Guided G1")
             .unwrap();
-        for name in ["Guided G0", "Guided G1", "Guided G2"] {
+        for name in ["Guided G0", "Guided G1", "Guided G2", "Staged S1"] {
             let row = controls(&modes)
                 .find(|control| control.label == name)
                 .unwrap();
@@ -727,7 +734,7 @@ mod m8_run_view_tests {
         }
         studio.activate(Action::Profile(guided.profile()));
         assert_eq!(studio.profile, Profile::DEFAULT);
-        for value in ["guided_potential_v1", "ordered_landing_v1"] {
+        for value in ["guided_potential_v1", "ordered_landing_v1", "staged_v1"] {
             let choices = studio.version_choices(Component::Reward);
             assert!(
                 controls(&choices)
@@ -801,6 +808,41 @@ mod m8_run_view_tests {
         assert!(matches!(studio.take_request(),
             Some(Request::Start(entry, digest, profile, 180)) if entry.name == "six-jump"
                 && digest == "a".repeat(64) && profile == guided.profile()));
+
+        let mut studio = selected_studio(Source::Owned, true);
+        let staged = definitions()
+            .iter()
+            .find(|def| def.label == "Staged S1")
+            .unwrap();
+        studio.activate(Action::Profile(staged.profile()));
+        studio.duration = 2;
+        studio.activate(studio.training_primary().unwrap().action.unwrap());
+        let rows = studio.rows();
+        let displayed = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Heading(line) | Row::Text(line) => Some(line.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for text in [
+            "six-jump · Staged S1",
+            "180 seconds · 80 ticks per stage",
+            "Action v7",
+            "Observation v7",
+            "staged_v1",
+            "staged_parkour_v1",
+            "sb3_ppo_staged_v1",
+            "scored_deadline_v1",
+            "Source SHA-256",
+        ] {
+            assert!(displayed.contains(text), "missing {text} in {displayed}");
+        }
+        studio.activate(studio.primary().unwrap().action.unwrap());
+        assert!(matches!(studio.take_request(),
+            Some(Request::Start(entry, digest, profile, 180)) if entry.name == "six-jump"
+                && digest == "a".repeat(64) && profile == staged.profile()));
     }
 
     #[test]
@@ -830,12 +872,24 @@ mod m8_run_view_tests {
     fn effective_config_screen_rejects_a_changed_projection_with_the_original_digest() {
         use crate::{archived_config::UNAVAILABLE, best_files::m8c3_tests::studio_archive_rows};
 
-        for (task, reward, profile) in [
-            ("guided_parkour_v1", "guided_potential_v1", "Guided G1"),
+        for (task, reward, profile, obs) in [
+            (
+                "guided_parkour_v1",
+                "guided_potential_v1",
+                "Guided G1",
+                "Observation v6",
+            ),
             (
                 "autonomous_parkour_v1",
                 "goal_potential_v1",
                 "Autonomous A1",
+                "Observation v6",
+            ),
+            (
+                "staged_parkour_v1",
+                "staged_v1",
+                "Staged S1",
+                "Observation v7",
             ),
         ] {
             let (verified, tampered) = studio_archive_rows(task, reward);
@@ -860,7 +914,7 @@ mod m8_run_view_tests {
                     .any(|row| row == "Verified archived configuration")
             );
             assert!(rows.iter().any(|row| row == profile));
-            assert!(rows.iter().any(|row| row.contains("Observation v6")));
+            assert!(rows.iter().any(|row| row.contains(obs)));
             assert!(rows.iter().any(|row| row == "Config SHA-256"));
             assert_eq!(render(tampered), ["current-run", UNAVAILABLE]);
         }

@@ -63,5 +63,18 @@
     "termination": "scored_deadline_v1",
     "requires_route": true,
     "episode_ticks": 600
+  },
+  {
+    "id": "S1",
+    "label": "Staged S1",
+    "description": "Staged landing curriculum with ego features and adaptive entropy.",
+    "action": 7,
+    "observation": 7,
+    "reward": "staged_v1",
+    "task": "staged_parkour_v1",
+    "policy": "sb3_ppo_staged_v1",
+    "termination": "scored_deadline_v1",
+    "requires_route": true,
+    "episode_ticks": 80
   }
 ]
