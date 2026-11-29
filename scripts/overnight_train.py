@@ -355,7 +355,7 @@ class Budget(BaseCallback):
             return "stop requested"
         if self.limit is not None and self.history.ticks + self.config["envs"] > self.limit:
             return "environment tick limit"
-        if self.history.seconds >= self.config["seconds"]:
+        if self.config["seconds"] is not None and self.history.seconds >= self.config["seconds"]:
             return "wall time limit"
         return None
 

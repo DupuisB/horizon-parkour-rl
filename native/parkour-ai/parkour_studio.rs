@@ -121,7 +121,7 @@ pub enum Request {
     Playback(&'static str),
 }
 
-const DURATIONS: [u64; 4] = [30, 60, 180, 600];
+const DURATIONS: [u64; 5] = [30, 60, 180, 600, 0];
 
 impl Request {
     pub fn requires_creative(&self) -> bool {

@@ -280,10 +280,14 @@ impl Studio {
         profile: Profile,
         seconds: u64,
     ) -> Vec<Row> {
+        let budget = match seconds {
+            0 => "Unlimited (until stopped)".to_string(),
+            seconds => format!("{seconds} seconds"),
+        };
         let mut rows = vec![
             Row::heading(format!("{} · {}", entry.name, profile.definition().label)),
             Row::label(format!(
-                "{seconds} seconds · {} ticks per {}",
+                "{budget} · {} ticks per {}",
                 profile.definition().episode_ticks,
                 if profile.definition().task == "staged_parkour_v1" {
                     "stage"
@@ -326,8 +330,12 @@ impl Studio {
                 format!("Training mode · {}", self.profile.definition().label),
                 Action::Page(Page::TrainingMode),
             ));
+            let duration_label = match self.training_seconds() {
+                0 => "Unlimited".to_string(),
+                seconds => format!("{seconds} sec"),
+            };
             rows.push(Row::button(
-                format!("Change duration · {} sec", self.training_seconds()),
+                format!("Change duration · {duration_label}"),
                 Action::CycleDuration,
             ));
             rows.push(Row::label(
@@ -734,7 +742,7 @@ mod m8_run_view_tests {
         }
         studio.activate(Action::Profile(guided.profile()));
         assert_eq!(studio.profile, Profile::DEFAULT);
-        for value in ["guided_potential_v1", "ordered_landing_v1", "staged_v1"] {
+        for value in ["guided_potential_v1", "ordered_landing_v2", "staged_v1"] {
             let choices = studio.version_choices(Component::Reward);
             assert!(
                 controls(&choices)
@@ -796,7 +804,7 @@ mod m8_run_view_tests {
             "180 seconds · 600 ticks per episode",
             "Action v7",
             "Observation v6",
-            "ordered_landing_v1",
+            "ordered_landing_v2",
             "guided_parkour_v1",
             "sb3_ppo_full_map_v2",
             "scored_deadline_v1",
@@ -815,7 +823,7 @@ mod m8_run_view_tests {
             .find(|def| def.label == "Staged S1")
             .unwrap();
         studio.activate(Action::Profile(staged.profile()));
-        studio.duration = 2;
+        studio.duration = 4;
         studio.activate(studio.training_primary().unwrap().action.unwrap());
         let rows = studio.rows();
         let displayed = rows
@@ -828,7 +836,7 @@ mod m8_run_view_tests {
             .join("\n");
         for text in [
             "six-jump · Staged S1",
-            "180 seconds · 80 ticks per stage",
+            "Unlimited (until stopped) · 80 ticks per stage",
             "Action v7",
             "Observation v7",
             "staged_v1",
@@ -841,7 +849,7 @@ mod m8_run_view_tests {
         }
         studio.activate(studio.primary().unwrap().action.unwrap());
         assert!(matches!(studio.take_request(),
-            Some(Request::Start(entry, digest, profile, 180)) if entry.name == "six-jump"
+            Some(Request::Start(entry, digest, profile, 0)) if entry.name == "six-jump"
                 && digest == "a".repeat(64) && profile == staged.profile()));
     }
 
@@ -863,7 +871,7 @@ mod m8_run_view_tests {
         assert!(
             !rows
                 .iter()
-                .any(|row| matches!(row, Row::Text(line) if line.contains("ordered_landing_v1")))
+                .any(|row| matches!(row, Row::Text(line) if line.contains("ordered_landing_v2")))
         );
         assert!(studio.setup_detail().is_none());
     }

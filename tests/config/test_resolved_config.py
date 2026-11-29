@@ -32,7 +32,7 @@ class ResolvedConfigTest(unittest.TestCase):
         profiles = (
             ("G0", 6, "guided_parkour_v1", "experimental_sparse_v1", "sb3_ppo_full_map_v2", 600),
             ("G1", 6, "guided_parkour_v1", "guided_potential_v1", "sb3_ppo_full_map_v2", 600),
-            ("G2", 6, "guided_parkour_v1", "ordered_landing_v1", "sb3_ppo_full_map_v2", 600),
+            ("G2", 6, "guided_parkour_v1", "ordered_landing_v2", "sb3_ppo_full_map_v2", 600),
             ("A0", 6, "autonomous_parkour_v1", "experimental_sparse_v1", "sb3_ppo_full_map_v2", 600),
             ("A1", 6, "autonomous_parkour_v1", "goal_potential_v1", "sb3_ppo_full_map_v2", 600),
             ("S1", 7, "staged_parkour_v1", "staged_v1", "sb3_ppo_staged_v1", 80),
@@ -107,12 +107,16 @@ class ResolvedConfigTest(unittest.TestCase):
             rl_config.resolve({**self.config, "schema": 2})
 
     def test_types_keys_ranges_and_duplicates(self):
-        for override in ("training.seed=true", "training.envs=0", "training.steps=1",
+        for override in ("training.seed=true", "training.envs=0", "training.seconds=0", "training.steps=1",
                          "policy.gamma=1.1", "policy.batch_size=3",
                          "+reward.coefficients.typo=0"):
             with self.subTest(override=override):
                 with self.assertRaises(ValueError):
                     rl_config.resolve(compose("A1", ["task.fall_below_y=59", override]))
+        unlimited = rl_config.resolve(compose("G2", ["task.fall_below_y=59", "training.seconds=null", "training.steps=null"]))
+        loaded = rl_config.load(unlimited, sha256(unlimited).hexdigest())
+        self.assertIsNone(loaded["training"]["seconds"])
+        self.assertIsNone(loaded["training"]["steps"])
         for raw in (self.canonical.replace(b'"schema":1', b'"schema":1,"schema":1'),
                     self.canonical.replace(b'"steps":null,', b''),
                     self.canonical + b'{}', b' ' * (rl_config.MAX_BYTES + 1)):

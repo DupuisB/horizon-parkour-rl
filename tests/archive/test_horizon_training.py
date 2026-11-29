@@ -131,9 +131,9 @@ sys.exit(overnight.main())
         own = training.Controller(self.root, self.control, WORLD_A)
         other = training.Controller(self.root, self.control, WORLD_B)
         with patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)):
-            for selected in ("G1", "A1", "S1"):
-                with self.subTest(selected=selected):
-                    run, message = self.start_worker(own, ("flat-platform", digest, selected, 30))
+            for selected, seconds in (("G1", 30), ("A1", 30), ("G2", 0), ("S1", 30)):
+                with self.subTest(selected=selected, seconds=seconds):
+                    run, message = self.start_worker(own, ("flat-platform", digest, selected, seconds))
                     self.assertIn(selected, message)
                     status = own.status()
                     self.assertTrue(status["active"])
@@ -142,14 +142,18 @@ sys.exit(overnight.main())
                     self.assertEqual(payload["task"]["fall_below_y"], 59.0)
                     self.assertEqual(own.bound_world(run), WORLD_A)
                     self.assertIsNone(other.status()["run"])
+                    budget = "Budget Unlimited" if seconds == 0 else f"Budget {seconds} seconds"
+                    if seconds == 0:
+                        self.assertIsNone(payload["training"]["seconds"])
+                        self.assertIsNone(payload["training"]["steps"])
                     expected_items = (
                         ("Action v7", "Observation v7", "scored_deadline_v1",
-                         "sb3_ppo_staged_v1", "30 seconds", "80 ticks", digest,
+                         "sb3_ppo_staged_v1", budget, "80 ticks", digest,
                          config[rl_config.IDENTITY], payload["task"]["version"],
                          payload["reward"]["version"])
                         if selected == "S1" else
                         ("Action v7", "Observation v6", "scored_deadline_v1",
-                         "sb3_ppo_full_map_v2", "30 seconds", "600 ticks", digest,
+                         "sb3_ppo_full_map_v2", budget, "600 ticks", digest,
                          config[rl_config.IDENTITY], payload["task"]["version"],
                          payload["reward"]["version"])
                     )

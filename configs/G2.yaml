@@ -1,7 +1,7 @@
 defaults:
   - action: v7
   - observation: v6
-  - reward: ordered_landing
+  - reward: ordered_landing_v2
   - task: guided_parkour
   - policy: full_map_ppo
   - training: managed

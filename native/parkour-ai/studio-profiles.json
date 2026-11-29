@@ -54,10 +54,10 @@
   {
     "id": "G2",
     "label": "Guided G2",
-    "description": "Rewards each first landing on the next route objective.",
+    "description": "Staged-like landing, closest-approach, and crouch rewards without staging.",
     "action": 7,
     "observation": 6,
-    "reward": "ordered_landing_v1",
+    "reward": "ordered_landing_v2",
     "task": "guided_parkour_v1",
     "policy": "sb3_ppo_full_map_v2",
     "termination": "scored_deadline_v1",

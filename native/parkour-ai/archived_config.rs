@@ -54,7 +54,10 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
         &resolved.policy.version,
         &resolved.termination.version,
     ));
-    rows.push(format!("Budget  {} seconds", resolved.training.seconds));
+    rows.push(match resolved.training.seconds {
+        Some(seconds) => format!("Budget  {seconds} seconds"),
+        None => "Budget  Unlimited".into(),
+    });
     rows.push(format!(
         "{}  {} ticks",
         if resolved.task.version == "staged_parkour_v1" {
