@@ -41,6 +41,7 @@ Pass `-World NAME` to open a specific save or `-Title` to open the title screen.
 /parkour export my-course
 /parkour train profiles
 /parkour train start my-course A1
+/parkour train start my-course G2 unlimited
 /parkour train start my-course S1
 /parkour train status
 /parkour best loop
@@ -52,7 +53,12 @@ Pass `-World NAME` to open a specific save or `-Title` to open the title screen.
 
 `S1` (`Staged S1`) runs the Phase 1 staged landing curriculum (`StagedBatch`,
 `TimedPPO`, `NativeTickBuffer`, `RecordDurations(adaptive_entropy=True)`) and
-requires authored intermediate targets (`/parkour route add X Y Z`).
+requires authored intermediate targets (`/parkour route add X Y Z`). `G2`
+(`Guided G2`, `ordered_landing_v2`) runs classic non-staged `FullMapBatch` PPO
+with staged-like rewards (`+1.0` per ordered landing and finish, `0.15`
+closest-approach shaping, `-0.02` crouch penalty, `0.0` fall/deadline). Passing
+`unlimited` (or `0`, or choosing `Unlimited` in Studio) runs until
+`/parkour train stop`.
 
 Training runs in an independent detached worker process. Reopen the save at any time and run `/parkour best loop` to recover live ghost playback.
 
