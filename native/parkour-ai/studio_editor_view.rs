@@ -4,9 +4,7 @@ use crate::studio_editor::Mode;
 impl Studio {
     pub(super) fn editor_rows(&self) -> Vec<Row> {
         if !self.creative {
-            return vec![Row::label(
-                "Switch to Creative to edit courses in this world.",
-            )];
+            return vec![Row::label("Creative mode required.")];
         }
 
         let draft = &self.draft;
@@ -21,29 +19,19 @@ impl Studio {
         let mut rows = vec![Row::heading(draft.step_label())];
         match (draft.mode, draft.step()) {
             (Mode::ChangeStart | Mode::ChangeFinish, _) => {
-                rows.push(Row::label(
-                    "Hold a stick and left-click the new landing block.",
-                ));
+                rows.push(Row::label("Stick + left-click new landing block."));
             }
             (_, Step::Region | Step::WaitingForStart) => {
                 rows.push(Row::label(
-                    "Hold a stick and left-click the starting block.",
-                ));
-                rows.push(Row::label(
-                    "Use stone or cobblestone with two clear blocks above.",
+                    "Stick + left-click start (stone/cobblestone, 2 air above).",
                 ));
             }
             (_, Step::AddingObjectives) => {
-                rows.push(Row::label("Right-click landing blocks in route order."));
-                rows.push(Row::label("Shift+left-click to mark the finish."));
+                rows.push(Row::label(
+                    "Right-click: objective · Shift+left-click: finish",
+                ));
             }
-            (_, Step::CourseComplete) => {
-                rows.push(Row::label(if draft.dirty {
-                    "Review your route, then save it to Courses."
-                } else {
-                    "Review the loaded route or save a new copy."
-                }));
-            }
+            (_, Step::CourseComplete) => {}
         }
 
         rows.push(Row::controls(command("Set start here", &["studio-spawn"])));
@@ -90,9 +78,7 @@ impl Studio {
                 "{kind} bounds  ·  {x} × {y} × {z} blocks"
             )));
         } else {
-            rows.push(Row::label(
-                "The region follows the route when you set the finish.",
-            ));
+            rows.push(Row::label("Auto-sized on finish."));
         }
 
         let has_draft = start.is_some() || draft.pos1.is_some() || draft.pos2.is_some();

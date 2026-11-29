@@ -113,8 +113,8 @@ impl Layout {
     fn new(width: f32, height: f32, page: Page) -> Self {
         let w = (width - 2.0 * GUTTER).clamp(1.0, 390.0);
         let max_height = match page {
-            Page::Home => 226.0,
-            Page::Save => 205.0,
+            Page::Home => 256.0,
+            Page::Save => 185.0,
             _ => 282.0,
         };
         let h = (height - 16.0).clamp(1.0, max_height);

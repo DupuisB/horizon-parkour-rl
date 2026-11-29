@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    best_loop::{format_compact_ticks, format_elapsed},
     replay::Status,
     run_browser::StudioSnapshot,
     run_index::ticks,
@@ -19,6 +20,57 @@ fn archived_ghost(run: &StudioRun, snapshot: &StudioSnapshot) -> Action {
 
 fn playback(label: &str, action: &'static str) -> Control {
     Control::new(label, Action::Request(Request::Playback(action)))
+}
+
+fn stop_control(course: &str) -> Control {
+    Control::new(
+        "Stop training…",
+        Action::Confirm(
+            format!("Stop training on {course}? Worker will finish saving first."),
+            Request::Train(vec!["stop".into()]),
+        ),
+    )
+}
+
+pub(super) fn format_landed_rates(rates: &[Option<f64>]) -> String {
+    const LIMIT: usize = 6;
+    let formatted = rates
+        .iter()
+        .take(LIMIT)
+        .map(|rate| rate.map_or_else(|| "—".into(), |v| format!("{:.0}", v * 100.0)))
+        .collect::<Vec<_>>()
+        .join("/");
+    if rates.len() > LIMIT {
+        format!("{formatted}% … ({})", rates.len())
+    } else {
+        format!("{formatted}%")
+    }
+}
+
+fn active_run_title(run: &TrainingView) -> String {
+    match run.origin {
+        Some(origin) => format!(
+            "[{}] {} · {} ({origin})",
+            run.badge_label(),
+            run.course,
+            run.profile_short()
+        ),
+        None => format!(
+            "[{}] {} · {}",
+            run.badge_label(),
+            run.course,
+            run.profile_short()
+        ),
+    }
+}
+
+fn active_run_meta(run: &TrainingView) -> String {
+    format!(
+        "{} · {} ticks · {} fin",
+        run.elapsed_label(),
+        run.ticks_label(),
+        run.finishes_label()
+    )
 }
 
 fn outcome_label(outcome: Status) -> &'static str {
@@ -70,11 +122,11 @@ fn playback_rows(ghost: &ReplayView) -> Vec<Row> {
         }
     } else {
         rows.push(Row::label(if ghost.state == "Unavailable" {
-            "The recording could not be loaded. Check the course blocks or try another ghost."
+            "Recording unavailable; check course blocks."
         } else if ghost.run.is_none() {
-            "Waiting for this save's training run."
+            "Waiting for training run…"
         } else {
-            "Waiting for a complete recording."
+            "Waiting for recording…"
         }));
         rows.push(Row::button(
             "Clear ghost",
@@ -174,17 +226,12 @@ impl Studio {
 
     pub(super) fn mode_rows(&self, version: Option<Version>) -> Vec<Row> {
         let Some(detail) = self.setup_detail() else {
-            return vec![Row::label("Choose a course without an active run.")];
+            return vec![Row::label("Stop active run or pick another course.")];
         };
         let mut rows = if let Some(version) = version {
-            vec![
-                Row::heading(version.label()),
-                Row::label("Choose the full combination to apply this version."),
-            ]
+            vec![Row::heading(version.label())]
         } else {
-            vec![Row::label(
-                "Guided, Staged and Autonomous modes are experimental.",
-            )]
+            Vec::new()
         };
         for def in definitions()
             .iter()
@@ -211,9 +258,8 @@ impl Studio {
                 rows.push(Row::label(if version.is_some() {
                     format!("{} · {}", def.task, def.reward)
                 } else {
-                    def.task.into()
+                    def.description.into()
                 }));
-                rows.push(Row::label(def.description));
             }
         }
         rows
@@ -221,7 +267,7 @@ impl Studio {
 
     pub(super) fn environment_rows(&self) -> Vec<Row> {
         if self.setup_detail().is_none() {
-            return vec![Row::label("Choose a course without an active run.")];
+            return vec![Row::label("Stop active run or pick another course.")];
         }
         let def = self.profile.definition();
         let mut rows = [Component::Action, Component::Observation, Component::Reward]
@@ -240,9 +286,9 @@ impl Studio {
 
     pub(super) fn version_choices(&self, component: Component) -> Vec<Row> {
         let Some(detail) = self.setup_detail() else {
-            return vec![Row::label("Choose a course without an active run.")];
+            return vec![Row::label("Stop active run or pick another course.")];
         };
-        let mut rows = vec![Row::label("Choose a version to see compatible modes.")];
+        let mut rows = Vec::new();
         let mut shown = Vec::new();
         for def in definitions() {
             let value = component.value(def);
@@ -301,8 +347,65 @@ impl Studio {
         rows
     }
 
+    fn inspected_training_run(&self) -> Option<&TrainingView> {
+        if self.training_inspect_background {
+            self.background_run.as_ref().or(self.training_view.as_ref())
+        } else {
+            self.training_view.as_ref()
+        }
+    }
+
+    pub(super) fn active_run_section(&self, for_replays: bool) -> Vec<Row> {
+        let own_active = self
+            .training_view
+            .as_ref()
+            .filter(|run| run.active() || run.stale);
+        let bg_active = self.background_run.as_ref().filter(|run| {
+            (run.active() || run.stale) && own_active.is_none_or(|o| o.run != run.run)
+        });
+        if own_active.is_none() && bg_active.is_none() {
+            return Vec::new();
+        }
+        let mut rows = vec![Row::heading("Active training")];
+        if let Some(run) = own_active {
+            rows.push(Row::entry(
+                active_run_title(run),
+                active_run_meta(run),
+                Action::WorldTraining,
+            ));
+            rows.push(Row::pair(
+                Control::new("Watch Best", live_ghost("best", &["loop"])),
+                Control::new("Watch Latest", live_ghost("latest", &["loop"])),
+            ));
+            if self.creative && run.status != "finalizing" {
+                rows.push(Row::pair(
+                    Control::new("Inspect", Action::WorldTraining),
+                    stop_control(&run.course),
+                ));
+            } else if !for_replays {
+                rows.push(Row::button("Inspect", Action::WorldTraining));
+            }
+        }
+        if let Some(bg) = bg_active {
+            rows.push(Row::entry(
+                active_run_title(bg),
+                active_run_meta(bg),
+                Action::BackgroundTraining,
+            ));
+            if !for_replays {
+                rows.push(Row::pair(
+                    Control::new("Inspect", Action::BackgroundTraining),
+                    Control::new("All replays", Action::Page(Page::Replays)),
+                ));
+            } else {
+                rows.push(Row::button("Inspect", Action::BackgroundTraining));
+            }
+        }
+        rows
+    }
+
     pub(super) fn archived_config_rows(&self) -> Vec<Row> {
-        let Some(run) = self.training_view.as_ref() else {
+        let Some(run) = self.inspected_training_run() else {
             return vec![Row::label("No training run for this save.")];
         };
         let mut rows = vec![
@@ -322,9 +425,24 @@ impl Studio {
     pub(super) fn training_rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
         let selected = self.training_detail();
-        let run = self.training_view.as_ref();
-        let active = run.is_some_and(|run| run.active());
-        if !active && let Some(detail) = selected {
+        let own = self.training_view.as_ref();
+        let own_active = own.is_some_and(TrainingView::active);
+        let bg = self
+            .background_run
+            .as_ref()
+            .filter(|run| (run.active() || run.stale) && own.is_none_or(|o| o.run != run.run));
+        let viewed = if self.training_inspect_background {
+            bg.or(own)
+        } else if !own_active && selected.is_none() && own.is_none() {
+            bg
+        } else {
+            own
+        };
+        let viewing_active = viewed.is_some_and(TrainingView::active);
+        if !self.training_inspect_background
+            && !own_active
+            && let Some(detail) = selected
+        {
             rows.push(Row::heading(detail.entry.name.clone()));
             rows.push(Row::button(
                 format!("Training mode · {}", self.profile.definition().label),
@@ -338,51 +456,76 @@ impl Studio {
                 format!("Change duration · {duration_label}"),
                 Action::CycleDuration,
             ));
-            rows.push(Row::label(
-                "Training checks the course blocks in this world.",
-            ));
-        } else if let Some(run) = run {
-            rows.push(Row::heading(format!(
-                "{} · {}{}",
-                run.course,
-                run.status_label(),
-                if run.stale { " (stale)" } else { "" }
+            if let Some(bg) = bg {
+                rows.push(Row::heading("Active background run"));
+                rows.push(Row::entry(
+                    active_run_title(bg),
+                    active_run_meta(bg),
+                    Action::BackgroundTraining,
+                ));
+            }
+        } else if let Some(run) = viewed {
+            let is_own_run = run.origin.is_none();
+            rows.push(Row::heading(active_run_title(run)));
+            rows.push(Row::label(format!(
+                "Elapsed {} · Optimized {} · Applied {}",
+                run.elapsed_label(),
+                ticks(run.optimized_ticks),
+                ticks(run.applied_ticks)
             )));
             rows.push(Row::label(format!(
-                "Optimized ticks  {}",
-                ticks(run.optimized_ticks)
+                "{} · Mean {} · Max {}",
+                native_finishes(run),
+                run.mean_reward_label(),
+                run.max_progress_label()
             )));
-            rows.push(Row::label(native_finishes(run)));
-            rows.push(Row::button(
-                "Effective run configuration",
-                Action::Page(Page::TrainingConfig),
-            ));
-            if active && self.creative && run.status != "finalizing" {
-                rows.push(Row::button(
-                    "Stop this run…",
-                    Action::Confirm(
-                        format!(
-                            "Request a safe stop for training on {}? The worker can finish saving before it exits.",
-                            run.course
-                        ),
-                        Request::Train(vec!["stop".into()]),
-                    ),
+            if !run.landed_rates.is_empty() {
+                rows.push(Row::label(format!(
+                    "Landed  {}",
+                    format_landed_rates(&run.landed_rates)
+                )));
+            }
+            if is_own_run {
+                rows.push(Row::pair(
+                    Control::new("Watch Best", live_ghost("best", &["loop"])),
+                    Control::new("Watch Latest", live_ghost("latest", &["loop"])),
+                ));
+                if viewing_active && self.creative && run.status != "finalizing" {
+                    rows.push(Row::pair(
+                        Control::new("Effective config", Action::Page(Page::TrainingConfig)),
+                        stop_control(&run.course),
+                    ));
+                } else {
+                    rows.push(Row::button(
+                        "Effective config",
+                        Action::Page(Page::TrainingConfig),
+                    ));
+                }
+            } else {
+                rows.push(Row::pair(
+                    Control::new("Effective config", Action::Page(Page::TrainingConfig)),
+                    Control::new("Browse replays", Action::Page(Page::Replays)),
                 ));
             }
             if let Some(eval) = &run.evaluation {
+                let best_landed = match (
+                    eval.best_attempt_landed,
+                    run.target_count.filter(|&t| t > 0),
+                ) {
+                    (Some(landed), Some(total)) => format!(" · Best {landed}/{total}"),
+                    _ => String::new(),
+                };
                 rows.push(Row::label(format!(
-                    "Evaluation at {} optimized ticks",
-                    eval.trained_ticks
-                )));
-                rows.push(Row::label(format!(
-                    "{:.0}% sampled · {:.0}% greedy success",
+                    "Eval @{} · {:.0}% sampled · {:.0}% greedy{best_landed}",
+                    eval.trained_ticks,
                     eval.sampled_success_rate * 100.0,
                     eval.greedy_success_rate * 100.0
                 )));
             } else {
                 rows.push(Row::label("No model evaluation yet"));
             }
-            if let Some(ghost) = self.best_ghost(&run.run)
+            if is_own_run
+                && let Some(ghost) = self.best_ghost(&run.run)
                 && ghost.outcome == Some(Status::Success)
                 && let Some((_, end)) = ghost.cursor
             {
@@ -394,7 +537,7 @@ impl Studio {
             if let Some(change) = evaluation_change(run) {
                 rows.push(Row::label(change));
             }
-            if active
+            if viewing_active
                 && let Some(detail) = selected.filter(|detail| detail.entry.name != run.course)
             {
                 rows.push(Row::label(format!(
@@ -402,12 +545,20 @@ impl Studio {
                     detail.entry.name
                 )));
             }
+            if is_own_run && let Some(bg) = bg {
+                rows.push(Row::heading("Background run"));
+                rows.push(Row::entry(
+                    active_run_title(bg),
+                    active_run_meta(bg),
+                    Action::BackgroundTraining,
+                ));
+            }
         } else {
             rows.push(Row::heading("Train on a course"));
-            rows.push(Row::label("Choose a course that is built in this world."));
+            rows.push(Row::label("Select a course."));
         }
         if !self.creative {
-            rows.push(Row::label("Switch to Creative to start or stop training."));
+            rows.push(Row::label("Creative mode required to start/stop."));
         }
         rows.push(Row::button(
             if self.advanced {
@@ -417,17 +568,17 @@ impl Studio {
             },
             Action::ToggleAdvanced,
         ));
-        if !active && selected.is_none() && run.is_some() {
+        if !own_active && selected.is_none() && (own.is_some() || bg.is_some()) {
             rows.push(Row::button(
                 "Choose a course",
                 Action::Page(Page::TrainingCourse),
             ));
         }
-        if run.is_some() && (active || selected.is_none()) {
+        if (own.is_some() || bg.is_some()) && (viewing_active || selected.is_none()) {
             rows.push(Row::button("Browse replays", Action::Page(Page::Replays)));
         }
         if self.advanced {
-            if selected.is_some() && !active {
+            if selected.is_some() && !own_active && !self.training_inspect_background {
                 rows.push(Row::button(
                     "Environment versions",
                     Action::Page(Page::EnvironmentVersions),
@@ -447,6 +598,9 @@ impl Studio {
 
     pub(super) fn training_primary(&self) -> Option<Control> {
         let selected = self.training_detail();
+        if self.training_inspect_background {
+            return Some(Control::new("Browse replays", Action::Page(Page::Replays)));
+        }
         if let Some(run) = self
             .training_view
             .as_ref()
@@ -492,15 +646,11 @@ impl Studio {
         if let Some(ghost) = &self.replay_view {
             rows.extend(playback_rows(ghost));
         }
+        rows.extend(self.active_run_section(true));
         rows.push(Row::heading(self.training_view.as_ref().map_or_else(
             || "Ghosts from this save".into(),
             |run| format!("Save ghosts · {}", run.course),
         )));
-        if self.replay_view.is_none() {
-            rows.push(Row::label(
-                "Load Best or Latest, or choose an archived attempt.",
-            ));
-        }
         if self
             .replay_view
             .as_ref()
@@ -530,21 +680,31 @@ impl Studio {
             })
             .peekable();
         if archive.peek().is_none() {
-            rows.push(Row::label(
-                "No archived runs here yet. Refresh after training publishes a run.",
-            ));
+            rows.push(Row::label("No archived runs yet."));
         }
         rows.extend(archive.map(|run| {
-            Row::entry(
-                run.course.as_str(),
+            let label = if run.active {
+                format!("[{}] {}", run.status.to_ascii_uppercase(), run.course)
+            } else {
+                run.course.clone()
+            };
+            let meta = if run.active {
+                format!(
+                    "{} · {} · {} ticks · {} snapshots",
+                    run.id,
+                    format_elapsed(run.elapsed_seconds),
+                    format_compact_ticks(run.env_ticks),
+                    run.snapshots.len()
+                )
+            } else {
                 format!(
                     "{} · {} retained · {}",
                     run.id,
                     run.snapshots.len(),
                     run.status
-                ),
-                Action::Run(run.id.clone()),
-            )
+                )
+            };
+            Row::entry(label, meta, Action::Run(run.id.clone()))
         }));
         rows.push(Row::button(
             "Refresh Archive",
@@ -597,21 +757,56 @@ impl Studio {
 
     pub(super) fn run_rows(&self) -> Vec<Row> {
         let Some(run) = self.selected_run() else {
-            return vec![Row::label(
-                "This run is unavailable. Go back and refresh the archive.",
-            )];
+            return vec![Row::label("Run unavailable. Refresh archive.")];
         };
         let mut rows = self.selected_run_ghost(run).map_or_else(
             || {
-                vec![
-                    Row::heading(run.course.as_str()),
-                    Row::label(format!("Run  {} · {}", run.id, run.status)),
-                ]
+                let heading = if run.active {
+                    format!("[{}] {}", run.status.to_ascii_uppercase(), run.course)
+                } else {
+                    run.course.clone()
+                };
+                let mut rows = vec![
+                    Row::heading(heading),
+                    Row::label(format!(
+                        "{} · {} · {} ticks",
+                        run.id,
+                        format_elapsed(run.elapsed_seconds),
+                        format_compact_ticks(run.env_ticks)
+                    )),
+                ];
+                if run.active {
+                    let is_own = self
+                        .training_view
+                        .as_ref()
+                        .is_some_and(|view| view.run == run.id);
+                    if is_own {
+                        rows.push(Row::pair(
+                            Control::new("Watch Best", live_ghost("best", &["loop"])),
+                            Control::new("Watch Latest", live_ghost("latest", &["loop"])),
+                        ));
+                        if self.creative && run.status != "finalizing" {
+                            rows.push(Row::pair(
+                                Control::new("Inspect", Action::WorldTraining),
+                                stop_control(&run.course),
+                            ));
+                        } else {
+                            rows.push(Row::button("Inspect", Action::WorldTraining));
+                        }
+                    } else if self
+                        .background_run
+                        .as_ref()
+                        .is_some_and(|view| view.run == run.id)
+                    {
+                        rows.push(Row::button("Inspect", Action::BackgroundTraining));
+                    }
+                }
+                rows
             },
             playback_rows,
         );
         if run.snapshots.is_empty() {
-            rows.push(Row::label("This run has no retained recordings."));
+            rows.push(Row::label("No retained recordings."));
         } else {
             rows.push(Row::heading("Recorded attempts"));
         }
@@ -932,22 +1127,33 @@ mod m8_run_view_tests {
         TrainingView {
             run: "current-run".into(),
             course: "six-jump".into(),
+            profile_id: Some("S1"),
+            profile_label: Some("Staged S1"),
             status: "running".into(),
             stale: false,
+            elapsed_seconds: Some(125.0),
+            applied_ticks: Some(2100),
             optimized_ticks: Some(2048),
             native_successes: Some(0),
             episodes: Some(8),
+            mean_reward: Some(3.5),
+            max_progress: Some(0.6),
+            target_count: Some(3),
+            landed_rates: vec![Some(1.0), Some(0.5), Some(0.0)],
             effective: vec![],
             evaluation: Some(Evaluation {
                 trained_ticks: 2048,
                 sampled_success_rate: 0.75,
                 greedy_success_rate: 0.25,
+                best_attempt_landed: Some(2),
             }),
             previous_evaluation: Some(Evaluation {
                 trained_ticks: 1024,
                 sampled_success_rate: 0.50,
                 greedy_success_rate: 0.50,
+                best_attempt_landed: Some(1),
             }),
+            ..TrainingView::default()
         }
     }
 
@@ -1012,5 +1218,92 @@ mod m8_run_view_tests {
             studio.replay_primary().unwrap().action,
             Some(Action::Watch)
         ));
+    }
+
+    #[test]
+    fn training_and_replays_surface_active_and_background_runs_without_verbose_prose() {
+        let mut studio = selected_studio(Source::Owned, true);
+        studio.training_view = Some(running());
+        studio.background_run = Some(TrainingView {
+            run: "bg-run".into(),
+            course: "ceiling-two-jump".into(),
+            profile_id: Some("A1"),
+            profile_label: Some("Autonomous A1"),
+            origin: Some("Background"),
+            status: "running".into(),
+            elapsed_seconds: Some(45.0),
+            optimized_ticks: Some(512),
+            native_successes: Some(1),
+            episodes: Some(10),
+            ..TrainingView::default()
+        });
+        studio.runs = vec![
+            StudioRun {
+                id: "bg-run".into(),
+                course: "ceiling-two-jump".into(),
+                status: "running",
+                active: true,
+                elapsed_seconds: Some(45.0),
+                env_ticks: Some(512),
+                snapshots: vec![],
+            },
+            StudioRun {
+                id: "old-run".into(),
+                course: "six-jump".into(),
+                status: "stopped",
+                active: false,
+                elapsed_seconds: Some(60.0),
+                env_ticks: Some(1024),
+                snapshots: vec![],
+            },
+        ];
+
+        let train_rows = studio.training_rows();
+        let train_text = train_rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Heading(line) | Row::Text(line) => Some(line.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(train_text.contains("[RUNNING] six-jump · S1"));
+        assert!(train_text.contains("Mean +3.50 · Max 60%"));
+        assert!(train_text.contains("Landed  100/50/0%"));
+        assert!(train_text.contains("Best 2/3"));
+        assert!(train_text.contains("Background run"));
+
+        let replay_rows = studio.replay_rows();
+        let replay_controls = replay_rows
+            .iter()
+            .flat_map(|row| match row {
+                Row::Controls(left, right) => [
+                    Some(left.label.as_str()),
+                    right.as_ref().map(|c| c.label.as_str()),
+                ],
+                _ => [None, None],
+            })
+            .flatten()
+            .collect::<Vec<_>>();
+        assert!(replay_controls.contains(&"[RUNNING] six-jump · S1"));
+        assert!(replay_controls.contains(&"[RUNNING] ceiling-two-jump · A1 (Background)"));
+        assert!(replay_controls.contains(&"[RUNNING] ceiling-two-jump"));
+        assert!(replay_controls.contains(&"Watch Best"));
+        assert!(replay_controls.contains(&"Watch Latest"));
+        assert!(replay_controls.contains(&"Inspect"));
+        assert!(replay_controls.contains(&"Stop training…"));
+
+        studio.activate(Action::BackgroundTraining);
+        assert_eq!(studio.page, Page::Training);
+        let bg_text = studio
+            .training_rows()
+            .into_iter()
+            .filter_map(|row| match row {
+                Row::Heading(line) | Row::Text(line) => Some(line),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(bg_text.contains("[RUNNING] ceiling-two-jump · A1 (Background)"));
     }
 }
