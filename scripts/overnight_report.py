@@ -201,7 +201,8 @@ def report_contents(run, root):
     ceiling = config.get("course_id") == "ceiling-two-jump"
     platforms = ("Platform 1", "Finish") if ceiling else PLATFORMS
     experimental = config.get("reward_version") in (
-        "experimental_sparse_v1", "guided_potential_v1", "ordered_landing_v1", "goal_potential_v1", "staged_v1",
+        "experimental_sparse_v1", "guided_potential_v1", "ordered_landing_v1",
+        "ordered_landing_v2", "goal_potential_v1", "staged_v1",
     )
     guided = experimental and config.get("task_version") in ("guided_parkour_v1", "staged_parkour_v1")
     custom = (config.get("reward_version", "").startswith("m1_goal_distance_v")

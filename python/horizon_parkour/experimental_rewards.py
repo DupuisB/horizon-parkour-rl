@@ -10,11 +10,14 @@ from math import dist
 SPARSE = "experimental_sparse_v1"
 GUIDED_POTENTIAL = "guided_potential_v1"
 ORDERED_LANDING = "ordered_landing_v1"
+ORDERED_LANDING_V2 = "ordered_landing_v2"
 GOAL_POTENTIAL = "goal_potential_v1"
-VERSIONS = (SPARSE, GUIDED_POTENTIAL, ORDERED_LANDING, GOAL_POTENTIAL)
+VERSIONS = (SPARSE, GUIDED_POTENTIAL, ORDERED_LANDING, ORDERED_LANDING_V2, GOAL_POTENTIAL)
 SCORED_DEADLINE = "scored_deadline_v1"
 GAMMA = 0.995
 SCALE = 0.5
+STAGED_LIKE_PROGRESS_WEIGHT = 0.15
+STAGED_LIKE_CROUCH_PENALTY = 0.02
 TERMINALS = ("success", "fell", "truncated")
 
 
@@ -34,7 +37,7 @@ def validate_contract(task, reward, termination):
     if termination != SCORED_DEADLINE:
         raise ValueError("experimental rewards require scored_deadline_v1")
     if (task not in ("guided_parkour_v1", "autonomous_parkour_v1")
-            or (reward in (GUIDED_POTENTIAL, ORDERED_LANDING) and task != "guided_parkour_v1")
+            or (reward in (GUIDED_POTENTIAL, ORDERED_LANDING, ORDERED_LANDING_V2) and task != "guided_parkour_v1")
             or (reward == GOAL_POTENTIAL and task != "autonomous_parkour_v1")):
         raise ValueError("incompatible experimental reward and task")
 
@@ -88,19 +91,22 @@ class RewardState:
         self.system = system
         self.next_target = 0
         self.potential = system.potential(system.spawn, 0)
-        self.components = dict.fromkeys(("finish", "fell", "deadline", "landing", "shaping"), 0.0)
+        keys = ("finish", "fell", "deadline", "landing", "shaping",
+                *(("crouch",) if system.version == ORDERED_LANDING_V2 else ()))
+        self.components = dict.fromkeys(keys, 0.0)
         self.reward = 0.0
         self.landed = [None] * len(system.targets)
         self.closest = rectangle_distance(system.spawn, system.objectives[0])
         self.frames = []
 
-    def step(self, tick, feet, contact, status):
+    def step(self, tick, feet, contact, status, *, crouched=False):
         if status in ("invalid_player_state", "physics_error"):
             raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
+        v2 = self.system.version == ORDERED_LANDING_V2
         parts = dict.fromkeys(self.components, 0.0)
-        parts["finish"] = 10.0 if status == "success" else 0.0
-        parts["fell"] = -0.2 if status == "fell" else 0.0
-        parts["deadline"] = -0.2 if status == "truncated" else 0.0
+        parts["finish"] = (1.0 if v2 else 10.0) if status == "success" else 0.0
+        parts["fell"] = 0.0 if v2 else (-0.2 if status == "fell" else 0.0)
+        parts["deadline"] = 0.0 if v2 else (-0.2 if status == "truncated" else 0.0)
         targets = self.system.targets
         advanced = False
         if (self.next_target < len(targets) and status != "fell"
@@ -110,14 +116,21 @@ class RewardState:
             advanced = True
             if self.system.version == ORDERED_LANDING:
                 parts["landing"] = min(1.0 / len(targets), max(0.0, 1.0 - self.components["landing"]))
+            elif v2:
+                parts["landing"] = 1.0
         following = self.system.potential(feet, self.next_target, terminal=status in TERMINALS)
+        distance = rectangle_distance(feet, self.system.objectives[self.next_target])
         if self.system.version in (GUIDED_POTENTIAL, GOAL_POTENTIAL):
             parts["shaping"] = GAMMA * following - self.potential
+        elif v2 and not advanced and status != "success":
+            new_closest = min(self.closest, distance)
+            parts["shaping"] = STAGED_LIKE_PROGRESS_WEIGHT * max(0.0, self.closest - new_closest)
+        if v2 and crouched:
+            parts["crouch"] = -STAGED_LIKE_CROUCH_PENALTY
         self.potential = following
         for key, value in parts.items():
             self.components[key] += value
         self.reward += sum(parts.values())
-        distance = rectangle_distance(feet, self.system.objectives[self.next_target])
         # A minimum from the completed objective cannot rank approach to the next one.
         self.closest = distance if advanced else min(self.closest, distance)
         return parts
