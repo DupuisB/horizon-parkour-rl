@@ -508,6 +508,10 @@ impl ReplaySession {
         self.best.training_view()
     }
 
+    pub fn background_training_view(&self) -> Option<TrainingView> {
+        self.best.background_training_view()
+    }
+
     pub fn replay_view(&self) -> Option<ReplayView> {
         let Some(active) = &self.active else {
             return self.best.replay_view();

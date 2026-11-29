@@ -12,6 +12,8 @@ use sha2::{Digest, Sha256};
 use std::{env, fs::TryLockError, path::Path};
 
 const METADATA_BYTES: u64 = 16 * 1024;
+const TAIL_BYTES: u64 = 32 * 1024;
+const MAX_SCAN_RUNS: usize = 16;
 
 // Fixed live-display budgets, independent of archive size. See docs/R4A_SWARM.md.
 pub const SWARM_READS: usize = 8;
@@ -85,7 +87,7 @@ fn bound_world(
     Ok(Some(binding.world_id))
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Metrics {
     pub status: String,
     pub ticks: Option<u64>,
@@ -95,6 +97,8 @@ pub struct Metrics {
     pub training_successes: Option<u64>,
     pub best_training_reward: Option<f64>,
     pub best_training_progress: Option<f64>,
+    pub highest_landed: Option<u64>,
+    pub max_progress: Option<f64>,
     pub latest_evaluation: Option<Evaluation>,
     #[serde(skip)]
     pub stale: bool,
@@ -104,6 +108,16 @@ pub struct Metrics {
     pub autonomous: bool,
     #[serde(skip)]
     pub effective: Vec<String>,
+    #[serde(skip)]
+    pub profile_id: Option<&'static str>,
+    #[serde(skip)]
+    pub profile_label: Option<&'static str>,
+    #[serde(skip)]
+    pub latest_mean_reward: Option<f64>,
+    #[serde(skip)]
+    pub latest_landed_rates: Vec<Option<f64>>,
+    #[serde(skip)]
+    pub target_count: Option<usize>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -111,6 +125,8 @@ pub struct Evaluation {
     pub trained_ticks: u64,
     pub sampled_success_rate: f64,
     pub greedy_success_rate: f64,
+    #[serde(default)]
+    pub best_attempt_landed: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -152,18 +168,29 @@ pub struct Batch {
     pub diagnostic: Option<String>,
 }
 
+pub struct BackgroundRun {
+    pub run: String,
+    pub course: String,
+    pub origin: &'static str,
+    pub metrics: Metrics,
+}
+
 pub struct Sample {
     pub run: String,
     pub course: String,
     pub custom_course: bool,
     pub background: Option<String>,
+    pub background_run: Option<Box<BackgroundRun>>,
     pub metrics: Result<Metrics, String>,
     pub candidates: Result<Batch, String>,
 }
 
 pub enum Discovery {
     Associated(Sample),
-    Unassociated(Option<String>),
+    Unassociated {
+        notice: Option<String>,
+        background_run: Option<Box<BackgroundRun>>,
+    },
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(
@@ -233,6 +260,9 @@ fn metrics(directory: &ReplayDirectory, run: &str) -> Result<Metrics, String> {
         || metrics
             .best_training_progress
             .is_some_and(|value| !(0.0..=1.0).contains(&value))
+        || metrics
+            .max_progress
+            .is_some_and(|value| !(0.0..=1.0).contains(&value))
         || metrics.latest_evaluation.as_ref().is_some_and(|eval| {
             ![eval.sampled_success_rate, eval.greedy_success_rate]
                 .into_iter()
@@ -242,6 +272,120 @@ fn metrics(directory: &ReplayDirectory, run: &str) -> Result<Metrics, String> {
         return Err("Invalid training metrics.".into());
     }
     Ok(metrics)
+}
+
+fn enrich_metrics(
+    directory: &ReplayDirectory,
+    run: &str,
+    archive: &archived_config::Display,
+    metrics: &mut Metrics,
+) {
+    metrics.ordered_route = archive.reward.as_deref() == Some("m1_ordered_route_v1");
+    metrics.autonomous = archive.autonomous;
+    metrics.effective = archive.rows.clone();
+    metrics.profile_id = archive.profile_id;
+    metrics.profile_label = archive.profile_label;
+
+    #[derive(Deserialize)]
+    struct UpdateRow {
+        mean_reward: Option<f64>,
+        max_progress: Option<f64>,
+        highest_landed: Option<u64>,
+        #[serde(default)]
+        landed_rates: Vec<Option<f64>>,
+    }
+    if let Ok(tail) = directory.read_tail(&format!("{run}/training-updates.jsonl"), TAIL_BYTES) {
+        let mut got_rates = false;
+        for line in tail.lines().rev() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(row) = serde_json::from_str::<UpdateRow>(trimmed) else {
+                continue;
+            };
+            if metrics.latest_mean_reward.is_none()
+                && let Some(mean) = row.mean_reward.filter(|v| v.is_finite())
+            {
+                metrics.latest_mean_reward = Some(mean);
+            }
+            if !got_rates {
+                if !row.landed_rates.is_empty() {
+                    let rates = row
+                        .landed_rates
+                        .into_iter()
+                        .map(|rate| rate.filter(|v| (0.0..=1.0).contains(v)))
+                        .collect::<Vec<_>>();
+                    metrics.target_count = Some(rates.len());
+                    metrics.latest_landed_rates = rates;
+                    got_rates = true;
+                }
+                if metrics.max_progress.is_none() {
+                    metrics.max_progress = row.max_progress.filter(|v| (0.0..=1.0).contains(v));
+                }
+                if metrics.highest_landed.is_none() {
+                    metrics.highest_landed = row.highest_landed;
+                }
+            }
+            if metrics.latest_mean_reward.is_some() && got_rates {
+                break;
+            }
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct EvalRow {
+        summary: Option<EvalSummary>,
+    }
+    #[derive(Deserialize)]
+    struct EvalSummary {
+        best_attempt_landed: Option<u64>,
+        sampled: Option<EvalModeStats>,
+        greedy: Option<EvalModeStats>,
+    }
+    #[derive(Deserialize)]
+    struct EvalModeStats {
+        #[serde(default)]
+        landed_rates: Vec<Option<f64>>,
+    }
+    if let Ok(tail) = directory.read_tail(&format!("{run}/evaluations.jsonl"), TAIL_BYTES) {
+        for line in tail.lines().rev() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(row) = serde_json::from_str::<EvalRow>(trimmed) else {
+                continue;
+            };
+            if let Some(summary) = row.summary {
+                if let Some(eval) = &mut metrics.latest_evaluation
+                    && eval.best_attempt_landed.is_none()
+                {
+                    eval.best_attempt_landed = summary.best_attempt_landed;
+                }
+                let rates = summary
+                    .sampled
+                    .filter(|s| !s.landed_rates.is_empty())
+                    .or(summary.greedy)
+                    .map(|s| {
+                        s.landed_rates
+                            .into_iter()
+                            .map(|rate| rate.filter(|v| (0.0..=1.0).contains(v)))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                if !rates.is_empty() {
+                    if metrics.target_count.is_none() {
+                        metrics.target_count = Some(rates.len());
+                    }
+                    if metrics.latest_landed_rates.is_empty() {
+                        metrics.latest_landed_rates = rates;
+                    }
+                }
+            }
+            break;
+        }
+    }
 }
 
 fn validate_manifest(manifest: &Manifest, config: &Config) -> Result<(), String> {
@@ -441,6 +585,65 @@ pub fn sample(
     )
 }
 
+fn find_background_run(
+    root: &Path,
+    directory: &ReplayDirectory,
+    world: &str,
+    own: Option<&str>,
+    latest: Option<&str>,
+) -> Option<Box<BackgroundRun>> {
+    let mut candidates = Vec::new();
+    if let Some(run) = latest.filter(|run| Some(*run) != own) {
+        candidates.push(run.to_owned());
+    }
+    if let Ok(scanned) = directory.list_subdirs("run-", MAX_SCAN_RUNS) {
+        for run in scanned {
+            if Some(run.as_str()) != own && !candidates.iter().any(|c| c == &run) {
+                candidates.push(run);
+            }
+        }
+    }
+    for run in candidates {
+        if !worker_active(directory, &run).unwrap_or(false) {
+            continue;
+        }
+        let file = format!("{run}/config.json");
+        let Ok(raw_config) = directory.read_bounded(&file, METADATA_BYTES) else {
+            continue;
+        };
+        let Ok(config) = serde_json::from_str::<Config>(&raw_config) else {
+            continue;
+        };
+        if validate_name(&config.course_id).is_err() {
+            continue;
+        }
+        let owner = bound_world(root, directory, &run, &config).ok().flatten();
+        let origin = match owner.as_deref() {
+            Some(owner) if owner == world => "Unlinked save",
+            Some(_) => "Other save",
+            None => "Background",
+        };
+        let archive = archived_config::read(root, directory, &run, &raw_config);
+        let Ok(mut run_metrics) = metrics(directory, &run) else {
+            continue;
+        };
+        if !matches!(
+            run_metrics.status.as_str(),
+            "starting" | "running" | "finalizing"
+        ) {
+            continue;
+        }
+        enrich_metrics(directory, &run, &archive, &mut run_metrics);
+        return Some(Box::new(BackgroundRun {
+            run,
+            course: config.course_id,
+            origin,
+            metrics: run_metrics,
+        }));
+    }
+    None
+}
+
 fn discover(
     control: &Path,
     root: &Path,
@@ -459,16 +662,20 @@ fn discover(
             None
         }
     };
-    if own.is_none() && latest.is_none() {
-        return Ok(Discovery::Unassociated(None));
+    if !root.is_dir() && own.is_none() && latest.is_none() {
+        return Ok(Discovery::Unassociated {
+            notice: None,
+            background_run: None,
+        });
     }
     let directory = ReplayDirectory::open(root)?;
     let background = latest
-        .filter(|run| Some(run) != own.as_ref())
+        .as_ref()
+        .filter(|run| Some(*run) != own.as_ref())
         .and_then(|run| {
             let config: Config = read_json(&directory, &format!("{run}/config.json")).ok()?;
-            let owner = bound_world(root, &directory, &run, &config).ok()?;
-            let active = worker_active(&directory, &run).unwrap_or(false);
+            let owner = bound_world(root, &directory, run, &config).ok()?;
+            let active = worker_active(&directory, run).unwrap_or(false);
             if own.is_some() && !active {
                 return None;
             }
@@ -485,17 +692,23 @@ fn discover(
                 .to_owned(),
             )
         });
+    let background_run =
+        find_background_run(root, &directory, world, own.as_deref(), latest.as_deref());
     let Some(run) = own else {
-        return Ok(Discovery::Unassociated(background));
+        return Ok(Discovery::Unassociated {
+            notice: background,
+            background_run,
+        });
     };
     let file = format!("{run}/config.json");
     let raw_config = directory.read_bounded(&file, METADATA_BYTES)?;
     let config: Config =
         serde_json::from_str(&raw_config).map_err(|error| format!("{file}: {error}"))?;
     if bound_world(root, &directory, &run, &config)?.as_deref() != Some(world) {
-        return Ok(Discovery::Unassociated(Some(
-            "Run association does not match this save".into(),
-        )));
+        return Ok(Discovery::Unassociated {
+            notice: Some("Run association does not match this save".into()),
+            background_run,
+        });
     }
     validate_name(&config.course_id)?;
     let archive = archived_config::read(root, &directory, &run, &raw_config);
@@ -504,9 +717,7 @@ fn discover(
         .as_deref()
         .is_some_and(|reward| reward.starts_with("m1_goal_distance_"));
     let metrics = metrics(&directory, &run).map(|mut metrics| {
-        metrics.ordered_route = archive.reward.as_deref() == Some("m1_ordered_route_v1");
-        metrics.autonomous = archive.autonomous;
-        metrics.effective = archive.rows;
+        enrich_metrics(&directory, &run, &archive, &mut metrics);
         metrics
     });
     let known = if previous == Some(run.as_str()) {
@@ -523,6 +734,7 @@ fn discover(
         course: config.course_id,
         custom_course,
         background,
+        background_run,
         metrics,
         candidates,
     }))
@@ -744,7 +956,7 @@ pub mod m8c3_tests {
         temp.put("latest-best.json", manifest(1).to_string());
         temp.put("replays/train-00000001.json", TRACE);
         assert!(
-            matches!(load(&world_a), Discovery::Unassociated(Some(msg)) if msg.contains("no save association"))
+            matches!(load(&world_a), Discovery::Unassociated { notice: Some(msg), .. } if msg.contains("no save association"))
         );
         temp.put(
             "save-association.json",
@@ -755,11 +967,11 @@ pub mod m8c3_tests {
         );
         fs::write(control.join(format!("world-{world_a}.json")), &head).unwrap();
         assert!(
-            matches!(load(&world_b), Discovery::Unassociated(Some(msg)) if msg.contains("another save"))
+            matches!(load(&world_b), Discovery::Unassociated { notice: Some(msg), .. } if msg.contains("another save"))
         );
         fs::write(control.join(format!("world-{world_b}.json")), &head).unwrap();
         assert!(
-            matches!(load(&world_b), Discovery::Unassociated(Some(msg)) if msg.contains("does not match"))
+            matches!(load(&world_b), Discovery::Unassociated { notice: Some(msg), .. } if msg.contains("does not match"))
         );
         let Discovery::Associated(sample) = load(&world_a) else {
             panic!("own save did not reconnect")
@@ -1001,5 +1213,102 @@ pub mod m8c3_tests {
         assert_eq!(metrics(&dir, RUN).unwrap().status, "completed");
         temp.put("state.json", "{");
         assert!(metrics(&dir, RUN).is_err());
+    }
+
+    #[test]
+    fn enriches_metrics_from_large_jsonl_tails_and_discovers_active_background_runs() {
+        let temp = Temp::new();
+        let control = temp.0.join("control");
+        fs::create_dir(&control).unwrap();
+        let dir = ReplayDirectory::open(&temp.0).unwrap();
+        let mut config = manifest(1);
+        config["action_version"] = json!(7);
+        config["observation_version"] = json!(7);
+        config["reward_version"] = json!("staged_v1");
+        config["task_version"] = json!("staged_parkour_v1");
+        config["policy_version"] = json!("sb3_ppo_staged_v1");
+        config["termination_version"] = json!("scored_deadline_v1");
+        temp.put("config.json", config.to_string());
+        temp.put("worker.lock", "");
+        let lock = dir.open_file(&format!("{RUN}/worker.lock")).unwrap();
+        lock.try_lock().unwrap();
+        temp.put(
+            "state.json",
+            json!({
+                "status": "running",
+                "ticks": 2048,
+                "trained_ticks": 1024,
+                "seconds": 12.5,
+                "training_episodes": 24,
+                "training_successes": 2,
+                "best_training_reward": 5.5,
+                "best_training_progress": 0.75,
+                "highest_landed": 3,
+                "max_progress": 0.75,
+                "latest_evaluation": {
+                    "trained_ticks": 1024,
+                    "sampled_success_rate": 0.33,
+                    "greedy_success_rate": 0.0
+                }
+            })
+            .to_string(),
+        );
+        // Exceed 4 MiB so training-updates.jsonl exercises bounded tail reads.
+        let filler = " ".repeat(1024);
+        let mut updates = String::new();
+        for i in 0..4200 {
+            updates.push_str(&format!(
+                "{{\"episodes\":1,\"mean_reward\":1.25,\"max_progress\":0.5,\"landed_rates\":[1.0,0.5,0.0],\"pad\":\"{i}{filler}\"}}\n"
+            ));
+        }
+        updates.push_str(
+            "{\"episodes\":12,\"mean_reward\":4.25,\"max_progress\":0.75,\"landed_rates\":[1.0,0.8,0.4,0.0]}\n",
+        );
+        updates.push_str("{\"episodes\":0,\"mean_reward\":null,\"landed_rates\":[]}\n");
+        temp.put("training-updates.jsonl", updates);
+        temp.put(
+            "evaluations.jsonl",
+            "{\"trained_ticks\":1024,\"summary\":{\"best_attempt_landed\":3,\"sampled\":{\"landed_rates\":[1.0,1.0,0.6,0.0]}}}\n",
+        );
+
+        let world_other = "b".repeat(64);
+        let Discovery::Unassociated {
+            notice,
+            background_run,
+        } = discover(
+            &control,
+            &temp.0,
+            &world_other,
+            None,
+            None,
+            0,
+            HEIGHT,
+            STANDING,
+        )
+        .unwrap()
+        else {
+            panic!("expected unassociated discovery with active background run");
+        };
+        assert!(notice.is_none());
+        let bg = background_run.expect("active run in root should be surfaced without pointers");
+        assert_eq!(bg.run, RUN);
+        assert_eq!(bg.course, "native-test");
+        assert_eq!(bg.origin, "Background");
+        assert_eq!(bg.metrics.profile_id, Some("S1"));
+        assert_eq!(bg.metrics.profile_label, Some("Staged S1"));
+        assert_eq!(bg.metrics.latest_mean_reward, Some(4.25));
+        assert_eq!(
+            bg.metrics.latest_landed_rates,
+            vec![Some(1.0), Some(0.8), Some(0.4), Some(0.0)]
+        );
+        assert_eq!(bg.metrics.target_count, Some(4));
+        assert_eq!(
+            bg.metrics
+                .latest_evaluation
+                .as_ref()
+                .unwrap()
+                .best_attempt_landed,
+            Some(3)
+        );
     }
 }

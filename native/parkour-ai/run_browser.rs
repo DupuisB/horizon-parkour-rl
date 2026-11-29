@@ -76,6 +76,9 @@ pub struct StudioRun {
     pub id: String,
     pub course: String,
     pub status: &'static str,
+    pub active: bool,
+    pub elapsed_seconds: Option<f64>,
+    pub env_ticks: Option<u64>,
     pub snapshots: Vec<StudioSnapshot>,
 }
 
@@ -96,12 +99,21 @@ impl Browser {
     }
 
     pub fn studio_runs(&self) -> Vec<StudioRun> {
+        use crate::run_index::TrainingStatus;
+        use std::cmp::Reverse;
+
         let mut runs = [self.catalog.as_ref(), self.managed.as_ref()]
             .into_iter()
             .flatten()
             .flat_map(|catalog| &catalog.index.runs)
             .collect::<Vec<_>>();
-        runs.sort_by_key(|run| (run.course_id != "six-jump", &run.id));
+        let is_active = |status: TrainingStatus| {
+            matches!(
+                status,
+                TrainingStatus::Starting | TrainingStatus::Running | TrainingStatus::Finalizing
+            )
+        };
+        runs.sort_by_key(|run| (!is_active(run.status), Reverse(&run.id)));
         runs.dedup_by(|a, b| a.id == b.id);
         runs.into_iter()
             .map(|run| {
@@ -124,6 +136,9 @@ impl Browser {
                     id: run.id.clone(),
                     course: run.course_id.clone(),
                     status: run.status.label(),
+                    active: is_active(run.status),
+                    elapsed_seconds: run.elapsed_seconds,
+                    env_ticks: run.env_ticks,
                     snapshots,
                 }
             })
