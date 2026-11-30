@@ -220,25 +220,41 @@ impl ParkourAi {
                 self.studio.lock().unwrap().course_inspected(detail);
                 Ok("Course validated. Preview or load it into this world.".into())
             }
-            Request::Load(entry, digest) => {
-                let detail = Detail::read(entry.clone(), authoring.world()?)?;
-                if detail.digest != digest {
-                    return Err(
-                        "Course changed since preview. Open it again before loading.".into(),
-                    );
-                }
+            Request::ChoosePlacement(entry, digest, target) => {
+                let detail = Detail::verified(entry, authoring.world()?, &digest)?;
+                let detail = parkour_library::choose_placement(
+                    detail,
+                    target,
+                    host,
+                    level,
+                    player.position,
+                )?;
+                self.studio.lock().unwrap().course_inspected(detail);
+                Ok("Placement selected. Preview it or load it into this world.".into())
+            }
+            Request::Load(entry, digest, offset) => {
+                let world = authoring.world()?;
+                let detail = Detail::verified(entry, world, &digest)?;
                 // Clear both the active ghost and pending archive adoption before a bulk edit.
                 self.replay.lock().unwrap().clear_studio();
-                let (draft, placed) =
-                    parkour_library::place(&detail.course, host, level, player.position)?;
+                let (detail, draft, placed) =
+                    parkour_library::place(detail, offset, world, host, level, player.position)?;
+                let entries = if offset != [0; 3] {
+                    parkour_library::entries(world).ok()
+                } else {
+                    None
+                };
+                let name = detail.entry.name.clone();
                 authoring.set_draft(player.uuid, level, draft);
                 let mut studio = self.studio.lock().unwrap();
                 studio.placed.extend(placed.iter().copied());
-                studio.loaded = Some(entry.clone());
-                studio.course_loaded();
+                if let Some(entries) = entries {
+                    studio.entries = entries;
+                }
+                studio.course_loaded(detail);
                 Ok(format!(
                     "Loaded {}. Placed {} blocks. The editor has its start and finish.",
-                    entry.name,
+                    name,
                     placed.len()
                 ))
             }

@@ -874,6 +874,7 @@ mod m8_run_view_tests {
                 course,
                 digest: "a".repeat(64),
                 destination,
+                offset: [0; 3],
             })),
             ..Studio::default()
         }

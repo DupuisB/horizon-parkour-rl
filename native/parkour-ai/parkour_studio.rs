@@ -1,7 +1,7 @@
 use crate::{
     authoring::Cell,
     best_loop::{ReplayView, TrainingView},
-    parkour_library::{Detail, Entry, Source},
+    parkour_library::{Detail, Entry, PlacementTarget, Source},
     run_browser::StudioRun,
     studio_editor::{Click, Draft, Step},
     studio_profiles::{Component, Profile, Version},
@@ -112,7 +112,8 @@ pub enum Request {
     Pick(Click, Option<Cell>),
     Library,
     Inspect(Entry),
-    Load(Entry, String),
+    ChoosePlacement(Entry, String, PlacementTarget),
+    Load(Entry, String, Cell),
     Copy(Entry, String, bool),
     SaveDraft(String),
     Delete(Entry, String),
@@ -294,6 +295,7 @@ impl Studio {
             self.message = match request {
                 Request::Library => "Reading the course library…",
                 Request::Inspect(_) => "Checking the course file…",
+                Request::ChoosePlacement(..) => "Checking space for the course…",
                 Request::Load(..) => "Checking the destination and placing blocks…",
                 _ => "Working…",
             }
@@ -312,7 +314,10 @@ impl Studio {
         self.open = true;
     }
 
-    pub fn course_loaded(&mut self) {
+    pub fn course_loaded(&mut self, detail: Detail) {
+        self.selected = Some(detail.entry.clone());
+        self.loaded = Some(detail.entry.clone());
+        self.detail = Some(Arc::new(detail));
         self.go(Page::Editor);
     }
 
@@ -509,7 +514,7 @@ impl Studio {
                 .as_ref()
                 .map_or_else(Vec::new, |(label, request)| {
                     let mut rows = Vec::new();
-                    if let Request::Load(entry, _) = request
+                    if let Request::Load(entry, _, _) = request
                         && let Some((min, max)) = self
                             .detail
                             .as_ref()
@@ -564,7 +569,8 @@ impl Studio {
             Page::Import => Control::new("Check for files", Action::Request(Request::Library)),
             Page::Course => {
                 let detail = self.detail.as_ref()?;
-                if self.loaded.as_ref() == Some(&detail.entry)
+                if detail.offset == [0; 3]
+                    && self.loaded.as_ref() == Some(&detail.entry)
                     && detail.destination.as_ref().is_ok_and(|draft| {
                         self.draft.start_cell() == draft.start_cell()
                             && self.draft.goal == draft.goal
@@ -572,7 +578,13 @@ impl Studio {
                 {
                     self.creative_control("Open editor", Action::Page(Page::Editor))
                 } else {
-                    let label = if self.draft.dirty {
+                    let label = if detail.offset != [0; 3] {
+                        if self.draft.dirty {
+                            "Save a new placed copy and replace the unsaved draft?"
+                        } else {
+                            "Place the course here and save a new copy in My Courses?"
+                        }
+                    } else if self.draft.dirty {
                         "Place the missing blocks and replace the unsaved draft?"
                     } else {
                         "Place missing course blocks here? Conflicting blocks will prevent placement."
@@ -582,7 +594,11 @@ impl Studio {
                             "Load into world",
                             Action::Confirm(
                                 label.into(),
-                                Request::Load(detail.entry.clone(), detail.digest.clone()),
+                                Request::Load(
+                                    detail.entry.clone(),
+                                    detail.digest.clone(),
+                                    detail.offset,
+                                ),
                             ),
                         )
                     } else {
@@ -707,6 +723,17 @@ impl Studio {
         };
         let entry = &detail.entry;
         let course = &detail.course;
+        let relocated = detail.offset != [0; 3];
+        let placement = |label, target| {
+            self.creative_control(
+                label,
+                Action::Request(Request::ChoosePlacement(
+                    entry.clone(),
+                    detail.digest.clone(),
+                    target,
+                )),
+            )
+        };
         let count = course.route.as_ref().map_or(0, |route| route.targets.len());
         let goal = crate::parkour_library::cell(course.goal.min);
         let [sx, sy, sz] = course.spawn.position;
@@ -717,8 +744,22 @@ impl Studio {
                 course.blocks.len(),
                 count
             )),
-            Row::heading("In this world"),
+            Row::heading(if relocated {
+                "New placement"
+            } else {
+                "Original placement"
+            }),
+            Row::pair(
+                placement("At my position", PlacementTarget::Player),
+                placement("Random free spot", PlacementTarget::Random),
+            ),
         ];
+        if relocated {
+            rows.push(Row::button(
+                "Use original position",
+                Action::Request(Request::Inspect(entry.clone())),
+            ));
+        }
         match &detail.destination {
             Ok(draft) => {
                 if let Some((min, max)) = draft.pos1.zip(draft.pos2) {
@@ -739,10 +780,16 @@ impl Studio {
             }
         }
         rows.push(Row::pair(
-            self.creative_control("Train AI", Action::TrainCourse),
+            if relocated {
+                Control::disabled("Train AI")
+            } else {
+                self.creative_control("Train AI", Action::TrainCourse)
+            },
             Control::new("Manage course", Action::Page(Page::CourseActions)),
         ));
-        if !self.creative {
+        if relocated {
+            rows.push(Row::label("Load the placed copy before training."));
+        } else if !self.creative {
             rows.push(Row::label("Creative mode required to edit or train."));
         }
         rows.push(Row::heading("Route markers"));

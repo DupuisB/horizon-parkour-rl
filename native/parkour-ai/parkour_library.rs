@@ -9,7 +9,9 @@ use crate::{
 use horizon_client::mod_api::{Host, LevelRef, NativeBlockEdit, NativeBlockRun};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::hash_map::RandomState,
     fs,
+    hash::BuildHasher,
     io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -45,6 +47,7 @@ pub struct Detail {
     pub course: Course,
     pub digest: String,
     pub destination: Result<Draft, String>,
+    pub offset: Cell,
 }
 
 impl Detail {
@@ -57,8 +60,18 @@ impl Detail {
             course,
             digest,
             destination,
+            offset: [0; 3],
         })
     }
+
+    pub fn verified(entry: Entry, world: &str, digest: &str) -> Result<Self, String> {
+        let detail = Self::read(entry, world)?;
+        if detail.digest != digest {
+            return Err("Course changed since preview. Open it again before loading.".into());
+        }
+        Ok(detail)
+    }
+
     pub fn draw_destination(
         &self,
         primitives: &mut horizon_client::world_primitives::WorldPrimitives,
@@ -289,6 +302,101 @@ pub fn draft(course: &Course, height: (i32, i32)) -> Result<Draft, String> {
     })
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PlacementTarget {
+    Player,
+    Random,
+}
+
+fn translated(course: &Course, [dx, dy, dz]: Cell) -> Result<Course, String> {
+    let shift = |pos: BlockPos| {
+        let add = |value: i32, delta: i32| {
+            value
+                .checked_add(delta)
+                .ok_or("Placement is outside the world.")
+        };
+        Ok::<_, String>(BlockPos {
+            x: add(pos.x, dx)?,
+            y: add(pos.y, dy)?,
+            z: add(pos.z, dz)?,
+        })
+    };
+    let mut moved = course.clone();
+    for block in &mut moved.blocks {
+        block.position = shift(block.position)?;
+    }
+    for (coordinate, delta) in moved.spawn.position.iter_mut().zip([dx, dy, dz]) {
+        *coordinate += f64::from(delta);
+    }
+    moved.goal.min = shift(moved.goal.min)?;
+    moved.goal.max = shift(moved.goal.max)?;
+    if let Some(route) = &mut moved.route {
+        for target in &mut route.targets {
+            *target = shift(*target)?;
+        }
+    }
+    moved
+        .validate()
+        .map_err(|e| format!("Invalid placement: {e}"))?;
+    Ok(moved)
+}
+
+pub fn choose_placement(
+    mut detail: Detail,
+    target: PlacementTarget,
+    host: &dyn Host,
+    level: LevelRef,
+    player: [f64; 3],
+) -> Result<Detail, String> {
+    let height = level
+        .height(host)
+        .ok_or("The destination world is unavailable.")?;
+    let start = detail.course.spawn.position.map(|v| v.floor() as i32);
+    let player = player.map(|v| v.floor() as i32);
+    let offset_to = |point: Cell| std::array::from_fn(|i| point[i].saturating_sub(start[i]));
+    let check = |offset| {
+        let course = translated(&detail.course, offset)?;
+        let destination = draft(&course, height)?;
+        Placement::plan(
+            &course,
+            height,
+            |p| level.is_loaded(host, p),
+            |p| level.block_state(host, p),
+            true,
+        )?;
+        Ok::<_, String>((offset, course, destination))
+    };
+    let (offset, course, destination) =
+        match target {
+            PlacementTarget::Player => check(offset_to(player))?,
+            PlacementTarget::Random => {
+                // Search nearby loaded chunks in a fresh order, keeping the course height.
+                let mut candidates = Vec::new();
+                for dx in (-48..=48).step_by(16) {
+                    for dz in (-48..=48).step_by(16) {
+                        let offset = offset_to([
+                            player[0].saturating_add(dx),
+                            start[1],
+                            player[2].saturating_add(dz),
+                        ]);
+                        if (dx != 0 || dz != 0) && offset != [0; 3] {
+                            candidates.push(offset);
+                        }
+                    }
+                }
+                let random = RandomState::new();
+                candidates.sort_unstable_by_key(|candidate| random.hash_one(candidate));
+                candidates.into_iter().find_map(|offset| check(offset).ok()).ok_or(
+                "No empty placement nearby at this height. Move to an open area and try again.",
+            )?
+            }
+        };
+    detail.offset = offset;
+    detail.course = course;
+    detail.destination = Ok(destination);
+    Ok(detail)
+}
+
 #[derive(Clone)]
 struct Change {
     cell: Cell,
@@ -307,6 +415,7 @@ impl Placement {
         height: (i32, i32),
         loaded: impl Fn(Cell) -> bool,
         read: impl Fn(Cell) -> Option<String>,
+        empty_only: bool,
     ) -> Result<Self, String> {
         let standing = horizon_client::pose::Pose::Standing.dimensions(1.0);
         let geometry = ReplayGeometry::for_live(
@@ -321,13 +430,18 @@ impl Placement {
             let before = read(cell)
                 .ok_or_else(|| format!("Cannot read {cell:?}. Move closer and retry."))?;
             let after = geometry.expected(cell);
-            if before == after || is_air(&before) && after == "minecraft:air" {
+            if is_air(&before) && after == "minecraft:air" {
                 continue;
             }
             if !is_air(&before) {
-                return Err(format!(
-                    "Placement conflict at {cell:?}. Found {before}, need {after}."
-                ));
+                if empty_only || before != after {
+                    return Err(if empty_only {
+                        format!("Placement is occupied at {cell:?}: {before}. Choose another spot.")
+                    } else {
+                        format!("Placement conflict at {cell:?}. Found {before}, need {after}.")
+                    });
+                }
+                continue;
             }
             changes.push(Change {
                 cell,
@@ -344,17 +458,20 @@ impl Placement {
         loaded: impl Fn(&W, Cell) -> bool,
         read: impl Fn(&W, Cell) -> Option<String>,
         write: impl Fn(&mut W, &[Change], bool) -> Result<u64, String>,
+        publish: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
         if self.changes.is_empty() {
-            return Ok(());
+            return publish();
         }
-        let result = write(world, &self.changes, false).and_then(|count| {
-            if count != self.changes.len() as u64 {
-                return Err("Horizon placed fewer blocks than expected.".into());
-            }
-            self.geometry
-                .validate(|p| loaded(world, p), |p| read(world, p))
-        });
+        let result = write(world, &self.changes, false)
+            .and_then(|count| {
+                if count != self.changes.len() as u64 {
+                    return Err("Horizon placed fewer blocks than expected.".into());
+                }
+                self.geometry
+                    .validate(|p| loaded(world, p), |p| read(world, p))
+            })
+            .and_then(|()| publish());
         if let Err(error) = result {
             let applied = self
                 .changes
@@ -408,21 +525,63 @@ fn bulk(changes: &[Change], rollback: bool) -> NativeBlockEdit {
     edit
 }
 
+fn prepare_placed_copy(detail: &mut Detail, world: &str) -> Result<(PathBuf, String), String> {
+    let directory = world_identity::export_dir(world)?;
+    match fs::read_dir(&directory) {
+        Ok(files) => {
+            if files.take(MAX_FILES).count() == MAX_FILES {
+                return Err("My Courses is full in this save.".into());
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("Cannot read My Courses: {error}")),
+    }
+    for number in 1..=MAX_FILES {
+        let suffix = format!("-placed-{number}");
+        let stem = &detail.entry.name[..detail.entry.name.len().min(64 - suffix.len())];
+        let name = format!("{stem}{suffix}");
+        if directory
+            .join(format!("{name}.json"))
+            .try_exists()
+            .map_err(|e| e.to_string())?
+        {
+            continue;
+        }
+        detail.course.id.0 = name.clone();
+        let bytes = detail.course.to_json().map_err(|e| e.to_string())?;
+        detail.entry = Entry {
+            source: Source::Owned,
+            name,
+        };
+        detail.digest = format!("{:x}", Sha256::digest(&bytes));
+        detail.offset = [0; 3];
+        return Ok((directory, bytes));
+    }
+    Err("This course already has too many placed copies in this save.".into())
+}
+
 pub fn place(
-    course: &Course,
+    mut detail: Detail,
+    offset: Cell,
+    world: &str,
     host: &mut dyn Host,
     level: LevelRef,
     player: [f64; 3],
-) -> Result<(Draft, Vec<Cell>), String> {
+) -> Result<(Detail, Draft, Vec<Cell>), String> {
     let height = level
         .height(host)
         .ok_or("The destination world is unavailable.")?;
-    let draft = draft(course, height)?;
+    let relocated = offset != [0; 3];
+    if relocated {
+        detail.course = translated(&detail.course, offset)?;
+    }
+    let draft = draft(&detail.course, height)?;
     let plan = Placement::plan(
-        course,
+        &detail.course,
         height,
         |p| level.is_loaded(host, p),
         |p| level.block_state(host, p),
+        relocated,
     )?;
     if plan.changes.iter().any(|change| {
         let [x, y, z] = change.cell.map(f64::from);
@@ -435,13 +594,23 @@ pub fn place(
     }) {
         return Err("Move away from the destination before placing this course.".into());
     }
+    let copy = relocated
+        .then(|| prepare_placed_copy(&mut detail, world))
+        .transpose()?;
     plan.commit(
         host,
         |host, p| level.is_loaded(host, p),
         |host, p| level.block_state(host, p),
         |host, changes, rollback| host.edit_blocks(level.dimension(), &bulk(changes, rollback)),
+        || {
+            copy.map_or(Ok(()), |(dir, bytes)| {
+                save_copy(&dir, &detail.entry.name, &bytes)
+            })
+        },
     )?;
+    detail.destination = Ok(draft.clone());
     Ok((
+        detail,
         draft,
         plan.changes.iter().map(|change| change.cell).collect(),
     ))
@@ -482,18 +651,20 @@ mod m8_placement_tests {
     fn six_jump_placement_preserves_matching_cells_and_rejects_conflicts_and_unloaded_chunks() {
         let course = Course::from_json(include_str!("six-jump.json")).unwrap();
         let mut world = HashMap::from([([0, 63, 0], "minecraft:stone".into())]);
-        assert!(Placement::plan(&course, HEIGHT, |_| false, |c| read(&world, c)).is_err());
+        assert!(Placement::plan(&course, HEIGHT, |_| false, |c| read(&world, c), false).is_err());
+        assert!(Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c), true).is_err());
         world.insert([0, 63, 2], "minecraft:sandstone".into());
         assert!(
-            Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c))
+            Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c), false)
                 .err()
                 .unwrap()
                 .contains("[0, 63, 2]")
         );
         world.remove(&[0, 63, 2]);
-        let plan = Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c)).unwrap();
+        let plan = Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c), false).unwrap();
         assert_eq!(plan.changes.len(), course.blocks.len() - 1);
-        plan.commit(&mut world, |_, _| true, read, write).unwrap();
+        plan.commit(&mut world, |_, _| true, read, write, || Ok(()))
+            .unwrap();
         for block in &course.blocks {
             assert_eq!(
                 world.get(&cell(block.position)).map(String::as_str),
@@ -501,11 +672,50 @@ mod m8_placement_tests {
             );
         }
         assert!(
-            Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c))
+            Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c), false)
                 .unwrap()
                 .changes
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn relocated_course_keeps_the_spawn_finish_and_intermediate_targets_together() {
+        let mut course = Course::from_json(include_str!("six-jump.json")).unwrap();
+        let target = BlockPos { x: 0, y: 63, z: 4 };
+        course.route = Some(crate::course::Route {
+            version: crate::course::ROUTE_VERSION,
+            targets: vec![target],
+        });
+        let moved = translated(&course, [-48, 10, 32]).unwrap();
+        assert_eq!(moved.spawn.position, [-47.5, 74.0, 32.5]);
+        assert_eq!(moved.spawn.yaw, course.spawn.yaw);
+        assert_eq!(moved.spawn.pitch, course.spawn.pitch);
+        assert_eq!(cell(moved.goal.min), [-45, 74, 55]);
+        assert_eq!(moved.goal.max, moved.goal.min);
+        assert_eq!(
+            cell(moved.route.as_ref().unwrap().targets[0]),
+            [-48, 73, 36]
+        );
+        assert_eq!(moved.blocks.len(), course.blocks.len());
+        assert_eq!(translated(&moved, [48, -10, -32]).unwrap(), course);
+        assert!(translated(&course, [0, 300, 0]).is_err());
+    }
+
+    #[test]
+    fn copy_publication_failure_restores_the_destination() {
+        let course = Course::from_json(include_str!("six-jump.json")).unwrap();
+        let mut world = HashMap::new();
+        let plan = Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c), true).unwrap();
+        let result = plan.commit(
+            &mut world,
+            |_, _| true,
+            read,
+            write,
+            || Err("Course writer failed.".into()),
+        );
+        assert!(result.unwrap_err().contains("rolled back"));
+        assert!(world.values().all(|state| state == "minecraft:cave_air"));
     }
 
     #[test]
@@ -597,7 +807,7 @@ mod m8_placement_tests {
     fn partial_write_restores_exact_original_air_state() {
         let course = Course::from_json(include_str!("six-jump.json")).unwrap();
         let mut world = HashMap::new();
-        let plan = Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c)).unwrap();
+        let plan = Placement::plan(&course, HEIGHT, |_| true, |c| read(&world, c), false).unwrap();
         let result = plan.commit(
             &mut world,
             |_, _| true,
@@ -609,6 +819,7 @@ mod m8_placement_tests {
                     write(world, &changes[..2], false)
                 }
             },
+            || Ok(()),
         );
         assert!(result.unwrap_err().contains("rolled back"));
         for block in &course.blocks {
