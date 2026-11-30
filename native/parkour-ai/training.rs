@@ -71,7 +71,7 @@ impl Training {
         level: LevelRef,
         world: Option<&str>,
         args: &[&str],
-        selection: Option<(&str, Profile)>,
+        selection: Option<(&str, Profile, &str)>,
     ) -> Result<String, String> {
         if args == ["profiles"] {
             let mut lines = vec!["Training profiles (Action v7 · Observation v6/v7):".into()];
@@ -89,7 +89,7 @@ impl Training {
         let world = world.ok_or(world_identity::UNAVAILABLE)?;
         let operation = match args {
             ["start", name, rest @ ..] => {
-                let (profile, seconds) = if let Some((_, profile)) = selection {
+                let (profile, seconds) = if let Some((_, profile, _)) = selection {
                     let seconds = match rest {
                         [_, seconds] | [seconds] => parse_duration(seconds)?,
                         _ => return Err("Choose a training duration.".into()),
@@ -132,7 +132,7 @@ impl Training {
                         format!("Cannot read {filename}. Check the export and the Horizon log.")
                     })?;
                 let digest = format!("{:x}", Sha256::digest(&definition));
-                if selection.is_some_and(|(expected, _)| expected != digest) {
+                if selection.is_some_and(|(expected, _, _)| expected != digest) {
                     return Err("Course changed since preview. Select it again.".into());
                 }
                 let course = Course::from_json(&definition).map_err(|error| {
@@ -162,7 +162,11 @@ impl Training {
                     |cell| level.block_state(host, cell),
                 )
                 .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
-                studio_operation(name, &digest, profile, seconds)
+                let mut operation = studio_operation(name, &digest, profile, seconds);
+                if let Some((_, _, rewards)) = selection {
+                    operation.push(rewards.into());
+                }
+                operation
             }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
             _ => {

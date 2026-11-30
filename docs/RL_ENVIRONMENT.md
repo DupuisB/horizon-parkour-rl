@@ -29,7 +29,7 @@ At reset, all held controls start released (`sprint=False`, `crouch=False`, `jum
 
 ## Experiment Profiles (`configs/`)
 
-All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):
+Full-map profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, and `gamma = 0.995`. Sparse and potential-based profiles default to `+10.0` at the finish and `-0.2` on a fall or deadline.
 
 | Profile | Task | Reward | Needs `course.route`? | Shaping |
 | --- | --- | --- | --- | --- |
@@ -37,8 +37,10 @@ All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `score
 | `A1` | `autonomous_parkour_v1` | `goal_potential_v1` | No | Discounted potential (`scale = 0.5`) toward finish |
 | `G0` | `guided_parkour_v1` | `experimental_sparse_v1` | Yes | None (route hint in observation only) |
 | `G1` | `guided_parkour_v1` | `guided_potential_v1` | Yes | Discounted potential (`scale = 0.5`) across ordered route objectives |
-| `G2` | `guided_parkour_v1` | `ordered_landing_v1` | Yes | `+1.0 / N` once per ordered intermediate native landing |
+| `G2` | `guided_parkour_v1` | `ordered_landing_v2` | Yes | `+1` per ordered landing or finish, `+0.15` per block of new closest approach, `-0.02` per crouched tick, and zero fall and deadline penalties |
 | `S1` | `staged_parkour_v1` | `staged_v1` | Yes | Staged ordered landings (`+1` per landing, `+0.15/m` closest-approach shaping, `-0.02/tick` crouch penalty, `Observation v7`, `sb3_ppo_staged_v1`, `80` ticks/hop) |
+
+Open **Train AI → Reward settings** to edit the coefficients for the selected mode before starting a run. Enter penalties as positive magnitudes. Zero disables the corresponding term. **Reset defaults** restores that mode's starting values. The launch confirmation shows the overrides and **Effective config** shows the values used by the run.
 
 ## Resolving and Running Configs
 

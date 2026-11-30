@@ -1,11 +1,15 @@
-"""Immutable Milestone 3 reward and scored-deadline contracts.
+"""Versioned reward formulas and scored-deadline contracts.
 
 Native physics owns status and landing eligibility. Geometry here only measures
 distance to closed top rectangles; it cannot manufacture a landing or success.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from math import dist
+import json
+from math import dist, isfinite
+from pathlib import Path
+from types import MappingProxyType
 
 SPARSE = "experimental_sparse_v1"
 GUIDED_POTENTIAL = "guided_potential_v1"
@@ -15,10 +19,24 @@ GOAL_POTENTIAL = "goal_potential_v1"
 VERSIONS = (SPARSE, GUIDED_POTENTIAL, ORDERED_LANDING, ORDERED_LANDING_V2, GOAL_POTENTIAL)
 SCORED_DEADLINE = "scored_deadline_v1"
 GAMMA = 0.995
-SCALE = 0.5
-STAGED_LIKE_PROGRESS_WEIGHT = 0.15
-STAGED_LIKE_CROUCH_PENALTY = 0.02
 TERMINALS = ("success", "fell", "truncated")
+_REWARD_PARAMETERS = json.loads(Path(__file__).with_name("reward_parameters.json").read_text(encoding="utf-8"))
+
+
+def reward_coefficients(version, overrides=None):
+    values = {parameter["key"]: parameter["default"] for parameter in _REWARD_PARAMETERS[version]}
+    for key, value in (overrides or {}).items():
+        if key not in values:
+            raise ValueError(f"unknown reward coefficient for {version}: {key}")
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise ValueError(f"reward coefficient {key} must be finite and nonnegative")
+        values[key] = float(value)
+    return values
+
+
+SCALE = reward_coefficients(GOAL_POTENTIAL)["progress_weight"]
+STAGED_LIKE_PROGRESS_WEIGHT = reward_coefficients(ORDERED_LANDING_V2)["progress_weight"]
+STAGED_LIKE_CROUCH_PENALTY = reward_coefficients(ORDERED_LANDING_V2)["crouch_penalty"]
 
 
 def rectangle_distance(feet, bounds):
@@ -50,9 +68,10 @@ class RewardSystem:
     targets: tuple
     objectives: tuple
     normalizers: tuple
+    coefficients: Mapping[str, float]
 
     @classmethod
-    def from_course(cls, course, task, reward, termination):
+    def from_course(cls, course, task, reward, termination, *, coefficients=None):
         validate_contract(task, reward, termination)
         goal = course["goal"]
         low = tuple(goal["min"][axis] + (axis == "y") for axis in "xyz")
@@ -71,17 +90,19 @@ class RewardSystem:
                               for bounds in objectives[:-1]))
         normalizers = tuple(max(1.0, rectangle_distance(anchor, bounds))
                             for anchor, bounds in zip(anchors, objectives))
-        return cls(reward, finish, spawn, targets, objectives, normalizers)
+        values = MappingProxyType(reward_coefficients(reward, coefficients))
+        return cls(reward, finish, spawn, targets, objectives, normalizers, values)
 
     def potential(self, feet, completed, *, terminal=False):
         if terminal or self.version not in (GUIDED_POTENTIAL, GOAL_POTENTIAL):
             return 0.0
+        weight = self.coefficients["progress_weight"]
         if self.version == GOAL_POTENTIAL:
-            return SCALE * max(0.0, min(1.0, 1.0 - rectangle_distance(feet, self.finish)
-                                       / self.normalizers[0]))
+            return weight * max(0.0, min(1.0, 1.0 - rectangle_distance(feet, self.finish)
+                                         / self.normalizers[0]))
         q = max(0.0, min(1.0, 1.0 - rectangle_distance(feet, self.objectives[completed])
                          / self.normalizers[completed]))
-        return SCALE * (completed + q) / (len(self.targets) + 1)
+        return weight * (completed + q) / (len(self.targets) + 1)
 
 
 class RewardState:
@@ -103,10 +124,14 @@ class RewardState:
         if status in ("invalid_player_state", "physics_error"):
             raise RuntimeError(f"Horizon episode failed at tick {tick}: {status}")
         v2 = self.system.version == ORDERED_LANDING_V2
+        coefficients = self.system.coefficients
         parts = dict.fromkeys(self.components, 0.0)
-        parts["finish"] = (1.0 if v2 else 10.0) if status == "success" else 0.0
-        parts["fell"] = 0.0 if v2 else (-0.2 if status == "fell" else 0.0)
-        parts["deadline"] = 0.0 if v2 else (-0.2 if status == "truncated" else 0.0)
+        if status == "success":
+            parts["finish"] = coefficients["finish_reward"]
+        elif status == "fell":
+            parts["fell"] -= coefficients["fall_penalty"]
+        elif status == "truncated":
+            parts["deadline"] -= coefficients["timeout_penalty"]
         targets = self.system.targets
         advanced = False
         if (self.next_target < len(targets) and status != "fell"
@@ -115,18 +140,19 @@ class RewardState:
             self.next_target += 1
             advanced = True
             if self.system.version == ORDERED_LANDING:
-                parts["landing"] = min(1.0 / len(targets), max(0.0, 1.0 - self.components["landing"]))
+                budget = coefficients["landing_reward"]
+                parts["landing"] = min(budget / len(targets), max(0.0, budget - self.components["landing"]))
             elif v2:
-                parts["landing"] = 1.0
+                parts["landing"] = coefficients["landing_reward"]
         following = self.system.potential(feet, self.next_target, terminal=status in TERMINALS)
         distance = rectangle_distance(feet, self.system.objectives[self.next_target])
         if self.system.version in (GUIDED_POTENTIAL, GOAL_POTENTIAL):
             parts["shaping"] = GAMMA * following - self.potential
         elif v2 and not advanced and status != "success":
             new_closest = min(self.closest, distance)
-            parts["shaping"] = STAGED_LIKE_PROGRESS_WEIGHT * max(0.0, self.closest - new_closest)
+            parts["shaping"] = coefficients["progress_weight"] * max(0.0, self.closest - new_closest)
         if v2 and crouched:
-            parts["crouch"] = -STAGED_LIKE_CROUCH_PENALTY
+            parts["crouch"] -= coefficients["crouch_penalty"]
         self.potential = following
         for key, value in parts.items():
             self.components[key] += value

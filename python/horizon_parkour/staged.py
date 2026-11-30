@@ -90,7 +90,7 @@ class StagedBatch(ParkourBatch):
 
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
-                 progress_weight=0.0, crouch_penalty=0.0,
+                 progress_weight=0.0, crouch_penalty=0.0, landing_reward=1.0,
                  reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -102,8 +102,9 @@ class StagedBatch(ParkourBatch):
             raise ValueError("staged training requires authored route.targets")
         if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
             raise ValueError("invalid hop deadline or practice probability")
-        if progress_weight < 0 or crouch_penalty < 0:
-            raise ValueError("progress weight and crouch penalty must be nonnegative")
+        coefficients = (progress_weight, crouch_penalty, landing_reward)
+        if not np.isfinite(coefficients).all() or min(coefficients) < 0:
+            raise ValueError("staged reward coefficients must be finite and nonnegative")
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
         self.hop_ticks = hop_ticks
@@ -114,6 +115,7 @@ class StagedBatch(ParkourBatch):
         self.practice_probability = practice_probability
         self.progress_weight = float(progress_weight)
         self.crouch_penalty = float(crouch_penalty)
+        self.landing_reward = float(landing_reward)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
         self.record = record
@@ -227,7 +229,8 @@ class StagedBatch(ParkourBatch):
             frame_info = {**info, "status": frame_status}
             for slot in np.flatnonzero(active):
                 self.frames[slot].append(replay_frame(
-                    slot, obs, frame_info, list(map(int, actions[slot])), {"landing": float(gained[slot])},
+                    slot, obs, frame_info, list(map(int, actions[slot])),
+                    {"landing": self.landing_reward * float(gained[slot])},
                 ))
         return obs, info, gained
 
@@ -292,7 +295,7 @@ class StagedBatch(ParkourBatch):
         for tick in range(int(holds[active].max())):
             obs, info, gained = self._advance(native_actions, active)
             self.last_durations += active
-            rewards += gamma**tick * gained
+            rewards += gamma**tick * self.landing_reward * gained
             active &= (self.status == "running") & ~gained & (tick + 1 < holds)
             if not active.any():
                 break

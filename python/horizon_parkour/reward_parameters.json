@@ -1,0 +1,38 @@
+{
+  "experimental_sparse_v1": [
+    {"key": "finish_reward", "label": "Finish reward", "default": 10.0},
+    {"key": "fall_penalty", "label": "Fall penalty", "default": 0.2},
+    {"key": "timeout_penalty", "label": "Timeout penalty", "default": 0.2}
+  ],
+  "goal_potential_v1": [
+    {"key": "finish_reward", "label": "Finish reward", "default": 10.0},
+    {"key": "fall_penalty", "label": "Fall penalty", "default": 0.2},
+    {"key": "timeout_penalty", "label": "Timeout penalty", "default": 0.2},
+    {"key": "progress_weight", "label": "Progress weight", "default": 0.5}
+  ],
+  "guided_potential_v1": [
+    {"key": "finish_reward", "label": "Finish reward", "default": 10.0},
+    {"key": "fall_penalty", "label": "Fall penalty", "default": 0.2},
+    {"key": "timeout_penalty", "label": "Timeout penalty", "default": 0.2},
+    {"key": "progress_weight", "label": "Progress weight", "default": 0.5}
+  ],
+  "ordered_landing_v1": [
+    {"key": "finish_reward", "label": "Finish reward", "default": 10.0},
+    {"key": "fall_penalty", "label": "Fall penalty", "default": 0.2},
+    {"key": "timeout_penalty", "label": "Timeout penalty", "default": 0.2},
+    {"key": "landing_reward", "label": "Total landing reward", "default": 1.0}
+  ],
+  "ordered_landing_v2": [
+    {"key": "finish_reward", "label": "Finish reward", "default": 1.0},
+    {"key": "fall_penalty", "label": "Fall penalty", "default": 0.0},
+    {"key": "timeout_penalty", "label": "Timeout penalty", "default": 0.0},
+    {"key": "progress_weight", "label": "Progress weight", "default": 0.15},
+    {"key": "landing_reward", "label": "Landing reward", "default": 1.0},
+    {"key": "crouch_penalty", "label": "Crouch penalty per tick", "default": 0.02}
+  ],
+  "staged_v1": [
+    {"key": "landing_reward", "label": "Landing reward", "default": 1.0},
+    {"key": "progress_weight", "label": "Progress weight", "default": 0.15},
+    {"key": "crouch_penalty", "label": "Crouch penalty per tick", "default": 0.02}
+  ]
+}

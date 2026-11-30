@@ -178,7 +178,7 @@ impl ParkourAi {
         host: &dyn Host,
         player: &NativeServerPlayer,
         args: &[&str],
-        selection: Option<(&str, Profile)>,
+        selection: Option<(&str, Profile, &str)>,
     ) -> Result<String, String> {
         if !player.local_owner || player.permission < 4 || player.game_mode != 1 {
             return Err("Training requires the local Creative owner with commands enabled.".into());
@@ -269,7 +269,7 @@ impl ParkourAi {
                 let args = words.iter().map(String::as_str).collect::<Vec<_>>();
                 self.training_command(host, player, &args, None)
             }
-            Request::Start(entry, digest, profile, seconds) => {
+            Request::Start(entry, digest, profile, seconds, overrides) => {
                 if !player.local_owner || player.permission < 4 {
                     return Err(
                         "Training requires the local Creative owner with commands enabled.".into(),
@@ -277,11 +277,13 @@ impl ParkourAi {
                 }
                 let verified =
                     parkour_library::prepare_training(&entry, authoring.world()?, &digest)?;
+                let rewards =
+                    serde_json::to_string(&overrides).map_err(|error| error.to_string())?;
                 self.training_command(
                     host,
                     player,
                     &["start", &entry.name, profile.0, &seconds.to_string()],
-                    Some((&verified, profile)),
+                    Some((&verified, profile, &rewards)),
                 )
             }
             Request::Replay(group, words) => {

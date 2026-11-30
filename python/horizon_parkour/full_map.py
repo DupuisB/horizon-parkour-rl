@@ -97,13 +97,14 @@ def landing_features(feet, low, high):
 
 
 class FullMapBatch(ParkourBatch):
-    """Synchronous slots on one course with full-map observations and immutable rewards."""
+    """Synchronous slots on one course with full-map observations and fixed run settings."""
 
     def __init__(self, definition, slots, *, task, reward_version,
                  termination_version=experimental.SCORED_DEADLINE, record=False, **kwargs):
         experimental.validate_contract(task, reward_version, termination_version)
         self.reward_version = reward_version
         self.termination_version = termination_version
+        reward_overrides = kwargs.pop("reward_overrides", None)
         course = json.loads(definition)
         entries = course.get("blocks") if isinstance(course, dict) else None
         if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_BLOCKS:
@@ -116,7 +117,7 @@ class FullMapBatch(ParkourBatch):
         # Native construction validates the entire course before building observation arrays.
         super().__init__([definition] * slots, track_position=True, track_movement=True, **kwargs)
         self.reward_system = experimental.RewardSystem.from_course(
-            course, task, reward_version, termination_version,
+            course, task, reward_version, termination_version, coefficients=reward_overrides,
         )
         self.targets = self.reward_system.targets
         self.platform_count = len(self.targets)

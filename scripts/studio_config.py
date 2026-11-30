@@ -1,7 +1,8 @@
-"""Resolve fixed Studio profiles in the root Python environment."""
+"""Resolve Studio profiles and reward overrides in the root Python environment."""
 
 from hashlib import sha256
 import json
+from math import isfinite
 import subprocess
 import sys
 
@@ -25,7 +26,8 @@ def components(config):
     }
 
 
-def resolve(profile, output, *, seconds, steps, eval_every, eval_samples, fall_below_y):
+def resolve(profile, output, *, seconds, steps, eval_every, eval_samples, fall_below_y,
+            reward_overrides=None):
     budget_seconds = "null" if seconds is None else seconds
     budget_steps = "null" if steps is None else steps
     overrides = [
@@ -35,6 +37,14 @@ def resolve(profile, output, *, seconds, steps, eval_every, eval_samples, fall_b
     ]
     if fall_below_y is not None:
         overrides.append(f"task.fall_below_y={fall_below_y}")
+    if reward_overrides is not None:
+        if not isinstance(reward_overrides, dict):
+            raise ValueError("reward overrides must be a JSON object")
+        for key, value in reward_overrides.items():
+            if (not isinstance(key, str) or not key.isascii() or not key.isidentifier()
+                    or type(value) not in (int, float) or not isfinite(value) or value < 0):
+                raise ValueError("reward overrides must name finite nonnegative coefficients")
+            overrides.append(f"+reward.coefficients.{key}={value}")
     result = subprocess.run(
         [sys.executable, ROOT / "scripts/resolve-config.py", profile["id"], "--output", output, *overrides],
         capture_output=True, check=False, text=True, encoding="utf-8",
@@ -64,12 +74,17 @@ def archive_lines(run, config):
     cap_label = "Stage hop cap" if selected["task"] == "staged_parkour_v1" else "Episode cap"
     budget_seconds = payload["training"]["seconds"]
     budget = "Unlimited" if budget_seconds is None else f"{budget_seconds} seconds"
+    reward_lines = "".join(
+        f"{key.replace('_', ' ').capitalize()} {value:g}\n"
+        for key, value in payload["reward"]["coefficients"].items()
+    )
     return (
         f"{label} | Action v{selected['action']} | Observation v{selected['observation']}\n"
         f"Reward {selected['reward']}\nTask {selected['task']}\nPPO {selected['policy']}\n"
         f"Termination {selected['termination']}\n"
         f"Budget {budget} | {cap_label} {selected['episode_ticks']} ticks\n"
         f"Fall below Y {payload['task']['fall_below_y']:g}\n"
+        f"{reward_lines}"
         f"Source SHA-256 {config['course_sha256']}\n"
         f"Config SHA-256 {config[rl_config.IDENTITY]}"
     )

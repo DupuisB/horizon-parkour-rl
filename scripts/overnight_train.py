@@ -18,6 +18,7 @@ import torch
 
 from horizon_parkour import ACTION_VERSION, Resources, _native
 from horizon_parkour import full_map
+from horizon_parkour.experimental_rewards import reward_coefficients
 from horizon_parkour.full_map import FullMapBatch, rank
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, observation_rows
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
@@ -37,7 +38,7 @@ SOURCE_FILES = (
     "scripts/replay_retention.py", "scripts/rl_config.py",
     "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
     "python/horizon_parkour/full_map.py", "python/horizon_parkour/map_policy.py",
-    "python/horizon_parkour/experimental_rewards.py",
+    "python/horizon_parkour/experimental_rewards.py", "python/horizon_parkour/reward_parameters.json",
     "python/horizon_parkour/staged.py", "python/horizon_parkour/staged_ppo.py",
     "rl-config/src/lib.rs", "rl-config/src/main.rs", "rl-config/Cargo.toml", "rl-config/Cargo.lock",
 )
@@ -477,7 +478,8 @@ def train(run):
                 resources=resources, record=True, variable_holds=False,
                 hop_ticks=config["episode"]["max_ticks"],
                 fall_below_y=config["episode"]["fall_below_y"],
-                fixed_opening_yaw=False, progress_weight=0.15, crouch_penalty=0.02,
+                fixed_opening_yaw=False,
+                **reward_coefficients(config["reward_version"], config["reward"]),
             )
             env = TrainingEnv(
                 StagedBatch(definition, config["envs"], archive=ArrivalArchive(),
@@ -494,6 +496,7 @@ def train(run):
         else:
             kwargs = dict(
                 resources=resources, record=True,
+                reward_overrides=config["reward"],
                 task=config["task_version"], reward_version=config["reward_version"],
                 termination_version=config["termination_version"], **config["episode"],
             )

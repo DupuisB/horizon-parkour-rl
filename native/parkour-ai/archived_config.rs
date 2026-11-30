@@ -1,6 +1,6 @@
 use crate::{
     replay_files::ReplayDirectory,
-    resolved_config::ResolvedConfig,
+    resolved_config::{ResolvedConfig, reward_parameters},
     studio_profiles::{definitions, digest_lines, version_rows},
 };
 use serde::{
@@ -111,6 +111,19 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
         resolved.task.max_ticks
     ));
     rows.push(format!("Fall below Y  {}", resolved.task.fall_below_y));
+    rows.extend(
+        reward_parameters(&resolved.reward.version)
+            .iter()
+            .map(|parameter| {
+                let value = resolved
+                    .reward
+                    .coefficients
+                    .get(parameter.key)
+                    .copied()
+                    .unwrap_or(parameter.default);
+                format!("{}  {value}", parameter.label)
+            }),
+    );
     if let Some(digest) = config["course_sha256"].as_str() {
         rows.extend(digest_lines("Source SHA-256", digest));
     }
