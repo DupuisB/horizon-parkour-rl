@@ -65,8 +65,16 @@ fn unverified_profile(data: &str) -> (Option<&'static str>, Option<&'static str>
     else {
         return (None, None);
     };
-    matched_profile(action, observation, reward, task, policy, termination)
-        .map_or((None, None), |def| (Some(def.id), Some(def.label)))
+    matched_profile(
+        action,
+        config["force_forward"].as_bool().unwrap_or_default(),
+        observation,
+        reward,
+        task,
+        policy,
+        termination,
+    )
+    .map_or((None, None), |def| (Some(def.id), Some(def.label)))
 }
 
 fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Display, String> {
@@ -83,13 +91,15 @@ fn read_display(directory: &ReplayDirectory, run: &str, data: &str) -> Result<Di
     let mut rows = vec!["Verified archived configuration".into()];
     let profile = matched_profile(
         resolved.action.version,
+        resolved.action.force_forward,
         resolved.observation.version,
         &resolved.reward.version,
         &resolved.task.version,
         &resolved.policy.version,
         &resolved.termination.version,
     );
-    rows.extend(semantic_rows(
+    rows.extend(profile.map(|def| def.label.to_owned()));
+    rows.extend(version_rows(
         resolved.action.version,
         resolved.observation.version,
         &resolved.reward.version,
@@ -143,6 +153,11 @@ fn check_projection(config: &Value, resolved: &ResolvedConfig) -> Result<(), Str
         ("episode".into(), json!({"max_ticks": resolved.task.max_ticks, "fall_below_y": resolved.task.fall_below_y})),
         ("ppo".into(), Value::Object(policy)),
     ]);
+    if resolved.action.force_forward {
+        training.insert("force_forward".into(), json!(true));
+    } else if config.get("force_forward").is_some() {
+        return Err("worker settings differ from resolved config".into());
+    }
     let mut actual = Map::new();
     for key in training.keys() {
         let value = config
@@ -169,6 +184,7 @@ fn as_object(value: &impl Serialize) -> Result<Map<String, Value>, String> {
 
 fn matched_profile(
     action: u8,
+    force_forward: bool,
     observation: u8,
     reward: &str,
     task: &str,
@@ -178,35 +194,22 @@ fn matched_profile(
     definitions().iter().find(|def| {
         (
             def.action,
+            def.force_forward,
             def.observation,
             def.reward,
             def.task,
             def.policy,
             def.termination,
-        ) == (action, observation, reward, task, policy, termination)
-    })
-}
-
-fn semantic_rows(
-    action: u8,
-    observation: u8,
-    reward: &str,
-    task: &str,
-    policy: &str,
-    termination: &str,
-) -> Vec<String> {
-    matched_profile(action, observation, reward, task, policy, termination)
-        .into_iter()
-        .map(|def| def.label.into())
-        .chain(version_rows(
+        ) == (
             action,
+            force_forward,
             observation,
             reward,
             task,
             policy,
             termination,
-        ))
-        .collect()
+        )
+    })
 }
 
 #[derive(Deserialize, Serialize)]

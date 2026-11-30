@@ -13,6 +13,20 @@
     "episode_ticks": 600
   },
   {
+    "id": "A1Z",
+    "label": "Autonomous A1 - Hold Z",
+    "description": "Hold forward every tick. The policy chooses steering, jumps, sprint and crouch.",
+    "action": 7,
+    "force_forward": true,
+    "observation": 6,
+    "reward": "goal_potential_v1",
+    "task": "autonomous_parkour_v1",
+    "policy": "sb3_ppo_full_map_v2",
+    "termination": "scored_deadline_v1",
+    "requires_route": false,
+    "episode_ticks": 600
+  },
+  {
     "id": "A0",
     "label": "Autonomous A0",
     "description": "Sparse finish and failure rewards. No route hint.",

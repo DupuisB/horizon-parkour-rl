@@ -117,6 +117,29 @@ class FullMapObservationTest(unittest.TestCase):
         for key in pristine:
             np.testing.assert_array_equal(reset[key], pristine[key])
 
+    def test_hold_forward_matches_native_forward_in_physics_and_replays(self):
+        held = self.batch(FLAT, force_forward=True, record=True, max_ticks=2)
+        standard = self.batch(FLAT, max_ticks=2)
+        held.reset(seed=9)
+        standard.reset(seed=9)
+        policy_action = np.array([[0, 1, 1, 1, 0, 4]])
+        native_action = np.array([[1, 1, 1, 1, 0, 4]])
+        self.assertTrue(held.action_space.contains(policy_action))
+        self.assertFalse(held.action_space.contains(native_action))
+
+        for _ in range(2):
+            _, reward, _, _, info = held.step(policy_action)
+            _, expected_reward, _, _, expected = standard.step(native_action)
+            np.testing.assert_array_equal(info["position"], expected["position"])
+            np.testing.assert_array_equal(info["velocity"], expected["velocity"])
+            np.testing.assert_array_equal(reward, expected_reward)
+            self.assertEqual(policy_action[0, 0], 0)
+
+        _, frames = info["finished"][0]
+        for frame in frames[1:]:
+            self.assertEqual(frame["action"], [1, 1, 1, 1])
+            self.assertEqual(frame["heading"], 4)
+
     def test_limit_order_and_integer_reconstruction(self):
         course = limit_course()
         forward = self.batch(json.dumps(course)).reset()[0]

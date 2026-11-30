@@ -12,12 +12,14 @@ PROFILES = ROOT / "native/parkour-ai/studio-profiles.json"
 
 
 def profiles():
-    return {entry["id"]: entry for entry in json.loads(PROFILES.read_text(encoding="utf-8"))}
+    entries = json.loads(PROFILES.read_text(encoding="utf-8"))
+    return {entry["id"]: {"force_forward": False, **entry} for entry in entries}
 
 
 def components(config):
     return {
         "action": config["action"]["version"], "observation": config["observation"]["version"],
+        "force_forward": config["action"].get("force_forward", False),
         "reward": config["reward"]["version"], "task": config["task"]["version"],
         "policy": config["policy"]["version"],
         "termination": config["termination"]["version"],

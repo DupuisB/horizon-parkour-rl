@@ -35,6 +35,8 @@ pub struct Definition {
     pub label: &'static str,
     pub description: &'static str,
     pub action: u8,
+    #[serde(default)]
+    pub force_forward: bool,
     pub observation: u8,
     pub reward: &'static str,
     pub task: &'static str,
