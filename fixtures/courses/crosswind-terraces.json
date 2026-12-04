@@ -1,0 +1,189 @@
+{
+  "format_version": 1,
+  "id": "crosswind-terraces",
+  "blocks": [
+    {
+      "position": {
+        "x": -2,
+        "y": 68,
+        "z": 26
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 68,
+        "z": 32
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 68,
+        "z": 33
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 69,
+        "z": 10
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 69,
+        "z": 17
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 69,
+        "z": 18
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 70,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 70,
+        "z": 1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 70,
+        "z": 4
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 67,
+        "z": 29
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 67,
+        "z": 38
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 68,
+        "z": 14
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 69,
+        "z": 22
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 2,
+        "y": 70,
+        "z": 7
+      },
+      "id": "minecraft:stone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.5,
+      71.0,
+      0.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": 1,
+      "y": 67,
+      "z": 38
+    },
+    "max": {
+      "x": 1,
+      "y": 67,
+      "z": 38
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": 0,
+        "y": 70,
+        "z": 4
+      },
+      {
+        "x": 2,
+        "y": 70,
+        "z": 7
+      },
+      {
+        "x": -1,
+        "y": 69,
+        "z": 10
+      },
+      {
+        "x": 1,
+        "y": 68,
+        "z": 14
+      },
+      {
+        "x": -1,
+        "y": 69,
+        "z": 17
+      },
+      {
+        "x": 1,
+        "y": 69,
+        "z": 22
+      },
+      {
+        "x": -2,
+        "y": 68,
+        "z": 26
+      },
+      {
+        "x": 1,
+        "y": 67,
+        "z": 29
+      },
+      {
+        "x": -1,
+        "y": 68,
+        "z": 32
+      }
+    ]
+  }
+}
