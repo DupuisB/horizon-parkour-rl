@@ -25,6 +25,15 @@ The training target is 168 ordinary courses and 24 of each obstacle family. Deve
 | `beam_takeoff` | The route traverses at least three grounded cells on the beam before a verified jump over at least three empty rows. |
 | `connected_strange` | The route traverses at least three grounded cells on a turning connected pad before the next jump. Multi-obstacle routes record the evidence for each adjacent challenge in order. |
 
+## Alternate training witnesses
+
+The alternate manifest uses the original course geometry, spawn and training source template. It targets two new native witnesses for at least six courses each in wall wrap, left neo, right neo and beam takeoff. Each alternate differs from the primary and other accepted alternates by at least 0.16 blocks in feet position, 0.045 blocks per tick in velocity, or 13 degrees in yaw at the obstacle takeoff or landing. Each passes the same continuous completion and obstacle checks. The trainer can pass `train-alternatives/manifest.jsonl` as another `--train` input alongside `train/manifest.jsonl`.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v2_campaign_alternatives.py generate
+.\.venv\Scripts\python.exe scripts/v2_campaign_alternatives.py verify
+```
+
 ## Reserved final generation
 
 The final generator reserves six ordinary courses of 5, 7, 9, 11, 12 and 13 jumps and two courses per obstacle family. The ordinary split uses ordered broken-ridge and sweeping-ramp templates that are absent from the earlier procedural sampler. The final obstacle source recipes and seed namespace are committed alongside the train and development recipes. Candidates are tried in seeded order. The first candidate that passes the same native and separation checks fills each quota slot.
@@ -32,6 +41,6 @@ The final generator reserves six ordinary courses of 5, 7, 9, 11, 12 and 13 jump
 The command first validates the distinct candidate, matched baseline and historical checkpoint files against the freeze manifest. It binds the final output to that manifest and publishes the geometry-only suite after all 18 entries are verified. Both final generation and independent witness replay require the same freeze.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split final --freeze artifacts/v2-campaign/freeze.json
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split final --freeze artifacts/v2-campaign/freeze.json
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split final --freeze artifacts/v2-campaign/frozen/selection.json
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split final --freeze artifacts/v2-campaign/frozen/selection.json
 ```
