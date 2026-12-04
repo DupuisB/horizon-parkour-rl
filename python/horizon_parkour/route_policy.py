@@ -10,7 +10,7 @@ from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
 
 
-LAYOUTS = ("staged", "ego", "lookahead", "support", "terrain")
+LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "terrain")
 MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 NEAREST = 8
 
@@ -43,14 +43,16 @@ class RoutePolicyBatch(StagedBatch):
         self.layout = layout
         blocks = [cell(block["position"]) for block in json.loads(definition)["blocks"]]
         self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
-        if layout == "support":
+        if layout in ("support", "flight"):
             self.support_min, self.support_max = support_boxes(blocks)
         super().__init__(definition, slots, **kwargs)
         if layout != "staged":
             width = len(MOTION) + 11
             if layout in ("lookahead", "terrain"):
                 width += 12
-            if layout == "support":
+            if layout in ("support", "flight"):
+                width += 6
+            if layout == "flight":
                 width += 6
             if layout == "terrain":
                 width += NEAREST * 4
@@ -67,8 +69,12 @@ class RoutePolicyBatch(StagedBatch):
             return np.column_stack((motion, target))
         yaw = info["yaw"]
         feet = info["position"]
-        if self.layout == "support":
-            return np.column_stack((motion, target, self._support(feet, yaw, staged[:, 9] == 1.)))
+        if self.layout in ("support", "flight"):
+            support = self._support(feet, yaw, staged[:, 9] == 1.)
+            features = (motion, target, support)
+            if self.layout == "flight":
+                features += (self._flight(info, staged[:, 3] == 1.),)
+            return np.column_stack(features)
         next_index = np.minimum(self.passed + 1, self.stage_count - 1)
         upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])
         upcoming[:, 6:] = np.clip(upcoming[:, 6:] / 16, -1, 1)
@@ -84,6 +90,27 @@ class RoutePolicyBatch(StagedBatch):
         bounds = ego_landing_features(feet, yaw, low[ids], high[ids])
         features = np.column_stack((bounds[:, (0, 2)], np.clip(bounds[:, (6, 7, 9, 10)] / 4, -1, 1)))
         return np.where(supported[:, None], features, 0.).astype(np.float32)
+
+    def _flight(self, info, grounded):
+        feet = info["position"]
+        velocity = info["velocity"]
+        yaw = np.deg2rad(info["yaw"])
+        target = self.target_centers[self._target_indices()]
+        # A feature projection helps expose momentum. Native physics still runs every step.
+        vertical = np.where(grounded, .42, velocity[:, 1])
+        discriminant = vertical**2 + .16 * (feet[:, 1] - target[:, 1])
+        duration = np.clip((vertical + np.sqrt(np.maximum(discriminant, 0.))) / .08, 0, 24)
+        delta = target - feet
+        projected = delta - duration[:, None] * velocity
+        s, c = np.sin(yaw), np.cos(yaw)
+        forward = -delta[:, 0] * s + delta[:, 2] * c
+        lateral = delta[:, 0] * c + delta[:, 2] * s
+        radius = np.maximum(np.hypot(forward, lateral), .001)
+        return np.clip(np.column_stack((
+            projected[:, 0] * c / 6 + projected[:, 2] * s / 6,
+            -projected[:, 0] * s / 6 + projected[:, 2] * c / 6,
+            duration / 24, discriminant >= 0., forward / radius, lateral / radius,
+        )), -1, 1).astype(np.float32)
 
     def _terrain(self, feet, yaw):
         offset = self.block_centers[None, :, :] - feet[:, None, :]

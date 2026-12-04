@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from random import Random
 from time import perf_counter
 
 import torch
@@ -36,6 +37,8 @@ def args_for_run():
     parser.add_argument("--every", type=positive, default=16)
     parser.add_argument("--samples", type=positive, default=32)
     parser.add_argument("--slots-per-course", type=positive, default=4)
+    parser.add_argument("--min-jumps", type=positive, default=6)
+    parser.add_argument("--max-groups", type=positive, default=12)
     parser.add_argument("--arrival-samples", type=positive, default=24)
     parser.add_argument("--practice", type=float, default=.35)
     parser.add_argument("--lr", type=float, default=.00005)
@@ -89,10 +92,13 @@ def run(args):
     raw_groups = {}
     for raw, _, _ in pairs:
         course = json.loads(raw)
-        if len(course["route"]["targets"]) >= 4:
+        if len(course["route"]["targets"]) + 1 >= args.min_jumps:
             raw_groups.setdefault(course["id"], raw)
     if not raw_groups:
         raise ValueError("source training set has no multi-jump practice courses")
+    if len(raw_groups) > args.max_groups:
+        chosen = Random(args.seed).sample(sorted(raw_groups), args.max_groups)
+        raw_groups = {name: raw_groups[name] for name in chosen}
     dev_courses = suite(args.dev_dir)
     if {geometry(raw) for _, raw in dev_courses} & {geometry(raw) for raw, _, _ in pairs}:
         raise ValueError("training layouts overlap with development")

@@ -29,6 +29,15 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
+def replay_name(label, course, role):
+    stem = f"{label}-{course}"
+    name = f"{stem}-{role}"
+    if len(name) <= 64:
+        return name
+    suffix = f"-{digest(name.encode())[:8]}-{role}"
+    return stem[:64 - len(suffix)] + suffix
+
+
 def geometry(raw):
     course = json.loads(raw)
     blocks = [tuple(block["position"][axis] for axis in "xyz") for block in course["blocks"]]
@@ -177,10 +186,11 @@ def epoch_batches(args, rng, total, short):
 
 
 class Evaluator:
-    def __init__(self, out, replays, label, courses, resources, layout, slots):
+    def __init__(self, out, replays, label, courses, resources, layout, slots, *, stage_misses=False):
         self.out, self.replays, self.label = out, replays, label
         self.courses = courses
         self.resources, self.layout, self.slots = resources, layout, slots
+        self.stage_misses = stage_misses
         self.records = {}
 
     def run(self, model, checkpoint, samples, seed, *, trained_ticks=0):
@@ -190,11 +200,11 @@ class Evaluator:
             name = course["id"]
             local_seed = seed + i * (samples + 1)
             with closing(batch_for(raw, self.slots, self.resources, self.layout, record=True)) as batch:
-                prior = self.records.setdefault(name, {})
+                prior = self.records.setdefault(name, {"stage_misses": {}})
                 greedy = None
 
                 def publish(role, row, frames):
-                    replay = f"{self.label}-{name}-{role}"
+                    replay = replay_name(self.label, name, role)
                     publish_ghost(self.replays, replay, raw, course, row, frames, str(checkpoint), batch,
                                   trained_ticks=trained_ticks)
                     return replay
@@ -217,6 +227,12 @@ class Evaluator:
                     if row["status"] != "success" and rank(row) > prior.get("miss_rank", (-1, 0, 0)):
                         prior["miss_rank"] = rank(row)
                         prior["miss"] = publish("miss", row, frames)
+                    if self.stage_misses and row["status"] != "success":
+                        stage = row["landings"] + 1
+                        previous = prior["stage_misses"].get(stage)
+                        if previous is None or rank(row) > previous["rank"]:
+                            prior["stage_misses"][stage] = {"rank": rank(row),
+                                                            "ghost": publish(f"miss-{stage:02}", row, frames)}
 
                 rows, best, _ = evaluate(model, batch, samples, local_seed, on_episode=observe)
                 sampled = [row for row in rows if row["mode"] == "sampled"]
@@ -230,6 +246,7 @@ class Evaluator:
                                 for depth in range(1, batch.stage_count + 1)],
                     "first_finish_ghost": prior.get("first_finish"), "best_ghost": prior["best"],
                     "miss_ghost": prior.get("miss"),
+                    "stage_miss_ghosts": {stage: miss["ghost"] for stage, miss in prior["stage_misses"].items()},
                 }
                 for row in rows:
                     log(self.out / "episodes.jsonl", {"checkpoint": str(checkpoint), "course": name, **row})
@@ -346,7 +363,8 @@ def assess(args, resources, provenance):
         model = JointPolicy.load(args.checkpoint)
     else:
         model = TimedPPO.load(args.checkpoint, device="cpu")
-    assessor = Evaluator(args.out, args.replays, args.label, courses, resources, args.layout, args.slots)
+    assessor = Evaluator(args.out, args.replays, args.label, courses, resources, args.layout, args.slots,
+                          stage_misses=args.stage_misses)
     rows = assessor.run(model, args.checkpoint, args.samples, args.eval_seed)
     result = {"courses": rows, "score": suite_key(rows), "wall_seconds": perf_counter() - start}
     write_json(args.out / "summary.json", result)
@@ -383,7 +401,11 @@ def read_args():
     final.add_argument("--suite", type=Path, required=True)
     final.add_argument("--checkpoint", type=Path, required=True)
     final.add_argument("--expected-sha256", required=True)
+    final.add_argument("--stage-misses", action="store_true")
     args = parser.parse_args()
+    if not args.label or not args.label[0].isalnum() or not all(
+            char.isascii() and (char.islower() or char.isdigit() or char in "-_") for char in args.label):
+        parser.error("--label must start with a lowercase letter or digit and use Studio replay characters")
     if args.command == "train" and args.deadline and args.deadline.utcoffset() is None:
         parser.error("--deadline needs a timezone offset")
     if args.command == "train" and (args.lr <= 0 or args.weight_decay < 0):
