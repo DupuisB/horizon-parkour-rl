@@ -25,6 +25,38 @@ The spawn position is the center of the player's feet in world coordinates, with
 
 The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. The landing region is at `min.y + 1` with X in `[min.x, max.x + 1)` and Z in `[min.z, max.z + 1)`. The minimum edges are included and the maximum edges are excluded, following grid membership. A one-block goal uses identical corners. The format validates the surface geometry. The environment evaluates grounded contact and goal success during a physics tick. [Landing rule](ENVIRONMENT.md#outcome-and-reward).
 
+## Jump sizes for course design
+
+The table assumes Minecraft Java movement on full stone blocks with open headroom, no effects, and enough flat run-up for a sprint setup hop. Edge landings count for the design table. A goal finish uses the landing area defined above.
+
+Count the empty block rows between the takeoff and landing blocks along each horizontal axis. Write the larger gap first and omit the second gap when it is zero. The height suffix is the landing block's Y minus the takeoff block's Y. For example, a `3×2+1` jump from `(0, 63, 0)` ends at `(3, 64, 4)`.
+
+| Horizontal gap | One block down (`−1`) | Level | One block up (`+1`) |
+| --- | --- | --- | --- |
+| `0` (adjacent) | Yes | Yes | Yes |
+| `1` | Yes | Yes | Yes |
+| `1×1` | Yes | Yes | Yes |
+| `2` | Yes | Yes | Yes |
+| `2×1` | Yes | Yes | Yes |
+| `2×2` | Yes | Yes | Yes |
+| `3` | Yes | Yes | Yes |
+| `3×1` | Yes | Yes | Yes |
+| `3×2` | Yes | Yes | Yes, tight |
+| `3×3` | Yes | Yes | No |
+| `4` | Yes | Yes | No |
+| `4×1` | Yes | Yes | No |
+| `4×2` | Yes | Yes | No |
+| `4×3` | Yes | No | No |
+| `4×4` | Excluded | No | No |
+| `5` | Excluded | No | No |
+| `5×1` | Excluded | No | No |
+| `5×2` | No | No | No |
+| `5×3` | No | No | No |
+| `5×4`, `5×5` | No | No | No |
+| `6` or longer, any sideways gap | No | No | No |
+
+This project excludes the physically possible `5−1` and `5×1−1` because they are too difficult for its course designs. `4×4−1` remains unresolved and is also excluded.
+
 ## Reading and writing
 
 Use `Course::load` and `Course::save` for files, `Course::from_json` and `Course::to_json` for strings, and `Course::validate` for courses built or edited in Rust. These APIs reject malformed data and return typed validation, JSON or I/O errors. The raw Serde traits provide field encoding and decoding, so use the course APIs to enforce semantic validation at I/O boundaries.
