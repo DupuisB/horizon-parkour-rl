@@ -38,7 +38,7 @@ def finite(x):
     return float(x) if np.isfinite(x) else None
 
 
-def evaluate(model, batch, samples, seed):
+def evaluate(model, batch, samples, seed, *, on_episode=None):
     """Greedy and seeded sampled attempts, all from spawn on the full course."""
     rows = []
     best = None
@@ -67,6 +67,8 @@ def evaluate(model, batch, samples, seed):
                                          for frame in takeoffs],
                         }
                         rows.append(row)
+                        if on_episode is not None:
+                            on_episode(row, frames)
                         score = rank(row)
                         if best is None or score > rank(best):
                             best, best_frames = row, frames
