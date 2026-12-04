@@ -4,17 +4,19 @@ import argparse
 from collections import defaultdict
 from contextlib import ExitStack, closing
 from datetime import datetime, timezone
+from importlib.metadata import version
 import json
 import os
 from pathlib import Path
 from random import Random
+from subprocess import check_output
 from time import perf_counter
 
 import numpy as np
 import torch
 from torch.nn import functional as F
 
-from horizon_parkour import Resources
+from horizon_parkour import Resources, _native, joint_policy, route_policy, staged
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from multicourse_policy import batch_for, digest, geometry, mirror_course, replay_name, trace_data
@@ -32,6 +34,15 @@ def resources_for(stack):
     source = Path(os.environ.get("HORIZON_RESOURCES", PROJECT / "minecraft/resources/26.3"))
     snapshot, physics = stack.enter_context(physics_snapshot(source))
     return load_snapshot(Resources, snapshot), physics
+
+
+def runtime_provenance():
+    sources = (Path(_native.__file__), Path(joint_policy.__file__), Path(route_policy.__file__), Path(staged.__file__))
+    return {"git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
+            "horizon_commit": check_output(["git", "-C", "minecraft/horizon", "rev-parse", "HEAD"], cwd=PROJECT,
+                                          text=True).strip(),
+            "source_sha256": {path.name: digest(path.read_bytes()) for path in sources},
+            "dependencies": {name: version(name) for name in ("horizon-parkour", "numpy", "torch", "stable-baselines3")}}
 
 
 def parse_aware(value):
@@ -113,7 +124,7 @@ def read_training(manifests, historical, historical_count, seed):
 def samples_for_rows(rows, dev, resources, layout, out):
     forbidden_geometry = {geometry(raw) for _, raw in dev}
     forbidden_source = {row["source_template"] for row, _ in dev}
-    observations, actions, families = [], [], []
+    observations, actions, families, challenges = [], [], [], []
     validated = []
     for i, row in enumerate(rows):
         raw = bytes_at(row["course_file"], row["course_sha256"])
@@ -136,10 +147,27 @@ def samples_for_rows(rows, dev, resources, layout, out):
                 observations.append(data[0])
                 actions.append(data[1])
                 families.append(np.full(len(data[0]), FAMILIES.index(row["family"]), dtype=np.int64))
+                challenges.append(challenge_frames(row, trace, len(data[0])))
         if (i + 1) % 50 == 0:
             print(f"replayed {i + 1}/{len(rows)} witnesses", flush=True)
-    return (torch.from_numpy(np.concatenate(observations)), torch.from_numpy(np.concatenate(actions)),
-            torch.from_numpy(np.concatenate(families)), validated)
+    return tuple(torch.from_numpy(np.concatenate(values)) for values in (observations, actions, families, challenges)), validated
+
+
+def challenge_frames(row, trace, count):
+    """Annotate samples from approach through obstacle arrival for rehearsal weighting."""
+    challenge = row.get("challenge", {})
+    jumps = row.get("verified_jumps", [])
+    mask = np.zeros(count, dtype=bool)
+    if not jumps or not challenge:
+        return mask
+    excluded = set(trace.get("excluded_imitation_ticks", []))
+    ticks = np.asarray([frame["tick"] for frame in trace["frames"][1:] if frame["tick"] not in excluded])[:count]
+    for item in challenge.get("sequence", [challenge]):
+        jump = item["jump"]
+        start = jumps[jump - 2]["landing_tick"] if jump > 1 else 0
+        end = jumps[jump - 1]["landing_tick"] + 4
+        mask |= (ticks > start) & (ticks <= end)
+    return mask
 
 
 def prepare(args):
@@ -149,12 +177,13 @@ def prepare(args):
     args.out.mkdir(parents=True, exist_ok=False)
     with ExitStack() as stack:
         resources, physics = resources_for(stack)
-        obs, packets, families, rows = samples_for_rows(rows, dev, resources, args.layout, args.out)
+        (obs, packets, families, challenges), rows = samples_for_rows(rows, dev, resources, args.layout, args.out)
     dump_torch(args.out / "dataset.pt", {"observations": obs, "packets": packets, "families": families,
-                                         "layout": args.layout})
+                                         "challenges": challenges, "layout": args.layout})
     config = {"layout": args.layout, "source_training": rows, "physics": physics,
               "dev_manifest_sha256": digest(manifest) if manifest is not None else None,
-              "seed": args.seed, "witnesses": len(rows), "label_ticks": len(obs),
+              "seed": args.seed, "witnesses": len(rows), "label_ticks": len(obs), "runtime": runtime_provenance(),
+              "challenge_label_ticks": int(challenges.sum()),
               "family_label_ticks": dict(zip(FAMILIES, torch.bincount(families, minlength=len(FAMILIES)).tolist()))}
     write_json(args.out / "config.json", config)
     print(json.dumps({k: v for k, v in config.items() if k not in ("source_training", "physics")}), flush=True)
@@ -169,7 +198,8 @@ def face_data(directory, layout, parent):
         observations = observations[:, :CLEARANCE_WIDTH].contiguous()
     packet_rows = torch.cat((parent.actions, data["packets"]))
     vocabulary, labels = torch.unique(packet_rows, dim=0, sorted=True, return_inverse=True)
-    return observations, labels[len(parent.actions):], data["families"], vocabulary, labels[:len(parent.actions)]
+    return (observations, labels[len(parent.actions):], data["families"],
+            data.get("challenges"), vocabulary, labels[:len(parent.actions)])
 
 
 def warm_actor(parent, width, vocabulary, original_labels):
@@ -188,15 +218,18 @@ def warm_actor(parent, width, vocabulary, original_labels):
     return actor
 
 
-def family_weights(families, ordinary_fraction):
-    counts = torch.bincount(families, minlength=len(FAMILIES))
+def family_weights(families, ordinary_fraction, challenges=None, emphasis=1.):
+    base = torch.ones(len(families), dtype=torch.float64)
+    if challenges is not None:
+        base[challenges] = emphasis
+    counts = torch.bincount(families, weights=base, minlength=len(FAMILIES))
     obstacle_count = int((counts[1:] > 0).sum())
     mass = torch.zeros(len(FAMILIES), dtype=torch.float64)
     if obstacle_count:
         mass[1:] = (1. - ordinary_fraction if counts[0] else 1.) / obstacle_count
     if counts[0]:
         mass[0] = ordinary_fraction if obstacle_count else 1.
-    return mass[families] / counts[families]
+    return mass[families] * base / counts[families]
 
 
 def dataset_rng(seed):
@@ -206,6 +239,7 @@ def dataset_rng(seed):
 def sweep(actor, checkpoint, dev, batches, args, *, ghosts=False):
     evidence = []
     for i, ((entry, raw), batch) in enumerate(zip(dev, batches, strict=True)):
+        batch.record = ghosts
         failures = {}
 
         def capture(row, frames):
@@ -273,12 +307,12 @@ def clone(args):
     data_config = json.loads((args.dataset / "config.json").read_bytes())
     if data_config["dev_manifest_sha256"] != digest(manifest):
         raise ValueError("development split differs from the prepared data")
-    obs, labels, families, vocabulary, inherited = face_data(args.dataset, args.layout, parent)
+    obs, labels, families, challenges, vocabulary, inherited = face_data(args.dataset, args.layout, parent)
     torch.manual_seed(args.seed)
     actor = warm_actor(parent, obs.shape[1], vocabulary, inherited)
     optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
     rng = dataset_rng(args.seed)
-    weights = family_weights(families, args.ordinary_fraction)
+    weights = family_weights(families, args.ordinary_fraction, challenges, args.challenge_emphasis)
     args.out.mkdir(parents=True, exist_ok=False)
     start = perf_counter()
     with ExitStack() as stack:
@@ -289,12 +323,14 @@ def clone(args):
                    for _, raw in dev]
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
                    "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
-                   "parent_sha256": digest(args.parent.read_bytes()), "action_vocabulary": vocabulary.tolist()})
+                   "runtime": runtime_provenance(), "parent_sha256": digest(args.parent.read_bytes()),
+                   "action_vocabulary": vocabulary.tolist()})
         best = None
         status = status_at(args)
         for epoch in range(args.epochs + 1):
             losses = []
             if epoch:
+                actor.train()
                 for ids in torch.multinomial(weights, len(weights), replacement=True, generator=rng).split(args.minibatch):
                     states = obs[ids].clone()
                     if args.velocity_noise:
@@ -306,7 +342,7 @@ def clone(args):
                     if args.distill and ordinary.any():
                         with torch.no_grad():
                             expected = (parent(states[ordinary, :CLEARANCE_WIDTH]) / parent.temperature).softmax(dim=-1)
-                        log_probs = (outputs[ordinary][:, inherited] / actor.temperature).log_softmax(dim=-1)
+                        log_probs = (outputs[ordinary] / actor.temperature).log_softmax(dim=-1)[:, inherited]
                         loss += args.distill * F.kl_div(log_probs, expected, reduction="batchmean")
                     optimizer.zero_grad(set_to_none=True)
                     loss.backward()
@@ -319,7 +355,7 @@ def clone(args):
                 row = assess(actor, path, epoch, float(np.mean(losses)) if losses else None,
                              dev, batches, args, start, ghosts=True)
                 log(args.out / "evaluations.jsonl", row)
-                if best is None or row["score"] > best["score"]:
+                if best is None or best["counter"] == 0 or row["score"] > best["score"]:
                     best = row
                     write_json(args.out / "best.json", best)
                 print(json.dumps({key: row[key] for key in ("counter", "loss", "score", "family_scores", "wall_seconds")}),
@@ -352,6 +388,7 @@ def add_dev_arguments(parser):
     parser.add_argument("--slots", type=positive, default=12)
     parser.add_argument("--deadline", type=parse_aware)
     parser.add_argument("--ordinary-fraction", type=float, default=.5)
+    parser.add_argument("--challenge-emphasis", type=float, default=1.)
 
 
 def main():
@@ -388,6 +425,7 @@ def main():
     else:
         if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
+                or not np.isfinite(args.challenge_emphasis) or args.challenge_emphasis <= 0
                 or any(not np.isfinite(value) or value <= 0 for value in args.temperatures)
                 or len({f"{value:.3f}" for value in args.temperatures}) != len(args.temperatures)):
             parser.error("invalid clone optimizer, augmentation, or calibration settings")

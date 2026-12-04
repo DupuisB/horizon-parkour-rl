@@ -11,7 +11,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from campaign_ppo import CourseDeck, add_witness, offset_spawn
-from campaign_training import family_weights, read_development, selection_key, warm_actor
+from campaign_training import challenge_frames, family_weights, read_development, selection_key, warm_actor
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.staged import ArrivalArchive
 
@@ -34,6 +34,23 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(float(weights[families == 0].sum()), .55)
         for family in (1, 3, 6):
             self.assertAlmostEqual(float(weights[families == family].sum()), .15)
+
+    def test_rehearsal_emphasizes_obstacle_approach_without_changing_family_mass(self):
+        families = torch.tensor([0, 0, 1, 1, 1, 1])
+        challenges = torch.tensor([False, False, True, True, False, False])
+        weights = family_weights(families, .6, challenges, 3.)
+        self.assertAlmostEqual(float(weights[families == 0].sum()), .6)
+        self.assertAlmostEqual(float(weights[challenges].sum()), .3)
+        self.assertAlmostEqual(float(weights[(families == 1) & ~challenges].sum()), .1)
+
+    def test_challenge_windows_cover_each_sequence_element_after_prior_landing(self):
+        row = {"verified_jumps": [{"landing_tick": tick} for tick in (8, 16, 24, 32)],
+               "challenge": {"jump": 1, "sequence": [{"jump": 1}, {"jump": 4}]}}
+        trace = {"frames": [{"tick": tick} for tick in range(33)], "excluded_imitation_ticks": [5, 30]}
+        mask = challenge_frames(row, trace, 30)
+        self.assertEqual(mask.sum(), 18)
+        self.assertTrue(mask[0] and mask[-1])
+        self.assertFalse(mask[12])
 
     def test_selection_requires_ordinary_and_unusual_progress_when_present(self):
         extreme = {"ordinary": [1., 1., 1.], "neo_left": [0., 0., 0.]}

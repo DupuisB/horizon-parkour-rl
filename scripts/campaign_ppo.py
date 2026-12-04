@@ -14,7 +14,8 @@ import torch
 from torch.nn import functional as F
 
 from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, add_dev_arguments, assess, bytes_at, dataset_rng,
-                               family_weights, read_development, resources_for, save_actor, serialized_args, status_at)
+                               family_weights, read_development, resources_for, runtime_provenance, save_actor,
+                               serialized_args, status_at)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
@@ -139,7 +140,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
     return MixedStagedBatch(groups), descriptors
 
 
-def imitation_data(directory, source, layout, ordinary_fraction):
+def imitation_data(directory, source, layout, ordinary_fraction, emphasis):
     data = torch.load(directory / "dataset.pt", weights_only=True)
     if layout == "clearance_3d" and data["layout"] != layout:
         raise ValueError("PPO rehearsal requires matching obstacle observations")
@@ -152,7 +153,7 @@ def imitation_data(directory, source, layout, ordinary_fraction):
         labels = torch.tensor([vocabulary[tuple(packet)] for packet in packets.tolist()])[inverse]
     except KeyError as error:
         raise ValueError("PPO rehearsal contains a packet missing from the actor vocabulary") from error
-    return obs, labels, family_weights(data["families"], ordinary_fraction)
+    return obs, labels, family_weights(data["families"], ordinary_fraction, data.get("challenges"), emphasis)
 
 
 def rehearsal(policy, optimizer, obs, labels, weights, count, rng):
@@ -179,7 +180,8 @@ def run(args):
     manifest = args.dev.read_bytes()
     if digest(manifest) != data["dev_manifest_sha256"]:
         raise ValueError("development suite differs from data preparation")
-    obs, labels, weights = imitation_data(args.dataset, source, args.layout, args.ordinary_fraction)
+    obs, labels, weights = imitation_data(args.dataset, source, args.layout, args.ordinary_fraction,
+                                          args.challenge_emphasis)
     dev = read_development(args.dev, manifest)
     deck = CourseDeck(data["source_training"], args.seed)
     rng = dataset_rng(args.seed)
@@ -196,6 +198,7 @@ def run(args):
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
                    "checkpoint_sha256": digest(args.checkpoint.read_bytes()),
                    "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
+                   "runtime": runtime_provenance(),
                    "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
                    "action_vocabulary": source.actions.tolist()})
 
@@ -207,7 +210,7 @@ def run(args):
             last = {**assess(actor, path, window, None, dev, batches, args, start, ghosts=True),
                     "trained_ticks": trained, "native_ticks": native, "practice_starts": practice}
             log(args.out / "evaluations.jsonl", last)
-            if best is None or last["score"] > best["score"]:
+            if best is None or best["counter"] == 0 or last["score"] > best["score"]:
                 best = last
                 write_json(args.out / "best.json", best)
             keys = ("counter", "trained_ticks", "native_ticks", "practice_starts", "score", "family_scores", "wall_seconds")
@@ -271,7 +274,7 @@ def main():
     parser.add_argument("--aux-lr", type=float, default=.00009)
     args = parser.parse_args()
     if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
-            or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr))
+            or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr, args.challenge_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.fall))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
