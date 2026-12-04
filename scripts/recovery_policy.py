@@ -58,6 +58,18 @@ def run(args):
         training.append(training_pair)
     if not training:
         raise ValueError("no completed recovery demonstration pairs")
+    interior = []
+    if args.interior_dir:
+        for sidecar in sorted(args.interior_dir.glob("*.course.json")):
+            variant = sidecar.read_bytes()
+            if json.loads(variant)["id"] != course["id"]:
+                continue
+            if variant != raw:
+                raise ValueError(f"interior witness changed the frozen course: {sidecar}")
+            replay = sidecar.with_name(sidecar.name.removesuffix(".course.json") + ".json")
+            interior.append(pair(replay))
+        if not interior:
+            raise ValueError("no interior witnesses for this course")
 
     shared = {key: config[key] for key in ("hop_ticks", "fall_below_y", "variable_holds",
                                           "progress_weight", "crouch_penalty", "reset_seed")}
@@ -72,9 +84,13 @@ def run(args):
         "source_sha256": digest(checkpoint.read_bytes()), "physics": physics,
         "course": course["id"], "course_sha256": digest(raw),
         "anchor_witness": anchor[2], "training": [row[2] for row in training], "settings": shared,
+        "interior_training": [row[2] for row in interior],
     })
     fixed_states, fixed_actions, fixed_ticks = dataset([anchor], resources, "staged", False, args.out)
     states, actions, recovery_ticks = dataset(training, resources, "staged", False, args.out)
+    interior_ticks = 0
+    if interior:
+        inner_states, inner_actions, interior_ticks = dataset(interior, resources, "staged", False, args.out)
     model = TimedPPO.load(checkpoint, device="cpu")
     optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.lr)
     rng = torch.Generator().manual_seed(args.seed)
@@ -97,7 +113,8 @@ def run(args):
                  result["disturbed_finishes"], result["greedy_finishes"],
                  anchor_result["sampled_finishes"])
         last = {**result, "epoch": epoch, "checkpoint": str(saved), "seed": args.seed,
-                "eval_seed": args.eval_seed, "loss": loss, "demonstration_ticks": fixed_ticks + recovery_ticks,
+                "eval_seed": args.eval_seed, "loss": loss,
+                "demonstration_ticks": fixed_ticks + recovery_ticks + interior_ticks,
                 "seconds": perf_counter() - start, "score": score}
         log(args.out / "evaluations.jsonl", last)
         if best is None or score > tuple(best["score"]):
@@ -109,15 +126,23 @@ def run(args):
     assess(0, None)
     status = "budget complete"
     fixed_count = round(256 * args.anchor_fraction)
+    interior_count = round((256 - fixed_count) * args.interior_fraction) if interior else 0
+    pose_count = 256 - fixed_count - interior_count
+    if not pose_count:
+        raise ValueError("at least one minibatch slot must be allocated to disturbed spawns")
     for epoch in range(1, args.epochs + 1):
         total = 0.
-        updates = ceil(len(states) / (256 - fixed_count))
+        updates = ceil(len(states) / pose_count)
         for _ in range(updates):
-            train_ids = torch.randint(len(states), (256 - fixed_count,), generator=rng)
+            train_ids = torch.randint(len(states), (pose_count,), generator=rng)
             anchor_ids = torch.randint(len(fixed_states), (fixed_count,), generator=rng)
-            x = torch.cat((states[train_ids], fixed_states[anchor_ids]))
-            y = torch.cat((actions[train_ids], fixed_actions[anchor_ids]))
-            total += clone_update(model.policy, optimizer, x, y)
+            x = [states[train_ids], fixed_states[anchor_ids]]
+            y = [actions[train_ids], fixed_actions[anchor_ids]]
+            if interior_count:
+                inner_ids = torch.randint(len(inner_states), (interior_count,), generator=rng)
+                x.append(inner_states[inner_ids])
+                y.append(inner_actions[inner_ids])
+            total += clone_update(model.policy, optimizer, torch.cat(x), torch.cat(y))
         if (args.out / "stop.requested").exists():
             status = "stop requested"
         if args.deadline and datetime.now(timezone.utc) >= args.deadline:
@@ -135,6 +160,8 @@ def main():
     parser.add_argument("--checkpoint", default="eval-007.zip")
     parser.add_argument("--anchor", type=Path, required=True)
     parser.add_argument("--recovery-dir", type=Path, required=True)
+    parser.add_argument("--interior-dir", type=Path)
+    parser.add_argument("--interior-fraction", type=float, default=.30)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--replays", type=Path, required=True)
     parser.add_argument("--label", required=True)
@@ -149,6 +176,8 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.anchor_fraction < .99 or args.lr <= 0:
         parser.error("invalid learning rate or anchor fraction")
+    if not 0 <= args.interior_fraction < .85:
+        parser.error("the interior fraction must be in [0, .85)")
     if args.deadline and args.deadline.utcoffset() is None:
         parser.error("--deadline needs an offset")
     run(args)
