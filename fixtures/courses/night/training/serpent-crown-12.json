@@ -1,0 +1,239 @@
+{
+  "format_version": 1,
+  "id": "serpent-crown-12",
+  "blocks": [
+    {
+      "position": {
+        "x": -1,
+        "y": 68,
+        "z": 5
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": 1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": 2
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": 7
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 2,
+        "y": 65,
+        "z": 10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 2,
+        "y": 67,
+        "z": 8
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 5,
+        "y": 66,
+        "z": 12
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 6,
+        "y": 66,
+        "z": 10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 7,
+        "y": 66,
+        "z": 10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 66,
+        "z": 10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 67,
+        "z": 5
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 67,
+        "z": 6
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 67,
+        "z": 7
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 67,
+        "z": 11
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 11,
+        "y": 66,
+        "z": 0
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 12,
+        "y": 66,
+        "z": 9
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 15,
+        "y": 65,
+        "z": 2
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 15,
+        "y": 65,
+        "z": 6
+      },
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.5,
+      65.0,
+      0.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": -1,
+      "y": 68,
+      "z": 5
+    },
+    "max": {
+      "x": -1,
+      "y": 68,
+      "z": 5
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": 0,
+        "y": 64,
+        "z": 7
+      },
+      {
+        "x": 2,
+        "y": 65,
+        "z": 10
+      },
+      {
+        "x": 5,
+        "y": 66,
+        "z": 12
+      },
+      {
+        "x": 8,
+        "y": 67,
+        "z": 11
+      },
+      {
+        "x": 8,
+        "y": 67,
+        "z": 7
+      },
+      {
+        "x": 11,
+        "y": 66,
+        "z": 0
+      },
+      {
+        "x": 15,
+        "y": 65,
+        "z": 2
+      },
+      {
+        "x": 15,
+        "y": 65,
+        "z": 6
+      },
+      {
+        "x": 12,
+        "y": 66,
+        "z": 9
+      },
+      {
+        "x": 8,
+        "y": 66,
+        "z": 10
+      },
+      {
+        "x": 2,
+        "y": 67,
+        "z": 8
+      }
+    ]
+  }
+}

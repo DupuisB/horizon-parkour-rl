@@ -1,0 +1,189 @@
+{
+  "format_version": 1,
+  "id": "canyon-serpentine",
+  "blocks": [
+    {
+      "position": {
+        "x": -13,
+        "y": 69,
+        "z": 10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -12,
+        "y": 69,
+        "z": 6
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -11,
+        "y": 69,
+        "z": 13
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -10,
+        "y": 69,
+        "z": 13
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -9,
+        "y": 69,
+        "z": 13
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -8,
+        "y": 70,
+        "z": 4
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 71,
+        "z": 1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -4,
+        "y": 68,
+        "z": 11
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 69,
+        "z": 9
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 72,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 70,
+        "z": 6
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 72,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 4,
+        "y": 71,
+        "z": 5
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 7,
+        "y": 72,
+        "z": 7
+      },
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.5,
+      73.0,
+      0.5
+    ],
+    "yaw": 90.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": 7,
+      "y": 72,
+      "z": 7
+    },
+    "max": {
+      "x": 7,
+      "y": 72,
+      "z": 7
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": -5,
+        "y": 71,
+        "z": 1
+      },
+      {
+        "x": -8,
+        "y": 70,
+        "z": 4
+      },
+      {
+        "x": -12,
+        "y": 69,
+        "z": 6
+      },
+      {
+        "x": -13,
+        "y": 69,
+        "z": 10
+      },
+      {
+        "x": -11,
+        "y": 69,
+        "z": 13
+      },
+      {
+        "x": -4,
+        "y": 68,
+        "z": 11
+      },
+      {
+        "x": -1,
+        "y": 69,
+        "z": 9
+      },
+      {
+        "x": 0,
+        "y": 70,
+        "z": 6
+      },
+      {
+        "x": 4,
+        "y": 71,
+        "z": 5
+      }
+    ]
+  }
+}
