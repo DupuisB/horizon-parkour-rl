@@ -10,9 +10,28 @@ from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
 
 
-LAYOUTS = ("staged", "ego", "lookahead", "terrain")
+LAYOUTS = ("staged", "ego", "lookahead", "support", "terrain")
 MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 NEAREST = 8
+
+
+def support_boxes(blocks):
+    """Group edge-connected, coplanar blocks into top-face bounds."""
+    remaining = set(blocks)
+    lows, highs = [], []
+    while remaining:
+        start = min(remaining)
+        remaining.remove(start)
+        part = [start]
+        for x, y, z in part:
+            for neighbor in ((x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1)):
+                if neighbor in remaining:
+                    remaining.remove(neighbor)
+                    part.append(neighbor)
+        coordinates = np.asarray(part)
+        lows.append(coordinates.min(axis=0) + [0, 1, 0])
+        highs.append(coordinates.max(axis=0) + [1, 1, 1])
+    return np.asarray(lows), np.asarray(highs)
 
 
 class RoutePolicyBatch(StagedBatch):
@@ -22,13 +41,17 @@ class RoutePolicyBatch(StagedBatch):
         if layout not in LAYOUTS:
             raise ValueError(f"unknown observation layout {layout}")
         self.layout = layout
-        self.centers = np.asarray([cell(block["position"]) for block in json.loads(definition)["blocks"]])
-        self.centers = self.centers + [0.5, 1., 0.5]
+        blocks = [cell(block["position"]) for block in json.loads(definition)["blocks"]]
+        self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
+        if layout == "support":
+            self.support_min, self.support_max = support_boxes(blocks)
         super().__init__(definition, slots, **kwargs)
         if layout != "staged":
             width = len(MOTION) + 11
             if layout in ("lookahead", "terrain"):
                 width += 12
+            if layout == "support":
+                width += 6
             if layout == "terrain":
                 width += NEAREST * 4
             self.single_observation_space = gym.spaces.Box(-1, 1, (width,), np.float32)
@@ -44,6 +67,8 @@ class RoutePolicyBatch(StagedBatch):
             return np.column_stack((motion, target))
         yaw = info["yaw"]
         feet = info["position"]
+        if self.layout == "support":
+            return np.column_stack((motion, target, self._support(feet, yaw, staged[:, 9] == 1.)))
         next_index = np.minimum(self.passed + 1, self.stage_count - 1)
         upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])
         upcoming[:, 6:] = np.clip(upcoming[:, 6:] / 16, -1, 1)
@@ -52,8 +77,16 @@ class RoutePolicyBatch(StagedBatch):
             features += (self._terrain(feet, yaw),)
         return np.column_stack(features).astype(np.float32)
 
+    def _support(self, feet, yaw, supported):
+        low, high = self.support_min, self.support_max
+        distance = feet[:, None, :] - np.clip(feet[:, None, :], low, high)
+        ids = np.argmin(np.sum(distance**2, axis=-1), axis=1)
+        bounds = ego_landing_features(feet, yaw, low[ids], high[ids])
+        features = np.column_stack((bounds[:, (0, 2)], np.clip(bounds[:, (6, 7, 9, 10)] / 4, -1, 1)))
+        return np.where(supported[:, None], features, 0.).astype(np.float32)
+
     def _terrain(self, feet, yaw):
-        offset = self.centers[None, :, :] - feet[:, None, :]
+        offset = self.block_centers[None, :, :] - feet[:, None, :]
         distance = np.sum(offset**2, axis=-1)
         distances = np.argsort(distance, axis=1, kind="stable")[:, :NEAREST]
         near = np.take_along_axis(offset, distances[:, :, None], axis=1)

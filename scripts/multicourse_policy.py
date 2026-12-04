@@ -16,6 +16,7 @@ import torch
 
 from course_experiment import clone_update
 from horizon_parkour import Resources, _native
+from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.route_policy import LAYOUTS, RoutePolicyBatch
 from horizon_parkour.staged_ppo import make_model
@@ -147,6 +148,34 @@ def dataset(pairs, resources, layout, mirror, out):
     return torch.from_numpy(np.concatenate(observations)), torch.from_numpy(np.concatenate(actions)), ticks
 
 
+def training_data(args, pairs, resources):
+    if args.short_fraction is None:
+        obs, actions, ticks = dataset(pairs, resources, args.layout, args.mirror, args.out)
+        return obs, actions, ticks, None
+    short, long = [], []
+    for pair in pairs:
+        targets = json.loads(pair[0])["route"]["targets"]
+        (short if len(targets) < 5 else long).append(pair)
+    if not short or not long:
+        raise ValueError("short-course weighting requires both short and long courses")
+    first = dataset(short, resources, args.layout, args.mirror, args.out)
+    second = dataset(long, resources, args.layout, args.mirror, args.out)
+    return (torch.cat((first[0], second[0])), torch.cat((first[1], second[1])),
+            first[2] + second[2], len(first[0]))
+
+
+def epoch_batches(args, rng, total, short):
+    if short is None:
+        yield from torch.randperm(total, generator=rng).split(args.minibatch)
+        return
+    short_count = round(args.minibatch * args.short_fraction)
+    long_count = args.minibatch - short_count
+    for _ in range((total + args.minibatch - 1) // args.minibatch):
+        first = torch.randint(short, (short_count,), generator=rng)
+        second = torch.randint(short, total, (long_count,), generator=rng)
+        yield torch.cat((first, second))
+
+
 class Evaluator:
     def __init__(self, out, replays, label, courses, resources, layout, slots):
         self.out, self.replays, self.label = out, replays, label
@@ -215,6 +244,31 @@ def suite_key(rows):
             sum(sum(row["reached"]) / (row["stages"] * row["sampled_attempts"]) for row in rows))
 
 
+def create_model(args, env, obs, actions):
+    if args.action_model == "factorized":
+        model = (TimedPPO.load(args.checkpoint, env=env, device="cpu") if args.checkpoint
+                 else make_model(env, args.seed))
+        return model, model.policy, actions, clone_update, ".zip"
+    torch.manual_seed(args.seed)
+    vocabulary, labels = torch.unique(actions, dim=0, sorted=True, return_inverse=True)
+    if args.checkpoint:
+        model = JointPolicy.load(args.checkpoint)
+        if not torch.equal(model.actions, vocabulary):
+            raise ValueError("joint action vocabulary changed across continuation")
+    else:
+        model = JointPolicy(obs.shape[1], vocabulary)
+
+    def update(policy, optimizer, states, targets):
+        policy.train()
+        loss = torch.nn.functional.cross_entropy(policy(states), targets)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        return float(loss.detach())
+
+    return model, model, labels, update, ".pt"
+
+
 def train(args, resources, provenance):
     courses = suite(args.dev_dir)
     pairs = witnesses(args)
@@ -230,11 +284,10 @@ def train(args, resources, provenance):
         "development": [{"file": str(path), "sha256": digest(raw), "geometry_sha256": geometry(raw)}
                         for path, raw in courses],
     })
-    obs, actions, demo_ticks = dataset(pairs, resources, args.layout, args.mirror, args.out)
+    obs, actions, demo_ticks, short = training_data(args, pairs, resources)
     with closing(ParkourVecEnv(batch_for(pairs[0][0], 4, resources, args.layout))) as env:
-        model = (TimedPPO.load(args.checkpoint, env=env, device="cpu") if args.checkpoint
-                 else make_model(env, args.seed))
-        optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.lr)
+        model, learner, targets, update, extension = create_model(args, env, obs, actions)
+        optimizer = torch.optim.Adam(learner.parameters(), lr=args.lr, weight_decay=args.weight_decay)
         rng = torch.Generator().manual_seed(args.seed)
         assessor = Evaluator(args.out, args.replays, args.label, courses, resources, args.layout, args.slots)
         best = None
@@ -242,7 +295,7 @@ def train(args, resources, provenance):
 
         def checkpoint(epoch, loss):
             nonlocal best, last
-            path = args.out / f"epoch-{epoch:05}.zip"
+            path = args.out / f"epoch-{epoch:05}{extension}"
             temporary = path.with_name("." + path.name)
             model.save(temporary)
             temporary.replace(path)
@@ -264,9 +317,8 @@ def train(args, resources, provenance):
         status = "budget complete"
         for epoch in range(1, args.epochs + 1):
             losses = []
-            order = torch.randperm(len(obs), generator=rng)
-            for ids in order.split(args.minibatch):
-                losses.append(clone_update(model.policy, optimizer, obs[ids], actions[ids]))
+            for ids in epoch_batches(args, rng, len(obs), short):
+                losses.append(update(learner, optimizer, obs[ids], targets[ids]))
             if (args.out / "stop.requested").exists():
                 status = "stop requested"
             if args.deadline and datetime.now(timezone.utc) >= args.deadline:
@@ -290,7 +342,10 @@ def assess(args, resources, provenance):
         "practice_starts": 0, "training_updates": 0,
     })
     start = perf_counter()
-    model = TimedPPO.load(args.checkpoint, device="cpu")
+    if args.checkpoint.suffix == ".pt":
+        model = JointPolicy.load(args.checkpoint)
+    else:
+        model = TimedPPO.load(args.checkpoint, device="cpu")
     assessor = Evaluator(args.out, args.replays, args.label, courses, resources, args.layout, args.slots)
     rows = assessor.run(model, args.checkpoint, args.samples, args.eval_seed)
     result = {"courses": rows, "score": suite_key(rows), "wall_seconds": perf_counter() - start}
@@ -319,6 +374,9 @@ def read_args():
     training.add_argument("--every", type=positive, default=100)
     training.add_argument("--minibatch", type=positive, default=256)
     training.add_argument("--lr", type=float, default=0.002)
+    training.add_argument("--weight-decay", type=float, default=0.)
+    training.add_argument("--action-model", choices=("factorized", "joint"), default="factorized")
+    training.add_argument("--short-fraction", type=float, help="minibatch fraction from courses with at most five jumps")
     training.add_argument("--mirror", action="store_true")
     training.add_argument("--deadline", type=datetime.fromisoformat)
     final = sub.add_parser("evaluate", parents=[common])
@@ -328,6 +386,10 @@ def read_args():
     args = parser.parse_args()
     if args.command == "train" and args.deadline and args.deadline.utcoffset() is None:
         parser.error("--deadline needs a timezone offset")
+    if args.command == "train" and (args.lr <= 0 or args.weight_decay < 0):
+        parser.error("learning rate must be positive and decay nonnegative")
+    if args.command == "train" and args.short_fraction is not None and not 0 < args.short_fraction < 1:
+        parser.error("short-course fraction must be strictly between zero and one")
     return args
 
 
