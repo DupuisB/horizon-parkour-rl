@@ -101,22 +101,27 @@ def verified_correction(course, challenge, attempt, actions, resources):
     return trace, run, staged, jumps, mirror, updated
 
 
-def selected_courses(rows, count, seed):
+def annotated_stages(row):
+    return {feature["jump"] for feature in challenge_sequence(row.get("challenge")) if feature["jump"] > 1}
+
+
+def selected_courses(rows, count, seed, focus=(), annotated_only=False):
     rng = np.random.default_rng(seed)
-    families = ("ordinary", *FAMILIES)
+    families = focus or ("ordinary", *FAMILIES)
     ordinary_count = count // 3
     unusual_count, rest = divmod(count - ordinary_count, len(FAMILIES))
     groups = []
+    eligible = [row for row in rows if not annotated_only or annotated_stages(row)]
     for index, family in enumerate(families):
-        quota = ordinary_count if family == "ordinary" else unusual_count + int(index <= rest)
+        quota = count if focus else (ordinary_count if family == "ordinary" else unusual_count + int(index <= rest))
         buckets = []
         for low, high in ((4, 6), (7, 9), (10, 13)):
-            bucket = [row for row in rows if row["family"] == family and low <= row["jump_count"] <= high]
+            bucket = [row for row in eligible if row["family"] == family and low <= row["jump_count"] <= high]
             rng.shuffle(bucket)
             buckets.append(bucket)
         grouped = [row for group in zip_longest(*buckets) for row in group if row is not None]
         groups.append(grouped[:quota])
-    return [row for group in zip_longest(*groups) for row in group if row is not None]
+    return [row for group in zip_longest(*groups) for row in group if row is not None][:count]
 
 
 def corrections(row, raw, base, arrivals, resources, tries):
@@ -177,10 +182,24 @@ def collect(args, rows, folder, resources):
     model = JointPolicy.load(actor_path)
     if digest(actor_path.read_bytes()) != actor_hash or (model.actions[:, -1] != 0).any():
         raise ValueError("expected unchanged checkpoint bytes and one-tick Action v7 controls")
-    chosen = selected_courses(rows, args.courses, args.seed)
+    exclusions = set()
+    worklists = {}
+    for input_path in args.exclude_worklist:
+        path = input_path.resolve(strict=True)
+        raw = path.read_bytes()
+        exclusions.update(json.loads(raw)["course_ids"])
+        worklists[str(path)] = digest(raw)
+    focus = tuple(dict.fromkeys(args.focus_family))
+    chosen = selected_courses([row for row in rows if row["id"] not in exclusions], args.courses, args.seed,
+                              focus=focus, annotated_only=args.annotated_only)
+    if not chosen:
+        raise ValueError("no training courses meet the correction worklist criteria")
     config = {"actor": str(actor_path), "actor_sha256": actor_hash, "layout": args.layout,
               "rollouts": args.rollouts, "tries": args.tries, "per_course": args.per_course,
               "seed": args.seed, "course_ids": [row["id"] for row in chosen]}
+    if worklists or focus or args.annotated_only:
+        config["worklist_rules"] = {"excluded_worklists": worklists, "focus_families": list(focus),
+                                    "annotated_only": args.annotated_only}
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "collection.lock").open("a+b") as lock:
         flock(lock, LOCK_EX | LOCK_NB)
@@ -198,15 +217,18 @@ def collect(args, rows, folder, resources):
             base = json.loads(read_bound(row["replay_file"], row["replay_sha256"]))
             seed = args.seed + index
             arrivals, ticks = learned_arrivals(raw, model, args.rollouts, seed, resources, args.layout)
+            hard_stages = annotated_stages(row)
+            annotated = [attempt for attempt in arrivals if attempt["stage"] in hard_stages]
+            candidates = annotated if args.annotated_only else arrivals
             kept = {entry["policy_attempt"]["prefix_sha256"] for entry in entries if entry["id"] == row["id"]}
-            for attempt, actions, verified in corrections(row, raw, base, arrivals, resources, args.tries):
+            for attempt, actions, verified in corrections(row, raw, base, candidates, resources, args.tries):
                 if attempt["prefix_sha256"] not in kept and len(kept) < args.per_course:
                     save(folder, entries, row, actor_hash, attempt, actions, verified)
                     kept.add(attempt["prefix_sha256"])
                 if len(kept) >= args.per_course:
                     break
             reports.append({"id": row["id"], "family": row["family"], "policy_ticks": ticks,
-                            "failed_after_landing": len(arrivals), "saved": len(kept)})
+                            "failed_after_landing": len(arrivals), "annotated_failures": len(annotated), "saved": len(kept)})
             write_text(folder / "collection.jsonl", "".join(json_text(report, pretty=False) for report in reports))
         summary = {"courses_processed": len(reports), "courses_selected": len(chosen), "witnesses": len(entries),
                    "courses_with_witnesses": len({entry["id"] for entry in entries}),
@@ -225,6 +247,17 @@ def verify(rows, folder, resources):
         raise ValueError("the learned source actor changed since collection")
     actor = JointPolicy.load(checkpoint)
     sampled_courses = {course_id: config["seed"] + i for i, course_id in enumerate(config["course_ids"])}
+    rules = config.get("worklist_rules", {})
+    for name, expected in rules.get("excluded_worklists", {}).items():
+        source = Path(name).read_bytes()
+        if digest(source) != expected or set(sampled_courses).intersection(json.loads(source)["course_ids"]):
+            raise ValueError(f"excluded correction worklist changed or overlaps: {name}")
+    focus = rules.get("focus_families", [])
+    if focus and any(by_id[course_id]["family"] not in focus for course_id in sampled_courses):
+        raise ValueError("the correction worklist contains a family outside its recorded focus")
+    annotated_only = rules.get("annotated_only", False)
+    if annotated_only and any(not annotated_stages(by_id[course_id]) for course_id in sampled_courses):
+        raise ValueError("the correction worklist includes a course without an eligible annotated stage")
     entries = entries_for(folder)
     seen = {}
     policy_results = {}
@@ -240,6 +273,8 @@ def verify(rows, folder, resources):
         trace = json.loads(read_bound(row["replay_file"], row["replay_sha256"]))
         base = json.loads(read_bound(primary["replay_file"], primary["replay_sha256"]))
         attempt = row["policy_attempt"]
+        if annotated_only and attempt["stage"] not in annotated_stages(primary):
+            raise ValueError(f"correction did not start from a failure on an annotated stage: {row['id']}")
         if row["id"] not in policy_results:
             sample, _ = learned_arrivals(raw, actor, config["rollouts"], sampled_courses[row["id"]], resources, config["layout"])
             policy_results[row["id"]] = {result["slot"]: result for result in sample}
@@ -276,6 +311,9 @@ def main():
     parser.add_argument("--per-course", type=int, default=2)
     parser.add_argument("--seconds", type=float, default=420)
     parser.add_argument("--seed", type=int, default=14071)
+    parser.add_argument("--focus-family", action="append", choices=FAMILIES, default=[])
+    parser.add_argument("--annotated-only", action="store_true")
+    parser.add_argument("--exclude-worklist", type=Path, action="append", default=[])
     args = parser.parse_args()
     out = args.out.resolve()
     if (not out.is_relative_to(ROOT) or Path(args.name).name != args.name or not args.name.startswith("train-corrections")

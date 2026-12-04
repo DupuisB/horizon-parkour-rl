@@ -43,6 +43,8 @@ Corrective collection samples the learned actor from each training course’s au
 .\.venv\Scripts\python.exe scripts/v2_campaign_corrections.py verify
 ```
 
+Use repeated `--focus-family` options to interleave selected obstacle families. `--annotated-only` limits collection to failures on a declared obstacle after a previous ordered landing. `--exclude-worklist` accepts another collection's `config.json` to keep its entire course worklist out of the next collection. The correction verifier checks these restrictions against the recorded worklists.
+
 ## Reserved final generation
 
 The final generator reserves six ordinary courses of 5, 7, 9, 11, 12 and 13 jumps and two courses per obstacle family. The ordinary split uses ordered broken-ridge and sweeping-ramp templates that are absent from the earlier procedural sampler. The final obstacle source recipes and seed namespace are committed alongside the train and development recipes. Candidates are tried in seeded order. The first candidate that passes the same native and separation checks fills each quota slot.
