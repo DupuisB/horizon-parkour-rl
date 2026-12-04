@@ -35,11 +35,15 @@ def main():
     parser.add_argument("--slots", type=int, default=32)
     parser.add_argument("--cycles", type=int, default=4)
     parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--base-layout", choices=("clearance", "clearance_3d"), default="clearance")
+    parser.add_argument("--compare-layout", choices=("clearance_3d", "clearance_3d_route"), default="clearance_3d")
     args = parser.parse_args()
     if min(args.slots, args.cycles, args.repetitions) <= 0:
         parser.error("slots, cycles and repetitions must be positive")
+    if args.base_layout == args.compare_layout:
+        parser.error("choose two distinct layouts")
     definition = args.course.read_text(encoding="utf-8")
-    rates = {"clearance": [], "clearance_3d": []}
+    rates = {args.base_layout: [], args.compare_layout: []}
     for repeat in range(args.repetitions):
         ordered_layouts = rates if repeat % 2 == 0 else reversed(rates)
         for layout in ordered_layouts:
@@ -48,7 +52,7 @@ def main():
     medians = {layout: median(values) for layout, values in rates.items()}
     print(json.dumps({"course": str(args.course), "slots": args.slots, "ticks_per_repeat": ticks,
                       "samples_ticks_per_second": rates, "median_ticks_per_second": medians,
-                      "throughput_ratio": medians["clearance_3d"] / medians["clearance"]}, indent=2))
+                      "throughput_ratio": medians[args.compare_layout] / medians[args.base_layout]}, indent=2))
 
 
 if __name__ == "__main__":

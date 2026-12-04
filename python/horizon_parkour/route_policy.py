@@ -10,18 +10,19 @@ from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
 
 
-LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "clearance", "clearance_3d", "transition", "terrain")
-SUPPORT_LAYOUTS = ("support", "flight", "clearance", "clearance_3d", "transition")
-FLIGHT_LAYOUTS = ("flight", "clearance", "clearance_3d", "transition")
-CLEARANCE_LAYOUTS = ("clearance", "clearance_3d", "transition")
+CLEARANCE_3D_LAYOUTS = ("clearance_3d", "clearance_3d_route")
+TRANSITION_LAYOUTS = ("transition", "clearance_3d_route")
+CLEARANCE_LAYOUTS = ("clearance", "transition", *CLEARANCE_3D_LAYOUTS)
+FLIGHT_LAYOUTS = ("flight", *CLEARANCE_LAYOUTS)
+SUPPORT_LAYOUTS = ("support", *FLIGHT_LAYOUTS)
+LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "clearance", *CLEARANCE_3D_LAYOUTS,
+           "transition", "terrain")
 MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 NEAREST = 8
 
 
-def support_boxes(blocks):
-    """Group edge-connected, coplanar blocks into top-face bounds."""
+def _coplanar_components(blocks):
     remaining = set(blocks)
-    lows, highs = [], []
     while remaining:
         start = min(remaining)
         remaining.remove(start)
@@ -31,10 +32,41 @@ def support_boxes(blocks):
                 if neighbor in remaining:
                     remaining.remove(neighbor)
                     part.append(neighbor)
+        yield part
+
+
+def support_boxes(blocks):
+    """Group edge-connected, coplanar blocks into top-face bounds."""
+    lows, highs = [], []
+    for part in _coplanar_components(blocks):
         coordinates = np.asarray(part)
         lows.append(coordinates.min(axis=0) + [0, 1, 0])
         highs.append(coordinates.max(axis=0) + [1, 1, 1])
     return np.asarray(lows), np.asarray(highs)
+
+
+def support_topology(blocks):
+    """Index runway and nonrectangular flags by standing-clear support cell."""
+    occupied = set(blocks)
+    walkable = [(x, y, z) for x, y, z in occupied
+                if (x, y + 1, z) not in occupied and (x, y + 2, z) not in occupied]
+    flags = {}
+    for part in _coplanar_components(walkable):
+        width, _, length = np.ptp(np.asarray(part), axis=0) + 1
+        runway = min(width, length) == 1 and max(width, length) >= 3
+        nonrectangular = len(part) < width * length
+        if runway or nonrectangular:
+            flags.update(dict.fromkeys(part, (runway, nonrectangular)))
+    return flags
+
+
+def floor_probes(origins, yaw):
+    angle = np.deg2rad(yaw)
+    side = np.column_stack((np.cos(angle), np.sin(angle)))
+    forward = np.column_stack((-np.sin(angle), np.cos(angle)))
+    directions = np.stack((forward, side, -forward, -side), axis=1)
+    offset = np.concatenate((.45 * directions, .90 * directions), axis=1)
+    return origins[:, None, (0, 2)] + offset
 
 
 class RoutePolicyBatch(StagedBatch):
@@ -48,9 +80,21 @@ class RoutePolicyBatch(StagedBatch):
         self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
         if layout in SUPPORT_LAYOUTS:
             self.support_min, self.support_max = support_boxes(blocks)
-        if layout == "clearance_3d":
+        if layout in CLEARANCE_3D_LAYOUTS:
             self.clearance_geometry = _native.ClearanceGeometry(blocks)
+        if layout == "clearance_3d_route":
+            self.support_topology = support_topology(blocks)
         super().__init__(definition, slots, **kwargs)
+        if layout == "clearance_3d_route":
+            # Each landing-floor probe is less than one block from a fixed landing center.
+            cells = np.floor(self.target_centers[:, (0, 2)]).astype(np.intp)
+            levels = self.lows[:, 1].astype(np.intp) - 1
+            occupied = set(blocks)
+            self.landing_cells = cells
+            self.landing_floor = np.array([
+                [[(x + dx, y, z + dz) in occupied for dz in (-1, 0, 1)] for dx in (-1, 0, 1)]
+                for (x, z), y in zip(cells, levels, strict=True)
+            ])
         if layout != "staged":
             width = len(MOTION) + 11
             if layout in ("lookahead", "terrain"):
@@ -61,10 +105,12 @@ class RoutePolicyBatch(StagedBatch):
                 width += 6
             if layout in CLEARANCE_LAYOUTS:
                 width += 8
-            if layout == "clearance_3d":
+            if layout in CLEARANCE_3D_LAYOUTS:
                 width += _native.CLEARANCE_3D_WIDTH
-            if layout == "transition":
+            if layout in TRANSITION_LAYOUTS:
                 width += 12
+            if layout == "clearance_3d_route":
+                width += 2
             if layout == "terrain":
                 width += NEAREST * 4
             self.single_observation_space = gym.spaces.Box(-1, 1, (width,), np.float32)
@@ -89,7 +135,7 @@ class RoutePolicyBatch(StagedBatch):
             if self.layout in CLEARANCE_LAYOUTS:
                 floor = self._clearance(feet, yaw) & supported[:, None]
                 features += (floor.astype(np.float32),)
-            if self.layout == "clearance_3d":
+            if self.layout in CLEARANCE_3D_LAYOUTS:
                 target_centers = self.target_centers[self._target_indices()]
                 occupancy = self.clearance_geometry.encode(
                     feet.astype("<f8", copy=False).tobytes(),
@@ -97,8 +143,12 @@ class RoutePolicyBatch(StagedBatch):
                     target_centers.astype("<f8", copy=False).tobytes(),
                 )
                 features += (np.frombuffer(occupancy, np.uint8).reshape(len(feet), -1),)
-            if self.layout == "transition":
+            if self.layout in TRANSITION_LAYOUTS:
                 features += (self._transition(yaw),)
+            if self.layout == "clearance_3d_route":
+                topology = [self.support_topology.get(block, (False, False))
+                            for block in self._native.supporting_blocks()]
+                features += (np.asarray(topology, np.bool_) & (staged[:, 3:4] == 1.),)
             return np.column_stack(features)
         next_index = np.minimum(self.passed + 1, self.stage_count - 1)
         upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])
@@ -139,12 +189,7 @@ class RoutePolicyBatch(StagedBatch):
 
     def _clearance(self, origins, yaw):
         """Sample coplanar floor around an origin in four egocentric directions."""
-        angle = np.deg2rad(yaw)
-        side = np.column_stack((np.cos(angle), np.sin(angle)))
-        forward = np.column_stack((-np.sin(angle), np.cos(angle)))
-        directions = np.stack((forward, side, -forward, -side), axis=1)
-        offset = np.concatenate((.45 * directions, .90 * directions), axis=1)
-        probes = origins[:, None, (0, 2)] + offset
+        probes = floor_probes(origins, yaw)
         delta = probes[:, :, None, :] - self.block_centers[None, None, :, (0, 2)]
         inside = np.all((delta >= -.5) & (delta < .5), axis=-1)
         height_matches = np.abs(origins[:, None, 1] - self.block_centers[None, :, 1]) < .05
@@ -160,10 +205,15 @@ class RoutePolicyBatch(StagedBatch):
         angle = np.deg2rad(yaw)
         sin, cos = np.sin(angle), np.cos(angle)
         departure = np.clip(np.column_stack((x * cos + z * sin, y, -x * sin + z * cos)) / 6, -1, 1)
-        # Sample the physical platform top, including goals that are taller than one block.
-        floor_origin = landing.copy()
-        floor_origin[:, 1] = self.lows[current, 1]
-        return np.column_stack((departure, following != current, self._clearance(floor_origin, yaw))).astype(np.float32)
+        if self.layout == "clearance_3d_route":
+            probes = np.floor(floor_probes(landing, yaw)).astype(np.intp)
+            offsets = probes - self.landing_cells[current, None, :] + 1
+            floor = self.landing_floor[current[:, None], offsets[:, :, 0], offsets[:, :, 1]]
+        else:
+            floor_origin = landing.copy()
+            floor_origin[:, 1] = self.lows[current, 1]
+            floor = self._clearance(floor_origin, yaw)
+        return np.column_stack((departure, following != current, floor)).astype(np.float32)
 
     def _terrain(self, feet, yaw):
         offset = self.block_centers[None, :, :] - feet[:, None, :]

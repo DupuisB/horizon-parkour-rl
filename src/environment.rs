@@ -282,6 +282,11 @@ impl<'a> ParkourEnvironmentSet<'a> {
     }
 
     #[cfg(feature = "python")]
+    pub(crate) fn supporting_block(&self, env_id: usize) -> Option<BlockPos> {
+        self.environments[env_id].observe().supporting_block
+    }
+
+    #[cfg(feature = "python")]
     pub(crate) fn requested_keys(&self, env_id: usize) -> Option<Keys> {
         self.environments[env_id].requested_keys
     }

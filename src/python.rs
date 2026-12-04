@@ -231,6 +231,16 @@ impl NativeBatch {
         })
     }
 
+    fn supporting_blocks(&self) -> Vec<Option<(i32, i32, i32)>> {
+        let set = self.set.borrow_dependent();
+        (0..self.courses.len())
+            .map(|id| {
+                set.supporting_block(id)
+                    .map(|block| (block.x, block.y, block.z))
+            })
+            .collect()
+    }
+
     fn reset(&mut self, py: Python<'_>, slots: Vec<(usize, Option<i64>)>) -> PyResult<Frames> {
         if slots.iter().any(|(id, _)| *id >= self.courses.len()) {
             return Err(PyValueError::new_err("invalid reset slot"));

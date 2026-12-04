@@ -32,15 +32,18 @@ def mirrored_states(states):
     reflected[:, 19:21] = -states[:, [20, 19]]
     reflected[:, 26:28] = -states[:, [27, 26]]
     reflected[:, 36:44] = states[:, 36:44].reshape(-1, 2, 4)[:, :, [0, 3, 2, 1]].flatten(1)
-    if states.shape[1] == 89:
+    if states.shape[1] >= 89:
         reflected[:, 44:71] = states[:, 44:71].reshape(-1, 3, 9)[:, :, [0, 1, 4, 3, 2, 5, 8, 7, 6]].flatten(1)
         reflected[:, 71:89] = states[:, 71:89].reshape(-1, 2, 3, 3)[:, :, :, [0, 2, 1]].flatten(1)
+    if states.shape[1] == 103:
+        reflected[:, 89] *= -1
+        reflected[:, 93:101] = states[:, 93:101].reshape(-1, 2, 4)[:, :, [0, 3, 2, 1]].flatten(1)
     return reflected
 
 
 class ReflectJointPolicyTest(unittest.TestCase):
-    def test_folded_logits_match_explicit_reflection_for_both_layouts(self):
-        for width in (44, 89):
+    def test_folded_logits_match_explicit_reflection_for_each_layout(self):
+        for width in (44, 89, 103):
             with self.subTest(width=width), torch.random.fork_rng(devices=[]):
                 torch.manual_seed(17)
                 source = JointPolicy(width, PACKETS.clone(), hidden_width=17, temperature=.73)
@@ -75,7 +78,7 @@ class ReflectJointPolicyTest(unittest.TestCase):
             action_reflection(PACKETS.float())
         with self.assertRaisesRegex(ValueError, "Action v7 packets"):
             action_reflection(PACKETS[:, :5])
-        with self.assertRaisesRegex(ValueError, "clearance_3d layout"):
+        with self.assertRaisesRegex(ValueError, "clearance_3d_route layout"):
             fold_reflection(JointPolicy(56, PACKETS, hidden_width=8))
 
     def test_checkpoint_export_is_reproducible_and_preserves_existing_files(self):

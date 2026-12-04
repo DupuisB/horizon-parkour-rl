@@ -37,9 +37,13 @@ At reset, all held controls start released (`sprint=False`, `crouch=False`, `jum
 
 The analysis uses indexed stone and cobblestone placements already present in course JSON. To compare paired environment throughput with `clearance`, set `HORIZON_RESOURCES` and run `.venv\Scripts\python.exe tests/ppo/measure_clearance_3d.py`.
 
+`clearance_3d_route` adds 14 channels to the original 89. Channels 89–100 are the same geometry as the `transition` layout's last 12 channels. They describe the ego-frame departure from the active landing to the following landing, whether a following landing exists, and eight coplanar floor probes at the active landing. Channels 101–102 describe the component of the native supporting block while grounded. The first bit identifies a straight, one-block-wide component at least three blocks long. The second identifies a component with missing cells inside its bounding rectangle. Components join coplanar cells across edges and include cells with two unobstructed blocks above their own top faces.
+
+Compare the route ablation with the 89-channel layout using `tests/ppo/measure_clearance_3d.py --base-layout clearance_3d --compare-layout clearance_3d_route`.
+
 ### Reflected Route Actor
 
-After training a `clearance` or `clearance_3d` joint-action actor, `scripts/reflect_joint_policy.py` can export a separate checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles both hidden layers and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
+After training a `clearance`, `clearance_3d`, or `clearance_3d_route` joint-action actor, `scripts/reflect_joint_policy.py` can export a separate checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles both hidden layers and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/reflect_joint_policy.py trained.pt reflected.pt
