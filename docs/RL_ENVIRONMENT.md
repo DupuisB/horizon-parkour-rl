@@ -27,6 +27,16 @@ At reset, all held controls start released (`sprint=False`, `crouch=False`, `jum
 - `valid_blocks` (`uint8[8192]`): binary mask marking real blocks vs. padding.
 - `route_hint` (`float64[13]`): `[active, fraction_completed, *target_landing_features]` for Guided tasks; all zeros for Autonomous tasks.
 
+## Experimental Route Policy Layout `clearance_3d`
+
+`RoutePolicyBatch(layout="clearance_3d")` returns `float32[89]`. Channels 0–43 are the original `clearance` vector. Channels 44–88 are binary course-block overlaps with horizontal footprints sized using Horizon's player width. An overlap requires positive volume, so supporting floor and exact face contact are clear of a probe's interior.
+
+- **Local probes, channels 44–70.** For each vertical band, sample the current feet center, then forward, left, back, and right at 0.45 blocks and again at 0.90 blocks. Directions follow the player's yaw.
+- **Target corridor, channels 71–88.** Sample the ray toward the active landing center at one-third and two-thirds of its horizontal length, capped at six blocks before taking those fractions. Interpolate feet height along the ray. At each depth, sample the center and positions 0.65 blocks to the left and right of the ray in each vertical band.
+- **Vertical bands.** Each sample covers three adjacent intervals above the sampled feet height, from feet to crouching height, from crouching to standing height, and from standing height to 1.25 blocks above it. The upper interval exposes obstacles near the expected jump arc.
+
+The analysis uses indexed stone and cobblestone placements already present in course JSON. To compare paired environment throughput with `clearance`, set `HORIZON_RESOURCES` and run `.venv\Scripts\python.exe tests/ppo/measure_clearance_3d.py`.
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):

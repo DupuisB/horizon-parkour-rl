@@ -5,15 +5,15 @@ import json
 import gymnasium as gym
 import numpy as np
 
-from . import STATE_WIDTH
+from . import STATE_WIDTH, _native
 from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
 
 
-LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "clearance", "transition", "terrain")
-SUPPORT_LAYOUTS = ("support", "flight", "clearance", "transition")
-FLIGHT_LAYOUTS = ("flight", "clearance", "transition")
-CLEARANCE_LAYOUTS = ("clearance", "transition")
+LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "clearance", "clearance_3d", "transition", "terrain")
+SUPPORT_LAYOUTS = ("support", "flight", "clearance", "clearance_3d", "transition")
+FLIGHT_LAYOUTS = ("flight", "clearance", "clearance_3d", "transition")
+CLEARANCE_LAYOUTS = ("clearance", "clearance_3d", "transition")
 MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 NEAREST = 8
 
@@ -48,6 +48,8 @@ class RoutePolicyBatch(StagedBatch):
         self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
         if layout in SUPPORT_LAYOUTS:
             self.support_min, self.support_max = support_boxes(blocks)
+        if layout == "clearance_3d":
+            self.clearance_geometry = _native.ClearanceGeometry(blocks)
         super().__init__(definition, slots, **kwargs)
         if layout != "staged":
             width = len(MOTION) + 11
@@ -59,6 +61,8 @@ class RoutePolicyBatch(StagedBatch):
                 width += 6
             if layout in CLEARANCE_LAYOUTS:
                 width += 8
+            if layout == "clearance_3d":
+                width += _native.CLEARANCE_3D_WIDTH
             if layout == "transition":
                 width += 12
             if layout == "terrain":
@@ -85,6 +89,14 @@ class RoutePolicyBatch(StagedBatch):
             if self.layout in CLEARANCE_LAYOUTS:
                 floor = self._clearance(feet, yaw) & supported[:, None]
                 features += (floor.astype(np.float32),)
+            if self.layout == "clearance_3d":
+                target_centers = self.target_centers[self._target_indices()]
+                occupancy = self.clearance_geometry.encode(
+                    feet.astype("<f8", copy=False).tobytes(),
+                    yaw.astype("<f4", copy=False).tobytes(),
+                    target_centers.astype("<f8", copy=False).tobytes(),
+                )
+                features += (np.frombuffer(occupancy, np.uint8).reshape(len(feet), -1),)
             if self.layout == "transition":
                 features += (self._transition(yaw),)
             return np.column_stack(features)

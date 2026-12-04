@@ -14,6 +14,7 @@ use pyo3::{
 use self_cell::self_cell;
 use std::{path::PathBuf, rc::Rc};
 
+mod clearance;
 mod observation;
 
 create_exception!(_native, NativeBatchError, PyRuntimeError);
@@ -298,12 +299,14 @@ impl NativeBatch {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Resources>()?;
     module.add_class::<NativeBatch>()?;
+    module.add_class::<clearance::ClearanceGeometry>()?;
     module.add(
         "NativeBatchError",
         module.py().get_type::<NativeBatchError>(),
     )?;
     module.add("HELD_OBSERVATION_WIDTH", observation::WIDTH)?;
     module.add("HELD_STATE_WIDTH", observation::STATE_WIDTH)?;
+    module.add("CLEARANCE_3D_WIDTH", clearance::WIDTH)?;
     module.add("YAW_CHOICES", TURNS.len())?;
     Ok(())
 }

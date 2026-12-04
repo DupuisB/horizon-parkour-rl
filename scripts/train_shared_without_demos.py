@@ -162,7 +162,7 @@ def main():
     parser.add_argument("--practice-lookback", type=positive, default=1)
     parser.add_argument("--entropy", type=float, default=.012)
     parser.add_argument("--lr", type=float)
-    parser.add_argument("--layout", choices=("ego", "clearance", "transition"), default="clearance")
+    parser.add_argument("--layout", choices=("ego", "clearance", "clearance_3d", "transition"), default="clearance")
     parser.add_argument("--deadline", type=datetime.fromisoformat, required=True)
     args = parser.parse_args()
     if (args.deadline.utcoffset() is None or not 0 <= args.long_groups <= args.groups
