@@ -118,9 +118,11 @@ def rotation_batch(stack, deck, rotation, args, resources):
         pose = POSES[(rotation + index // 4) % len(POSES)] if role == 3 else None
         depth = stage_count
         lookback = args.lookback
+        obstacle = None
         if practice:
-            obstacle = row.get("challenge", {}).get("jump")
-            if obstacle and role == 0:
+            challenge = row.get("challenge")
+            if challenge and deck.rng.random() < args.obstacle_practice:
+                obstacle = deck.rng.choice(challenge.get("sequence", [challenge]))["jump"]
                 depth = min(stage_count, obstacle + lookback - 1)
                 lookback = depth - obstacle + 1
             else:
@@ -136,7 +138,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
         group.set_depth(depth)
         groups.append(group)
         descriptors.append({"id": row["id"], "family": row["family"], "depth": depth,
-                            "pose": pose, "practice_prefix_stage": depth - lookback if practice else None})
+                            "pose": pose, "practice_prefix_stage": depth - lookback if practice else None,
+                            "focused_obstacle_jump": obstacle})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -293,6 +296,8 @@ def main():
     parser.add_argument("--training-slots", type=positive, default=4)
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
+    parser.add_argument("--obstacle-practice", type=float, default=.50,
+                        help="fraction of unusual practice groups assigned to an annotated obstacle")
     parser.add_argument("--lr", type=float, default=.000075)
     parser.add_argument("--entropy", type=float, default=.0015)
     parser.add_argument("--progress", type=float, default=.07)
@@ -304,6 +309,7 @@ def main():
     parser.add_argument("--distill", type=float, default=.55)
     args = parser.parse_args()
     if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
+            or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr, args.challenge_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
