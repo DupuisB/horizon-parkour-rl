@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from campaign_diagnostics import failure_diagnostics
-from evaluate_campaign import file_digest, metrics, pool, pose_bank, read_suite
+from evaluate_campaign import challenge_survival, file_digest, metrics, pool, pose_bank, read_suite
 
 
 class CampaignEvaluationTests(unittest.TestCase):
@@ -35,6 +35,14 @@ class CampaignEvaluationTests(unittest.TestCase):
         self.assertEqual(1, result["tags"]["climb"]["canonical"]["sampled"]["finishes"])
         self.assertEqual(0, result["family"]["spiral"]["offset"]["sampled"]["attempts"])
         self.assertIsNone(result["difficulty"]["hard"]["offset"]["sampled"]["finish_rate"])
+        by_obstacle = challenge_survival([{"canonical": canonical, "offset": metrics([], 3),
+                                           "challenge_jumps": [{"jump": 2, "family": "neo_left"},
+                                                               {"jump": 3, "family": "wall_wrap"}]}])
+        self.assertEqual({"entered": 2, "landed": 1, "conditional_rate": .5},
+                         by_obstacle["neo_left"]["canonical"]["sampled"])
+        self.assertEqual({"entered": 1, "landed": 1, "conditional_rate": 1.},
+                         by_obstacle["wall_wrap"]["canonical"]["sampled"])
+        self.assertIsNone(by_obstacle["wall_wrap"]["offset"]["sampled"]["conditional_rate"])
 
     def test_final_gate_checks_freeze_order_and_every_actor_before_geometry(self):
         with TemporaryDirectory() as folder:

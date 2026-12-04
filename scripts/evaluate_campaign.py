@@ -103,16 +103,23 @@ def read_suite(path, checkpoint, layout, checkpoint_sha256, freeze_path):
         shape = geometry(course_raw)
         family, difficulty = row["family"], row["difficulty"]
         tags, template = row.get("tags", []), row.get("source_template")
+        challenges = row.get("challenge_jumps", [])
+        if "challenge_jumps" not in row and "challenge_jump" in row:
+            challenges = [{"family": family, "jump": row["challenge_jump"]}]
+        challenge_keys = {(step["family"], step["jump"]) for step in challenges}
         if (not TOKEN.fullmatch(course_id) or not family or not difficulty or not isinstance(tags, list)
                 or not all(isinstance(label, str) and label for label in [family, difficulty, *tags])
                 or (template is not None and (not isinstance(template, str) or not template))
+                or len(challenge_keys) != len(challenges)
+                or any(not TOKEN.fullmatch(kind) or type(jump) is not int or not 1 <= jump <= stages
+                       for kind, jump in challenge_keys)
                 or row.get("id", course_id) != course_id or row.get("jump_count", stages) != stages
                 or row.get("canonical_geometry_sha256", shape) != shape
                 or ("geometry_sha256" in row and row["geometry_sha256"] != geometry_hash(course))):
             raise ValueError(f"invalid course metadata: {course_path}")
         courses.append(({"course": course_id, "path": str(course_path), "family": family,
                          "difficulty": difficulty, "tags": sorted(set(tags)), "source_template": template,
-                         "stages": stages, "course_sha256": row["course_sha256"],
+                         "stages": stages, "challenge_jumps": challenges, "course_sha256": row["course_sha256"],
                          "canonical_geometry_sha256": shape}, course_raw))
     for key in ("course", "canonical_geometry_sha256"):
         if len({row[key] for row, _ in courses}) != len(courses):
@@ -197,6 +204,25 @@ def pool(courses):
         source: {mode: aggregate(members, source, mode) for mode in MODES}
         for source in ("canonical", "offset")}}
         for value, members in sorted(group.items())} for key, group in groups.items()}
+
+
+def challenge_survival(courses):
+    """Aggregate native landing transitions at the declared obstacle sites."""
+    sites = defaultdict(list)
+    for course in courses:
+        for challenge in course.get("challenge_jumps", ()):
+            sites[challenge["family"]].append((course, challenge["jump"] - 1))
+
+    def aggregate(members, source, mode):
+        survival = [course[source][mode]["survival"][index] for course, index in members]
+        entered = sum(row["entered"] for row in survival)
+        landed = sum(row["landed"] for row in survival)
+        return {"entered": entered, "landed": landed, "conditional_rate": landed / entered if entered else None}
+
+    return {family: {"sites": len(members), **{
+        source: {mode: aggregate(members, source, mode) for mode in MODES}
+        for source in ("canonical", "offset")}}
+        for family, members in sorted(sites.items())}
 
 
 def verify_ghost(batch, trace):
@@ -321,7 +347,7 @@ def evaluate_suite(model, checkpoint, courses, resources, args):
         print(json.dumps({"course": result["course"], "native_ticks": result["native_ticks"],
                           "canonical_sampled_finishes": result["canonical"]["sampled"]["finishes"],
                           "offset_sampled_finishes": result["offset"]["sampled"]["finishes"]}), flush=True)
-    return {"schema": 1, "courses": results, "groups": pool(results),
+    return {"schema": 1, "courses": results, "groups": pool(results), "challenge_survival": challenge_survival(results),
             "native_ticks": sum(row["native_ticks"] for row in results),
             "ghosts_verified": sum(len(row["ghosts"]) for row in results), "seconds": perf_counter() - started}
 
