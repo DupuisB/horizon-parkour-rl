@@ -22,6 +22,7 @@ from horizon_parkour.staged import ArrivalArchive, StagedBatch
 from horizon_parkour.staged_ppo import RecordDurations, make_model
 from overnight_report import write_bytes, write_json
 from physics_provenance import load_snapshot, physics_snapshot
+from self_imitation import PolicyPrefixMemory
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
 
 
@@ -86,7 +87,8 @@ class Evidence:
                       checkpoint, self.batch)
         return str((self.root / f"{name}.json").resolve())
 
-    def evaluate(self, model, evaluation_batch, settings, index, phase, update, start, loss):
+    def evaluate(self, model, evaluation_batch, settings, index, phase, update, start, loss,
+                 *, rehearsal_ticks=0):
         checkpoint = f"eval-{index:03}.zip"
         temporary = self.out / f".{checkpoint}"
         model.save(temporary)
@@ -131,6 +133,7 @@ class Evidence:
             "config_sha256": settings["config_sha256"],
             "native_ticks": self.batch.native_ticks, "policy_ticks": self.batch.policy_ticks,
             "prefix_ticks": self.batch.prefix_ticks,
+            "self_imitation_ticks": rehearsal_ticks,
             "demonstration_ticks": settings["demonstration_ticks"],
             "evaluation_ticks": evaluation_batch.native_ticks - ticks_before,
             "seconds": perf_counter() - start,
@@ -181,10 +184,16 @@ def read_args():
     parser.add_argument("--depth", type=positive)
     parser.add_argument("--curriculum", action="store_true",
                         help="advance PPO depth after greedy and 80% sampled arrival from spawn")
+    parser.add_argument("--stage-pass-rate", type=float, default=.8)
+    parser.add_argument("--sample-stage-pass", action="store_true",
+                        help="allow the sampled threshold to advance depth before a greedy arrival")
     parser.add_argument("--practice", type=float, default=0.5)
     parser.add_argument("--practice-prefill", type=int, default=0,
                         help="collect this many sampled spawn attempts with the loaded policy for practice")
     parser.add_argument("--practice-archive", type=Path)
+    parser.add_argument("--self-imitation-updates", type=int, default=0)
+    parser.add_argument("--self-imitation-samples", type=positive, default=32)
+    parser.add_argument("--self-imitation-lr", type=float, default=.00015)
     parser.add_argument("--progress-weight", type=float, default=0.15)
     parser.add_argument("--crouch-penalty", type=float, default=0.02)
     parser.add_argument("--center-weight", type=float, default=0.,
@@ -201,6 +210,12 @@ def read_args():
         parser.error("practice prefill requires a loaded checkpoint and a nonnegative count")
     if (args.practice_prefill or args.practice_archive) and not (args.ppo_windows and args.practice):
         parser.error("practice prefill or archive requires PPO with practice starts enabled")
+    if not 0 < args.stage_pass_rate <= 1:
+        parser.error("the stage pass rate must be in (0, 1]")
+    if args.self_imitation_updates < 0 or args.self_imitation_lr <= 0:
+        parser.error("invalid self-imitation optimizer settings")
+    if args.self_imitation_updates and not args.ppo_windows:
+        parser.error("self-imitation needs a PPO rollout budget")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,48}", args.label):
         parser.error("--label must be a short lowercase Studio replay name")
     if args.deadline_utc and args.deadline_utc.utcoffset() is None:
@@ -241,6 +256,13 @@ def run(args):
         model = (TimedPPO.load(args.checkpoint, env=env, device="cpu") if args.checkpoint
                  else make_model(env, args.seed))
         model.set_random_seed(args.seed)
+        memory = collector_for_imitation = imitation_optimizer = None
+        if args.self_imitation_updates:
+            memory = PolicyPrefixMemory()
+            collector_for_imitation = StagedBatch(raw.decode("utf-8"), args.slots, **shared)
+            stack.callback(collector_for_imitation.close)
+            imitation_optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.self_imitation_lr)
+            imitation_rng = np.random.default_rng(args.seed + 20000)
         collected_ticks = 0
         if args.practice_prefill:
             collector = StagedBatch(raw.decode("utf-8"), args.slots, record=True, archive=archive, **shared)
@@ -276,6 +298,7 @@ def run(args):
                                for path in args.demo],
             "demonstration_ticks": demo_ticks,
             "practice_prefill_ticks": collected_ticks,
+            "practice_archive_sha256": digest(args.practice_archive.read_bytes()) if args.practice_archive else None,
             "source_checkpoint_sha256": digest(args.checkpoint.read_bytes()) if args.checkpoint else None,
             "packages": {name: version(name) for name in ("stable-baselines3", "torch", "numpy", "gymnasium")},
             "ppo": {"batch_size": model.batch_size, "n_steps": model.n_steps, "n_epochs": model.n_epochs,
@@ -292,8 +315,9 @@ def run(args):
 
         def checkpoint(phase, update):
             nonlocal index, last_checkpoint
+            rehearsal_ticks = collector_for_imitation.native_ticks if collector_for_imitation else 0
             last_checkpoint = evidence.evaluate(model, evaluation_batch, settings, index,
-                                                phase, update, start, loss)
+                                                phase, update, start, loss, rehearsal_ticks=rehearsal_ticks)
             if archive is not None:
                 write_json(args.out / "arrivals.json", archive.to_json())
             index += 1
@@ -313,8 +337,9 @@ def run(args):
                 return
             depth = train_batch.depth
             rates = last_checkpoint["ordered_landing_rates"]
-            while depth < train_batch.stage_count and depth <= last_checkpoint["greedy_landings"]:
-                if rates[depth - 1] < 0.8:
+            while depth < train_batch.stage_count:
+                greedy_ok = args.sample_stage_pass or depth <= last_checkpoint["greedy_landings"]
+                if rates[depth - 1] < args.stage_pass_rate or not greedy_ok:
                     break
                 depth += 1
             if depth != train_batch.depth:
@@ -324,6 +349,16 @@ def run(args):
                 })
                 train_batch.set_depth(depth)
                 model.set_env(env, force_reset=True)
+
+        def collect_rehearsal(window):
+            if memory is None:
+                return
+            seed = args.seed + 21000 + (args.self_imitation_samples + 1) * (2 * window)
+            depths = sorted({max(1, train_batch.depth - 1), train_batch.depth})
+            for index, depth in enumerate(depths):
+                row = memory.collect(model, collector_for_imitation, depth, args.self_imitation_samples,
+                                     seed + index * (args.self_imitation_samples + 1))
+                log(args.out / "self-imitation.jsonl", {"window": window, **row})
 
         checkpoint("initial", 0)
         if args.demo:
@@ -336,19 +371,27 @@ def run(args):
                     checkpoint("cloning", update)
         loss = None
         advance_depth()
+        collect_rehearsal(0)
         for window in range(1, args.ppo_windows + 1):
             if stop_reason():
                 break
             stats = model.learn_window(model.n_steps * env.num_envs, env,
                                        callback=RecordDurations(adaptive_entropy=True))
+            for _ in range(args.self_imitation_updates):
+                rehearsal = memory.batch(imitation_rng)
+                if rehearsal is not None:
+                    clone_update(model.policy, imitation_optimizer, *rehearsal)
             log(args.out / "training-updates.jsonl",
                 {**stats, "native_ticks": train_batch.native_ticks, "window": window})
             if window % args.ppo_every == 0 or window == args.ppo_windows or stop_reason():
                 checkpoint("ppo", window)
                 advance_depth()
+                if not stop_reason():
+                    collect_rehearsal(window)
         write_json(args.out / "summary.json", {
             "status": stop_reason() or "budget complete", "seconds": perf_counter() - start,
             "best": evidence.best, "last": last_checkpoint, "first_finish": evidence.first_finish,
+            "self_imitation_ticks": collector_for_imitation.native_ticks if collector_for_imitation else 0,
         })
 
 
