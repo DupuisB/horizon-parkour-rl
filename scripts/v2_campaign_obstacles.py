@@ -10,7 +10,7 @@ from generate_training_routes import (
     FALLBACK_GRID, PRIMARY_GRID, best_heading, has_support, run_stage_batch,
     target_yaw_deg, wrap_deg,
 )
-from horizon_parkour import ParkourBatch
+from horizon_parkour import ParkourBatch, STATE_WIDTH
 from overnight_report import json_text
 
 
@@ -431,6 +431,22 @@ def solve(course, waypoints, challenge, resources, *, prefix=None, start_stage=1
     return prefixes[0]
 
 
+def matching_arrival(definitions, prefix, cutoff, resources):
+    """Check that removing the wall leaves the complete approach history intact."""
+    with closing(ParkourBatch(definitions, resources=resources, max_ticks=600, fall_below_y=cutoff,
+                              track_position=True, track_movement=True)) as batch:
+        obs, info = batch.reset(seeds=[42, 42])
+        for action in (None, *prefix):
+            if action is not None:
+                obs, _, _, _, info = batch.step([action, action])
+            if (not (info["status"] == "running").all()
+                    or not np.array_equal(obs[0, :STATE_WIDTH], obs[1, :STATE_WIDTH])
+                    or any(not np.array_equal(info[key][0], info[key][1])
+                           for key in ("position", "velocity", "yaw", "jumped", "landed_on"))):
+                return False
+    return True
+
+
 def verify_challenge(course, challenge, trace, jumps, actions, resources):
     """Return the native event or traversal that substantiates the obstacle label."""
     family = challenge["family"]
@@ -489,8 +505,9 @@ def verify_challenge(course, challenge, trace, jumps, actions, resources):
     opened_course = {**course, "blocks": [entry for entry in course["blocks"] if cell(entry["position"]) not in blocked]}
     opened_raw, opened_blocks, _ = from_course(opened_course)
     direct = actions[:start]
-    # Try the same target-seeking controller from the same native arrival with and without the obstacle.
-    # This is a bounded negative control for the direct controller, not a proof over arbitrary inputs.
+    if not matching_arrival([raw, opened_raw], direct, fall_y, resources):
+        raise ValueError(f"removing the {family} changed the arrival during the control prefix")
+    # Test the target-seeking parameter grids under both obstacle conditions.
     for grid in (PRIMARY_GRID, FALLBACK_GRID):
         if run_stage_batch(raw, blocks, direct, waypoints, target, False, center, fall_y, grid, resources):
             raise ValueError(f"a direct controller bypassed the {family}")

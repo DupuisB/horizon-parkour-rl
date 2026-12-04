@@ -20,7 +20,7 @@ The training target is 168 ordinary courses and 24 of each obstacle family. Deve
 | Family | Required native evidence |
 | --- | --- |
 | `low_ceiling` | A native jump clips the player’s head against a roof with two blocks of standing clearance. The recorded feet position and vertical velocity identify the collision tick. |
-| `wall_wrap` | The player clears the annotated wall edge in the air. A bounded target-seeking search from the same native arrival fails with the wall present and succeeds with it removed. |
+| `wall_wrap` | The player clears the annotated wall edge in the air. The replayed approach states match with and without the wall. A bounded target-seeking search then fails with the wall present and succeeds with it removed. |
 | `neo_left` and `neo_right` | The player starts and lands on the same lane after passing around the annotated side of the post. The same native target-seeking control checks apply. |
 | `beam_takeoff` | The route traverses at least three grounded cells on the beam before a verified jump over at least three empty rows. |
 | `connected_strange` | The route traverses at least three grounded cells on a turning connected pad before the next jump. Multi-obstacle routes record the evidence for each adjacent challenge in order. |
