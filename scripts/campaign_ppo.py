@@ -153,22 +153,47 @@ def imitation_data(directory, source, layout, ordinary_fraction, emphasis):
         labels = torch.tensor([vocabulary[tuple(packet)] for packet in packets.tolist()])[inverse]
     except KeyError as error:
         raise ValueError("PPO rehearsal contains a packet missing from the actor vocabulary") from error
-    return obs, labels, family_weights(data["families"], ordinary_fraction, data.get("challenges"), emphasis)
+    families = data["families"]
+    return obs, labels, families, family_weights(families, ordinary_fraction, data.get("challenges"), emphasis)
 
 
-def rehearsal(policy, optimizer, obs, labels, weights, count, rng):
+def teacher_targets(path, source, observations, families):
+    teacher = JointPolicy.load(path).eval()
+    if teacher.observation_width != CLEARANCE_WIDTH or source.observation_width < teacher.observation_width:
+        raise ValueError("the rehearsal teacher must use the clearance prefix")
+    positions = {tuple(packet): i for i, packet in enumerate(source.actions.tolist())}
+    inherited = torch.tensor([positions[tuple(packet)] for packet in teacher.actions.tolist()])
+    indices = torch.nonzero(families == 0, as_tuple=True)[0]
+    if len(indices) == 0:
+        return None
+    targets = torch.empty((len(observations), len(inherited)), dtype=torch.float32)
+    with torch.no_grad():
+        for chunk in indices.split(4096):
+            targets[chunk] = (teacher(observations[chunk, :CLEARANCE_WIDTH]) / teacher.temperature).softmax(dim=-1)
+    return targets, inherited
+
+
+def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, teacher=None, distill=0.):
     policy.train()
     losses = []
+    kl_losses = []
     selected = torch.multinomial(weights, 256 * count, replacement=True, generator=rng)
     for ids in selected.split(256):
         features = policy.extract_features(obs[ids])
-        loss = F.cross_entropy(policy.action_net(policy.mlp_extractor.forward_actor(features)), labels[ids])
+        logits = policy.action_net(policy.mlp_extractor.forward_actor(features))
+        loss = F.cross_entropy(logits, labels[ids])
+        ordinary = families[ids] == 0
+        if teacher is not None and ordinary.any():
+            expected, inherited = teacher
+            kl = F.kl_div(logits[ordinary].log_softmax(dim=-1)[:, inherited], expected[ids[ordinary]], reduction="batchmean")
+            loss += distill * kl
+            kl_losses.append(float(kl.detach()))
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(policy.parameters(), .5)
         optimizer.step()
         losses.append(float(loss.detach()))
-    return float(np.mean(losses))
+    return float(np.mean(losses)), float(np.mean(kl_losses)) if kl_losses else None
 
 
 def run(args):
@@ -180,8 +205,9 @@ def run(args):
     manifest = args.dev.read_bytes()
     if digest(manifest) != data["dev_manifest_sha256"]:
         raise ValueError("development suite differs from data preparation")
-    obs, labels, weights = imitation_data(args.dataset, source, args.layout, args.ordinary_fraction,
-                                          args.challenge_emphasis)
+    obs, labels, families, weights = imitation_data(args.dataset, source, args.layout, args.ordinary_fraction,
+                                                    args.challenge_emphasis)
+    teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
     deck = CourseDeck(data["source_training"], args.seed)
     rng = dataset_rng(args.seed)
@@ -198,6 +224,7 @@ def run(args):
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
                    "checkpoint_sha256": digest(args.checkpoint.read_bytes()),
                    "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
+                   "teacher_sha256": digest(args.teacher.read_bytes()) if args.teacher else None,
                    "runtime": runtime_provenance(),
                    "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
                    "action_vocabulary": source.actions.tolist()})
@@ -232,13 +259,14 @@ def run(args):
                     if status != "budget complete":
                         break
                     metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
-                    loss = rehearsal(model.policy, optimizer, obs, labels, weights, args.aux_batches, rng)
+                    loss, kl = rehearsal(model.policy, optimizer, obs, labels, families, weights, args.aux_batches, rng,
+                                         teacher, args.distill)
                     trained = prior_policy + batch.policy_ticks
                     native = prior_native + batch.native_ticks
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
                     log(args.out / "updates.jsonl", {"window": window, **metrics, "trained_ticks": trained,
                                                      "native_ticks": native, "practice_starts": practice,
-                                                     "rehearsal_loss": loss})
+                                                     "rehearsal_loss": loss, "teacher_kl": kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
                         checkpoint(window, trained, native, practice)
@@ -272,10 +300,12 @@ def main():
     parser.add_argument("--fall", type=float, default=.12)
     parser.add_argument("--aux-batches", type=positive, default=3)
     parser.add_argument("--aux-lr", type=float, default=.00009)
+    parser.add_argument("--teacher", type=Path, help="clearance actor for ordinary-state distillation during rehearsal")
+    parser.add_argument("--distill", type=float, default=.55)
     args = parser.parse_args()
     if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr, args.challenge_emphasis))
-            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.fall))):
+            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
     run(args)

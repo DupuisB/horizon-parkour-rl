@@ -10,8 +10,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from campaign_ppo import CourseDeck, add_witness, offset_spawn
-from campaign_training import challenge_frames, family_weights, read_development, selection_key, warm_actor
+from campaign_ppo import CourseDeck, add_witness, offset_spawn, teacher_targets
+from campaign_training import challenge_frames, face_data, family_weights, read_development, selection_key, warm_actor
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.staged import ArrivalArchive
 
@@ -27,6 +27,29 @@ class CampaignTrainingTests(unittest.TestCase):
         torch.testing.assert_close(actor(state)[:, shared], parent(state[:, :44]), atol=1e-6, rtol=1e-5)
         self.assertEqual(actor.temperature, parent.temperature)
         self.assertTrue(torch.equal(actor.network[0].weight[:, 44:], torch.zeros(16, 45)))
+
+    def test_continuation_keeps_teacher_initial_and_new_demonstration_packets(self):
+        parent = JointPolicy(44, torch.tensor([[0, 0], [2, 0]]), hidden_width=8)
+        initial = JointPolicy(89, torch.tensor([[1, 1], [2, 0]]), hidden_width=8)
+        with TemporaryDirectory() as directory:
+            directory = Path(directory)
+            torch.save({"packets": torch.tensor([[1, 1], [3, 0]]), "observations": torch.zeros((2, 89)),
+                        "families": torch.tensor([0, 2]), "layout": "clearance_3d"}, directory / "dataset.pt")
+            _, labels, _, _, vocabulary, inherited, starting = face_data(directory, "clearance_3d", parent, initial)
+        torch.testing.assert_close(vocabulary[inherited], parent.actions)
+        torch.testing.assert_close(vocabulary[starting], initial.actions)
+        torch.testing.assert_close(vocabulary[labels], torch.tensor([[1, 1], [3, 0]]))
+
+    def test_teacher_rehearsal_targets_use_effective_temperature_and_packet_order(self):
+        teacher = JointPolicy(44, torch.tensor([[2, 0], [0, 0]]), hidden_width=8, temperature=.55)
+        actor = JointPolicy(89, torch.tensor([[0, 0], [1, 1], [2, 0]]), hidden_width=8)
+        states = torch.randn(3, 89)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "teacher.pt"
+            teacher.save(path)
+            expected, inherited = teacher_targets(path, actor, states, torch.tensor([0, 3, 0]))
+        self.assertEqual(inherited.tolist(), [2, 0])
+        torch.testing.assert_close(expected[[0, 2]], (teacher(states[[0, 2], :44]) / teacher.temperature).softmax(dim=-1))
 
     def test_rehearsal_has_fixed_ordinary_mass_and_equal_obstacle_family_mass(self):
         families = torch.tensor([0] * 47 + [1] * 21 + [3] * 4 + [6] * 2)

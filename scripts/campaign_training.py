@@ -189,17 +189,19 @@ def prepare(args):
     print(json.dumps({k: v for k, v in config.items() if k not in ("source_training", "physics")}), flush=True)
 
 
-def face_data(directory, layout, parent):
+def face_data(directory, layout, parent, initial):
     data = torch.load(directory / "dataset.pt", weights_only=True)
     if layout == "clearance_3d" and data["layout"] != layout:
         raise ValueError("candidate requires 3-D demonstration observations")
     observations = data["observations"]
     if layout == "clearance":
         observations = observations[:, :CLEARANCE_WIDTH].contiguous()
-    packet_rows = torch.cat((parent.actions, data["packets"]))
+    if initial.observation_width > observations.shape[1]:
+        raise ValueError("initial actor expects additional observation channels")
+    packet_rows = torch.cat((parent.actions, initial.actions, data["packets"]))
     vocabulary, labels = torch.unique(packet_rows, dim=0, sorted=True, return_inverse=True)
-    return (observations, labels[len(parent.actions):], data["families"],
-            data.get("challenges"), vocabulary, labels[:len(parent.actions)])
+    teacher, starting, targets = labels.split((len(parent.actions), len(initial.actions), len(data["packets"])))
+    return observations, targets, data["families"], data.get("challenges"), vocabulary, teacher, starting
 
 
 def warm_actor(parent, width, vocabulary, original_labels):
@@ -304,12 +306,15 @@ def clone(args):
     manifest = args.dev.read_bytes()
     dev = read_development(args.dev, manifest)
     parent = JointPolicy.load(args.parent).eval()
+    if parent.observation_width != CLEARANCE_WIDTH:
+        raise ValueError("the ordinary distillation actor must use the 44-channel clearance prefix")
+    initial = JointPolicy.load(args.initialize).eval() if args.initialize else parent
     data_config = json.loads((args.dataset / "config.json").read_bytes())
     if data_config["dev_manifest_sha256"] != digest(manifest):
         raise ValueError("development split differs from the prepared data")
-    obs, labels, families, challenges, vocabulary, inherited = face_data(args.dataset, args.layout, parent)
+    obs, labels, families, challenges, vocabulary, inherited, starting = face_data(args.dataset, args.layout, parent, initial)
     torch.manual_seed(args.seed)
-    actor = warm_actor(parent, obs.shape[1], vocabulary, inherited)
+    actor = warm_actor(initial, obs.shape[1], vocabulary, starting)
     optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
     rng = dataset_rng(args.seed)
     weights = family_weights(families, args.ordinary_fraction, challenges, args.challenge_emphasis)
@@ -324,6 +329,7 @@ def clone(args):
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
                    "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
                    "runtime": runtime_provenance(), "parent_sha256": digest(args.parent.read_bytes()),
+                   "initialize_sha256": digest((args.initialize or args.parent).read_bytes()),
                    "action_vocabulary": vocabulary.tolist()})
         best = None
         status = status_at(args)
@@ -408,7 +414,9 @@ def main():
     fit = sub.add_parser("clone", parents=[common])
     add_dev_arguments(fit)
     fit.add_argument("--dataset", type=Path, required=True)
-    fit.add_argument("--parent", type=Path, default=PROJECT / "artifacts/night/frozen/policy.pt")
+    fit.add_argument("--parent", type=Path, default=PROJECT / "artifacts/night/frozen/policy.pt",
+                     help="ordinary distillation teacher and default initialization")
+    fit.add_argument("--initialize", type=Path, help="continue cloning from a trained checkpoint")
     fit.add_argument("--epochs", type=positive, default=32)
     fit.add_argument("--every", type=positive, default=4)
     fit.add_argument("--minibatch", type=positive, default=512)
