@@ -16,7 +16,7 @@ from overnight_report import json_text, read_rows, write_text
 from process_lock import LOCK_EX, LOCK_NB, flock
 from v2_campaign_courses import (
     DEFAULT_OUT, DEFAULT_RESOURCES, ROOT, challenge_sequence, digest, entries_for,
-    jump_velocity, publish_file,
+    jump_velocity, publish_file, sample_ordinary,
 )
 from v2_campaign_obstacles import FAMILIES, construct, from_course, search_stage, solve, verify_challenge
 
@@ -79,10 +79,13 @@ def probe(raw, cutoff, prefix, segment, resources):
 
 def regenerate(row, raw):
     family = row["family"]
-    rng = np.random.default_rng(np.random.SeedSequence((
-        row["seed_namespace"], row["sample_index"], row["candidate_index"], FAMILIES.index(family) + 1,
-    )))
-    course, waypoints, source, _, _ = construct("train", family, row["sample_index"], rng)
+    index = row["sample_index"]
+    seed = (row["seed_namespace"], index, row["candidate_index"])
+    if family != "ordinary":
+        seed = (*seed, FAMILIES.index(family) + 1)
+    rng = np.random.default_rng(np.random.SeedSequence(seed))
+    sampled = sample_ordinary("train", index, rng) if family == "ordinary" else construct("train", family, index, rng)
+    course, waypoints, source, _, _ = sampled
     if json.loads(raw) != course or row["source_template"] != source:
         raise ValueError(f"source geometry cannot be regenerated: {row['id']}")
     return course, waypoints

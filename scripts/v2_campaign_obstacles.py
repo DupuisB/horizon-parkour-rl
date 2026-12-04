@@ -410,7 +410,7 @@ def solve(course, waypoints, challenge, resources, *, prefix=None, start_stage=1
     targets = [cell(target) for target in course["route"]["targets"]]
     goal = cell(course["goal"]["min"])
     center = (goal[0] + 0.5, goal[1], goal[2] + 0.5)
-    features = {entry["jump"]: entry for entry in challenge.get("sequence", [challenge])}
+    features = {} if challenge is None else {entry["jump"]: entry for entry in challenge.get("sequence", [challenge])}
     all_targets = [*targets, goal]
     prefixes = [[] if prefix is None else prefix]
     for stage, target in enumerate(all_targets[start_stage - 1:], start_stage):

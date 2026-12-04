@@ -34,6 +34,15 @@ The alternate manifest uses the original course geometry, spawn and training sou
 .\.venv\Scripts\python.exe scripts/v2_campaign_alternatives.py verify
 ```
 
+## Corrective training witnesses
+
+Corrective collection samples the learned actor from each training course’s authored spawn. If an attempt fails after an ordered landing, the collector searches a native teacher suffix from that recorded arrival. The Action v7 trace retains the actor’s controls from spawn and labels only the teacher suffix for imitation. The manifest records the failed actor attempt, the landing pose and velocity, the checkpoint hash, and the first teacher tick. Verification resamples the exact actor checkpoint, reproduces the continuous teacher finish, and checks that the training reader emits exactly the teacher controls.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v2_campaign_corrections.py collect --actor artifacts/v2-campaign/pilot-ppo-clearance_3d/best.json
+.\.venv\Scripts\python.exe scripts/v2_campaign_corrections.py verify
+```
+
 ## Reserved final generation
 
 The final generator reserves six ordinary courses of 5, 7, 9, 11, 12 and 13 jumps and two courses per obstacle family. The ordinary split uses ordered broken-ridge and sweeping-ramp templates that are absent from the earlier procedural sampler. The final obstacle source recipes and seed namespace are committed alongside the train and development recipes. Candidates are tried in seeded order. The first candidate that passes the same native and separation checks fills each quota slot.
