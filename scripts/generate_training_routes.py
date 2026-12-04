@@ -83,7 +83,7 @@ def has_support(x, z, blocks_set, y_block):
     return False
 
 
-def verify_jumps(course, trace):
+def verify_jumps(course, trace, *, min_jump_velocity=0.30):
     frames = trace["frames"]
     blocks = [
         (entry["position"]["x"], entry["position"]["y"], entry["position"]["z"])
@@ -107,7 +107,7 @@ def verify_jumps(course, trace):
     takeoff = None
     for frame in frames:
         tick = frame["tick"]
-        if frame["jumped"] and frame["velocity"][1] > 0.30 and frames[tick - 1]["grounded"]:
+        if frame["jumped"] and frame["velocity"][1] > min_jump_velocity and frames[tick - 1]["grounded"]:
             takeoff = frames[tick - 1]
         lo = frame["landed_on"]
         if lo is None or len(checkpoints) == len(route):
@@ -508,7 +508,8 @@ def make_param_grids():
 PRIMARY_GRID, FALLBACK_GRID = make_param_grids()
 
 
-def run_stage_batch(course_str, blocks_set, prefix, waypoints, target_block, is_goal, goal_center, fall_y, grid, resources, max_stage_ticks=48):
+def run_stage_batch(course_str, blocks_set, prefix, waypoints, target_block, is_goal, goal_center,
+                    fall_y, grid, resources, max_stage_ticks=48, *, min_jump_velocity=0.30):
     """Run one batched parameter search for a single stage from `prefix`."""
     B = len(grid)
     k_block = waypoints[-1]
@@ -624,7 +625,7 @@ def run_stage_batch(course_str, blocks_set, prefix, waypoints, target_block, is_
 
             obs, _, term, trunc, info = batch.step(acts, active=active)
             for s in np.flatnonzero(active):
-                if info["jumped"][s] and info["velocity"][s][1] > 0.30 and prev_grounded[s]:
+                if info["jumped"][s] and info["velocity"][s][1] > min_jump_velocity and prev_grounded[s]:
                     jumped_ok[s] = True
                 st = str(info["status"][s])
                 lo = info["landed_on"][s]
@@ -697,7 +698,7 @@ def normalize_frames(frames):
     return json.loads(json.dumps(frames))
 
 
-def verify_and_build_trace(course, actions, resources):
+def verify_and_build_trace(course, actions, resources, *, min_jump_velocity=0.30):
     """Replay actions through FullMapBatch, StagedBatch, RoutePolicyBatch, validate_recording, and verify_jumps."""
     raw_course = json_text(course, pretty=True).encode("utf-8")
     course_str = raw_course.decode("utf-8")
@@ -760,7 +761,7 @@ def verify_and_build_trace(course, actions, resources):
         "reward": row["reward"],
         "env_ticks": row["ticks"],
     }, trace)
-    jumps = verify_jumps(course, trace)
+    jumps = verify_jumps(course, trace, min_jump_velocity=min_jump_velocity)
 
     # 4. RoutePolicyBatch supervised trace_data verification (+ mirror check)
     data, _ = trace_data(raw_course, trace, resources, "terrain", mirror=False)

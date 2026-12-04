@@ -1,0 +1,37 @@
+# Campaign course library
+
+The library uses Course v1 geometry and continuous Action v7 input sequences from each course’s authored spawn. Generation searches the pinned Horizon controlled tick. Each accepted witness replays through the guided full-map and staged environments, reaches every ordered landing, finishes, and replays through the route-policy observation path. The exact geometry, replay, and canonical geometry hashes travel with the witness.
+
+## Splits and generation
+
+Generate ordinary courses and the obstacle families under `artifacts/v2-campaign`. Generation resumes from the last published entry in each family. Run one worker per split or assign nonoverlapping families to multiple workers.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split train --family all
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split dev --family all
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split train
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split dev
+```
+
+The training target is 168 ordinary courses and 24 of each obstacle family. Development targets 38 ordinary courses and four of each obstacle family. Each split has explicit seed and source-template namespaces. Training ordinary routes use slalom, spirals and mixed turns. Development includes straight-weave and switchback routes plus ordered terrace and interior-slalom recipes. Several ordinary archetypes are also present in the earlier campaign, whose actor is the shared initialization. Course generation excludes canonical duplicates across the campaign splits, including translations, rotations, reflections and palette changes. If the historical rehearsal training configuration is present, generation and verification also check its canonical geometry hashes. Pass `--historical-training` to use that configuration from another location.
+
+`manifest.jsonl` contains repository-relative course and witness files, actions, geometry hashes, obstacle evidence, and verified landings. `suite.json` contains only the geometry and evaluation metadata, with paths relative to the suite file. Difficulty labels describe nominal length and obstacle presence for stratification. Native reachability gives no estimate of policy success rates.
+
+| Family | Required native evidence |
+| --- | --- |
+| `low_ceiling` | A native jump clips the player’s head against a roof with two blocks of standing clearance. The recorded feet position and vertical velocity identify the collision tick. |
+| `wall_wrap` | The player clears the annotated wall edge in the air. A bounded target-seeking search from the same native arrival fails with the wall present and succeeds with it removed. |
+| `neo_left` and `neo_right` | The player starts and lands on the same lane after passing around the annotated side of the post. The same native target-seeking control checks apply. |
+| `beam_takeoff` | The route traverses at least three grounded cells on the beam before a verified jump over at least three empty rows. |
+| `connected_strange` | The route traverses at least three grounded cells on a turning connected pad before the next jump. Multi-obstacle routes record the evidence for each adjacent challenge in order. |
+
+## Reserved final generation
+
+The final generator reserves six ordinary courses of 5, 7, 9, 11, 12 and 13 jumps and two courses per obstacle family. The ordinary split uses ordered broken-ridge and sweeping-ramp templates that are absent from the earlier procedural sampler. The final obstacle source recipes and seed namespace are committed alongside the train and development recipes. Candidates are tried in seeded order. The first candidate that passes the same native and separation checks fills each quota slot.
+
+The command first validates the distinct candidate, matched baseline and historical checkpoint files against the freeze manifest. It binds the final output to that manifest and publishes the geometry-only suite after all 18 entries are verified. Both final generation and independent witness replay require the same freeze.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split final --freeze artifacts/v2-campaign/freeze.json
+.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split final --freeze artifacts/v2-campaign/freeze.json
+```
