@@ -46,9 +46,12 @@ def timestamp(value):
     return stamp
 
 
-def verify_freeze(path, opened, checkpoint, layout, checkpoint_sha256):
+def verify_freeze(path, expected_freeze_sha256, opened, checkpoint, layout, checkpoint_sha256):
     """Check all three frozen actors before opening any final course geometry."""
     raw = path.read_bytes()
+    freeze_sha256 = digest(raw)
+    if freeze_sha256 != expected_freeze_sha256:
+        raise ValueError("freeze differs from the freeze bound to the final suite")
     freeze = json.loads(raw)
     if opened <= timestamp(freeze["frozen_utc"]):
         raise ValueError("final suite must be created after the checkpoints are frozen")
@@ -65,7 +68,7 @@ def verify_freeze(path, opened, checkpoint, layout, checkpoint_sha256):
             selected = row["role"]
     if selected is None:
         raise ValueError("requested checkpoint path, hash or layout differs from the freeze")
-    return {"path": str(path), "sha256": digest(raw), "frozen_utc": freeze["frozen_utc"], "role": selected}
+    return {"path": str(path), "sha256": freeze_sha256, "frozen_utc": freeze["frozen_utc"], "role": selected}
 
 
 def read_suite(path, checkpoint, layout, checkpoint_sha256, freeze_path):
@@ -78,8 +81,11 @@ def read_suite(path, checkpoint, layout, checkpoint_sha256, freeze_path):
     if split == "final":
         if freeze_path is None:
             raise ValueError("the final suite requires --freeze before courses can be opened")
-        freeze = verify_freeze(freeze_path, timestamp(manifest["created_utc"]), checkpoint, layout,
-                               checkpoint_sha256)
+        freeze_sha256 = manifest.get("freeze_sha256", "")
+        if not HASH.fullmatch(freeze_sha256):
+            raise ValueError("the final suite must record the exact checkpoint freeze SHA-256")
+        freeze = verify_freeze(freeze_path, freeze_sha256, timestamp(manifest["created_utc"]), checkpoint,
+                               layout, checkpoint_sha256)
     if not manifest["courses"]:
         raise ValueError("course suite is empty")
 

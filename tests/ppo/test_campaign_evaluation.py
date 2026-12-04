@@ -47,19 +47,27 @@ class CampaignEvaluationTests(unittest.TestCase):
             suite = root / "suite.json"
             suite_data = {"schema": 1, "split": "final", "created_utc": "2026-12-04T13:00:00Z",
                           "courses": [{"path": "unopened.course.json", "course_sha256": "0" * 64}]}
-            suite.write_text(json.dumps(suite_data), encoding="utf-8")
             payload = {
                 "frozen_utc": "2026-12-04T14:00:00Z",
                 "checkpoints": [{"role": role, "path": actor.name, "sha256": file_digest(actor), "layout": "clearance"}
                                 for role, actor in actors.items()],
             }
             freeze.write_text(json.dumps(payload), encoding="utf-8")
+            suite.write_text(json.dumps(suite_data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "requires --freeze"):
                 read_suite(suite, candidate, "clearance", file_digest(candidate), None)
+            with self.assertRaisesRegex(ValueError, "exact checkpoint freeze SHA-256"):
+                read_suite(suite, candidate, "clearance", file_digest(candidate), freeze)
+            suite_data["freeze_sha256"] = file_digest(freeze)
+            suite.write_text(json.dumps(suite_data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "created after"):
                 read_suite(suite, candidate, "clearance", file_digest(candidate), freeze)
             payload["frozen_utc"] = "2026-12-04T12:00:00Z"
             freeze.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "differs from the freeze bound to"):
+                read_suite(suite, candidate, "clearance", file_digest(candidate), freeze)
+            suite_data["freeze_sha256"] = file_digest(freeze)
+            suite.write_text(json.dumps(suite_data), encoding="utf-8")
             matched.write_text("changed", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "identity differs for matched_baseline"):
                 read_suite(suite, candidate, "clearance", file_digest(candidate), freeze)
