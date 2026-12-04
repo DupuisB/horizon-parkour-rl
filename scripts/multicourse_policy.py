@@ -81,20 +81,28 @@ def trace_data(raw, trace, resources, layout, *, mirror=False):
     """Read labels by rerunning action-v7 inputs through the real environment."""
     if trace["action_version"] != 7:
         raise ValueError("an Action v7 verification trace is required")
+    frames = trace["frames"]
+    excluded = trace.get("excluded_imitation_ticks", [])
+    if (not isinstance(excluded, list)
+            or any(type(tick) is not int or not 0 < tick < len(frames) for tick in excluded)
+            or len(set(excluded)) != len(excluded)):
+        raise ValueError("imitation exclusions must identify distinct recorded action ticks")
+    excluded = set(excluded)
     observations, actions = [], []
     with closing(batch_for(raw, 1, resources, layout)) as batch:
         if trace["course"] != batch.course_id:
             raise ValueError("trace course and sidecar differ")
         batch.set_depth(batch.stage_count)
         obs, info = batch.reset(seed=trace.get("world_seed", 42))
-        for i, frame in enumerate(trace["frames"]):
+        for i, frame in enumerate(frames):
             if i:
                 action = [*frame["action"], int(frame["crouch"]), frame["heading"], 0]
                 if mirror:
                     action[1] = (0, 2, 1)[action[1]]
                     action[5] = 6 - action[5]
-                observations.append(obs[0].copy())
-                actions.append(action)
+                if i not in excluded:
+                    observations.append(obs[0].copy())
+                    actions.append(action)
                 obs, _, _, _, info = batch.step(np.asarray([action]))
             if not mirror and (int(info["tick"][0]) != frame["tick"]
                                or not np.allclose(info["position"][0], frame["position"], atol=1e-9, rtol=0)
@@ -106,6 +114,8 @@ def trace_data(raw, trace, resources, layout, *, mirror=False):
             if mirror:
                 return None, batch.native_ticks
             raise ValueError(f"witness failed ordered completion: {batch.course_id}")
+        if not actions:
+            raise ValueError("witness retained no imitation labels")
         return (np.asarray(observations), np.asarray(actions)), batch.native_ticks
 
 
@@ -150,7 +160,9 @@ def dataset(pairs, resources, layout, mirror, out):
                                        resources, layout, mirror=bool(flip))
             ticks += applied
             log(out / "demonstrations.jsonl", {**metadata, "mirrored": bool(flip),
-                                               "verified": data is not None, "native_ticks": applied})
+                                               "verified": data is not None, "native_ticks": applied,
+                                               "label_ticks": len(data[1]) if data is not None else 0,
+                                               "excluded_imitation_ticks": trace.get("excluded_imitation_ticks", [])})
             if data is not None:
                 observations.append(data[0])
                 actions.append(data[1])
