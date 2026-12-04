@@ -15,7 +15,7 @@ from torch.nn import functional as F
 
 from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, LAYOUT_WIDTHS, add_dev_arguments, assess, bytes_at,
                                dataset_rng, family_weights, observation_prefix, read_development, resources_for,
-                               runtime_provenance, save_actor, serialized_args, status_at)
+                               runtime_provenance, save_actor, serialized_args, status_at, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
@@ -144,8 +144,14 @@ def rotation_batch(stack, deck, rotation, args, resources):
     return MixedStagedBatch(groups), descriptors
 
 
-def imitation_data(directory, source, layout, ordinary_fraction, emphasis):
-    data = torch.load(directory / "dataset.pt", weights_only=True)
+def extend_vocabulary(source, packets):
+    vocabulary, indices = torch.unique(torch.cat((source.actions, packets)), dim=0, sorted=True, return_inverse=True)
+    if torch.equal(vocabulary, source.actions):
+        return source
+    return warm_actor(source, source.observation_width, vocabulary, indices[:len(source.actions)])
+
+
+def imitation_data(data, source, layout, ordinary_fraction, emphasis):
     obs = observation_prefix(data, layout)
     if obs.shape[1] != source.observation_width:
         raise ValueError("source actor and rehearsal observations differ")
@@ -207,8 +213,12 @@ def run(args):
     manifest = args.dev.read_bytes()
     if digest(manifest) != data["dev_manifest_sha256"]:
         raise ValueError("development suite differs from data preparation")
-    obs, labels, families, weights = imitation_data(args.dataset, source, args.layout, args.ordinary_fraction,
+    tensors = torch.load(args.dataset / "dataset.pt", weights_only=True)
+    if args.extend_vocabulary:
+        source = extend_vocabulary(source, tensors["packets"])
+    obs, labels, families, weights = imitation_data(tensors, source, args.layout, args.ordinary_fraction,
                                                     args.challenge_emphasis)
+    del tensors
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
     deck = CourseDeck(data["source_training"], args.seed)
@@ -307,6 +317,8 @@ def main():
     parser.add_argument("--aux-lr", type=float, default=.00009)
     parser.add_argument("--teacher", type=Path, help="clearance actor for ordinary-state distillation during rehearsal")
     parser.add_argument("--distill", type=float, default=.55)
+    parser.add_argument("--extend-vocabulary", action="store_true",
+                        help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
     if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or not 0 <= args.obstacle_practice <= 1
