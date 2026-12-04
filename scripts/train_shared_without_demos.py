@@ -72,7 +72,7 @@ def run(args):
             groups.append(stack.enter_context(closing(batch_for(
                 raw, args.slots, resources, args.layout, archive=archive, practice_probability=args.practice,
                 progress_weight=.26, center_weight=.46, landing_weight=.12, crouch_penalty=.015,
-                reset_seed=args.seed + args.slots * index,
+                practice_lookback=args.practice_lookback, reset_seed=args.seed + args.slots * index,
             ))))
             collectors.append(stack.enter_context(closing(batch_for(raw, 8, resources, args.layout,
                                                                      archive=archive, record=True))))
@@ -159,6 +159,7 @@ def main():
     parser.add_argument("--windows", type=positive, default=2000)
     parser.add_argument("--every", type=positive, default=48)
     parser.add_argument("--practice", type=float, default=.55)
+    parser.add_argument("--practice-lookback", type=positive, default=1)
     parser.add_argument("--entropy", type=float, default=.012)
     parser.add_argument("--lr", type=float)
     parser.add_argument("--layout", choices=("ego", "clearance", "transition"), default="clearance")
