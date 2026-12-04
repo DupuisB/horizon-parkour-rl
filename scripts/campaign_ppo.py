@@ -129,9 +129,10 @@ def rotation_batch(stack, deck, rotation, args, resources):
                 depth = deck.rng.randint(2, stage_count)
                 lookback = min(lookback, depth - 1)
         definition = offset_spawn(raw, pose) if pose else raw
+        launch = args.launch if row["family"] in ("ordinary", "beam_takeoff") else 0.
         group = stack.enter_context(closing(batch_for(
             definition, args.training_slots, resources, args.layout, archive=archive if pose is None else None,
-            progress_weight=args.progress, landing_weight=args.landing, fall_penalty=args.fall,
+            progress_weight=args.progress, landing_weight=args.landing, fall_penalty=args.fall, launch_weight=launch,
             practice_probability=args.practice_probability if practice else 0., practice_lookback=lookback,
             reset_seed=args.seed + 197 * rotation + index * args.training_slots,
         )))
@@ -139,7 +140,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
         groups.append(group)
         descriptors.append({"id": row["id"], "family": row["family"], "depth": depth,
                             "pose": pose, "practice_prefix_stage": depth - lookback if practice else None,
-                            "focused_obstacle_jump": obstacle})
+                            "focused_obstacle_jump": obstacle, "launch_weight": launch})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -300,6 +301,7 @@ def main():
     parser.add_argument("--entropy", type=float, default=.0015)
     parser.add_argument("--progress", type=float, default=.07)
     parser.add_argument("--landing", type=float, default=.12)
+    parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--fall", type=float, default=.12)
     parser.add_argument("--aux-batches", type=positive, default=3)
     parser.add_argument("--aux-lr", type=float, default=.00009)
@@ -309,7 +311,8 @@ def main():
     if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr, args.challenge_emphasis))
-            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.fall, args.distill))):
+            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.launch,
+                                                       args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
     run(args)
