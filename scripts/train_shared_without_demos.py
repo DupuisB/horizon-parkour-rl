@@ -12,7 +12,7 @@ from time import perf_counter
 
 from horizon_parkour import Resources, _native
 from horizon_parkour.mixed_staged import MixedStagedBatch
-from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
+from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import ArrivalArchive
 from horizon_parkour.staged_ppo import RecordDurations, make_model
 from multicourse_policy import Evaluator, batch_for, digest, geometry, suite, suite_key
@@ -23,16 +23,20 @@ from staged_training import PROJECT, evaluate, log, positive
 
 def course_set(args):
     short, long = [], []
+    excluded = {row["geometry_sha256"] for path in args.avoid_training
+                for row in json.loads(path.read_bytes())["training"]}
     for directory in args.geometry_dir:
         for path in sorted(directory.glob("*.course.json")):
             raw = path.read_bytes()
+            shape = geometry(raw)
+            if shape in excluded:
+                continue
+            excluded.add(shape)
             course = json.loads(raw)
             length = len(course["route"]["targets"]) + 1
             (short if length < 6 else long).append((path, raw))
     rng = Random(args.seed)
     selected = rng.sample(short, args.groups - args.long_groups) + rng.sample(long, args.long_groups)
-    if len({geometry(raw) for _, raw in selected}) != len(selected):
-        raise ValueError("selected training courses have repeated geometry")
     return selected
 
 
@@ -73,7 +77,14 @@ def run(args):
             collectors.append(stack.enter_context(closing(batch_for(raw, 8, resources, args.layout,
                                                                      archive=archive, record=True))))
         env = stack.enter_context(closing(ParkourVecEnv(MixedStagedBatch(groups))))
-        model = make_model(env, args.seed)
+        if args.checkpoint:
+            model = TimedPPO.load(args.checkpoint, env=env, device="cpu")
+            model.set_random_seed(args.seed)
+        else:
+            model = make_model(env, args.seed)
+        if args.lr is not None:
+            model.learning_rate = args.lr
+            model._setup_lr_schedule()
         model.ent_coef = args.entropy
         assay = Evaluator(args.out, args.replays, args.label, development, resources, args.layout, 16)
         write_json(args.out / "config.json", {
@@ -81,7 +92,9 @@ def run(args):
             "training": [{"course": str(path), "course_sha256": digest(raw),
                                        "geometry_sha256": geometry(raw)} for path, raw in selected],
             "development": [{"file": str(path), "sha256": digest(raw)} for path, raw in development],
-            "physics": physics, "demonstration_ticks": 0, "initialized_from": "random", "practice": args.practice,
+            "physics": physics, "demonstration_ticks": 0, "practice": args.practice,
+            "initialized_from": str(args.checkpoint) if args.checkpoint else "random",
+            "source_sha256": digest(args.checkpoint.read_bytes()) if args.checkpoint else None,
             "native_sha256": digest(Path(_native.__file__).read_bytes()),
             "code_revision": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
             "runner_sha256": digest(Path(__file__).read_bytes()),
@@ -130,6 +143,9 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--geometry-dir", action="append", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path, help="resume a compatible PPO policy without loading action labels")
+    parser.add_argument("--avoid-training", action="append", type=Path, default=[],
+                        help="exclude geometries listed in a previous run config")
     parser.add_argument("--dev-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--replays", type=Path, required=True)
@@ -144,11 +160,13 @@ def main():
     parser.add_argument("--every", type=positive, default=48)
     parser.add_argument("--practice", type=float, default=.55)
     parser.add_argument("--entropy", type=float, default=.012)
+    parser.add_argument("--lr", type=float)
     parser.add_argument("--layout", choices=("ego", "clearance", "transition"), default="clearance")
     parser.add_argument("--deadline", type=datetime.fromisoformat, required=True)
     args = parser.parse_args()
-    if args.deadline.utcoffset() is None or not 0 <= args.long_groups <= args.groups:
-        parser.error("provide a timezone-aware deadline and a valid training split")
+    if (args.deadline.utcoffset() is None or not 0 <= args.long_groups <= args.groups
+            or (args.lr is not None and args.lr <= 0) or args.entropy < 0):
+        parser.error("provide a timezone-aware deadline, valid training split and optimizer settings")
     run(args)
 
 
