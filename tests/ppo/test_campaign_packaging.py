@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
+from campaign_results import bottleneck, counts
 from evaluate_campaign import file_digest
 from export_campaign_ghosts import load_ghost, replay_bounds
 from freeze_campaign import transfer_gates
@@ -50,6 +51,14 @@ class CampaignPackagingTests(unittest.TestCase):
         gates = transfer_gates(actor, baseline, history)
         self.assertFalse(gates["ordinary_sampled_at_least_90_percent_of_historical"])
         self.assertFalse(gates["wall_or_neo_family_finishes_at_15_percent"])
+
+    def test_sealed_table_preserves_denominators_and_reports_absolute_jump_loss(self):
+        metrics = {"greedy": {"finishes": 1, "attempts": 1},
+                   "sampled": {"finishes": 3, "attempts": 100,
+                               "survival": [{"jump": 1, "entered": 100, "landed": 45},
+                                            {"jump": 2, "entered": 45, "landed": 3}]}}
+        self.assertEqual(counts(metrics), "1/1 · 3/100")
+        self.assertEqual(bottleneck(metrics), "J1 45/100")
 
 
 if __name__ == "__main__":
