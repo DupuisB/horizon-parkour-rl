@@ -91,7 +91,7 @@ class StagedBatch(ParkourBatch):
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
-                 launch_weight=0.0, fall_penalty=0.0,
+                 launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
                  reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -103,7 +103,7 @@ class StagedBatch(ParkourBatch):
             raise ValueError("staged training requires authored route.targets")
         if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
             raise ValueError("invalid hop deadline or practice probability")
-        if min(progress_weight, crouch_penalty, launch_weight, fall_penalty) < 0:
+        if min(progress_weight, crouch_penalty, launch_weight, fall_penalty, landing_weight) < 0:
             raise ValueError("reward weights and penalties must be nonnegative")
         if not 0 <= center_weight <= 1:
             raise ValueError("center weight must be in [0, 1]")
@@ -120,6 +120,7 @@ class StagedBatch(ParkourBatch):
         self.center_weight = float(center_weight)
         self.launch_weight = float(launch_weight)
         self.fall_penalty = float(fall_penalty)
+        self.landing_weight = float(landing_weight)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
         self.record = record
@@ -143,6 +144,7 @@ class StagedBatch(ParkourBatch):
         self.lows = np.vstack((targets + [0, 1, 0], goal_low))
         self.highs = np.vstack((targets + 1, goal_high))
         self.target_centers = (self.lows + self.highs) * 0.5
+        self.target_half_widths = ((self.highs - self.lows) * 0.5)[:, (0, 2)]
         super().__init__([definition] * slots, resources=resources,
                          max_ticks=min(1200, hop_ticks * self.stage_count),
                          fall_below_y=fall_below_y, track_position=True, track_movement=True)
@@ -324,9 +326,17 @@ class StagedBatch(ParkourBatch):
         prev_closest = self.closest.copy()
         self.last_durations = np.zeros(self.num_envs, dtype=np.int64)
         for tick in range(int(holds[active].max())):
+            targets = self._target_indices() if self.landing_weight else None
             obs, info, gained = self._advance(native_actions, active)
             self.last_durations += active
             rewards += gamma**tick * gained
+            if targets is not None and gained.any():
+                landed = targets[gained]
+                feet = info["position"][gained][:, (0, 2)]
+                centers = self.target_centers[landed][:, (0, 2)]
+                offset = np.abs(feet - centers) / self.target_half_widths[landed]
+                centering = np.clip(1 - offset.max(axis=1), 0., 1.)
+                rewards[gained] += gamma**tick * self.landing_weight * centering
             if self.launch_weight:
                 rewards += gamma**tick * self.launch_weight * self._launch_progress(info, active & ~gained)
             active &= (self.status == "running") & ~gained & (tick + 1 < holds)
