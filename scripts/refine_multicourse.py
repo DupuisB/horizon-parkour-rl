@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack, closing
+from copy import deepcopy
 from datetime import datetime, timezone
 import json
 import os
@@ -13,10 +14,11 @@ import torch
 
 from course_experiment import clone_update
 from horizon_parkour import Resources
+from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import ArrivalArchive
-from horizon_parkour.staged_ppo import RecordDurations
+from horizon_parkour.staged_ppo import NativeTickBuffer, RecordDurations
 from multicourse_policy import Evaluator, batch_for, dataset, digest, geometry, suite, suite_key
 from overnight_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
@@ -84,6 +86,43 @@ def curriculum(model, groups, collectors, samples, seed):
     return metrics
 
 
+def joint_ppo(source, env, args):
+    """Initialize PPO with the exact joint actor and a fresh value network."""
+    model = TimedPPO("MlpPolicy", env, device="cpu", seed=args.seed, n_steps=64,
+                     batch_size=256, n_epochs=4, gamma=.995, gae_lambda=.95,
+                     learning_rate=args.lr, ent_coef=args.entropy, clip_range=.10, target_kl=.012,
+                     policy_kwargs={"net_arch": [source.hidden_width, source.hidden_width]},
+                     rollout_buffer_class=NativeTickBuffer)
+    policy = model.policy
+    policy.mlp_extractor.policy_net.load_state_dict(source.network[:4].state_dict())
+    with torch.no_grad():
+        policy.action_net.weight.copy_(source.network[4].weight / source.temperature)
+        policy.action_net.bias.copy_(source.network[4].bias / source.temperature)
+    return model
+
+
+def export_joint(source, policy):
+    actor = deepcopy(source)
+    actor.temperature = 1.
+    actor.network[:4].load_state_dict(policy.mlp_extractor.policy_net.state_dict())
+    actor.network[4].load_state_dict(policy.action_net.state_dict())
+    return actor
+
+
+def joint_labels(actions, vocabulary):
+    labels = {tuple(packet): i for i, packet in enumerate(vocabulary.tolist())}
+    return torch.tensor([labels[tuple(packet)] for packet in actions.tolist()])
+
+
+def joint_clone_update(policy, optimizer, obs, labels):
+    policy.train()
+    hidden = policy.mlp_extractor.forward_actor(policy.extract_features(obs))
+    loss = torch.nn.functional.cross_entropy(policy.action_net(hidden), labels)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+
 def run(args):
     configure_runtime()
     config = json.loads((args.source / "config.json").read_bytes())
@@ -108,8 +147,12 @@ def run(args):
     with ExitStack() as stack:
         snapshot, physics = stack.enter_context(physics_snapshot(source))
         resources = load_snapshot(Resources, snapshot)
+        joint = JointPolicy.load(args.checkpoint) if args.checkpoint.suffix == ".pt" else None
+        imitation = joint_clone_update if joint is not None else clone_update
         if args.aux_batches:
             obs, actions, demo_ticks = dataset(pairs, resources, layout, config["mirror"], args.out)
+            if joint is not None:
+                actions = joint_labels(actions, joint.actions)
         else:
             demo_ticks = 0
         groups, collectors = [], []
@@ -123,8 +166,10 @@ def run(args):
             collectors.append(stack.enter_context(closing(batch_for(
                 raw, 8, resources, layout, archive=archive, record=True,
             ))))
-        env = stack.enter_context(closing(ParkourVecEnv(MixedStagedBatch(groups))))
-        model = TimedPPO.load(args.checkpoint, env=env, device="cpu")
+        vocabulary = joint.actions.cpu().numpy() if joint is not None else None
+        env = stack.enter_context(closing(ParkourVecEnv(MixedStagedBatch(groups), action_vocabulary=vocabulary)))
+        model = (joint_ppo(joint, env, args) if joint is not None
+                 else TimedPPO.load(args.checkpoint, env=env, device="cpu"))
         model.learning_rate = args.lr
         model._setup_lr_schedule()
         model.ent_coef = args.entropy
@@ -139,18 +184,20 @@ def run(args):
                             for path, raw in dev_courses],
             "source_sha256": digest(args.checkpoint.read_bytes()), "mirror": config["mirror"],
             "demo_ticks": demo_ticks, "ppo_courses": list(raw_groups),
+            "ppo_action_model": "joint" if joint is not None else "factorized",
         })
         best = last = None
 
         def checkpoint(window):
             nonlocal best, last
-            path = args.out / f"window-{window:05}.zip"
+            path = args.out / f"window-{window:05}{args.checkpoint.suffix}"
             staging = path.with_name("." + path.name)
-            model.save(staging)
+            actor = export_joint(joint, model.policy) if joint is not None else model
+            actor.save(staging)
             staging.replace(path)
             seed = args.eval_seed + window * (args.samples + 1) * len(dev_courses)
-            rows = assessor.run(model, path, args.samples, seed, trained_ticks=env.batch.policy_ticks)
-            practice = curriculum(model, groups, collectors, args.arrival_samples, seed + 1000000)
+            rows = assessor.run(actor, path, args.samples, seed, trained_ticks=env.batch.policy_ticks)
+            practice = curriculum(actor, groups, collectors, args.arrival_samples, seed + 1000000)
             model.set_env(env, force_reset=True)
             score = suite_key(rows)
             last = {
@@ -172,7 +219,7 @@ def run(args):
             metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
             for _ in range(args.aux_batches):
                 ids = torch.randint(len(obs), (256,), generator=rng)
-                clone_update(model.policy, optimizer, obs[ids], actions[ids])
+                imitation(model.policy, optimizer, obs[ids], actions[ids])
             log(args.out / "updates.jsonl", {"window": window, "policy_ticks": env.batch.policy_ticks, **metrics})
             if (args.out / "stop.requested").exists():
                 status = "stop requested"
