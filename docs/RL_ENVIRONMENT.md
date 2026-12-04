@@ -37,6 +37,14 @@ At reset, all held controls start released (`sprint=False`, `crouch=False`, `jum
 
 The analysis uses indexed stone and cobblestone placements already present in course JSON. To compare paired environment throughput with `clearance`, set `HORIZON_RESOURCES` and run `.venv\Scripts\python.exe tests/ppo/measure_clearance_3d.py`.
 
+### Reflected Route Actor
+
+After training a `clearance` or `clearance_3d` joint-action actor, `scripts/reflect_joint_policy.py` can export a separate checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles both hidden layers and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/reflect_joint_policy.py trained.pt reflected.pt
+```
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):

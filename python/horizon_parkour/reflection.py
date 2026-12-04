@@ -1,0 +1,74 @@
+"""Fold a route policy and its reflected logits into one inference actor."""
+
+import torch
+
+from . import ACTION_SIZES
+from .joint_policy import JointPolicy
+from .staged import HOLDS
+
+
+def observation_reflection(width):
+    """Return the channel permutation and signs for reflection across world x."""
+    if width not in (44, 89):
+        raise ValueError("reflection requires the 44-channel clearance or 89-channel clearance_3d layout")
+    columns = list(range(width))
+    signs = [1] * width
+    # Ego lateral motion, target center/bounds, support center/bounds, flight residual/bearing.
+    for index in (0, 13, 16, 19, 20, 24, 26, 27, 30, 35):
+        signs[index] = -1
+    swaps = [(19, 20), (26, 27), (37, 39), (41, 43)]
+    if width == 89:
+        # Three local bands, each with a near and a far left/right pair.
+        for band in (44, 53, 62):
+            swaps.extend(((band + 2, band + 4), (band + 6, band + 8)))
+        # Two target-corridor depths, each with three left/right pairs.
+        swaps.extend((left, left + 1) for left in (72, 75, 78, 81, 84, 87))
+    for left, right in swaps:
+        columns[left], columns[right] = columns[right], columns[left]
+    return columns, signs
+
+
+def action_reflection(actions):
+    """Return the partner index of each packet in a mirror-closed vocabulary."""
+    if actions.ndim != 2 or actions.shape[1] not in (6, 7) or len(actions) == 0:
+        raise ValueError("expected a nonempty vocabulary of Action v7 packets with optional holds")
+    sizes = ACTION_SIZES if actions.shape[1] == 6 else (*ACTION_SIZES, len(HOLDS))
+    packets = list(map(tuple, actions.tolist()))
+    if any(type(value) is not int or not 0 <= value < size
+           for packet in packets for value, size in zip(packet, sizes, strict=True)):
+        raise ValueError("invalid Action v7 packet in reflection vocabulary")
+    by_packet = {packet: label for label, packet in enumerate(packets)}
+    if len(by_packet) != len(packets):
+        raise ValueError("reflection vocabulary contains duplicate action packets")
+    partners = []
+    for forward, lateral, jump, sprint, crouch, yaw, *hold in packets:
+        partner = (forward, (0, 2, 1)[lateral], jump, sprint, crouch, 6 - yaw, *hold)
+        if partner not in by_packet:
+            raise ValueError(f"reflection vocabulary is missing mirrored action packet {partner}")
+        partners.append(by_packet[partner])
+    return partners
+
+
+@torch.no_grad()
+def fold_reflection(source):
+    """Save the arithmetic mean of original and reflected logits in an ordinary MLP."""
+    columns, signs = observation_reflection(source.observation_width)
+    partners = action_reflection(source.actions)
+    input_layer, _, hidden_layer, _, output_layer = source.network
+    device = input_layer.weight.device
+    dtype = input_layer.weight.dtype
+    columns = torch.tensor(columns, device=device)
+    signs = torch.tensor(signs, device=device, dtype=dtype)
+    partners = torch.tensor(partners, device=device)
+
+    actor = JointPolicy(source.observation_width, source.actions.clone(),
+                        2 * source.hidden_width, source.temperature).to(device=device, dtype=dtype)
+    folded_input, _, folded_hidden, _, folded_output = actor.network
+    mirrored_input = input_layer.weight[:, columns] * signs[columns]
+    folded_input.weight.copy_(torch.cat((input_layer.weight, mirrored_input)))
+    folded_input.bias.copy_(input_layer.bias.repeat(2))
+    folded_hidden.weight.copy_(torch.block_diag(hidden_layer.weight, hidden_layer.weight))
+    folded_hidden.bias.copy_(hidden_layer.bias.repeat(2))
+    folded_output.weight.copy_(torch.cat((output_layer.weight, output_layer.weight[partners]), dim=1) * .5)
+    folded_output.bias.copy_((output_layer.bias + output_layer.bias[partners]) * .5)
+    return actor.eval()
