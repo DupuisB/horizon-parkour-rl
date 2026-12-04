@@ -94,11 +94,11 @@ def summarize(rows, depth, stage_count):
     return result
 
 
-def publish_ghost(root, name, raw_course, course, best, frames, checkpoint, batch):
+def publish_ghost(root, name, raw_course, course, best, frames, checkpoint, batch, *, trained_ticks=None):
     root.mkdir(parents=True, exist_ok=True)
     trace = {"course": course["id"], "action_version": 7, "frames": frames,
-             "checkpoint": checkpoint, "trained_ticks": batch.policy_ticks,
-             "env_ticks": batch.native_ticks}
+             "checkpoint": checkpoint, "trained_ticks": batch.policy_ticks if trained_ticks is None else trained_ticks,
+             "env_ticks": batch.native_ticks, "world_seed": best.get("world_seed"), "mode": best.get("mode")}
     validate_recording(course, {**best, "env_ticks": max(batch.native_ticks, best["ticks"]),
                                "reward": best["landings"],
                                "route_progress": best["landings"] / batch.stage_count}, trace)

@@ -81,7 +81,7 @@ def run(args):
                 if role == "best" and row == greedy[0]:
                     continue
                 publish_ghost(args.replays, f"{label}-p{index:02}-{role}", definition.encode(),
-                              course, row, recording, str(checkpoint), batch)
+                              course, row, recording, str(checkpoint), batch, trained_ticks=0)
             print(json.dumps({"pose": index, "offset": [dx, dz, turn], "greedy": greedy[0]["landings"],
                               "sampled": result["sampled_finishes"], "reaches": reaches}), flush=True)
     write_json(args.out / "summary.json", {

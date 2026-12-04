@@ -1,0 +1,349 @@
+"""Train and evaluate one ordered-landing network across verified Horizon courses."""
+
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from math import floor
+import os
+from pathlib import Path
+from subprocess import check_output
+from time import perf_counter
+
+import numpy as np
+import torch
+
+from course_experiment import clone_update
+from horizon_parkour import Resources, _native
+from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
+from horizon_parkour.route_policy import LAYOUTS, RoutePolicyBatch
+from horizon_parkour.staged_ppo import make_model
+from overnight_report import write_bytes, write_json
+from physics_provenance import load_snapshot, physics_snapshot
+from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def geometry(raw):
+    course = json.loads(raw)
+    blocks = [tuple(block["position"][axis] for axis in "xyz") for block in course["blocks"]]
+    shapes = []
+    # Translations, quarter-turns, reflections and palette changes stay in the same split.
+    for swap in (False, True):
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                coordinates = [(sx * (z if swap else x), y, sz * (x if swap else z))
+                               for x, y, z in blocks]
+                origin = tuple(map(min, zip(*coordinates)))
+                shapes.append(sorted(tuple(value - offset for value, offset in zip(pos, origin))
+                                     for pos in coordinates))
+    return digest(json.dumps(min(shapes)).encode())
+
+
+def batch_for(raw, slots, resources, layout, *, record=False, **kwargs):
+    course = json.loads(raw)
+    cutoff = min(floor(course["spawn"]["position"][1]),
+                 min(block["position"]["y"] for block in course["blocks"])) - 4
+    return RoutePolicyBatch(raw.decode("utf-8"), slots, resources=resources, layout=layout,
+                            variable_holds=False, fall_below_y=cutoff, hop_ticks=80, record=record,
+                            **kwargs)
+
+
+def mirror_course(raw):
+    course = json.loads(raw)
+    spawn = course["spawn"]
+    spawn["position"][0] *= -1
+    spawn["yaw"] = (-spawn["yaw"] + 180) % 360 - 180
+    for block in course["blocks"]:
+        block["position"]["x"] = -block["position"]["x"] - 1
+    for target in course["route"]["targets"]:
+        target["x"] = -target["x"] - 1
+    goal = course["goal"]
+    goal["min"]["x"], goal["max"]["x"] = -goal["max"]["x"] - 1, -goal["min"]["x"] - 1
+    return json.dumps(course).encode()
+
+
+def trace_data(raw, trace, resources, layout, *, mirror=False):
+    """Read labels by rerunning action-v7 inputs through the real environment."""
+    if trace["action_version"] != 7:
+        raise ValueError("an Action v7 verification trace is required")
+    observations, actions = [], []
+    with closing(batch_for(raw, 1, resources, layout)) as batch:
+        if trace["course"] != batch.course_id:
+            raise ValueError("trace course and sidecar differ")
+        batch.set_depth(batch.stage_count)
+        obs, info = batch.reset(seed=trace.get("world_seed", 42))
+        for i, frame in enumerate(trace["frames"]):
+            if i:
+                action = [*frame["action"], int(frame["crouch"]), frame["heading"], 0]
+                if mirror:
+                    action[1] = (0, 2, 1)[action[1]]
+                    action[5] = 6 - action[5]
+                observations.append(obs[0].copy())
+                actions.append(action)
+                obs, _, _, _, info = batch.step(np.asarray([action]))
+            if not mirror and (int(info["tick"][0]) != frame["tick"]
+                               or not np.allclose(info["position"][0], frame["position"], atol=1e-9, rtol=0)
+                               or float(info["yaw"][0]) != frame["yaw"]):
+                raise ValueError(f"witness changed at tick {i}: {batch.course_id}")
+            if info["status"][0] != "running":
+                break
+        if info["status"][0] != "success" or batch.passed[0] != batch.stage_count:
+            if mirror:
+                return None, batch.native_ticks
+            raise ValueError(f"witness failed ordered completion: {batch.course_id}")
+        return (np.asarray(observations), np.asarray(actions)), batch.native_ticks
+
+
+def witnesses(args):
+    paths = list(args.trace)
+    for directory in args.train_dir:
+        for sidecar in sorted(directory.glob("*.course.json")):
+            path = sidecar.with_name(sidecar.name.removesuffix(".course.json") + ".json")
+            if path.is_file():
+                paths.append(path)
+    pairs = []
+    for path in dict.fromkeys(path.resolve() for path in paths):
+        sidecar = path.with_name(path.stem + ".course.json")
+        trace = path.read_bytes()
+        course = sidecar.read_bytes()
+        pairs.append((course, json.loads(trace), {
+            "trace": str(path), "trace_sha256": digest(trace),
+            "course": str(sidecar), "course_sha256": digest(course),
+            "geometry_sha256": geometry(course),
+        }))
+    if not pairs:
+        raise ValueError("at least one verified training trajectory is required")
+    return pairs
+
+
+def suite(directory):
+    courses = [(path, path.read_bytes()) for path in sorted(directory.glob("*.course.json"))]
+    if not courses:
+        raise ValueError(f"no course sidecars under {directory}")
+    names = [json.loads(raw)["id"] for _, raw in courses]
+    if len(names) != len(set(names)):
+        raise ValueError("evaluation course IDs must be distinct")
+    return courses
+
+
+def dataset(pairs, resources, layout, mirror, out):
+    observations, actions = [], []
+    ticks = 0
+    for raw, trace, metadata in pairs:
+        for flip in range(1 + int(mirror)):
+            data, applied = trace_data(mirror_course(raw) if flip else raw, trace,
+                                       resources, layout, mirror=bool(flip))
+            ticks += applied
+            log(out / "demonstrations.jsonl", {**metadata, "mirrored": bool(flip),
+                                               "verified": data is not None, "native_ticks": applied})
+            if data is not None:
+                observations.append(data[0])
+                actions.append(data[1])
+    return torch.from_numpy(np.concatenate(observations)), torch.from_numpy(np.concatenate(actions)), ticks
+
+
+class Evaluator:
+    def __init__(self, out, replays, label, courses, resources, layout, slots):
+        self.out, self.replays, self.label = out, replays, label
+        self.courses = courses
+        self.resources, self.layout, self.slots = resources, layout, slots
+        self.records = {}
+
+    def run(self, model, checkpoint, samples, seed, *, trained_ticks=0):
+        results = []
+        for i, (path, raw) in enumerate(self.courses):
+            course = json.loads(raw)
+            name = course["id"]
+            local_seed = seed + i * (samples + 1)
+            with closing(batch_for(raw, self.slots, self.resources, self.layout, record=True)) as batch:
+                prior = self.records.setdefault(name, {})
+                greedy = None
+
+                def publish(role, row, frames):
+                    replay = f"{self.label}-{name}-{role}"
+                    publish_ghost(self.replays, replay, raw, course, row, frames, str(checkpoint), batch,
+                                  trained_ticks=trained_ticks)
+                    return replay
+
+                def observe(row, frames):
+                    nonlocal greedy
+                    if row["mode"] == "greedy":
+                        greedy = row
+                        if "early" not in prior:
+                            prior["early"] = publish("early", row, frames)
+                    if row["status"] == "success" and "first_finish" not in prior:
+                        prior["first_finish"] = publish("first-finish", row, frames)
+                        log(self.out / "first-finishes.jsonl", {
+                            "course": name, "ghost": prior["first_finish"], "checkpoint": str(checkpoint),
+                            "eval_seed": local_seed, **row,
+                        })
+                    if rank(row) > prior.get("best_rank", (-1, 0, 0)):
+                        prior["best_rank"] = rank(row)
+                        prior["best"] = publish("best", row, frames)
+                    if row["status"] != "success" and rank(row) > prior.get("miss_rank", (-1, 0, 0)):
+                        prior["miss_rank"] = rank(row)
+                        prior["miss"] = publish("miss", row, frames)
+
+                rows, best, _ = evaluate(model, batch, samples, local_seed, on_episode=observe)
+                sampled = [row for row in rows if row["mode"] == "sampled"]
+                result = {
+                    "course": name, "course_path": str(path), "course_sha256": digest(raw),
+                    "checkpoint": str(checkpoint), "eval_seed": local_seed, "greedy_finish": greedy["status"] == "success",
+                    "greedy_landings": greedy["landings"], "stages": batch.stage_count,
+                    "sampled_finishes": sum(row["status"] == "success" for row in sampled),
+                    "sampled_attempts": samples, "deepest": best["landings"], "eval_ticks": batch.native_ticks,
+                    "reached": [sum(row["landings"] >= depth for row in sampled)
+                                for depth in range(1, batch.stage_count + 1)],
+                    "first_finish_ghost": prior.get("first_finish"), "best_ghost": prior["best"],
+                    "miss_ghost": prior.get("miss"),
+                }
+                for row in rows:
+                    log(self.out / "episodes.jsonl", {"checkpoint": str(checkpoint), "course": name, **row})
+                log(self.out / "course-evaluations.jsonl", result)
+                results.append(result)
+        return results
+
+
+def suite_key(rows):
+    return (sum(row["greedy_finish"] or row["sampled_finishes"] > 0 for row in rows),
+            sum(row["greedy_finish"] for row in rows), sum(row["sampled_finishes"] for row in rows),
+            sum(sum(row["reached"]) / (row["stages"] * row["sampled_attempts"]) for row in rows))
+
+
+def train(args, resources, provenance):
+    courses = suite(args.dev_dir)
+    pairs = witnesses(args)
+    overlap = {geometry(raw) for _, raw in courses} & {geometry(raw) for raw, _, _ in pairs}
+    if overlap:
+        raise ValueError("an evaluation layout appears in the training set")
+    args.out.mkdir(parents=True, exist_ok=False)
+    start = perf_counter()
+    write_json(args.out / "config.json", {
+        **provenance, **{key: str(value) if isinstance(value, (Path, datetime)) else value
+                        for key, value in vars(args).items() if key not in ("trace", "train_dir")},
+        "training": [meta for _, _, meta in pairs],
+        "development": [{"file": str(path), "sha256": digest(raw), "geometry_sha256": geometry(raw)}
+                        for path, raw in courses],
+    })
+    obs, actions, demo_ticks = dataset(pairs, resources, args.layout, args.mirror, args.out)
+    with closing(ParkourVecEnv(batch_for(pairs[0][0], 4, resources, args.layout))) as env:
+        model = (TimedPPO.load(args.checkpoint, env=env, device="cpu") if args.checkpoint
+                 else make_model(env, args.seed))
+        optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.lr)
+        rng = torch.Generator().manual_seed(args.seed)
+        assessor = Evaluator(args.out, args.replays, args.label, courses, resources, args.layout, args.slots)
+        best = None
+        last = None
+
+        def checkpoint(epoch, loss):
+            nonlocal best, last
+            path = args.out / f"epoch-{epoch:05}.zip"
+            temporary = path.with_name("." + path.name)
+            model.save(temporary)
+            temporary.replace(path)
+            seed = args.eval_seed + epoch * (args.samples + 1) * len(courses)
+            evaluation = assessor.run(model, path, args.samples, seed)
+            score = suite_key(evaluation)
+            last = {"epoch": epoch, "checkpoint": str(path), "eval_seed": seed, "seed": args.seed,
+                    "loss": loss, "demonstration_ticks": demo_ticks, "training_policy_ticks": 0,
+                    "samples": len(obs), "wall_seconds": perf_counter() - start, "score": score,
+                    "courses": evaluation}
+            log(args.out / "evaluations.jsonl", last)
+            if best is None or score > tuple(best["score"]):
+                best = last
+                write_json(args.out / "best.json", best)
+            print(json.dumps({"epoch": epoch, "loss": loss, "score": score,
+                              "landings": [row["deepest"] for row in evaluation]}), flush=True)
+
+        checkpoint(0, None)
+        status = "budget complete"
+        for epoch in range(1, args.epochs + 1):
+            losses = []
+            order = torch.randperm(len(obs), generator=rng)
+            for ids in order.split(args.minibatch):
+                losses.append(clone_update(model.policy, optimizer, obs[ids], actions[ids]))
+            if (args.out / "stop.requested").exists():
+                status = "stop requested"
+            if args.deadline and datetime.now(timezone.utc) >= args.deadline:
+                status = "wall deadline"
+            if epoch % args.every == 0 or epoch == args.epochs or status != "budget complete":
+                checkpoint(epoch, sum(losses) / len(losses))
+            if status != "budget complete":
+                break
+        write_json(args.out / "summary.json", {"status": status, "best": best, "last": last})
+
+
+def assess(args, resources, provenance):
+    if args.expected_sha256 != digest(args.checkpoint.read_bytes()):
+        raise ValueError("evaluated checkpoint differs from the frozen identity")
+    courses = suite(args.suite)
+    args.out.mkdir(parents=True, exist_ok=False)
+    write_json(args.out / "config.json", {
+        **provenance, "checkpoint": str(args.checkpoint), "checkpoint_sha256": args.expected_sha256,
+        "layout": args.layout, "eval_seed": args.eval_seed, "samples": args.samples, "slots": args.slots,
+        "courses": [{"file": str(path), "sha256": digest(raw)} for path, raw in courses],
+        "practice_starts": 0, "training_updates": 0,
+    })
+    start = perf_counter()
+    model = TimedPPO.load(args.checkpoint, device="cpu")
+    assessor = Evaluator(args.out, args.replays, args.label, courses, resources, args.layout, args.slots)
+    rows = assessor.run(model, args.checkpoint, args.samples, args.eval_seed)
+    result = {"courses": rows, "score": suite_key(rows), "wall_seconds": perf_counter() - start}
+    write_json(args.out / "summary.json", result)
+    print(json.dumps(result), flush=True)
+
+
+def read_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--out", type=Path, required=True)
+    common.add_argument("--replays", type=Path, required=True)
+    common.add_argument("--label", required=True)
+    common.add_argument("--layout", choices=LAYOUTS, default="terrain")
+    common.add_argument("--eval-seed", type=positive, required=True)
+    common.add_argument("--samples", type=positive, default=24)
+    common.add_argument("--slots", type=positive, default=16)
+    training = sub.add_parser("train", parents=[common])
+    training.add_argument("--train-dir", type=Path, action="append", default=[])
+    training.add_argument("--trace", type=Path, action="append", default=[])
+    training.add_argument("--dev-dir", type=Path, required=True)
+    training.add_argument("--checkpoint", type=Path)
+    training.add_argument("--seed", type=positive, required=True)
+    training.add_argument("--epoch", dest="epochs", type=positive, default=800)
+    training.add_argument("--every", type=positive, default=100)
+    training.add_argument("--minibatch", type=positive, default=256)
+    training.add_argument("--lr", type=float, default=0.002)
+    training.add_argument("--mirror", action="store_true")
+    training.add_argument("--deadline", type=datetime.fromisoformat)
+    final = sub.add_parser("evaluate", parents=[common])
+    final.add_argument("--suite", type=Path, required=True)
+    final.add_argument("--checkpoint", type=Path, required=True)
+    final.add_argument("--expected-sha256", required=True)
+    args = parser.parse_args()
+    if args.command == "train" and args.deadline and args.deadline.utcoffset() is None:
+        parser.error("--deadline needs a timezone offset")
+    return args
+
+
+def main():
+    args = read_args()
+    configure_runtime()
+    source = Path(os.environ.get("HORIZON_RESOURCES", PROJECT / "minecraft/resources/26.3"))
+    with physics_snapshot(source) as (snapshot, physics):
+        resources = load_snapshot(Resources, snapshot)
+    provenance = {
+        "physics": physics, "native_sha256": digest(Path(_native.__file__).read_bytes()),
+        "git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
+        "runner_sha256": digest(Path(__file__).read_bytes()),
+    }
+    (train if args.command == "train" else assess)(args, resources, provenance)
+
+
+if __name__ == "__main__":
+    main()

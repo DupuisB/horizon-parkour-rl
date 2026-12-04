@@ -1,0 +1,68 @@
+"""Course-relative observations for a shared ordered-landing policy."""
+
+import json
+
+import gymnasium as gym
+import numpy as np
+
+from . import STATE_WIDTH
+from .full_map import cell
+from .staged import StagedBatch, ego_landing_features
+
+
+LAYOUTS = ("staged", "ego", "lookahead", "terrain")
+MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
+NEAREST = 8
+
+
+class RoutePolicyBatch(StagedBatch):
+    """Expose ordered route and local support geometry without course IDs."""
+
+    def __init__(self, definition, slots, *, layout, **kwargs):
+        if layout not in LAYOUTS:
+            raise ValueError(f"unknown observation layout {layout}")
+        self.layout = layout
+        self.centers = np.asarray([cell(block["position"]) for block in json.loads(definition)["blocks"]])
+        self.centers = self.centers + [0.5, 1., 0.5]
+        super().__init__(definition, slots, **kwargs)
+        if layout != "staged":
+            width = len(MOTION) + 11
+            if layout in ("lookahead", "terrain"):
+                width += 12
+            if layout == "terrain":
+                width += NEAREST * 4
+            self.single_observation_space = gym.spaces.Box(-1, 1, (width,), np.float32)
+            self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
+
+    def _observe(self, obs, info):
+        staged = super()._observe(obs, info)
+        if self.layout == "staged":
+            return staged
+        motion = staged[:, MOTION]
+        target = staged[:, STATE_WIDTH:]
+        if self.layout == "ego":
+            return np.column_stack((motion, target))
+        yaw = info["yaw"]
+        feet = info["position"]
+        next_index = np.minimum(self.passed + 1, self.stage_count - 1)
+        upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])
+        upcoming[:, 6:] = np.clip(upcoming[:, 6:] / 16, -1, 1)
+        features = (motion, target, upcoming, self.passed >= self.platform_count)
+        if self.layout == "terrain":
+            features += (self._terrain(feet, yaw),)
+        return np.column_stack(features).astype(np.float32)
+
+    def _terrain(self, feet, yaw):
+        offset = self.centers[None, :, :] - feet[:, None, :]
+        distance = np.sum(offset**2, axis=-1)
+        distances = np.argsort(distance, axis=1, kind="stable")[:, :NEAREST]
+        near = np.take_along_axis(offset, distances[:, :, None], axis=1)
+        distance = np.take_along_axis(distance, distances, axis=1)
+        s = np.sin(np.deg2rad(yaw))[:, None]
+        c = np.cos(np.deg2rad(yaw))[:, None]
+        x, y, z = np.moveaxis(near, -1, 0)
+        present = distance < 36
+        tokens = np.stack(((x * c + z * s) / 6, y / 6, (-x * s + z * c) / 6, present), axis=-1)
+        terrain = np.zeros((len(feet), NEAREST, 4), dtype=np.float32)
+        terrain[:, :tokens.shape[1]] = np.where(present[:, :, None], tokens, 0)
+        return terrain.reshape(len(feet), -1)
