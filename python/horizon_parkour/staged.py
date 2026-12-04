@@ -90,7 +90,7 @@ class StagedBatch(ParkourBatch):
 
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
-                 progress_weight=0.0, crouch_penalty=0.0,
+                 progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
                  reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -104,6 +104,8 @@ class StagedBatch(ParkourBatch):
             raise ValueError("invalid hop deadline or practice probability")
         if progress_weight < 0 or crouch_penalty < 0:
             raise ValueError("progress weight and crouch penalty must be nonnegative")
+        if not 0 <= center_weight <= 1:
+            raise ValueError("center weight must be in [0, 1]")
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
         self.hop_ticks = hop_ticks
@@ -114,6 +116,7 @@ class StagedBatch(ParkourBatch):
         self.practice_probability = practice_probability
         self.progress_weight = float(progress_weight)
         self.crouch_penalty = float(crouch_penalty)
+        self.center_weight = float(center_weight)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
         self.record = record
@@ -135,6 +138,7 @@ class StagedBatch(ParkourBatch):
         goal_low, goal_high = goal_bounds(course)
         self.lows = np.vstack((targets + [0, 1, 0], goal_low))
         self.highs = np.vstack((targets + 1, goal_high))
+        self.centers = (self.lows + self.highs) * 0.5
         super().__init__([definition] * slots, resources=resources,
                          max_ticks=min(1200, hop_ticks * self.stage_count),
                          fall_below_y=fall_below_y, track_position=True, track_movement=True)
@@ -160,7 +164,11 @@ class StagedBatch(ParkourBatch):
     def _distances(self, position):
         targets = self._target_indices()
         delta = position - np.clip(position, self.lows[targets], self.highs[targets])
-        return np.linalg.norm(delta, axis=1)
+        edge = np.linalg.norm(delta, axis=1)
+        if self.center_weight:
+            center = np.linalg.norm(position - self.centers[targets], axis=1)
+            return (1 - self.center_weight) * edge + self.center_weight * center
+        return edge
 
     def _observe(self, obs, info):
         targets = self._target_indices()

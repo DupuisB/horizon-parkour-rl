@@ -182,13 +182,22 @@ def read_args():
     parser.add_argument("--curriculum", action="store_true",
                         help="advance PPO depth after greedy and 80% sampled arrival from spawn")
     parser.add_argument("--practice", type=float, default=0.5)
+    parser.add_argument("--practice-prefill", type=int, default=0,
+                        help="collect this many sampled spawn attempts with the loaded policy for practice")
+    parser.add_argument("--practice-archive", type=Path)
     parser.add_argument("--progress-weight", type=float, default=0.15)
     parser.add_argument("--crouch-penalty", type=float, default=0.02)
+    parser.add_argument("--center-weight", type=float, default=0.,
+                        help="fraction of progress distance measured to the landing center")
     parser.add_argument("--deadline-utc", type=datetime.fromisoformat)
     parser.add_argument("--continue-after-target", action="store_true")
     args = parser.parse_args()
     if args.clone_updates < 0 or args.ppo_windows < 0 or args.clone_lr <= 0:
         parser.error("invalid optimization budget or learning rate")
+    if args.practice_prefill < 0 or (args.practice_prefill and args.checkpoint is None):
+        parser.error("practice prefill requires a loaded checkpoint and a nonnegative count")
+    if (args.practice_prefill or args.practice_archive) and not (args.ppo_windows and args.practice):
+        parser.error("practice prefill or archive requires PPO with practice starts enabled")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,48}", args.label):
         parser.error("--label must be a short lowercase Studio replay name")
     if args.deadline_utc and args.deadline_utc.utcoffset() is None:
@@ -204,7 +213,8 @@ def run(args):
                      min(block["position"]["y"] for block in course["blocks"])) - 4
     env_config = {"hop_ticks": args.hop_ticks, "fall_below_y": fall_below,
                   "variable_holds": args.hold, "progress_weight": args.progress_weight,
-                  "crouch_penalty": args.crouch_penalty, "reset_seed": args.seed}
+                  "crouch_penalty": args.crouch_penalty, "center_weight": args.center_weight,
+                  "reset_seed": args.seed}
     args.out.mkdir(parents=True, exist_ok=False)
     write_bytes(args.out / "course.json", raw)
     start = perf_counter()
@@ -213,6 +223,8 @@ def run(args):
     if not horizon_dir.is_dir() and "HORIZON_DIR" not in os.environ:
         horizon_dir = PROJECT.parent / "horizon"
     archive = ArrivalArchive() if args.ppo_windows and args.practice else None
+    if args.practice_archive:
+        archive = ArrivalArchive.from_json(json.loads(args.practice_archive.read_bytes()))
     with ExitStack() as stack:
         snapshot, physics = stack.enter_context(physics_snapshot(resource_dir))
         shared = dict(env_config, resources=load_snapshot(Resources, snapshot))
@@ -225,6 +237,18 @@ def run(args):
         model = (TimedPPO.load(args.checkpoint, env=env, device="cpu") if args.checkpoint
                  else make_model(env, args.seed))
         model.set_random_seed(args.seed)
+        collected_ticks = 0
+        if args.practice_prefill:
+            collector = StagedBatch(raw.decode("utf-8"), args.slots, record=True, archive=archive, **shared)
+            stack.callback(collector.close)
+            rows, _, _ = evaluate(model, collector, args.practice_prefill, args.seed + 10000)
+            collected_ticks = collector.native_ticks
+            collector.close()
+            write_json(args.out / "practice-prefill.json", {
+                "method": "continuous attempts by the loaded policy", "seed": args.seed + 10000,
+                "ticks": collected_ticks, "episodes": len(rows),
+                "archived_arrivals": {key: len(value) for key, value in archive.stages.items()},
+            })
         demo_ticks = 0
         if args.demo:
             teacher = StagedBatch(raw.decode("utf-8"), 1, archive=archive, **shared)
@@ -247,6 +271,7 @@ def run(args):
             "demonstrations": [{"path": str(path.resolve()), "sha256": digest(path.read_bytes())}
                                for path in args.demo],
             "demonstration_ticks": demo_ticks,
+            "practice_prefill_ticks": collected_ticks,
             "source_checkpoint_sha256": digest(args.checkpoint.read_bytes()) if args.checkpoint else None,
             "packages": {name: version(name) for name in ("stable-baselines3", "torch", "numpy", "gymnasium")},
             "ppo": {"batch_size": model.batch_size, "n_steps": model.n_steps, "n_epochs": model.n_epochs,
@@ -265,6 +290,8 @@ def run(args):
             nonlocal index, last_checkpoint
             last_checkpoint = evidence.evaluate(model, evaluation_batch, settings, index,
                                                 phase, update, start, loss)
+            if archive is not None:
+                write_json(args.out / "arrivals.json", archive.to_json())
             index += 1
 
         def stop_reason():
