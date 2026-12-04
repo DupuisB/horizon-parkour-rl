@@ -194,6 +194,8 @@ def read_args():
     parser.add_argument("--self-imitation-updates", type=int, default=0)
     parser.add_argument("--self-imitation-samples", type=positive, default=32)
     parser.add_argument("--self-imitation-lr", type=float, default=.00015)
+    parser.add_argument("--self-imitation-full-course", action="store_true",
+                        help="also rehearse successful full routes while focusing on intermediate stages")
     parser.add_argument("--progress-weight", type=float, default=0.15)
     parser.add_argument("--crouch-penalty", type=float, default=0.02)
     parser.add_argument("--center-weight", type=float, default=0.,
@@ -353,9 +355,13 @@ def run(args):
         def collect_rehearsal(window):
             if memory is None:
                 return
-            seed = args.seed + 21000 + (args.self_imitation_samples + 1) * (2 * window)
-            depths = sorted({max(1, train_batch.depth - 1), train_batch.depth})
-            for index, depth in enumerate(depths):
+            depths = {max(1, train_batch.depth - 1), train_batch.depth}
+            groups = 2
+            if args.self_imitation_full_course:
+                depths.add(train_batch.stage_count)
+                groups = 3
+            seed = args.seed + 21000 + (args.self_imitation_samples + 1) * (groups * window)
+            for index, depth in enumerate(sorted(depths)):
                 row = memory.collect(model, collector_for_imitation, depth, args.self_imitation_samples,
                                      seed + index * (args.self_imitation_samples + 1))
                 log(args.out / "self-imitation.jsonl", {"window": window, **row})
