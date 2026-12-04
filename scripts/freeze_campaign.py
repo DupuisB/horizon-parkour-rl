@@ -7,14 +7,15 @@ import os
 from pathlib import Path
 from subprocess import check_output
 
-from campaign_training import FAMILIES
+from campaign_training import FAMILIES, LAYOUT_WIDTHS
 from evaluate_campaign import file_digest
 from horizon_parkour.joint_policy import JointPolicy
 from overnight_report import write_bytes, write_json
 from staged_training import PROJECT
 
 
-LAYOUTS = {"candidate": "clearance_3d", "matched_baseline": "clearance", "historical": "clearance"}
+LAYOUTS = {"candidate": ("clearance_3d", "clearance_3d_route"), "matched_baseline": ("clearance",),
+           "historical": ("clearance",)}
 MATCHED_AUDIT_FIELDS = ("suite", "seed", "samples", "slots", "offsets", "offset_samples", "position_radius",
                         "yaw_radius", "physics", "native_sha256", "runner_sha256", "python_sources_sha256",
                         "action_version", "hop_ticks", "tick_control")
@@ -25,7 +26,7 @@ def read_audit(directory, role):
     summary_path = directory / "summary.json"
     config = json.loads(config_path.read_bytes())
     summary = json.loads(summary_path.read_bytes())
-    if config["suite"]["split"] != "development" or config["layout"] != LAYOUTS[role]:
+    if config["suite"]["split"] != "development" or config["layout"] not in LAYOUTS[role]:
         raise ValueError(f"expected a development audit of the {role} with its assigned layout")
     if any(config[key] != 0 for key in ("practice_starts", "prefix_ticks", "training_updates")):
         raise ValueError("development selection requires continuous evaluation")
@@ -35,6 +36,8 @@ def read_audit(directory, role):
     if file_digest(checkpoint) != config["checkpoint_sha256"]:
         raise ValueError(f"development audit checkpoint bytes changed for {role}")
     actor = JointPolicy.load(checkpoint)
+    if actor.observation_width != LAYOUT_WIDTHS[config["layout"]]:
+        raise ValueError(f"observation width does not match the audited layout for {role}")
     if config["temperature"] != actor.temperature:
         raise ValueError(f"save the calibrated temperature in the {role} and audit that exact checkpoint")
     cases = summary["courses"]
@@ -105,7 +108,7 @@ def freeze(args):
         if file_digest(chosen) != config["checkpoint_sha256"]:
             raise ValueError(f"frozen checkpoint diverges from audited bytes for {role}")
         entries.append({"role": role, "path": Path(os.path.relpath(chosen, args.out)).as_posix(),
-                        "sha256": config["checkpoint_sha256"], "layout": LAYOUTS[role], "temperature": config["temperature"],
+                        "sha256": config["checkpoint_sha256"], "layout": config["layout"], "temperature": config["temperature"],
                         "source_checkpoint": str(checkpoint), "development_audit": evidence})
     manifest = {"schema": 1, "frozen_utc": datetime.now(timezone.utc).isoformat(),
                 "git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),

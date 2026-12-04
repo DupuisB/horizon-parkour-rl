@@ -13,9 +13,9 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, add_dev_arguments, assess, bytes_at, dataset_rng,
-                               family_weights, read_development, resources_for, runtime_provenance, save_actor,
-                               serialized_args, status_at)
+from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, LAYOUT_WIDTHS, add_dev_arguments, assess, bytes_at,
+                               dataset_rng, family_weights, observation_prefix, read_development, resources_for,
+                               runtime_provenance, save_actor, serialized_args, status_at)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
@@ -145,9 +145,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
 
 def imitation_data(directory, source, layout, ordinary_fraction, emphasis):
     data = torch.load(directory / "dataset.pt", weights_only=True)
-    if layout == "clearance_3d" and data["layout"] != layout:
-        raise ValueError("PPO rehearsal requires matching obstacle observations")
-    obs = data["observations"][:, :source.observation_width].contiguous()
+    obs = observation_prefix(data, layout)
     if obs.shape[1] != source.observation_width:
         raise ValueError("source actor and rehearsal observations differ")
     vocabulary = {tuple(packet): i for i, packet in enumerate(source.actions.tolist())}
@@ -202,7 +200,7 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
 def run(args):
     start = perf_counter()
     source = JointPolicy.load(args.checkpoint)
-    if (args.layout == "clearance") != (source.observation_width == CLEARANCE_WIDTH):
+    if source.observation_width != LAYOUT_WIDTHS[args.layout]:
         raise ValueError("checkpoint and requested observation layout differ")
     data = json.loads((args.dataset / "config.json").read_bytes())
     manifest = args.dev.read_bytes()

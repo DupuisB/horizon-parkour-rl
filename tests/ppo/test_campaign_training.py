@@ -11,7 +11,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from campaign_ppo import CourseDeck, add_witness, offset_spawn, teacher_targets
-from campaign_training import challenge_frames, face_data, family_weights, read_development, selection_key, warm_actor
+from campaign_training import (challenge_frames, face_data, family_weights, observation_prefix, read_development,
+                               selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.staged import ArrivalArchive
 
@@ -39,6 +40,14 @@ class CampaignTrainingTests(unittest.TestCase):
         torch.testing.assert_close(vocabulary[inherited], parent.actions)
         torch.testing.assert_close(vocabulary[starting], initial.actions)
         torch.testing.assert_close(vocabulary[labels], torch.tensor([[1, 1], [3, 0]]))
+
+    def test_route_data_provides_exact_prefixes_for_both_matched_controls(self):
+        states = torch.randn(4, 103)
+        data = {"observations": states, "layout": "clearance_3d_route"}
+        torch.testing.assert_close(observation_prefix(data, "clearance"), states[:, :44])
+        torch.testing.assert_close(observation_prefix(data, "clearance_3d"), states[:, :89])
+        with self.assertRaisesRegex(ValueError, "requested clearance observation prefix"):
+            observation_prefix({"observations": states[:, :89], "layout": "clearance_3d"}, "clearance_3d_route")
 
     def test_teacher_rehearsal_targets_use_effective_temperature_and_packet_order(self):
         teacher = JointPolicy(44, torch.tensor([[2, 0], [0, 0]]), hidden_width=8, temperature=.55)

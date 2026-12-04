@@ -25,8 +25,9 @@ from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
 
 
-LAYOUTS = ("clearance", "clearance_3d")
 CLEARANCE_WIDTH = 44
+LAYOUT_WIDTHS = {"clearance": CLEARANCE_WIDTH, "clearance_3d": 89, "clearance_3d_route": 103}
+LAYOUTS = tuple(LAYOUT_WIDTHS)
 FAMILIES = ("ordinary", "low_ceiling", "wall_wrap", "neo_left", "neo_right", "beam_takeoff", "connected_strange")
 
 
@@ -189,13 +190,18 @@ def prepare(args):
     print(json.dumps({k: v for k, v in config.items() if k not in ("source_training", "physics")}), flush=True)
 
 
+def observation_prefix(data, layout):
+    observations = data["observations"]
+    expected = LAYOUT_WIDTHS[layout]
+    available = LAYOUT_WIDTHS[data["layout"]]
+    if observations.shape[1] != available or expected > available:
+        raise ValueError("prepared data cannot provide the requested clearance observation prefix")
+    return observations[:, :expected].contiguous()
+
+
 def face_data(directory, layout, parent, initial):
     data = torch.load(directory / "dataset.pt", weights_only=True)
-    if layout == "clearance_3d" and data["layout"] != layout:
-        raise ValueError("candidate requires 3-D demonstration observations")
-    observations = data["observations"]
-    if layout == "clearance":
-        observations = observations[:, :CLEARANCE_WIDTH].contiguous()
+    observations = observation_prefix(data, layout)
     if initial.observation_width > observations.shape[1]:
         raise ValueError("initial actor expects additional observation channels")
     packet_rows = torch.cat((parent.actions, initial.actions, data["packets"]))
