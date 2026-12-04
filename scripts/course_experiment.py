@@ -188,6 +188,8 @@ def read_args():
     parser.add_argument("--sample-stage-pass", action="store_true",
                         help="allow the sampled threshold to advance depth before a greedy arrival")
     parser.add_argument("--practice", type=float, default=0.5)
+    parser.add_argument("--practice-lookback", type=positive, default=1,
+                        help="number of jumps before the current training target to begin practice")
     parser.add_argument("--practice-prefill", type=int, default=0,
                         help="collect this many sampled spawn attempts with the loaded policy for practice")
     parser.add_argument("--practice-archive", type=Path)
@@ -238,6 +240,7 @@ def run(args):
                   "crouch_penalty": args.crouch_penalty, "center_weight": args.center_weight,
                   "launch_weight": args.launch_weight, "fall_penalty": args.fall_penalty,
                   "landing_weight": args.landing_weight,
+                  "practice_lookback": args.practice_lookback,
                   "reset_seed": args.seed}
     args.out.mkdir(parents=True, exist_ok=False)
     write_bytes(args.out / "course.json", raw)

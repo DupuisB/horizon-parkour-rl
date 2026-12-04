@@ -92,7 +92,7 @@ class StagedBatch(ParkourBatch):
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
                  launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
-                 reset_seed=42, record=False, resources=None):
+                 practice_lookback=1, reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
         if not isinstance(course_id, str):
@@ -103,6 +103,8 @@ class StagedBatch(ParkourBatch):
             raise ValueError("staged training requires authored route.targets")
         if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
             raise ValueError("invalid hop deadline or practice probability")
+        if type(practice_lookback) is not int or practice_lookback < 1:
+            raise ValueError("practice lookback must be a positive jump count")
         if min(progress_weight, crouch_penalty, launch_weight, fall_penalty, landing_weight) < 0:
             raise ValueError("reward weights and penalties must be nonnegative")
         if not 0 <= center_weight <= 1:
@@ -115,6 +117,7 @@ class StagedBatch(ParkourBatch):
         self.fixed_opening_yaw = fixed_opening_yaw
         self.archive = archive
         self.practice_probability = practice_probability
+        self.practice_lookback = practice_lookback
         self.progress_weight = float(progress_weight)
         self.crouch_penalty = float(crouch_penalty)
         self.center_weight = float(center_weight)
@@ -271,7 +274,8 @@ class StagedBatch(ParkourBatch):
         seed = _seed_value(seed)
         slots = np.flatnonzero(mask)
         chosen = {}
-        entries = self.archive.at(self.depth - 1) if self.archive is not None and seed is None else ()
+        practice_stage = max(0, self.depth - self.practice_lookback)
+        entries = self.archive.at(practice_stage) if self.archive is not None and seed is None else ()
         for slot in slots:
             self.status[slot] = "running"
             self.passed[slot] = self.hop_start[slot] = self.start_stage[slot] = 0
@@ -301,7 +305,7 @@ class StagedBatch(ParkourBatch):
             if np.any(self.status[active] != "running"):
                 raise RuntimeError("archived prefix ended before practice could start")
         for slot, entry in chosen.items():
-            if self.passed[slot] != self.depth - 1 or self._state(info, slot) != entry.state:
+            if self.passed[slot] != practice_stage or self._state(info, slot) != entry.state:
                 raise RuntimeError("archived landing did not reproduce")
             self.start_stage[slot] = self.passed[slot]
         self.practice_starts += len(chosen)
