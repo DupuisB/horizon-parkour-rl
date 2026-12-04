@@ -335,7 +335,11 @@ def train(args, resources, provenance):
         for epoch in range(1, args.epochs + 1):
             losses = []
             for ids in epoch_batches(args, rng, len(obs), short):
-                losses.append(update(learner, optimizer, obs[ids], targets[ids]))
+                states = obs[ids]
+                if args.velocity_noise:
+                    jitter = torch.randn(states[:, :3].shape, generator=rng) * args.velocity_noise
+                    states[:, :3] = (states[:, :3] + jitter).clamp(-1, 1)
+                losses.append(update(learner, optimizer, states, targets[ids]))
             if (args.out / "stop.requested").exists():
                 status = "stop requested"
             if args.deadline and datetime.now(timezone.utc) >= args.deadline:
@@ -393,6 +397,8 @@ def read_args():
     training.add_argument("--minibatch", type=positive, default=256)
     training.add_argument("--lr", type=float, default=0.002)
     training.add_argument("--weight-decay", type=float, default=0.)
+    training.add_argument("--velocity-noise", type=float, default=0.,
+                          help="standard deviation of training-only noise on observed egocentric velocity")
     training.add_argument("--action-model", choices=("factorized", "joint"), default="factorized")
     training.add_argument("--short-fraction", type=float, help="minibatch fraction from courses with at most five jumps")
     training.add_argument("--mirror", action="store_true")
@@ -410,6 +416,8 @@ def read_args():
         parser.error("--deadline needs a timezone offset")
     if args.command == "train" and (args.lr <= 0 or args.weight_decay < 0):
         parser.error("learning rate must be positive and decay nonnegative")
+    if args.command == "train" and not 0 <= args.velocity_noise <= .1:
+        parser.error("velocity noise must be in [0, .1]")
     if args.command == "train" and args.short_fraction is not None and not 0 < args.short_fraction < 1:
         parser.error("short-course fraction must be strictly between zero and one")
     return args
