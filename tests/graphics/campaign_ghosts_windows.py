@@ -120,7 +120,12 @@ def verify(args):
             return reply
 
         send("auth " + credentials["token"])
-        wait_for(lambda: send("state").get("screen") == "playing", 60, "Studio Creative world did not open")
+
+        def world_ready():
+            state = send("state")
+            return state.get("screen") == "playing" and state.get("player") is not None
+
+        wait_for(world_ready, 60, "Studio Creative world did not open")
         send("command gamemode spectator @s")
         send("command time set noon")
         for entry in entries:
