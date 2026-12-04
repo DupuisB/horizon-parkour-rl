@@ -1,0 +1,282 @@
+"""Refine a shared Action v7 actor with native PPO and balanced rehearsal."""
+
+import argparse
+from collections import defaultdict, deque
+from contextlib import ExitStack, closing
+import json
+from math import cos, radians, sin
+from pathlib import Path
+from random import Random
+from time import perf_counter
+
+import numpy as np
+import torch
+from torch.nn import functional as F
+
+from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, add_dev_arguments, assess, bytes_at, dataset_rng,
+                               family_weights, read_development, resources_for, save_actor, serialized_args, status_at)
+from horizon_parkour.joint_policy import JointPolicy
+from horizon_parkour.mixed_staged import MixedStagedBatch
+from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
+from horizon_parkour.staged import Arrival, ArrivalArchive
+from horizon_parkour.staged_ppo import RecordDurations
+from multicourse_policy import batch_for, digest
+from overnight_report import write_json
+from refine_multicourse import export_joint, joint_ppo
+from staged_training import log, positive
+
+
+POSES = ((.12, .08, 8.), (-.13, .06, -9.), (.07, -.11, -16.), (-.09, -.12, 16.))
+
+
+def offset_spawn(raw, pose):
+    course = json.loads(raw)
+    spawn = course["spawn"]
+    side, forward, dyaw = pose
+    theta = radians(spawn["yaw"])
+    spawn["position"][0] += side * cos(theta) - forward * sin(theta)
+    spawn["position"][2] += side * sin(theta) + forward * cos(theta)
+    spawn["yaw"] = (spawn["yaw"] + dyaw + 180.) % 360. - 180.
+    return json.dumps(course).encode()
+
+
+def add_witness(archive, raw, trace):
+    """Populate native practice starts with recorded prefixes through ordered arrivals."""
+    course = json.loads(raw)
+    targets = [[target[axis] for axis in "xyz"] for target in course["route"]["targets"]]
+    if trace["course"] != course["id"] or trace["action_version"] != 7 or trace["frames"][-1]["status"] != "success":
+        raise ValueError(f"invalid practice witness: {course['id']}")
+    seed = trace.get("world_seed", 42)
+    prefix = []
+    stage = 0
+    for frame in trace["frames"][1:]:
+        prefix.append((*frame["action"], int(frame["crouch"]), frame["heading"]))
+        if frame["landed_on"] == targets[stage]:
+            state = (*frame["position"], *frame["velocity"], frame["yaw"])
+            stage += 1
+            archive.add(stage, Arrival(seed, tuple(prefix), state))
+            if stage == len(targets):
+                return
+    raise ValueError(f"practice witness lacks an ordered landing: {course['id']}")
+
+
+class CourseDeck:
+    """Rotate across training courses while keeping PPO's vector width fixed."""
+
+    def __init__(self, rows, seed):
+        self.rng = Random(seed)
+        templates = defaultdict(dict)
+        self.witnesses = defaultdict(list)
+        for row in rows:
+            self.witnesses[row["course_sha256"]].append(row)
+            if row["jump_count"] >= 4:
+                templates[row["family"]].setdefault(row["canonical_geometry_sha256"], row)
+        self.queues = {}
+        for family, by_geometry in templates.items():
+            candidates = list(by_geometry.values())
+            self.rng.shuffle(candidates)
+            self.queues[family] = deque(candidates)
+        if not self.queues:
+            raise ValueError("PPO requires training courses at least four jumps long")
+        self.cache = {}
+
+    def draw(self, count, ordinary_fraction, rotation):
+        unusual = [family for family in FAMILIES[1:] if family in self.queues]
+        if not unusual:
+            families = ["ordinary"] * count
+        else:
+            ordinary = min(count - 1, max(1, round(count * ordinary_fraction))) if "ordinary" in self.queues else 0
+            families = ["ordinary"] * ordinary
+            families.extend(unusual[(rotation + i) % len(unusual)] for i in range(count - ordinary))
+        chosen = []
+        for family in families:
+            queue = self.queues[family]
+            chosen.append(queue[0])
+            queue.rotate(-1)
+        return chosen
+
+    def materialize(self, row):
+        key = row["course_sha256"]
+        if key not in self.cache:
+            raw = bytes_at(row["course_file"], key)
+            archive = ArrivalArchive()
+            for witness in self.witnesses[key]:
+                trace = json.loads(bytes_at(witness["replay_file"], witness["replay_sha256"]))
+                add_witness(archive, raw, trace)
+            self.cache[key] = (raw, archive)
+        return self.cache[key]
+
+
+def rotation_batch(stack, deck, rotation, args, resources):
+    groups, descriptors = [], []
+    for index, row in enumerate(deck.draw(args.groups, args.ordinary_fraction, rotation)):
+        raw, archive = deck.materialize(row)
+        stage_count = row["jump_count"]
+        role = (index + rotation) % 4
+        practice = role < 2
+        pose = POSES[(rotation + index // 4) % len(POSES)] if role == 3 else None
+        depth = stage_count
+        lookback = args.lookback
+        if practice:
+            obstacle = row.get("challenge", {}).get("jump")
+            if obstacle and role == 0:
+                depth = min(stage_count, obstacle + lookback - 1)
+                lookback = depth - obstacle + 1
+            else:
+                depth = deck.rng.randint(2, stage_count)
+                lookback = min(lookback, depth - 1)
+        definition = offset_spawn(raw, pose) if pose else raw
+        group = stack.enter_context(closing(batch_for(
+            definition, args.training_slots, resources, args.layout, archive=archive if pose is None else None,
+            progress_weight=args.progress, landing_weight=args.landing, fall_penalty=args.fall,
+            practice_probability=args.practice_probability if practice else 0., practice_lookback=lookback,
+            reset_seed=args.seed + 197 * rotation + index * args.training_slots,
+        )))
+        group.set_depth(depth)
+        groups.append(group)
+        descriptors.append({"id": row["id"], "family": row["family"], "depth": depth,
+                            "pose": pose, "practice_prefix_stage": depth - lookback if practice else None})
+    return MixedStagedBatch(groups), descriptors
+
+
+def imitation_data(directory, source, layout, ordinary_fraction):
+    data = torch.load(directory / "dataset.pt", weights_only=True)
+    if layout == "clearance_3d" and data["layout"] != layout:
+        raise ValueError("PPO rehearsal requires matching obstacle observations")
+    obs = data["observations"][:, :source.observation_width].contiguous()
+    if obs.shape[1] != source.observation_width:
+        raise ValueError("source actor and rehearsal observations differ")
+    vocabulary = {tuple(packet): i for i, packet in enumerate(source.actions.tolist())}
+    packets, inverse = torch.unique(data["packets"], dim=0, return_inverse=True)
+    try:
+        labels = torch.tensor([vocabulary[tuple(packet)] for packet in packets.tolist()])[inverse]
+    except KeyError as error:
+        raise ValueError("PPO rehearsal contains a packet missing from the actor vocabulary") from error
+    return obs, labels, family_weights(data["families"], ordinary_fraction)
+
+
+def rehearsal(policy, optimizer, obs, labels, weights, count, rng):
+    policy.train()
+    losses = []
+    selected = torch.multinomial(weights, 256 * count, replacement=True, generator=rng)
+    for ids in selected.split(256):
+        features = policy.extract_features(obs[ids])
+        loss = F.cross_entropy(policy.action_net(policy.mlp_extractor.forward_actor(features)), labels[ids])
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(policy.parameters(), .5)
+        optimizer.step()
+        losses.append(float(loss.detach()))
+    return float(np.mean(losses))
+
+
+def run(args):
+    start = perf_counter()
+    source = JointPolicy.load(args.checkpoint)
+    if (args.layout == "clearance") != (source.observation_width == CLEARANCE_WIDTH):
+        raise ValueError("checkpoint and requested observation layout differ")
+    data = json.loads((args.dataset / "config.json").read_bytes())
+    manifest = args.dev.read_bytes()
+    if digest(manifest) != data["dev_manifest_sha256"]:
+        raise ValueError("development suite differs from data preparation")
+    obs, labels, weights = imitation_data(args.dataset, source, args.layout, args.ordinary_fraction)
+    dev = read_development(args.dev, manifest)
+    deck = CourseDeck(data["source_training"], args.seed)
+    rng = dataset_rng(args.seed)
+    args.out.mkdir(parents=True, exist_ok=False)
+    prior_policy = prior_native = prior_practice = 0
+    best = last = model = None
+    status = status_at(args)
+    with ExitStack() as stack:
+        resources, physics = resources_for(stack)
+        if data["physics"] != physics:
+            raise ValueError("physics differs from the prepared data")
+        batches = [stack.enter_context(closing(batch_for(raw, args.slots, resources, args.layout, record=True)))
+                   for _, raw in dev]
+        write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
+                   "checkpoint_sha256": digest(args.checkpoint.read_bytes()),
+                   "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
+                   "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
+                   "action_vocabulary": source.actions.tolist()})
+
+        def checkpoint(window, trained, native, practice):
+            nonlocal best, last
+            path = args.out / f"window-{window:05}.pt"
+            actor = export_joint(source, model.policy)
+            save_actor(path, actor)
+            last = {**assess(actor, path, window, None, dev, batches, args, start, ghosts=True),
+                    "trained_ticks": trained, "native_ticks": native, "practice_starts": practice}
+            log(args.out / "evaluations.jsonl", last)
+            if best is None or last["score"] > best["score"]:
+                best = last
+                write_json(args.out / "best.json", best)
+            keys = ("counter", "trained_ticks", "native_ticks", "practice_starts", "score", "family_scores", "wall_seconds")
+            print(json.dumps({key: last[key] for key in keys}), flush=True)
+
+        for begin in range(1, args.windows + 1, args.rotate):
+            rotation = (begin - 1) // args.rotate
+            with ExitStack() as segment:
+                batch, group_specs = rotation_batch(segment, deck, rotation, args, resources)
+                env = ParkourVecEnv(batch, action_vocabulary=source.actions.cpu().numpy())
+                if model is None:
+                    model = joint_ppo(source, env, args)
+                    optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.aux_lr)
+                    checkpoint(0, 0, 0, 0)
+                else:
+                    model.set_env(env, force_reset=True)
+                log(args.out / "rotations.jsonl", {"rotation": rotation, "first_window": begin, "groups": group_specs})
+                for window in range(begin, min(begin + args.rotate, args.windows + 1)):
+                    if status != "budget complete":
+                        break
+                    metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
+                    loss = rehearsal(model.policy, optimizer, obs, labels, weights, args.aux_batches, rng)
+                    trained = prior_policy + batch.policy_ticks
+                    native = prior_native + batch.native_ticks
+                    practice = prior_practice + sum(group.practice_starts for group in batch.groups)
+                    log(args.out / "updates.jsonl", {"window": window, **metrics, "trained_ticks": trained,
+                                                     "native_ticks": native, "practice_starts": practice,
+                                                     "rehearsal_loss": loss})
+                    status = status_at(args)
+                    if window % args.every == 0 or window == args.windows or status != "budget complete":
+                        checkpoint(window, trained, native, practice)
+                prior_policy += batch.policy_ticks
+                prior_native += batch.native_ticks
+                prior_practice += sum(group.practice_starts for group in batch.groups)
+            if status != "budget complete":
+                break
+    write_json(args.out / "summary.json", {"status": status, "best": best, "last": last})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_dev_arguments(parser)
+    parser.add_argument("--dataset", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--layout", choices=LAYOUTS, required=True)
+    parser.add_argument("--seed", type=positive, default=7733204)
+    parser.add_argument("--windows", type=positive, default=640)
+    parser.add_argument("--every", type=positive, default=40)
+    parser.add_argument("--rotate", type=positive, default=24)
+    parser.add_argument("--groups", type=positive, default=12)
+    parser.add_argument("--training-slots", type=positive, default=4)
+    parser.add_argument("--lookback", type=positive, default=2)
+    parser.add_argument("--practice-probability", type=float, default=.65)
+    parser.add_argument("--lr", type=float, default=.000075)
+    parser.add_argument("--entropy", type=float, default=.0015)
+    parser.add_argument("--progress", type=float, default=.07)
+    parser.add_argument("--landing", type=float, default=.12)
+    parser.add_argument("--fall", type=float, default=.12)
+    parser.add_argument("--aux-batches", type=positive, default=3)
+    parser.add_argument("--aux-lr", type=float, default=.00009)
+    args = parser.parse_args()
+    if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
+            or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr))
+            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.fall))):
+        parser.error("invalid reward weights, optimizer settings, or course coverage")
+    configure_runtime()
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,398 @@
+"""Prepare matched Horizon demonstrations and pretrain/calibrate joint-action actors."""
+
+import argparse
+from collections import defaultdict
+from contextlib import ExitStack, closing
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+from random import Random
+from time import perf_counter
+
+import numpy as np
+import torch
+from torch.nn import functional as F
+
+from horizon_parkour import Resources
+from horizon_parkour.joint_policy import JointPolicy
+from horizon_parkour.ppo import configure_runtime
+from multicourse_policy import batch_for, digest, geometry, mirror_course, replay_name, trace_data
+from overnight_report import write_json
+from physics_provenance import load_snapshot, physics_snapshot
+from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
+
+
+LAYOUTS = ("clearance", "clearance_3d")
+CLEARANCE_WIDTH = 44
+FAMILIES = ("ordinary", "low_ceiling", "wall_wrap", "neo_left", "neo_right", "beam_takeoff", "connected_strange")
+
+
+def resources_for(stack):
+    source = Path(os.environ.get("HORIZON_RESOURCES", PROJECT / "minecraft/resources/26.3"))
+    snapshot, physics = stack.enter_context(physics_snapshot(source))
+    return load_snapshot(Resources, snapshot), physics
+
+
+def parse_aware(value):
+    stamp = datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        raise argparse.ArgumentTypeError("deadline requires an explicit timezone")
+    return stamp
+
+
+def status_at(args):
+    if (args.out / "stop.requested").exists():
+        return "stop requested"
+    if args.deadline and datetime.now(timezone.utc) >= args.deadline:
+        return "wall deadline"
+    return "budget complete"
+
+
+def dump_torch(path, value):
+    temporary = path.with_name("." + path.name)
+    torch.save(value, temporary)
+    temporary.replace(path)
+
+
+def save_actor(path, actor):
+    temporary = path.with_name("." + path.name)
+    actor.save(temporary)
+    temporary.replace(path)
+
+
+def bytes_at(path, expected):
+    raw = Path(path).read_bytes()
+    if digest(raw) != expected:
+        raise ValueError(f"source digest changed: {path}")
+    return raw
+
+
+def read_development(path, manifest=None):
+    suite = json.loads(path.read_bytes() if manifest is None else manifest)
+    if suite.get("schema") != 1 or suite.get("split") != "development" or not suite.get("courses"):
+        raise ValueError("training requires a nonempty development suite")
+    rows = []
+    used_ids = set()
+    for row in suite["courses"]:
+        if row["family"] not in FAMILIES or row["id"] in used_ids or not row["source_template"]:
+            raise ValueError("invalid development family, ID, or source template")
+        used_ids.add(row["id"])
+        raw = bytes_at(path.parent / row["path"], row["course_sha256"])
+        if json.loads(raw)["id"] != row["id"] or geometry(raw) != row["canonical_geometry_sha256"]:
+            raise ValueError(f"development identity changed: {row['id']}")
+        rows.append((row, raw))
+    return rows
+
+
+def read_training(manifests, historical, historical_count, seed):
+    rows = []
+    for manifest in manifests:
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("split") not in ("training", "train") or row["family"] not in FAMILIES:
+                raise ValueError(f"expected verified training rows in {manifest}")
+            rows.append({**row, "course_file": str(PROJECT / row["course_file"]),
+                         "replay_file": str(PROJECT / row["replay_file"])})
+    if historical_count:
+        historical_rows = json.loads(historical.read_bytes())["training"]
+        historical_rows = Random(seed).sample(historical_rows, min(historical_count, len(historical_rows)))
+        rows.extend({"id": None, "family": "ordinary", "source_template": None,
+                     "course_file": row["course"], "replay_file": row["trace"],
+                     "course_sha256": row["course_sha256"], "replay_sha256": row["trace_sha256"],
+                     "canonical_geometry_sha256": row["geometry_sha256"], "historical_training": True}
+                    for row in historical_rows)
+    unique = {row["replay_sha256"]: row for row in rows}
+    if not unique:
+        raise ValueError("empty training witness catalog")
+    return list(unique.values())
+
+
+def samples_for_rows(rows, dev, resources, layout, out):
+    forbidden_geometry = {geometry(raw) for _, raw in dev}
+    forbidden_source = {row["source_template"] for row, _ in dev}
+    observations, actions, families = [], [], []
+    validated = []
+    for i, row in enumerate(rows):
+        raw = bytes_at(row["course_file"], row["course_sha256"])
+        course = json.loads(raw)
+        trace = json.loads(bytes_at(row["replay_file"], row["replay_sha256"]))
+        canonical = geometry(raw)
+        if canonical != row["canonical_geometry_sha256"] or row["id"] not in (None, course["id"]):
+            raise ValueError(f"training identity changed: {row['course_file']}")
+        if canonical in forbidden_geometry or row["source_template"] in forbidden_source:
+            raise ValueError(f"training overlaps development: {row['course_file']}")
+        if trace["course"] != course["id"] or trace["action_version"] != 7:
+            raise ValueError(f"invalid Action v7 witness: {row['replay_file']}")
+        validated.append({**row, "id": course["id"], "jump_count": len(course["route"]["targets"]) + 1})
+        for mirrored in (False, True):
+            data, ticks = trace_data(mirror_course(raw) if mirrored else raw, trace, resources, layout, mirror=mirrored)
+            log(out / "demonstrations.jsonl", {"id": course["id"], "family": row["family"], "mirrored": mirrored,
+                                               "native_ticks": ticks, "label_ticks": 0 if data is None else len(data[0]),
+                                               "replay_sha256": row["replay_sha256"]})
+            if data is not None:
+                observations.append(data[0])
+                actions.append(data[1])
+                families.append(np.full(len(data[0]), FAMILIES.index(row["family"]), dtype=np.int64))
+        if (i + 1) % 50 == 0:
+            print(f"replayed {i + 1}/{len(rows)} witnesses", flush=True)
+    return (torch.from_numpy(np.concatenate(observations)), torch.from_numpy(np.concatenate(actions)),
+            torch.from_numpy(np.concatenate(families)), validated)
+
+
+def prepare(args):
+    manifest = args.dev.read_bytes() if args.dev else None
+    dev = read_development(args.dev, manifest) if args.dev else []
+    rows = read_training(args.train, args.historical, args.historical_count, args.seed)
+    args.out.mkdir(parents=True, exist_ok=False)
+    with ExitStack() as stack:
+        resources, physics = resources_for(stack)
+        obs, packets, families, rows = samples_for_rows(rows, dev, resources, args.layout, args.out)
+    dump_torch(args.out / "dataset.pt", {"observations": obs, "packets": packets, "families": families,
+                                         "layout": args.layout})
+    config = {"layout": args.layout, "source_training": rows, "physics": physics,
+              "dev_manifest_sha256": digest(manifest) if manifest is not None else None,
+              "seed": args.seed, "witnesses": len(rows), "label_ticks": len(obs),
+              "family_label_ticks": dict(zip(FAMILIES, torch.bincount(families, minlength=len(FAMILIES)).tolist()))}
+    write_json(args.out / "config.json", config)
+    print(json.dumps({k: v for k, v in config.items() if k not in ("source_training", "physics")}), flush=True)
+
+
+def face_data(directory, layout, parent):
+    data = torch.load(directory / "dataset.pt", weights_only=True)
+    if layout == "clearance_3d" and data["layout"] != layout:
+        raise ValueError("candidate requires 3-D demonstration observations")
+    observations = data["observations"]
+    if layout == "clearance":
+        observations = observations[:, :CLEARANCE_WIDTH].contiguous()
+    packet_rows = torch.cat((parent.actions, data["packets"]))
+    vocabulary, labels = torch.unique(packet_rows, dim=0, sorted=True, return_inverse=True)
+    return observations, labels[len(parent.actions):], data["families"], vocabulary, labels[:len(parent.actions)]
+
+
+def warm_actor(parent, width, vocabulary, original_labels):
+    """Copy inherited functions exactly and give previously unseen packets a small prior."""
+    actor = JointPolicy(width, vocabulary, parent.hidden_width, parent.temperature)
+    with torch.no_grad():
+        actor.network[0].weight.zero_()
+        actor.network[0].weight[:, :parent.observation_width].copy_(parent.network[0].weight)
+        actor.network[0].bias.copy_(parent.network[0].bias)
+        actor.network[2].load_state_dict(parent.network[2].state_dict())
+        nearest = (vocabulary[:, None] != parent.actions[None]).sum(dim=-1).argmin(dim=-1)
+        actor.network[4].weight.copy_(parent.network[4].weight[nearest])
+        actor.network[4].bias.copy_(parent.network[4].bias[nearest] - 7 * parent.temperature)
+        actor.network[4].weight[original_labels] = parent.network[4].weight
+        actor.network[4].bias[original_labels] = parent.network[4].bias
+    return actor
+
+
+def family_weights(families, ordinary_fraction):
+    counts = torch.bincount(families, minlength=len(FAMILIES))
+    obstacle_count = int((counts[1:] > 0).sum())
+    mass = torch.zeros(len(FAMILIES), dtype=torch.float64)
+    if obstacle_count:
+        mass[1:] = (1. - ordinary_fraction if counts[0] else 1.) / obstacle_count
+    if counts[0]:
+        mass[0] = ordinary_fraction if obstacle_count else 1.
+    return mass[families] / counts[families]
+
+
+def dataset_rng(seed):
+    return torch.Generator().manual_seed(seed)
+
+
+def sweep(actor, checkpoint, dev, batches, args, *, ghosts=False):
+    evidence = []
+    for i, ((entry, raw), batch) in enumerate(zip(dev, batches, strict=True)):
+        failures = {}
+
+        def capture(row, frames):
+            if not ghosts or row["status"] == "success":
+                return
+            stage = row["landings"] + 1
+            if stage not in failures or rank(row) > rank(failures[stage][0]):
+                failures[stage] = (row, frames)
+
+        rows, _, _ = evaluate(actor, batch, args.samples, args.eval_seed + 65537 * i,
+                              on_episode=capture if ghosts else None)
+        greedy = next(row for row in rows if row["mode"] == "greedy")
+        sampled = [row for row in rows if row["mode"] == "sampled"]
+        reached = [sum(row["landings"] >= jump for row in sampled) for jump in range(1, batch.stage_count + 1)]
+        lost = [before - after for before, after in zip([args.samples, *reached], reached)]
+        jump = int(np.argmax(lost)) + 1
+        ghost = None
+        if jump in failures:
+            row, frames = failures[jump]
+            ghost = replay_name(checkpoint.stem, entry["id"], f"miss-{jump:02}")
+            publish_ghost(args.out / "dev-ghosts", ghost, raw, json.loads(raw), row, frames, str(checkpoint), batch)
+        evidence.append({"id": entry["id"], "family": entry["family"], "course_sha256": entry["course_sha256"],
+                         "greedy_finish": greedy["status"] == "success", "greedy_landings": greedy["landings"],
+                         "sampled_finishes": sum(row["status"] == "success" for row in sampled),
+                         "sampled_attempts": args.samples, "reached": reached, "jump_lost": lost,
+                         "challenge_jump": entry.get("challenge_jump"), "bottleneck_ghost": ghost})
+    return evidence
+
+
+def family_scores(rows):
+    grouped = defaultdict(list)
+    for row in rows:
+        count = row["sampled_attempts"]
+        sampled = row["sampled_finishes"] / count
+        survival = sum(row["reached"]) / (count * len(row["reached"]))
+        grouped[row["family"]].append((sampled, float(row["greedy_finish"]), survival))
+    return {family: np.mean(values, axis=0).tolist() for family, values in grouped.items()}
+
+
+def selection_key(scores):
+    if not scores:
+        raise ValueError("checkpoint selection requires development results")
+    ordinary = scores.get("ordinary")
+    unusual = [value for family, value in scores.items() if family != "ordinary"]
+    weights = np.asarray([.60, .25, .15])
+    if ordinary is None or not unusual:
+        return float(np.mean(list(scores.values()), axis=0) @ weights)
+    left = float(ordinary @ weights)
+    right = float(np.mean(unusual, axis=0) @ weights)
+    return float(2 * left * right / max(left + right, 1e-9))
+
+
+def assess(actor, path, counter, loss, dev, batches, args, start, *, ghosts=False):
+    rows = sweep(actor, path, dev, batches, args, ghosts=ghosts)
+    scores = family_scores(rows)
+    return {"checkpoint": str(path.resolve()), "counter": counter, "loss": loss,
+            "temperature": actor.temperature, "score": selection_key(scores), "family_scores": scores,
+            "courses": rows, "wall_seconds": perf_counter() - start}
+
+
+def clone(args):
+    manifest = args.dev.read_bytes()
+    dev = read_development(args.dev, manifest)
+    parent = JointPolicy.load(args.parent).eval()
+    data_config = json.loads((args.dataset / "config.json").read_bytes())
+    if data_config["dev_manifest_sha256"] != digest(manifest):
+        raise ValueError("development split differs from the prepared data")
+    obs, labels, families, vocabulary, inherited = face_data(args.dataset, args.layout, parent)
+    torch.manual_seed(args.seed)
+    actor = warm_actor(parent, obs.shape[1], vocabulary, inherited)
+    optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
+    rng = dataset_rng(args.seed)
+    weights = family_weights(families, args.ordinary_fraction)
+    args.out.mkdir(parents=True, exist_ok=False)
+    start = perf_counter()
+    with ExitStack() as stack:
+        resources, physics = resources_for(stack)
+        if data_config["physics"] != physics:
+            raise ValueError("physics differs from the prepared data")
+        batches = [stack.enter_context(closing(batch_for(raw, args.slots, resources, args.layout, record=True)))
+                   for _, raw in dev]
+        write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
+                   "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
+                   "parent_sha256": digest(args.parent.read_bytes()), "action_vocabulary": vocabulary.tolist()})
+        best = None
+        status = status_at(args)
+        for epoch in range(args.epochs + 1):
+            losses = []
+            if epoch:
+                for ids in torch.multinomial(weights, len(weights), replacement=True, generator=rng).split(args.minibatch):
+                    states = obs[ids].clone()
+                    if args.velocity_noise:
+                        states[:, :3] += torch.randn(states[:, :3].shape, generator=rng) * args.velocity_noise
+                        states[:, :3].clamp_(-1., 1.)
+                    outputs = actor(states)
+                    loss = F.cross_entropy(outputs / actor.temperature, labels[ids])
+                    ordinary = families[ids] == 0
+                    if args.distill and ordinary.any():
+                        with torch.no_grad():
+                            expected = (parent(states[ordinary, :CLEARANCE_WIDTH]) / parent.temperature).softmax(dim=-1)
+                        log_probs = (outputs[ordinary][:, inherited] / actor.temperature).log_softmax(dim=-1)
+                        loss += args.distill * F.kl_div(log_probs, expected, reduction="batchmean")
+                    optimizer.zero_grad(set_to_none=True)
+                    loss.backward()
+                    optimizer.step()
+                    losses.append(float(loss.detach()))
+                status = status_at(args)
+            if epoch % args.every == 0 or epoch == args.epochs or status != "budget complete":
+                path = args.out / f"epoch-{epoch:04}.pt"
+                save_actor(path, actor)
+                row = assess(actor, path, epoch, float(np.mean(losses)) if losses else None,
+                             dev, batches, args, start, ghosts=True)
+                log(args.out / "evaluations.jsonl", row)
+                if best is None or row["score"] > best["score"]:
+                    best = row
+                    write_json(args.out / "best.json", best)
+                print(json.dumps({key: row[key] for key in ("counter", "loss", "score", "family_scores", "wall_seconds")}),
+                      flush=True)
+            if status != "budget complete":
+                break
+        actor = JointPolicy.load(best["checkpoint"])
+        calibration = []
+        for temperature in args.temperatures:
+            actor.temperature = temperature
+            path = args.out / f"calibrated-{temperature:.3f}.pt"
+            save_actor(path, actor)
+            row = assess(actor, path, best["counter"], best["loss"], dev, batches, args, start)
+            calibration.append(row)
+            log(args.out / "calibration.jsonl", row)
+        calibrated = max(calibration, key=lambda row: row["score"])
+        write_json(args.out / "summary.json", {"status": status, "best": best, "calibrated": calibrated})
+        print(json.dumps({key: calibrated[key] for key in ("checkpoint", "temperature", "score", "family_scores")}),
+              flush=True)
+
+
+def serialized_args(args):
+    return {key: str(value) if isinstance(value, (Path, datetime)) else value for key, value in vars(args).items()}
+
+
+def add_dev_arguments(parser):
+    parser.add_argument("--dev", type=Path, required=True)
+    parser.add_argument("--eval-seed", type=positive, default=5738000)
+    parser.add_argument("--samples", type=positive, default=24)
+    parser.add_argument("--slots", type=positive, default=12)
+    parser.add_argument("--deadline", type=parse_aware)
+    parser.add_argument("--ordinary-fraction", type=float, default=.5)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--out", type=Path, required=True)
+    common.add_argument("--seed", type=positive, default=7733204)
+    common.add_argument("--layout", choices=LAYOUTS, default="clearance_3d")
+    extract = sub.add_parser("prepare", parents=[common])
+    extract.add_argument("--train", type=Path, action="append", default=[])
+    extract.add_argument("--dev", type=Path)
+    extract.add_argument("--historical", type=Path,
+                         default=PROJECT / "artifacts/night/runs/joint-refine-rehearsal/config.json")
+    extract.add_argument("--historical-count", type=int, default=0,
+                         help="historical training witnesses for explicitly labeled diagnostics")
+    fit = sub.add_parser("clone", parents=[common])
+    add_dev_arguments(fit)
+    fit.add_argument("--dataset", type=Path, required=True)
+    fit.add_argument("--parent", type=Path, default=PROJECT / "artifacts/night/frozen/policy.pt")
+    fit.add_argument("--epochs", type=positive, default=32)
+    fit.add_argument("--every", type=positive, default=4)
+    fit.add_argument("--minibatch", type=positive, default=512)
+    fit.add_argument("--lr", type=float, default=.0003)
+    fit.add_argument("--distill", type=float, default=.3)
+    fit.add_argument("--velocity-noise", type=float, default=.012)
+    fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
+    args = parser.parse_args()
+    configure_runtime()
+    if args.command == "prepare":
+        if args.historical_count < 0:
+            parser.error("--historical-count must be nonnegative")
+        prepare(args)
+    else:
+        if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
+                or not 0 <= args.distill or not 0 <= args.velocity_noise
+                or any(not np.isfinite(value) or value <= 0 for value in args.temperatures)
+                or len({f"{value:.3f}" for value in args.temperatures}) != len(args.temperatures)):
+            parser.error("invalid clone optimizer, augmentation, or calibration settings")
+        clone(args)
+
+
+if __name__ == "__main__":
+    main()

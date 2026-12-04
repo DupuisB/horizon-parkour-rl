@@ -1,0 +1,83 @@
+"""Campaign split validation, actor initialization and native practice setup."""
+
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+from campaign_ppo import CourseDeck, add_witness, offset_spawn
+from campaign_training import family_weights, read_development, selection_key, warm_actor
+from horizon_parkour.joint_policy import JointPolicy
+from horizon_parkour.staged import ArrivalArchive
+
+
+class CampaignTrainingTests(unittest.TestCase):
+    def test_expanded_actor_preserves_old_logits_for_all_shared_packets(self):
+        packets = torch.tensor([[0, 0], [1, 1], [2, 0]])
+        parent = JointPolicy(44, packets, hidden_width=16, temperature=.65)
+        vocabulary = torch.tensor([[0, 0], [0, 1], [1, 1], [2, 0]])
+        shared = torch.tensor([0, 2, 3])
+        actor = warm_actor(parent, 89, vocabulary, shared)
+        state = torch.randn(16, 89)
+        torch.testing.assert_close(actor(state)[:, shared], parent(state[:, :44]), atol=1e-6, rtol=1e-5)
+        self.assertEqual(actor.temperature, parent.temperature)
+        self.assertTrue(torch.equal(actor.network[0].weight[:, 44:], torch.zeros(16, 45)))
+
+    def test_rehearsal_has_fixed_ordinary_mass_and_equal_obstacle_family_mass(self):
+        families = torch.tensor([0] * 47 + [1] * 21 + [3] * 4 + [6] * 2)
+        weights = family_weights(families, .55)
+        self.assertAlmostEqual(float(weights[families == 0].sum()), .55)
+        for family in (1, 3, 6):
+            self.assertAlmostEqual(float(weights[families == family].sum()), .15)
+
+    def test_selection_requires_ordinary_and_unusual_progress_when_present(self):
+        extreme = {"ordinary": [1., 1., 1.], "neo_left": [0., 0., 0.]}
+        shared = {"ordinary": [.5, .5, .5], "neo_left": [.4, .3, .6]}
+        self.assertEqual(selection_key(extreme), 0.)
+        self.assertGreater(selection_key(shared), .4)
+
+    def test_development_reader_rejects_final_manifest_before_opening_path(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "suite.json"
+            path.write_text(json.dumps({"schema": 1, "split": "final", "courses": [{"path": "absent"}]}),
+                            encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "requires a nonempty development suite"):
+                read_development(path)
+
+    def test_course_rotation_uses_distinct_templates_within_family_queue(self):
+        rows = [{"id": f"{family}-{index}", "jump_count": 5, "family": family,
+                 "course_sha256": f"{family}-{index}", "canonical_geometry_sha256": f"{family}-{index}"}
+                for family in ("ordinary", "wall_wrap", "neo_left") for index in range(4)]
+        deck = CourseDeck(rows, 12)
+        first = deck.draw(4, .5, 0)
+        second = deck.draw(4, .5, 1)
+        self.assertEqual([row["family"] for row in first], ["ordinary", "ordinary", "wall_wrap", "neo_left"])
+        self.assertEqual(len({row["id"] for row in first + second}), 8)
+
+    def test_archived_start_keeps_complete_action_prefix_and_arrival_state(self):
+        raw = json.dumps({"id": "test", "route": {"targets": [{"x": -4, "y": 4, "z": 0}]}})
+        launch = {"action": [1, 0, 1, 1], "crouch": False, "heading": 3, "landed_on": None}
+        arrived = {"action": [1, 0, 0, 1], "crouch": False, "heading": 4, "landed_on": [-4, 4, 0],
+                   "position": [-3.7, 5., .5], "velocity": [.2, 0., .02], "yaw": 2.}
+        archive = ArrivalArchive()
+        add_witness(archive, raw, {"course": "test", "world_seed": 19, "action_version": 7,
+                                   "frames": [{}, launch, arrived, {"status": "success"}]})
+        (entry,) = archive.at(1)
+        self.assertEqual(entry.seed, 19)
+        self.assertEqual(entry.actions, ((1, 0, 1, 1, 0, 3), (1, 0, 0, 1, 0, 4)))
+        self.assertEqual(entry.state, (-3.7, 5., .5, .2, 0., .02, 2.))
+
+    def test_pose_perturbation_rotates_with_spawn_yaw(self):
+        raw = json.dumps({"spawn": {"position": [2., 7., 3.], "yaw": 90.}})
+        spawn = json.loads(offset_spawn(raw, (.2, -.1, 15.)))["spawn"]
+        self.assertEqual(spawn["yaw"], 105.)
+        self.assertEqual(spawn["position"], [2.1, 7., 3.2])
+
+
+if __name__ == "__main__":
+    unittest.main()
