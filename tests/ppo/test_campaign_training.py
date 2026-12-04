@@ -10,6 +10,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
+from calibrate_campaign import mean_actor
 from campaign_ppo import CourseDeck, add_witness, offset_spawn, teacher_targets
 from campaign_training import (challenge_frames, face_data, family_weights, observation_prefix, read_development,
                                selection_key, warm_actor)
@@ -59,6 +60,19 @@ class CampaignTrainingTests(unittest.TestCase):
             expected, inherited = teacher_targets(path, actor, states, torch.tensor([0, 3, 0]))
         self.assertEqual(inherited.tolist(), [2, 0])
         torch.testing.assert_close(expected[[0, 2]], (teacher(states[[0, 2], :44]) / teacher.temperature).softmax(dim=-1))
+
+    def test_weight_average_requires_matched_packet_order_and_retains_temperature(self):
+        vocabulary = torch.tensor([[0, 0], [2, 0]])
+        first = JointPolicy(44, vocabulary, hidden_width=8, temperature=.8)
+        second = JointPolicy(44, vocabulary, hidden_width=8, temperature=.8)
+        expected = [(a + b) * .5 for a, b in zip(first.parameters(), second.parameters(), strict=True)]
+        combined = mean_actor([first, second])
+        for parameter, average in zip(combined.parameters(), expected, strict=True):
+            torch.testing.assert_close(parameter, average)
+        self.assertEqual(combined.temperature, .8)
+        second.actions = vocabulary.flip(0)
+        with self.assertRaisesRegex(ValueError, "same widths, temperature and action vocabulary"):
+            mean_actor([first, second])
 
     def test_rehearsal_has_fixed_ordinary_mass_and_equal_obstacle_family_mass(self):
         families = torch.tensor([0] * 47 + [1] * 21 + [3] * 4 + [6] * 2)
