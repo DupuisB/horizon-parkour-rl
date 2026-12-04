@@ -10,7 +10,7 @@ from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
 
 
-LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "terrain")
+LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "clearance", "terrain")
 MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 NEAREST = 8
 
@@ -43,17 +43,19 @@ class RoutePolicyBatch(StagedBatch):
         self.layout = layout
         blocks = [cell(block["position"]) for block in json.loads(definition)["blocks"]]
         self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
-        if layout in ("support", "flight"):
+        if layout in ("support", "flight", "clearance"):
             self.support_min, self.support_max = support_boxes(blocks)
         super().__init__(definition, slots, **kwargs)
         if layout != "staged":
             width = len(MOTION) + 11
             if layout in ("lookahead", "terrain"):
                 width += 12
-            if layout in ("support", "flight"):
+            if layout in ("support", "flight", "clearance"):
                 width += 6
-            if layout == "flight":
+            if layout in ("flight", "clearance"):
                 width += 6
+            if layout == "clearance":
+                width += 8
             if layout == "terrain":
                 width += NEAREST * 4
             self.single_observation_space = gym.spaces.Box(-1, 1, (width,), np.float32)
@@ -69,11 +71,14 @@ class RoutePolicyBatch(StagedBatch):
             return np.column_stack((motion, target))
         yaw = info["yaw"]
         feet = info["position"]
-        if self.layout in ("support", "flight"):
-            support = self._support(feet, yaw, staged[:, 9] == 1.)
+        if self.layout in ("support", "flight", "clearance"):
+            supported = staged[:, 9] == 1.
+            support = self._support(feet, yaw, supported)
             features = (motion, target, support)
-            if self.layout == "flight":
+            if self.layout in ("flight", "clearance"):
                 features += (self._flight(info, staged[:, 3] == 1.),)
+            if self.layout == "clearance":
+                features += (self._clearance(feet, yaw, supported),)
             return np.column_stack(features)
         next_index = np.minimum(self.passed + 1, self.stage_count - 1)
         upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])
@@ -111,6 +116,19 @@ class RoutePolicyBatch(StagedBatch):
             -projected[:, 0] * s / 6 + projected[:, 2] * c / 6,
             duration / 24, discriminant >= 0., forward / radius, lateral / radius,
         )), -1, 1).astype(np.float32)
+
+    def _clearance(self, feet, yaw, supported):
+        """Sample coplanar floor near the feet in four egocentric directions."""
+        angle = np.deg2rad(yaw)
+        side = np.column_stack((np.cos(angle), np.sin(angle)))
+        forward = np.column_stack((-np.sin(angle), np.cos(angle)))
+        directions = np.stack((forward, side, -forward, -side), axis=1)
+        offset = np.concatenate((.45 * directions, .90 * directions), axis=1)
+        probes = feet[:, None, (0, 2)] + offset
+        delta = probes[:, :, None, :] - self.block_centers[None, None, :, (0, 2)]
+        inside = np.all((delta >= -.5) & (delta < .5), axis=-1)
+        height_matches = np.abs(feet[:, None, 1] - self.block_centers[None, :, 1]) < .05
+        return ((inside & height_matches[:, None, :]).any(axis=-1) & supported[:, None]).astype(np.float32)
 
     def _terrain(self, feet, yaw):
         offset = self.block_centers[None, :, :] - feet[:, None, :]
