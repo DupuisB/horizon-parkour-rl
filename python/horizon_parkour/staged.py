@@ -91,6 +91,7 @@ class StagedBatch(ParkourBatch):
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
+                 launch_weight=0.0, fall_penalty=0.0,
                  reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -102,8 +103,8 @@ class StagedBatch(ParkourBatch):
             raise ValueError("staged training requires authored route.targets")
         if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
             raise ValueError("invalid hop deadline or practice probability")
-        if progress_weight < 0 or crouch_penalty < 0:
-            raise ValueError("progress weight and crouch penalty must be nonnegative")
+        if min(progress_weight, crouch_penalty, launch_weight, fall_penalty) < 0:
+            raise ValueError("reward weights and penalties must be nonnegative")
         if not 0 <= center_weight <= 1:
             raise ValueError("center weight must be in [0, 1]")
         self.platform_count = len(self.targets)
@@ -117,6 +118,8 @@ class StagedBatch(ParkourBatch):
         self.progress_weight = float(progress_weight)
         self.crouch_penalty = float(crouch_penalty)
         self.center_weight = float(center_weight)
+        self.launch_weight = float(launch_weight)
+        self.fall_penalty = float(fall_penalty)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
         self.record = record
@@ -127,6 +130,7 @@ class StagedBatch(ParkourBatch):
         self.start_stage = np.zeros(slots, dtype=np.intp)
         self.status = np.full(slots, "needs_reset", dtype="<U24")
         self.closest = np.full(slots, np.inf)
+        self.best_launch = np.zeros(slots)
         self.last_durations = np.zeros(slots, dtype=np.int64)
         self.episode_rewards = np.zeros(slots, dtype=np.float64)
         self.landed_ticks = [[None] * self.platform_count for _ in range(slots)]
@@ -138,7 +142,7 @@ class StagedBatch(ParkourBatch):
         goal_low, goal_high = goal_bounds(course)
         self.lows = np.vstack((targets + [0, 1, 0], goal_low))
         self.highs = np.vstack((targets + 1, goal_high))
-        self.centers = (self.lows + self.highs) * 0.5
+        self.target_centers = (self.lows + self.highs) * 0.5
         super().__init__([definition] * slots, resources=resources,
                          max_ticks=min(1200, hop_ticks * self.stage_count),
                          fall_below_y=fall_below_y, track_position=True, track_movement=True)
@@ -166,7 +170,7 @@ class StagedBatch(ParkourBatch):
         delta = position - np.clip(position, self.lows[targets], self.highs[targets])
         edge = np.linalg.norm(delta, axis=1)
         if self.center_weight:
-            center = np.linalg.norm(position - self.centers[targets], axis=1)
+            center = np.linalg.norm(position - self.target_centers[targets], axis=1)
             return (1 - self.center_weight) * edge + self.center_weight * center
         return edge
 
@@ -188,6 +192,26 @@ class StagedBatch(ParkourBatch):
     def _state(info, slot):
         return (*info["position"][slot].tolist(), *info["velocity"][slot].tolist(),
                 float(info["yaw"][slot]))
+
+    def _launch_progress(self, info, active):
+        """Reward improved takeoff velocity projected onto the next top face."""
+        gains = np.zeros(self.num_envs)
+        velocity = info["velocity"]
+        slots = np.flatnonzero(active & info["jumped"] & (velocity[:, 1] > .2))
+        if not len(slots):
+            return gains
+        position = info["position"][slots]
+        v = velocity[slots]
+        target = self.target_centers[self._target_indices()[slots]]
+        # Constant acceleration is a shaping estimate. Landing remains a native contact.
+        discriminant = v[:, 1] ** 2 + .16 * (position[:, 1] - target[:, 1])
+        flight = (v[:, 1] + np.sqrt(np.maximum(0., discriminant))) / .08
+        projected = position[:, (0, 2)] + flight[:, None] * v[:, (0, 2)]
+        distance = np.linalg.norm(projected - target[:, (0, 2)], axis=1)
+        alignment = np.where(discriminant >= 0, np.exp(-distance), 0.)
+        gains[slots] = np.maximum(0., alignment - self.best_launch[slots])
+        self.best_launch[slots] = np.maximum(alignment, self.best_launch[slots])
+        return gains
 
     def _advance(self, actions, active, *, restoring=False):
         obs, _, terminated, truncated, info = super().step(actions, active=active)
@@ -212,6 +236,7 @@ class StagedBatch(ParkourBatch):
                 self.passed[slot] += 1
                 self.hop_start[slot] = info["tick"][slot]
                 self.closest[slot] = np.inf
+                self.best_launch[slot] = 0.
                 if not restoring:
                     self.first_landings.setdefault(int(stage + 1), self.native_ticks)
                     if self.archive is not None and status == "running":
@@ -250,6 +275,7 @@ class StagedBatch(ParkourBatch):
             self.passed[slot] = self.hop_start[slot] = self.start_stage[slot] = 0
             self.actions_taken[slot] = []
             self.episode_rewards[slot] = 0.0
+            self.best_launch[slot] = 0.
             self.landed_ticks[slot] = [None] * self.platform_count
             if seed is not None:
                 self.seeds[slot] = seed + int(slot)
@@ -301,6 +327,8 @@ class StagedBatch(ParkourBatch):
             obs, info, gained = self._advance(native_actions, active)
             self.last_durations += active
             rewards += gamma**tick * gained
+            if self.launch_weight:
+                rewards += gamma**tick * self.launch_weight * self._launch_progress(info, active & ~gained)
             active &= (self.status == "running") & ~gained & (tick + 1 < holds)
             if not active.any():
                 break
@@ -314,6 +342,8 @@ class StagedBatch(ParkourBatch):
         if self.crouch_penalty:
             crouched = initial_active & (actions[:, 4] == 1)
             rewards[crouched] -= self.crouch_penalty * self.last_durations[crouched]
+        if self.fall_penalty:
+            rewards[initial_active & (self.status == "fell")] -= self.fall_penalty
         self.episode_rewards[initial_active] += rewards[initial_active]
         terminated = (self.status == "success") | (self.status == "fell")
         truncated = self.status == "truncated"

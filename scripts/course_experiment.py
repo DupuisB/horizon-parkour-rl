@@ -189,6 +189,9 @@ def read_args():
     parser.add_argument("--crouch-penalty", type=float, default=0.02)
     parser.add_argument("--center-weight", type=float, default=0.,
                         help="fraction of progress distance measured to the landing center")
+    parser.add_argument("--launch-weight", type=float, default=0.,
+                        help="bounded reward for improving the estimated landing from takeoff velocity")
+    parser.add_argument("--fall-penalty", type=float, default=0.)
     parser.add_argument("--deadline-utc", type=datetime.fromisoformat)
     parser.add_argument("--continue-after-target", action="store_true")
     args = parser.parse_args()
@@ -214,6 +217,7 @@ def run(args):
     env_config = {"hop_ticks": args.hop_ticks, "fall_below_y": fall_below,
                   "variable_holds": args.hold, "progress_weight": args.progress_weight,
                   "crouch_penalty": args.crouch_penalty, "center_weight": args.center_weight,
+                  "launch_weight": args.launch_weight, "fall_penalty": args.fall_penalty,
                   "reset_seed": args.seed}
     args.out.mkdir(parents=True, exist_ok=False)
     write_bytes(args.out / "course.json", raw)
