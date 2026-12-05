@@ -80,6 +80,8 @@ For an optional PPO reward ablation, `campaign_ppo.py --flank-weight` measures p
 
 `--rollout-steps` sets the number of native policy steps per PPO slot and window. `--gae-lambda` controls how quickly native-tick advantages decay. When comparing rollout lengths, scale the window, rotation, evaluation, and rehearsal schedules so each arm receives the same live ticks and rehearsal samples.
 
+`--priority-manifest` and `--priority-fraction` reserve a share of group rotations within each eligible family for a training-only worklist. The worklist refers to canonical geometries already present in the prepared training deck. The configured family mix and separate two- and three-jump drill schedule are preserved.
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):

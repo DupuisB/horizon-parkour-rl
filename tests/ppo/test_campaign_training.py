@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
-                          extend_vocabulary, flank_guides,
+                          extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights,
                                last_archive_weights, observation_prefix, read_development, reflection_loss,
@@ -283,6 +283,20 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual(["wall", "opening", "wall", "opening"], [row["id"] for row in deck.draw(4, .5, 0)])
         self.assertEqual(["opening", "wall", "opening", "wall"], [row["id"] for row in deck.draw(4, .5, 1)])
 
+    def test_priority_draw_is_within_family_and_requires_an_eligible_training_course(self):
+        rows = [{"id": name, "family": family, "jump_count": 5,
+                 "course_sha256": name, "canonical_geometry_sha256": name}
+                for name, family in (("wall-primary", "wall_wrap"), ("wall-hard", "wall_wrap"), ("beam", "beam_takeoff"))]
+        deck = CourseDeck(rows, 12, priority=["wall-hard"], priority_fraction=1.)
+        self.assertEqual(["wall-hard", "beam", "wall-hard", "beam"], [row["id"] for row in deck.draw(4, .5, 0)])
+        with self.assertRaisesRegex(ValueError, "outside the eligible training deck"):
+            CourseDeck(rows, 12, priority=["outside"], priority_fraction=1.)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "priority.jsonl"
+            path.write_text('{"split":"development","canonical_geometry_sha256":"wall-hard"}\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "training rows"):
+                read_priority_manifest(path)
+
     def test_archived_start_keeps_complete_action_prefix_and_arrival_state(self):
         raw = json.dumps({"id": "test", "route": {"targets": [{"x": -4, "y": 4, "z": 0}]}})
         launch = {"action": [1, 0, 1, 1], "crouch": False, "heading": 3, "landed_on": None}
@@ -375,9 +389,10 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual([2], annotated_contact_stages(connected, "wall"))
 
     def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
-        rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5} for index in range(4)]
+        rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5,
+                 "canonical_geometry_sha256": str(index)} for index in range(4)]
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
-        deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None),
+        deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None), priority=set(),
                                rng=SimpleNamespace(randint=lambda *_: 3))
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,

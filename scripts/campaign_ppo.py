@@ -129,11 +129,14 @@ class CourseDeck:
     """Rotate across training courses while keeping PPO's vector width fixed."""
 
     def __init__(self, rows, seed, *, approach_prefixes=False, minimum_jumps=4, short_course_fraction=0.,
-                 use_flank_guides=False):
+                 use_flank_guides=False, priority=(), priority_fraction=0.):
         self.rng = Random(seed)
         self.short_rng = Random(seed)
+        self.priority_rng = Random(seed ^ 0x2B19)
         self.approach_prefixes = approach_prefixes
         self.short_course_fraction = short_course_fraction
+        self.priority_fraction = priority_fraction
+        self.priority = set(priority)
         self.use_flank_guides = use_flank_guides
         self.guide_points = {}
         templates = defaultdict(dict)
@@ -144,6 +147,10 @@ class CourseDeck:
                 templates[row["family"]].setdefault(row["canonical_geometry_sha256"], row)
         self.queues = {}
         self.short_queues = {}
+        self.priority_queues = {}
+        eligible = {shape for by_geometry in templates.values() for shape in by_geometry}
+        if self.priority - eligible:
+            raise ValueError("the priority manifest includes a course outside the eligible training deck")
         for family, by_geometry in templates.items():
             candidates = list(by_geometry.values())
             self.rng.shuffle(candidates)
@@ -153,6 +160,12 @@ class CourseDeck:
                 if short and full:
                     self.short_queues[family] = deque(short)
                     candidates = full
+            if self.priority:
+                ranked = [row for row in candidates if row["canonical_geometry_sha256"] in self.priority]
+                remaining = [row for row in candidates if row["canonical_geometry_sha256"] not in self.priority]
+                if ranked and remaining:
+                    self.priority_queues[family] = deque(ranked)
+                    candidates = remaining
             self.queues[family] = deque(candidates)
         if not self.queues:
             raise ValueError(f"PPO requires training courses at least {minimum_jumps} jumps long")
@@ -171,6 +184,8 @@ class CourseDeck:
             queue = self.queues[family]
             if family in self.short_queues and self.short_rng.random() < self.short_course_fraction:
                 queue = self.short_queues[family]
+            elif family in self.priority_queues and self.priority_rng.random() < self.priority_fraction:
+                queue = self.priority_queues[family]
             chosen.append(queue[0])
             queue.rotate(-1)
         return chosen
@@ -192,6 +207,23 @@ class CourseDeck:
                 self.guide_points[key] = guides
             self.cache[key] = (raw, archive)
         return self.cache[key]
+
+
+def read_priority_manifest(path):
+    if path is None:
+        return (), None
+    raw = path.read_bytes()
+    shapes = set()
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("split") not in ("train", "training"):
+            raise ValueError("the priority manifest must contain training rows")
+        shapes.add(row["canonical_geometry_sha256"])
+    if not shapes:
+        raise ValueError("the priority manifest is empty")
+    return shapes, digest(raw)
 
 
 def group_role(index, rotation, groups, practice_fraction):
@@ -259,7 +291,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "practice_prefix_stage": depth - lookback if practice else None,
                             "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress,
                             "flank_guide_stages": sorted(guides), "arrival_disturbance": args.arrival_disturbance,
-                            "contact_stages": contact_stages})
+                            "contact_stages": contact_stages,
+                            "priority_course": row["canonical_geometry_sha256"] in deck.priority})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -352,9 +385,10 @@ def run(args):
     del tensors
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
+    priority, priority_sha256 = read_priority_manifest(args.priority_manifest)
     deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes,
                       minimum_jumps=args.minimum_course_jumps, short_course_fraction=args.short_course_fraction,
-                      use_flank_guides=args.flank_weight > 0.)
+                      use_flank_guides=args.flank_weight > 0., priority=priority, priority_fraction=args.priority_fraction)
     rng = dataset_rng(args.seed)
     args.out.mkdir(parents=True, exist_ok=False)
     prior_policy = prior_native = prior_practice = prior_disturbed = prior_contacts = prior_contact_visits = 0
@@ -370,6 +404,7 @@ def run(args):
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
                    "checkpoint_sha256": digest(args.checkpoint.read_bytes()),
                    "dataset_sha256": dataset_digest(args.dataset),
+                   "priority_manifest_sha256": priority_sha256,
                    "teacher_sha256": digest(args.teacher.read_bytes()) if args.teacher else None,
                    "runtime": runtime_provenance(),
                    "practice_rotation_ticks": args.rollout_steps * args.groups * args.training_slots * args.rotate,
@@ -454,6 +489,8 @@ def main():
     parser.add_argument("--minimum-course-jumps", type=positive, default=4)
     parser.add_argument("--short-course-fraction", type=float, default=0.,
                         help="share of course groups drawn from available two- and three-jump drills within each family")
+    parser.add_argument("--priority-manifest", type=Path, help="training-only worklist for prioritized course rotations")
+    parser.add_argument("--priority-fraction", type=float, default=0., help="priority share within each eligible family")
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
     parser.add_argument("--arrival-disturbance", type=float, default=0.,
@@ -491,6 +528,8 @@ def main():
             or not 0 <= args.gae_lambda <= 1
             or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
             or not 0 <= args.short_course_fraction <= 1
+            or not 0 <= args.priority_fraction <= 1
+            or bool(args.priority_manifest) != bool(args.priority_fraction)
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or not 0 <= args.arrival_disturbance <= 1
