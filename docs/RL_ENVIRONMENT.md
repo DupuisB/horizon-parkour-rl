@@ -54,11 +54,13 @@ The runway probes read the same indexed full-block course geometry. They use no 
 
 ### Reflected Route Actor
 
-The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles both hidden layers and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
+The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/reflect_joint_policy.py trained.pt reflected.pt
 ```
+
+`campaign_training.py clone` accepts `--hidden-width` and `--residual-blocks` to expand an inherited actor. New blocks start as the identity and the expanded network preserves inherited packet logits before optimization. Both native PPO and folded reflection support the resulting checkpoint.
 
 ## Experiment Profiles (`configs/`)
 

@@ -211,19 +211,35 @@ def face_data(directory, layout, parent, initial):
     return observations, targets, data["families"], data.get("challenges"), vocabulary, teacher, starting
 
 
-def warm_actor(parent, width, vocabulary, original_labels):
+def copy_linear_prefix(destination, source):
+    outputs, inputs = source.weight.shape
+    destination.weight[:outputs].zero_()
+    destination.weight[:outputs, :inputs].copy_(source.weight)
+    destination.bias[:outputs].copy_(source.bias)
+
+
+def warm_actor(parent, width, vocabulary, original_labels, *, hidden_width=None, residual_blocks=None):
     """Copy inherited functions exactly and give previously unseen packets a small prior."""
-    actor = JointPolicy(width, vocabulary, parent.hidden_width, parent.temperature)
+    hidden_width = parent.hidden_width if hidden_width is None else hidden_width
+    residual_blocks = parent.residual_blocks if residual_blocks is None else residual_blocks
+    if width < parent.observation_width or hidden_width < parent.hidden_width or residual_blocks < parent.residual_blocks:
+        raise ValueError("a warm actor must contain the parent's observation and network dimensions")
+    actor = JointPolicy(width, vocabulary, hidden_width, parent.temperature, residual_blocks)
     with torch.no_grad():
-        actor.network[0].weight.zero_()
-        actor.network[0].weight[:, :parent.observation_width].copy_(parent.network[0].weight)
-        actor.network[0].bias.copy_(parent.network[0].bias)
-        actor.network[2].load_state_dict(parent.network[2].state_dict())
+        copy_linear_prefix(actor.network[0], parent.network[0])
+        copy_linear_prefix(actor.network[2], parent.network[2])
+        for block, inherited_block in zip(actor.network[4:4 + parent.residual_blocks], parent.network[4:-1], strict=True):
+            copy_linear_prefix(block.expand, inherited_block.expand)
+            copy_linear_prefix(block.project, inherited_block.project)
+        inherited_output = parent.network[-1]
+        output = actor.network[-1]
         nearest = (vocabulary[:, None] != parent.actions[None]).sum(dim=-1).argmin(dim=-1)
-        actor.network[4].weight.copy_(parent.network[4].weight[nearest])
-        actor.network[4].bias.copy_(parent.network[4].bias[nearest] - 7 * parent.temperature)
-        actor.network[4].weight[original_labels] = parent.network[4].weight
-        actor.network[4].bias[original_labels] = parent.network[4].bias
+        output.weight.zero_()
+        inherited_columns = output.weight[:, :parent.hidden_width]
+        inherited_columns.copy_(inherited_output.weight[nearest])
+        output.bias.copy_(inherited_output.bias[nearest] - 7 * parent.temperature)
+        inherited_columns[original_labels] = inherited_output.weight
+        output.bias[original_labels] = inherited_output.bias
     return actor
 
 
@@ -321,7 +337,8 @@ def clone(args):
         raise ValueError("development split differs from the prepared data")
     obs, labels, families, challenges, vocabulary, inherited, starting = face_data(args.dataset, args.layout, parent, initial)
     torch.manual_seed(args.seed)
-    actor = warm_actor(initial, obs.shape[1], vocabulary, starting)
+    actor = warm_actor(initial, obs.shape[1], vocabulary, starting,
+                       hidden_width=args.hidden_width, residual_blocks=args.residual_blocks)
     optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
     rng = dataset_rng(args.seed)
     weights = family_weights(families, args.ordinary_fraction, challenges, args.challenge_emphasis)
@@ -425,6 +442,8 @@ def main():
                      help="ordinary distillation teacher and default initialization")
     fit.add_argument("--initialize", type=Path, help="continue cloning from a trained checkpoint")
     fit.add_argument("--epochs", type=positive, default=32)
+    fit.add_argument("--hidden-width", type=positive, help="expand the warm actor's hidden layers")
+    fit.add_argument("--residual-blocks", type=int, help="expand the warm actor with identity-initialized residual blocks")
     fit.add_argument("--every", type=positive, default=4)
     fit.add_argument("--minibatch", type=positive, default=512)
     fit.add_argument("--lr", type=float, default=.0003)
@@ -439,6 +458,7 @@ def main():
         prepare(args)
     else:
         if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
+                or (args.residual_blocks is not None and args.residual_blocks < 0)
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
                 or not np.isfinite(args.challenge_emphasis) or args.challenge_emphasis <= 0
                 or any(not np.isfinite(value) or value <= 0 for value in args.temperatures)

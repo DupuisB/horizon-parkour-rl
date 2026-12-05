@@ -4,9 +4,12 @@ import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
+import gymnasium as gym
 import torch
+from stable_baselines3.common.vec_env import DummyVecEnv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
@@ -15,7 +18,9 @@ from campaign_ppo import CourseDeck, add_witness, extend_vocabulary, offset_spaw
 from campaign_training import (challenge_frames, face_data, family_weights, observation_prefix, read_development,
                                selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
+from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged import ArrivalArchive
+from refine_multicourse import export_joint, joint_ppo
 
 
 class CampaignTrainingTests(unittest.TestCase):
@@ -41,6 +46,52 @@ class CampaignTrainingTests(unittest.TestCase):
         torch.testing.assert_close(vocabulary[inherited], parent.actions)
         torch.testing.assert_close(vocabulary[starting], initial.actions)
         torch.testing.assert_close(vocabulary[labels], torch.tensor([[1, 1], [3, 0]]))
+
+    def test_widening_and_adding_residual_blocks_preserves_trained_logits(self):
+        packets = torch.tensor([[0, 0], [2, 0]])
+        parent = JointPolicy(44, packets, hidden_width=8, residual_blocks=1)
+        with torch.no_grad():
+            parent.network[4].project.weight.normal_(std=.1)
+        actor = warm_actor(parent, 89, packets, torch.arange(2), hidden_width=12, residual_blocks=2)
+        states = torch.randn(16, 89)
+        torch.testing.assert_close(actor(states), parent(states[:, :44]))
+        actor(states).sum().backward()
+        self.assertGreater(float(actor.network[5].project.weight.grad.abs().sum()), 0.)
+        with self.assertRaisesRegex(ValueError, "contain the parent's"):
+            warm_actor(actor, 89, packets, torch.arange(2), residual_blocks=1)
+
+    def test_residual_policy_can_round_trip_through_ppo_and_owned_optimizer(self):
+        env = DummyVecEnv([lambda: gym.make("CartPole-v1")] * 4)
+        self.addCleanup(env.close)
+        actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.65,
+                            residual_blocks=2)
+        with torch.no_grad():
+            actor.network[4].project.weight.normal_(std=.1)
+        model = joint_ppo(actor, env, SimpleNamespace(seed=3, lr=.0001, entropy=.001))
+        states = torch.randn(16, 4)
+        torch.testing.assert_close(export_joint(actor, model.policy)(states), actor(states) / actor.temperature)
+        parameters = {id(parameter) for group in model.policy.optimizer.param_groups for parameter in group["params"]}
+        residual = model.policy.mlp_extractor.policy_net[4]
+        self.assertTrue(all(id(parameter) in parameters for parameter in residual.parameters()))
+
+    def test_trained_residual_actor_reflects_and_reloads(self):
+        actions = torch.tensor([[0, 1, 0, 0, 0, 4, 0], [0, 2, 0, 0, 0, 2, 0]])
+        actor = JointPolicy(197, actions, hidden_width=8, residual_blocks=2)
+        with torch.no_grad():
+            actor.network[4].project.weight.normal_(std=.1)
+            actor.network[5].project.weight.normal_(std=.1)
+        columns, signs = observation_reflection(197)
+        states = torch.randn(16, 197)
+        mirror = states[:, columns] * torch.tensor(signs)
+        expected = (actor(states) + actor(mirror)[:, action_reflection(actions)]) * .5
+        folded = fold_reflection(actor)
+        torch.testing.assert_close(folded(states), expected)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "folded.pt"
+            folded.save(path)
+            restored = JointPolicy.load(path)
+        self.assertEqual(restored.residual_blocks, 2)
+        torch.testing.assert_close(restored(states), expected)
 
     def test_ppo_continuation_adds_rehearsal_packets_and_keeps_inherited_logits(self):
         initial = JointPolicy(89, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.7)

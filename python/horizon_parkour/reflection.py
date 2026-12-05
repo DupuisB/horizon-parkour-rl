@@ -66,7 +66,7 @@ def fold_reflection(source):
     """Save the arithmetic mean of original and reflected logits in an ordinary MLP."""
     columns, signs = observation_reflection(source.observation_width)
     partners = action_reflection(source.actions)
-    input_layer, _, hidden_layer, _, output_layer = source.network
+    input_layer, hidden_layer, output_layer = source.network[0], source.network[2], source.network[-1]
     device = input_layer.weight.device
     dtype = input_layer.weight.dtype
     columns = torch.tensor(columns, device=device)
@@ -74,13 +74,21 @@ def fold_reflection(source):
     partners = torch.tensor(partners, device=device)
 
     actor = JointPolicy(source.observation_width, source.actions.clone(),
-                        2 * source.hidden_width, source.temperature).to(device=device, dtype=dtype)
-    folded_input, _, folded_hidden, _, folded_output = actor.network
+                        2 * source.hidden_width, source.temperature,
+                        source.residual_blocks).to(device=device, dtype=dtype)
+    folded_input, folded_hidden, folded_output = actor.network[0], actor.network[2], actor.network[-1]
     mirrored_input = input_layer.weight[:, columns] * signs[columns]
     folded_input.weight.copy_(torch.cat((input_layer.weight, mirrored_input)))
     folded_input.bias.copy_(input_layer.bias.repeat(2))
-    folded_hidden.weight.copy_(torch.block_diag(hidden_layer.weight, hidden_layer.weight))
-    folded_hidden.bias.copy_(hidden_layer.bias.repeat(2))
+    duplicate_layer(hidden_layer, folded_hidden)
+    for block, folded in zip(source.network[4:-1], actor.network[4:-1], strict=True):
+        duplicate_layer(block.expand, folded.expand)
+        duplicate_layer(block.project, folded.project)
     folded_output.weight.copy_(torch.cat((output_layer.weight, output_layer.weight[partners]), dim=1) * .5)
     folded_output.bias.copy_((output_layer.bias + output_layer.bias[partners]) * .5)
     return actor.eval()
+
+
+def duplicate_layer(source, destination):
+    destination.weight.copy_(torch.block_diag(source.weight, source.weight))
+    destination.bias.copy_(source.bias.repeat(2))

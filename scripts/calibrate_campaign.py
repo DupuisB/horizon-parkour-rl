@@ -22,8 +22,8 @@ from staged_training import log, positive
 @torch.no_grad()
 def mean_actor(models):
     first = models[0]
-    shape = (first.observation_width, first.hidden_width, first.temperature)
-    if any((actor.observation_width, actor.hidden_width, actor.temperature) != shape
+    shape = (first.observation_width, first.hidden_width, first.residual_blocks, first.temperature)
+    if any((actor.observation_width, actor.hidden_width, actor.residual_blocks, actor.temperature) != shape
            or not torch.equal(actor.actions, first.actions) for actor in models[1:]):
         raise ValueError("averaged actors require the same widths, temperature and action vocabulary")
     for parameters in zip(*(actor.parameters() for actor in models), strict=True):

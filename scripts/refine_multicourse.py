@@ -11,10 +11,11 @@ from random import Random
 from time import perf_counter
 
 import torch
+from stable_baselines3.common.policies import ActorCriticPolicy
 
 from course_experiment import clone_update
 from horizon_parkour import Resources
-from horizon_parkour.joint_policy import JointPolicy
+from horizon_parkour.joint_policy import JointPolicy, PolicyResidual
 from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import ArrivalArchive
@@ -86,26 +87,41 @@ def curriculum(model, groups, collectors, samples, seed):
     return metrics
 
 
+class ResidualJointPPOPolicy(ActorCriticPolicy):
+    def __init__(self, *args, residual_blocks, **kwargs):
+        self.residual_blocks = residual_blocks
+        super().__init__(*args, **kwargs)
+
+    def _build_mlp_extractor(self):
+        super()._build_mlp_extractor()
+        actor = self.mlp_extractor.policy_net
+        actor.extend(PolicyResidual(self.mlp_extractor.latent_dim_pi) for _ in range(self.residual_blocks))
+
+
 def joint_ppo(source, env, args):
     """Initialize PPO with the exact joint actor and a fresh value network."""
-    model = TimedPPO("MlpPolicy", env, device="cpu", seed=args.seed, n_steps=64,
+    policy_type = ResidualJointPPOPolicy if source.residual_blocks else "MlpPolicy"
+    policy_kwargs = {"net_arch": [source.hidden_width, source.hidden_width]}
+    if source.residual_blocks:
+        policy_kwargs["residual_blocks"] = source.residual_blocks
+    model = TimedPPO(policy_type, env, device="cpu", seed=args.seed, n_steps=64,
                      batch_size=256, n_epochs=4, gamma=.995, gae_lambda=.95,
                      learning_rate=args.lr, ent_coef=args.entropy, clip_range=.10, target_kl=.012,
-                     policy_kwargs={"net_arch": [source.hidden_width, source.hidden_width]},
+                     policy_kwargs=policy_kwargs,
                      rollout_buffer_class=NativeTickBuffer)
     policy = model.policy
-    policy.mlp_extractor.policy_net.load_state_dict(source.network[:4].state_dict())
+    policy.mlp_extractor.policy_net.load_state_dict(source.network[:-1].state_dict())
     with torch.no_grad():
-        policy.action_net.weight.copy_(source.network[4].weight / source.temperature)
-        policy.action_net.bias.copy_(source.network[4].bias / source.temperature)
+        policy.action_net.weight.copy_(source.network[-1].weight / source.temperature)
+        policy.action_net.bias.copy_(source.network[-1].bias / source.temperature)
     return model
 
 
 def export_joint(source, policy):
     actor = deepcopy(source)
     actor.temperature = 1.
-    actor.network[:4].load_state_dict(policy.mlp_extractor.policy_net.state_dict())
-    actor.network[4].load_state_dict(policy.action_net.state_dict())
+    actor.network[:-1].load_state_dict(policy.mlp_extractor.policy_net.state_dict())
+    actor.network[-1].load_state_dict(policy.action_net.state_dict())
     return actor
 
 
