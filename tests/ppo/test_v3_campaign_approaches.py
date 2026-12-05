@@ -42,9 +42,19 @@ class ApproachCorrectionTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             path = Path(temporary) / "manifest.jsonl"
             for source in ("artifacts/v2-campaign/final/course.json", "artifacts/night/holdout/course.json",
-                           "artifacts/v3-campaign/dev/course.json", "artifacts/v3-campaign/sealed/course.json"):
+                           "artifacts/v3-campaign/dev/course.json", "artifacts/v3-campaign/sealed/course.json",
+                           "artifacts/v3-campaign/augment/dev/course.json"):
                 with self.subTest(source=source):
                     row = {"id": "relabelled", "split": "train", "course_file": source, "replay_file": source}
                     path.write_text(json.dumps(row) + "\n", encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, "training-only course_file"):
                         train_rows(path)
+
+    def test_augmented_training_bank_can_supply_recovery_cases(self):
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "manifest.jsonl"
+            row = {"id": "training-augmentation", "split": "train",
+                   "course_file": "artifacts/v3-campaign/augment/train/variant.course.json",
+                   "replay_file": "artifacts/v3-campaign/augment/train/variant.json"}
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            self.assertEqual(train_rows(path), [row])

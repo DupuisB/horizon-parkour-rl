@@ -31,7 +31,7 @@ from v2_campaign_obstacles import FAMILIES, solve, verify_challenge
 
 
 OUTPUT_ROOT = ROOT / "artifacts/v3-campaign"
-TRAIN_ROOTS = (ROOT / "artifacts/v2-campaign/train", OUTPUT_ROOT / "train")
+TRAIN_ROOTS = (ROOT / "artifacts/v2-campaign/train", OUTPUT_ROOT / "train", OUTPUT_ROOT / "augment/train")
 MAX_APPROACH_TICKS = 32
 BRANCH_BACKTRACK = (0, 3, 7, 11)
 
