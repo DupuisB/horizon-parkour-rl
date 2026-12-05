@@ -105,12 +105,16 @@ def ablation(out, ranking):
         rows.append([encoder, str(result["counter"]), f"{draws:,}", f"{result['score']:.4f}",
                      f"{measured['ordinary'][0]:.1%}", f"{unusual:.1%}"])
     training = []
+    tuning = {"compact BC": phase["best"]["compact"], "deep BC": phase["best"]["deep"],
+              "PPO start": phase["selected"]}
     for name in ("ppo", "follow-up"):
         path = out / name / "summary.json"
         if path.exists():
             run = json_read(path)
             last = run["last"]
-            training.append([name, f"{last['counter']:,}", f"{last['trained_ticks']:,}", f"{last['native_ticks']:,}",
+            tuning[name] = run["best"]
+            training.append([name, f"{last['wall_seconds'] / 60:.1f}", f"{last['counter']:,}",
+                             f"{last['trained_ticks']:,}", f"{last['native_ticks']:,}",
                              f"{last['practice_starts']:,}", f"{last['disturbed_controls']:,}",
                              f"{run['best']['counter']:,}", f"{run['best']['score']:.4f}"])
     decision = json_read(out / "follow-up-decision.json")
@@ -123,14 +127,18 @@ def ablation(out, ranking):
         followup = "The tuning bank did not meet the obstacle-loss and completion-gap thresholds for a follow-up."
     finalists = [[Path(row["audit"]).name, Path(row["checkpoint"]).name, str(row["temperature"]), f"{row['score'][2]:.4f}",
                   "yes" if row["ordinary_meets_90_percent_target"] else "no"] for row in ranking["ranked"]]
+    tune_rows = [[family, *(f"{result['family_scores'][family][0]:.1%}" for result in tuning.values())]
+                 for family in sorted(phase["selected"]["family_scores"])]
     return [
         "## Development selection and ablations", "",
         "The cloning arms used identical draw counts and tuning attempts at each shared comparison epoch.",
         "", *table(["Encoder", "Epoch", "Draws", "Tuning score", "Ordinary sampled", "Unusual macro sampled"], rows),
         "", f"The encoder selection chose **{phase['encoder']}**. {followup} "
         "[Cloning decision](cloning-selection.json) · [Follow-up decision](follow-up-decision.json)", "",
-        *table(["PPO phase", "Windows", "Policy ticks", "Native ticks", "Practice starts", "Changed controls",
+        *table(["PPO phase", "Minutes", "Windows", "Policy ticks", "Native ticks", "Practice starts", "Changed controls",
                 "Best tuning window", "Best tuning score"], training),
+        "", "Original-spawn sampled finishes at the selected tuning checkpoints.", "",
+        *table(["Family", *tuning], tune_rows),
         "", "The full 132-course development audit ranked the shortlisted checkpoints with the v3 robustness rule.",
         "", *table(["Finalist", "Checkpoint", "Temperature", "Robustness", "Ordinary gate"], finalists),
         "", "[Full development ranking](development-ranking.json)", "",
