@@ -103,7 +103,7 @@ fn encode_floats(row: &mut [u8], values: &[f32]) {
     }
 }
 
-fn encode_rows<'py, const STRIDE: usize>(
+pub(super) fn encode_rows<'py, const STRIDE: usize>(
     py: Python<'py>,
     positions: &[u8],
     yaws: &[u8],
@@ -158,7 +158,7 @@ fn offset(point: [f64; 2], direction: [f64; 2], depth: f64) -> [f64; 2] {
     ]
 }
 
-fn axes(feet: [f64; 3], yaw: f32, target: [f64; 3]) -> ([f64; 2], [f64; 2], [f64; 2]) {
+pub(super) fn axes(feet: [f64; 3], yaw: f32, target: [f64; 3]) -> ([f64; 2], [f64; 2], [f64; 2]) {
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let heading = [-sin, cos];
     let dx = target[0] - feet[0];

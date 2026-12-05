@@ -8,6 +8,7 @@ import numpy as np
 from . import STATE_WIDTH, _native
 from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
+from .voxel_observation import VOXEL_LAYOUT, VOXEL_WIDTH, observe_voxels
 
 
 RUNWAY_LAYOUT = "clearance_3d_runway"
@@ -20,7 +21,7 @@ CLEARANCE_LAYOUTS = ("clearance", "transition", *CLEARANCE_3D_LAYOUTS)
 FLIGHT_LAYOUTS = ("flight", *CLEARANCE_LAYOUTS)
 SUPPORT_LAYOUTS = ("support", *FLIGHT_LAYOUTS)
 LAYOUTS = ("staged", "ego", "lookahead", "support", "flight", "clearance", *CLEARANCE_3D_LAYOUTS,
-           "transition", "terrain")
+           "transition", "terrain", VOXEL_LAYOUT)
 MOTION = (0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14)
 NEAREST = 8
 
@@ -81,7 +82,10 @@ class RoutePolicyBatch(StagedBatch):
             raise ValueError(f"unknown observation layout {layout}")
         self.layout = layout
         blocks = [cell(block["position"]) for block in json.loads(definition)["blocks"]]
-        self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
+        if layout == VOXEL_LAYOUT:
+            self.voxel_geometry = _native.VoxelGeometry(blocks)
+        else:
+            self.block_centers = np.asarray(blocks) + [0.5, 1., 0.5]
         if layout in SUPPORT_LAYOUTS:
             self.support_min, self.support_max = support_boxes(blocks)
         if layout in CLEARANCE_3D_LAYOUTS:
@@ -100,7 +104,7 @@ class RoutePolicyBatch(StagedBatch):
                 for (x, z), y in zip(cells, levels, strict=True)
             ])
         if layout != "staged":
-            width = len(MOTION) + 11
+            width = VOXEL_WIDTH if layout == VOXEL_LAYOUT else len(MOTION) + 11
             if layout in ("lookahead", "terrain"):
                 width += 12
             if layout in SUPPORT_LAYOUTS:
@@ -125,6 +129,11 @@ class RoutePolicyBatch(StagedBatch):
             self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, slots)
 
     def _observe(self, obs, info):
+        if self.layout == VOXEL_LAYOUT:
+            current = self._target_indices()
+            following = np.minimum(current + 1, self.stage_count - 1)
+            return observe_voxels(self.voxel_geometry, obs, info["position"], info["yaw"],
+                                  self.target_centers[current], self.target_centers[following], current != following)
         staged = super()._observe(obs, info)
         if self.layout == "staged":
             return staged

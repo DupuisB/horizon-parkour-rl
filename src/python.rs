@@ -16,6 +16,7 @@ use std::{path::PathBuf, rc::Rc};
 
 mod clearance;
 mod observation;
+mod voxel;
 
 create_exception!(_native, NativeBatchError, PyRuntimeError);
 
@@ -317,6 +318,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Resources>()?;
     module.add_class::<NativeBatch>()?;
     module.add_class::<clearance::ClearanceGeometry>()?;
+    module.add_class::<voxel::VoxelGeometry>()?;
+    module.add("VOXEL_SHAPE", voxel::SHAPE)?;
     module.add(
         "NativeBatchError",
         module.py().get_type::<NativeBatchError>(),

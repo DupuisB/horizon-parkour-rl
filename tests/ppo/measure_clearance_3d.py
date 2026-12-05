@@ -10,6 +10,7 @@ from time import perf_counter
 import numpy as np
 
 from horizon_parkour.route_policy import CLEARANCE_3D_LAYOUTS, RoutePolicyBatch
+from horizon_parkour.voxel_observation import VOXEL_LAYOUT
 
 
 def measure(definition, layout, slots, cycles):
@@ -36,7 +37,7 @@ def main():
     parser.add_argument("--cycles", type=int, default=4)
     parser.add_argument("--repetitions", type=int, default=5)
     parser.add_argument("--base-layout", choices=("clearance", *CLEARANCE_3D_LAYOUTS), default="clearance")
-    parser.add_argument("--compare-layout", choices=CLEARANCE_3D_LAYOUTS, default="clearance_3d")
+    parser.add_argument("--compare-layout", choices=(*CLEARANCE_3D_LAYOUTS, VOXEL_LAYOUT), default="clearance_3d")
     args = parser.parse_args()
     if min(args.slots, args.cycles, args.repetitions) <= 0:
         parser.error("slots, cycles and repetitions must be positive")
