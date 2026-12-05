@@ -3,7 +3,9 @@
 import argparse
 from hashlib import file_digest
 import json
+from math import prod
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 
@@ -43,6 +45,21 @@ def read_archive(path):
     return config, data
 
 
+def join_fields(datasets, directory):
+    tensors = {}
+    for field in TENSOR_FIELDS:
+        parts = [data[field] for data in datasets]
+        shape = (sum(len(part) for part in parts), *parts[0].shape[1:])
+        destination = torch.from_file(str(directory / f"{field}.bin"), shared=True,
+                                      size=prod(shape), dtype=parts[0].dtype).reshape(shape)
+        start = 0
+        for part in parts:
+            destination[start:start + len(part)].copy_(part)
+            start += len(part)
+        tensors[field] = destination
+    return tensors
+
+
 def merge(inputs, out):
     if len(inputs) < 2:
         raise ValueError("merge requires at least two prepared archives")
@@ -56,14 +73,18 @@ def merge(inputs, out):
     evidence = [{"path": str(path.resolve()), "config_sha256": sha256(path / "config.json"),
                  "dataset_sha256": dataset_digest(path), "label_ticks": config["label_ticks"]}
                 for path, config in zip(inputs, configs, strict=True)]
-    merged = {field: torch.cat([data[field] for data in datasets]) for field in TENSOR_FIELDS}
-    merged["layout"] = first["layout"]
     out.mkdir(parents=True, exist_ok=False)
-    dump_torch(out / "dataset.pt", merged)
-    config = {**first, "source_training": rows, "witnesses": len(rows),
-              "label_ticks": len(merged["families"]), "challenge_label_ticks": int(merged["challenges"].sum()),
-              "family_label_ticks": dict(zip(FAMILIES, torch.bincount(merged["families"], minlength=len(FAMILIES)).tolist(),
-                                             strict=True)), "merged_archives": evidence}
+    with TemporaryDirectory(prefix="merge-tensors-", dir=out) as temporary:
+        merged = join_fields(datasets, Path(temporary))
+        try:
+            merged["layout"] = first["layout"]
+            run_counts = torch.bincount(merged["families"], minlength=len(FAMILIES)).tolist()
+            config = {**first, "source_training": rows, "witnesses": len(rows),
+                      "label_ticks": len(merged["families"]), "challenge_label_ticks": int(merged["challenges"].sum()),
+                      "family_label_ticks": dict(zip(FAMILIES, run_counts, strict=True)), "merged_archives": evidence}
+            dump_torch(out / "dataset.pt", merged)
+        finally:
+            del merged
     write_json(out / "config.json", config)
     return config
 
@@ -73,6 +94,7 @@ def main():
     parser.add_argument("--input", type=Path, action="append", required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    torch.set_num_threads(1)
     config = merge(args.input, args.out)
     print(json.dumps({key: config[key] for key in ("witnesses", "label_ticks", "challenge_label_ticks", "merged_archives")}),
           flush=True)
