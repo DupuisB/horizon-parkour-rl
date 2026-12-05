@@ -41,8 +41,35 @@ def offset_spawn(raw, pose):
     return json.dumps(course).encode()
 
 
-def add_witness(archive, raw, trace):
-    """Populate native practice starts with recorded prefixes through ordered arrivals."""
+def approach_checkpoints(row, trace):
+    """Select verified grounded decisions shortly before an annotated takeoff."""
+    frames = trace["frames"]
+    jumps = row.get("verified_jumps", [])
+    challenge = row.get("challenge")
+    checkpoints = {}
+    if challenge and jumps:
+        for step in challenge.get("sequence", [challenge]):
+            stage = step["jump"] - 1
+            takeoff = jumps[stage]["takeoff_tick"]
+            previous = jumps[stage - 1]["landing_tick"] if stage else 0
+            for lead in (10, 6, 3):
+                tick = takeoff - lead
+                if tick > previous and frames[tick]["grounded"]:
+                    checkpoints[tick] = stage
+    handoff = None
+    if "teacher_first_tick" in row and "failure" in row:
+        handoff = row["teacher_first_tick"] - 1, row["failure"]["jump"] - 1
+    elif "beam_jump" in row and "disturbance" in row:
+        handoff = row["disturbance"]["handoff_tick"], row["beam_jump"] - 1
+    if handoff is not None:
+        tick, stage = handoff
+        if tick > 0 and frames[tick]["grounded"]:
+            checkpoints[tick] = stage
+    return checkpoints
+
+
+def add_witness(archive, raw, trace, *, checkpoints=None):
+    """Populate native practice starts with recorded arrivals and selected approaches."""
     course = json.loads(raw)
     targets = [[target[axis] for axis in "xyz"] for target in course["route"]["targets"]]
     if trace["course"] != course["id"] or trace["action_version"] != 7 or trace["frames"][-1]["status"] != "success":
@@ -50,22 +77,29 @@ def add_witness(archive, raw, trace):
     seed = trace.get("world_seed", 42)
     prefix = []
     stage = 0
-    for frame in trace["frames"][1:]:
+    pending = dict(checkpoints or {})
+    for tick, frame in enumerate(trace["frames"][1:], 1):
         prefix.append((*frame["action"], int(frame["crouch"]), frame["heading"]))
-        if frame["landed_on"] == targets[stage]:
-            state = (*frame["position"], *frame["velocity"], frame["yaw"])
+        if stage < len(targets) and frame["landed_on"] == targets[stage]:
             stage += 1
+            state = (*frame["position"], *frame["velocity"], frame["yaw"])
             archive.add(stage, Arrival(seed, tuple(prefix), state))
-            if stage == len(targets):
-                return
-    raise ValueError(f"practice witness lacks an ordered landing: {course['id']}")
+        if tick in pending:
+            if stage != pending.pop(tick) or not frame["grounded"] or frame["status"] != "running":
+                raise ValueError(f"invalid archived approach at tick {tick}: {course['id']}")
+            state = (*frame["position"], *frame["velocity"], frame["yaw"])
+            archive.add(stage, Arrival(seed, tuple(prefix), state))
+        if stage == len(targets) and not pending:
+            return
+    raise ValueError(f"practice witness lacks an ordered landing or approach: {course['id']}")
 
 
 class CourseDeck:
     """Rotate across training courses while keeping PPO's vector width fixed."""
 
-    def __init__(self, rows, seed):
+    def __init__(self, rows, seed, *, approach_prefixes=False):
         self.rng = Random(seed)
+        self.approach_prefixes = approach_prefixes
         templates = defaultdict(dict)
         self.witnesses = defaultdict(list)
         for row in rows:
@@ -103,7 +137,8 @@ class CourseDeck:
             archive = ArrivalArchive()
             for witness in self.witnesses[key]:
                 trace = json.loads(bytes_at(witness["replay_file"], witness["replay_sha256"]))
-                add_witness(archive, raw, trace)
+                checkpoints = approach_checkpoints(witness, trace) if self.approach_prefixes else None
+                add_witness(archive, raw, trace, checkpoints=checkpoints)
             self.cache[key] = (raw, archive)
         return self.cache[key]
 
@@ -236,7 +271,7 @@ def run(args):
     del tensors
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
-    deck = CourseDeck(data["source_training"], args.seed)
+    deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes)
     rng = dataset_rng(args.seed)
     args.out.mkdir(parents=True, exist_ok=False)
     prior_policy = prior_native = prior_practice = 0
@@ -320,6 +355,8 @@ def main():
     parser.add_argument("--training-slots", type=positive, default=4)
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
+    parser.add_argument("--practice-approach-prefixes", action="store_true",
+                        help="include verified grounded prelaunch states and correction handoffs in practice")
     parser.add_argument("--obstacle-practice", type=float, default=.50,
                         help="fraction of unusual practice groups assigned to an annotated obstacle")
     parser.add_argument("--lr", type=float, default=.000075)

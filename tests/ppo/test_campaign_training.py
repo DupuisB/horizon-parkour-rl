@@ -16,7 +16,8 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
-from campaign_ppo import POSES, CourseDeck, add_witness, extend_vocabulary, offset_spawn, rotation_batch, teacher_targets
+from campaign_ppo import (POSES, CourseDeck, add_witness, approach_checkpoints, extend_vocabulary, offset_spawn,
+                          rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights, observation_prefix,
                                read_development, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
@@ -211,6 +212,28 @@ class CampaignTrainingTests(unittest.TestCase):
         spawn = json.loads(offset_spawn(raw, (.2, -.1, 15.)))["spawn"]
         self.assertEqual(spawn["yaw"], 105.)
         self.assertEqual(spawn["position"], [2.1, 7., 3.2])
+
+    def test_archive_includes_opening_and_final_approaches_at_the_correct_stage(self):
+        raw = b'{"id":"test","route":{"targets":[{"x":4,"y":63,"z":0}]}}'
+        frames = [
+            {"action": [1, 0, 0, 1], "crouch": False, "heading": 3,
+             "position": [tick * .2, 64., .5], "velocity": [.2, 0., 0.], "yaw": 0.,
+             "status": "running" if tick < 10 else "success", "grounded": True,
+             "landed_on": [4, 63, 0] if tick == 5 else None}
+            for tick in range(11)
+        ]
+        trace = {"course": "test", "world_seed": 11, "action_version": 7, "frames": frames}
+        row = {"verified_jumps": [{"takeoff_tick": 4, "landing_tick": 5}, {"takeoff_tick": 10, "landing_tick": 10}],
+               "challenge": {"jump": 1, "sequence": [{"jump": 1}, {"jump": 2}]},
+               "teacher_first_tick": 3, "failure": {"jump": 1}}
+        checkpoints = approach_checkpoints(row, trace)
+        self.assertEqual({1: 0, 2: 0, 7: 1}, checkpoints)
+        archive = ArrivalArchive()
+        add_witness(archive, raw, trace, checkpoints=checkpoints)
+        self.assertEqual([1, 2], [len(entry.actions) for entry in archive.at(0)])
+        self.assertEqual([5, 7], [len(entry.actions) for entry in archive.at(1)])
+        with self.assertRaisesRegex(ValueError, "invalid archived approach"):
+            add_witness(ArrivalArchive(), raw, trace, checkpoints={7: 0})
 
     def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
         rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5} for index in range(4)]
