@@ -130,7 +130,7 @@ class CourseDeck:
     """Rotate across training courses while keeping PPO's vector width fixed."""
 
     def __init__(self, rows, seed, *, approach_prefixes=False, minimum_jumps=4, short_course_fraction=0.,
-                 use_flank_guides=False, priority=(), priority_fraction=0.):
+                 use_flank_guides=False, priority=(), priority_fraction=0., focus_family=None, focus_fraction=0.):
         self.rng = Random(seed)
         self.short_rng = Random(seed)
         self.priority_rng = Random(seed ^ 0x2B19)
@@ -139,6 +139,8 @@ class CourseDeck:
         self.priority_fraction = priority_fraction
         self.priority = set(priority)
         self.use_flank_guides = use_flank_guides
+        self.focus_family = focus_family
+        self.focus_fraction = focus_fraction
         self.guide_points = {}
         templates = defaultdict(dict)
         self.witnesses = defaultdict(list)
@@ -170,6 +172,8 @@ class CourseDeck:
             self.queues[family] = deque(candidates)
         if not self.queues:
             raise ValueError(f"PPO requires training courses at least {minimum_jumps} jumps long")
+        if focus_family is not None and (focus_family not in FAMILIES[1:] or focus_family not in self.queues):
+            raise ValueError("the focused obstacle family has no eligible training courses")
         self.cache = OrderedDict()
 
     def draw(self, count, ordinary_fraction, rotation):
@@ -179,7 +183,13 @@ class CourseDeck:
         else:
             ordinary = min(count - 1, max(1, round(count * ordinary_fraction))) if "ordinary" in self.queues else 0
             families = ["ordinary"] * ordinary
-            families.extend(unusual[(rotation + i) % len(unusual)] for i in range(count - ordinary))
+            remainder = count - ordinary
+            if self.focus_family and len(unusual) > 1:
+                focus_count = min(max(1, remainder - 1), max(1, round(remainder * self.focus_fraction)))
+                families.extend([self.focus_family] * focus_count)
+                unusual.remove(self.focus_family)
+                remainder -= focus_count
+            families.extend(unusual[(rotation + i) % len(unusual)] for i in range(remainder))
         chosen = []
         for family in families:
             queue = self.queues[family]
@@ -443,7 +453,8 @@ def run(args):
     priority, priority_sha256 = read_priority_manifest(args.priority_manifest)
     deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes,
                       minimum_jumps=args.minimum_course_jumps, short_course_fraction=args.short_course_fraction,
-                      use_flank_guides=args.flank_weight > 0., priority=priority, priority_fraction=args.priority_fraction)
+                      use_flank_guides=args.flank_weight > 0., priority=priority, priority_fraction=args.priority_fraction,
+                      focus_family=args.focus_family, focus_fraction=args.focus_fraction)
     rng = dataset_rng(args.seed)
     live_rng = dataset_rng(args.seed ^ 0x411B) if args.live_prior_kl else None
     args.out.mkdir(parents=True, exist_ok=False)
@@ -572,6 +583,8 @@ def main():
                         help="share of course groups drawn from available two- and three-jump drills within each family")
     parser.add_argument("--priority-manifest", type=Path, help="training-only worklist for prioritized course rotations")
     parser.add_argument("--priority-fraction", type=float, default=0., help="priority share within each eligible family")
+    parser.add_argument("--focus-family", choices=FAMILIES[1:], help="give one obstacle family more live training groups")
+    parser.add_argument("--focus-fraction", type=float, default=0., help="focused family's share of unusual live groups")
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
     parser.add_argument("--arrival-disturbance", type=float, default=0.,
@@ -623,6 +636,7 @@ def main():
             or not 0 <= args.short_course_fraction <= 1
             or not 0 <= args.priority_fraction <= 1
             or bool(args.priority_manifest) != bool(args.priority_fraction)
+            or not 0 <= args.focus_fraction < 1 or bool(args.focus_family) != bool(args.focus_fraction)
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or (args.live_ordinary_fraction is not None and not 0 < args.live_ordinary_fraction < 1)

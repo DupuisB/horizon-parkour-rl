@@ -1,5 +1,6 @@
 """Campaign split validation, actor initialization and native practice setup."""
 
+from collections import Counter
 from contextlib import ExitStack
 from hashlib import sha256
 import json
@@ -166,6 +167,16 @@ class CampaignTrainingTests(unittest.TestCase):
             deck.materialize(rows[2])
             self.assertEqual(list(deck.cache), ["a", "c"])
             self.assertEqual(set(deck.guide_points), {"a", "c"})
+
+    def test_live_family_focus_preserves_ordinary_and_other_obstacle_coverage(self):
+        families = ("ordinary", "beam_takeoff", "connected_strange", "low_ceiling", "wall_wrap", "neo_left", "neo_right")
+        rows = [{"jump_count": 5, "course_sha256": family, "family": family, "canonical_geometry_sha256": family}
+                for family in families]
+        deck = CourseDeck(rows, 1, focus_family="neo_left", focus_fraction=.5)
+        counts = Counter(row["family"] for row in deck.draw(20, .4, 0))
+        self.assertEqual(counts["ordinary"], 8)
+        self.assertEqual(counts["neo_left"], 6)
+        self.assertEqual(set(counts), set(families))
 
     def test_route_data_provides_exact_prefixes_for_both_matched_controls(self):
         states = torch.randn(4, 103)
