@@ -164,7 +164,7 @@ class WindowsWorkerTest(unittest.TestCase):
             self.assertEqual(Path(info["prefix"]), self.base / "venv")
             self.assertEqual(info["dependency"], 731)
             with self.assertRaisesRegex(ValueError, "already active"):
-                self.controller.launch(self.launch_args(), self.course_sha, "flat-platform")
+                self.start()
             self.assertIn("Stop requested", self.stop())
             self.assertEqual(child.wait(timeout=5), 0)
             self.assert_inactive(run, "stopped")

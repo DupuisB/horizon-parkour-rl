@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import unittest
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -58,6 +58,25 @@ class RetentionTests(unittest.TestCase):
         self.run = self.root / "run"
         self.run.mkdir()
         self.writer = setup(self.run)
+
+    @unittest.skipUnless(os.name == "nt", "Windows ReplaceFileW errors")
+    def test_required_state_retries_only_intact_replacements(self):
+        path = self.run / "state.json"
+        replace = overnight_report.windows_replace
+        intact = OSError("previous file could not be removed")
+        intact.winerror = 1175
+        with patch.object(overnight_report, "windows_replace", wraps=replace, side_effect=(intact, DEFAULT)) as mocked:
+            overnight_report.write_json(path, {"status": "stopped"})
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(overnight_report.read_json(path)["status"], "stopped")
+
+        partial = OSError("replacement file could not be moved")
+        partial.winerror = 1176
+        with patch.object(overnight_report, "windows_replace", side_effect=partial) as mocked:
+            with self.assertRaises(OSError) as raised:
+                overnight_report.write_json(path, {"status": "running"})
+        self.assertIs(raised.exception, partial)
+        self.assertEqual(mocked.call_count, 1)
 
     def head(self, name):
         manifest = overnight_report.read_json(self.run / f"latest-{name}.json")

@@ -34,8 +34,10 @@ def atomic_replace(source, destination):
             else:
                 source.replace(destination)
             return
-        except PermissionError:
-            if os.name != "nt" or monotonic() >= deadline:
+        except OSError as error:
+            # 1175 leaves both names in place when the previous file cannot be removed.
+            transient = isinstance(error, PermissionError) or getattr(error, "winerror", None) == 1175
+            if os.name != "nt" or not transient or monotonic() >= deadline:
                 raise
             sleep(0.01)
 
