@@ -500,6 +500,12 @@ def run(args):
                         break
                     if args.critic_warmup and window == args.critic_warmup + 1:
                         set_actor_updates(model.policy, True)
+                    progress = (window - 1) / max(1, args.windows - 1)
+                    rate_scale = 1. - progress + progress * args.final_lr_scale
+                    if args.final_lr_scale != 1.:
+                        model.lr_schedule = lambda _, rate=args.lr * rate_scale: rate
+                        for group in optimizer.param_groups:
+                            group["lr"] = args.aux_lr * rate_scale
                     metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
                     actor_updates = window > args.critic_warmup
                     loss = kl = prior_kl = live_kl = None
@@ -523,6 +529,7 @@ def run(args):
                                 "disturbed_controls": disturbed, "contact_charges": contacts, "contact_stage_visits": visits}
                     log(args.out / "updates.jsonl", {"window": window, **metrics, **counters,
                                                      "actor_updates": actor_updates, "rehearsal_loss": loss,
+                                                     "rehearsal_learning_rate": args.aux_lr * rate_scale,
                                                      "teacher_kl": kl, "prior_kl": prior_kl, "live_prior_kl": live_kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
@@ -578,6 +585,8 @@ def main():
     parser.add_argument("--obstacle-practice", type=float, default=.50,
                         help="fraction of unusual practice groups assigned to an annotated obstacle")
     parser.add_argument("--lr", type=float, default=.000075)
+    parser.add_argument("--final-lr-scale", type=float, default=1.,
+                        help="linearly vary PPO and rehearsal learning rates to this final multiplier")
     parser.add_argument("--entropy", type=float, default=.0015)
     parser.add_argument("--progress", type=float, default=.07)
     parser.add_argument("--unusual-progress-scale", type=float, default=1.,
@@ -622,7 +631,7 @@ def main():
             or (args.practice_group_fraction is not None and not 0 <= args.practice_group_fraction <= 1)
             or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0
-                   for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
+                   for x in (args.lr, args.aux_lr, args.final_lr_scale, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
                                                        args.flank_weight, args.reflection_weight, args.contact_penalty,
                                                        args.landing, args.launch, args.wall_launch_weight,
