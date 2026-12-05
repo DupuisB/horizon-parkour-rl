@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, approach_checkpoints, extend_vocabulary, offset_spawn,
-                          rotation_batch, teacher_targets)
+                          group_role, rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights, observation_prefix,
                                read_development, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
@@ -224,6 +224,20 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual([row["family"] for row in first], ["ordinary", "ordinary", "wall_wrap", "neo_left"])
         self.assertEqual(len({row["id"] for row in first + second}), 8)
 
+    def test_short_curriculum_and_practice_group_mix_are_opt_in(self):
+        short = {"id": "opening", "jump_count": 2, "family": "neo_left",
+                 "course_sha256": "file", "canonical_geometry_sha256": "geometry"}
+        with self.assertRaisesRegex(ValueError, "at least 4 jumps"):
+            CourseDeck([short], 12)
+        self.assertTrue(all(case == short for case in CourseDeck([short], 12, minimum_jumps=2).draw(4, .5, 0)))
+        slots = 8
+        for rotation in range(slots):
+            roles = [group_role(index, rotation, slots, .75) for index in range(slots)]
+            self.assertEqual((6, 1), tuple(map(sum, zip(*roles, strict=True))))
+        self.assertEqual(6, sum(group_role(0, rotation, slots, .75)[0] for rotation in range(slots)))
+        self.assertEqual([(True, False), (True, False), (False, False), (False, True)],
+                         [group_role(index, 0, 4, None) for index in range(4)])
+
     def test_archived_start_keeps_complete_action_prefix_and_arrival_state(self):
         raw = json.dumps({"id": "test", "route": {"targets": [{"x": -4, "y": 4, "z": 0}]}})
         launch = {"action": [1, 0, 1, 1], "crouch": False, "heading": 3, "landed_on": None}
@@ -272,7 +286,7 @@ class CampaignTrainingTests(unittest.TestCase):
                                rng=SimpleNamespace(randint=lambda *_: 3))
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
-                               landing=.18, fall=.13, practice_probability=.7)
+                               landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         blocked = ValueError("the standing player hitbox intersects course geometry")
         with (ExitStack() as stack,

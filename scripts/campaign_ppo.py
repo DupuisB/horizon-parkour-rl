@@ -97,14 +97,14 @@ def add_witness(archive, raw, trace, *, checkpoints=None):
 class CourseDeck:
     """Rotate across training courses while keeping PPO's vector width fixed."""
 
-    def __init__(self, rows, seed, *, approach_prefixes=False):
+    def __init__(self, rows, seed, *, approach_prefixes=False, minimum_jumps=4):
         self.rng = Random(seed)
         self.approach_prefixes = approach_prefixes
         templates = defaultdict(dict)
         self.witnesses = defaultdict(list)
         for row in rows:
             self.witnesses[row["course_sha256"]].append(row)
-            if row["jump_count"] >= 4:
+            if row["jump_count"] >= minimum_jumps:
                 templates[row["family"]].setdefault(row["canonical_geometry_sha256"], row)
         self.queues = {}
         for family, by_geometry in templates.items():
@@ -112,7 +112,7 @@ class CourseDeck:
             self.rng.shuffle(candidates)
             self.queues[family] = deque(candidates)
         if not self.queues:
-            raise ValueError("PPO requires training courses at least four jumps long")
+            raise ValueError(f"PPO requires training courses at least {minimum_jumps} jumps long")
         self.cache = {}
 
     def draw(self, count, ordinary_fraction, rotation):
@@ -143,13 +143,22 @@ class CourseDeck:
         return self.cache[key]
 
 
+def group_role(index, rotation, groups, practice_fraction):
+    """Rotate practice and jitter assignments across all positions in the course deck."""
+    if practice_fraction is None:
+        role = (index + rotation) % 4
+        return role < 2, role == 3
+    slot = (index + rotation) % groups
+    practice_groups = round(groups * practice_fraction)
+    return slot < practice_groups, slot >= practice_groups and (slot - practice_groups) % 2 == 1
+
+
 def rotation_batch(stack, deck, rotation, args, resources):
     groups, descriptors = [], []
     for index, row in enumerate(deck.draw(args.groups, args.ordinary_fraction, rotation)):
         raw, archive = deck.materialize(row)
         stage_count = row["jump_count"]
-        role = (index + rotation) % 4
-        practice = role < 2
+        practice, jitter = group_role(index, rotation, args.groups, args.practice_group_fraction)
         depth = stage_count
         lookback = args.lookback
         obstacle = None
@@ -165,7 +174,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
         launch = args.launch if row["family"] in ("ordinary", "beam_takeoff") else 0.
         progress = args.progress if row["family"] == "ordinary" else args.progress * args.unusual_progress_scale
         start_pose = (rotation + index // 4) % len(POSES)
-        choices = (*POSES[start_pose:], *POSES[:start_pose], None) if role == 3 else (None,)
+        choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
         rejected = []
         for pose in choices:
             definition = offset_spawn(raw, pose) if pose else raw
@@ -271,7 +280,8 @@ def run(args):
     del tensors
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
-    deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes)
+    deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes,
+                      minimum_jumps=args.minimum_course_jumps)
     rng = dataset_rng(args.seed)
     args.out.mkdir(parents=True, exist_ok=False)
     prior_policy = prior_native = prior_practice = 0
@@ -353,8 +363,11 @@ def main():
     parser.add_argument("--rotate", type=positive, default=24)
     parser.add_argument("--groups", type=positive, default=12)
     parser.add_argument("--training-slots", type=positive, default=4)
+    parser.add_argument("--minimum-course-jumps", type=positive, default=4)
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
+    parser.add_argument("--practice-group-fraction", type=float,
+                        help="fraction of course groups with enabled practice resets")
     parser.add_argument("--practice-approach-prefixes", action="store_true",
                         help="include verified grounded prelaunch states and correction handoffs in practice")
     parser.add_argument("--obstacle-practice", type=float, default=.50,
@@ -374,7 +387,9 @@ def main():
     parser.add_argument("--extend-vocabulary", action="store_true",
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
-    if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
+    if (args.groups < 2 or args.minimum_course_jumps < 2
+            or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
+            or (args.practice_group_fraction is not None and not 0 <= args.practice_group_fraction <= 1)
             or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
