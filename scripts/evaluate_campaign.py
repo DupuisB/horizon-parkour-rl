@@ -18,6 +18,7 @@ import numpy as np
 
 from best_recording import geometry_hash
 from campaign_diagnostics import failure_diagnostics
+from campaign_regressions import check_benchmark_view
 from horizon_parkour import Resources, _native
 from horizon_parkour import joint_policy, route_policy, staged
 from horizon_parkour.joint_policy import JointPolicy
@@ -47,7 +48,7 @@ def timestamp(value):
 
 
 def verify_freeze(path, expected_freeze_sha256, opened, checkpoint, layout, checkpoint_sha256):
-    """Check all three frozen actors before opening any final course geometry."""
+    """Check all three frozen actors before opening frozen evaluation courses."""
     raw = path.read_bytes()
     freeze_sha256 = digest(raw)
     if freeze_sha256 != expected_freeze_sha256:
@@ -75,17 +76,19 @@ def read_suite(path, checkpoint, layout, checkpoint_sha256, freeze_path):
     raw = path.read_bytes()
     manifest = json.loads(raw)
     split = manifest["split"]
-    if manifest["schema"] != 1 or split not in ("training", "development", "final"):
-        raise ValueError("expected a schema-1 training, development or final suite")
+    if manifest["schema"] != 1 or split not in ("training", "development", "final", "regression"):
+        raise ValueError("expected a schema-1 training, development, final, or regression suite")
     freeze = None
-    if split == "final":
+    if split in ("final", "regression"):
         if freeze_path is None:
-            raise ValueError("the final suite requires --freeze before courses can be opened")
+            raise ValueError(f"the {split} suite requires --freeze before courses can be opened")
         freeze_sha256 = manifest.get("freeze_sha256", "")
         if not HASH.fullmatch(freeze_sha256):
-            raise ValueError("the final suite must record the exact checkpoint freeze SHA-256")
+            raise ValueError(f"the {split} suite must record the exact checkpoint freeze SHA-256")
         freeze = verify_freeze(freeze_path, freeze_sha256, timestamp(manifest["created_utc"]), checkpoint,
                                layout, checkpoint_sha256)
+    if split == "regression":
+        check_benchmark_view(path, manifest)
     if not manifest["courses"]:
         raise ValueError("course suite is empty")
 
@@ -126,6 +129,8 @@ def read_suite(path, checkpoint, layout, checkpoint_sha256, freeze_path):
             raise ValueError(f"duplicate {key} in {split} suite")
     metadata = {"path": str(path), "sha256": digest(raw), "split": split,
                 "created_utc": manifest.get("created_utc"), "freeze": freeze}
+    if split == "regression":
+        metadata["benchmark"] = manifest["benchmark"]
     return metadata, sorted(courses, key=lambda pair: pair[0]["course"])
 
 
@@ -357,7 +362,7 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True, help="geometry-only suite.json from course generation")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--layout", choices=LAYOUTS, required=True)
-    parser.add_argument("--freeze", type=Path, help="actor identities and freeze timestamp required for final suites")
+    parser.add_argument("--freeze", type=Path, help="actor identities and timestamp for final and regression suites")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--label", default="campaign")
     parser.add_argument("--seed", type=positive, required=True)
@@ -381,6 +386,8 @@ def main():
                                args.freeze.resolve(strict=True) if args.freeze else None)
     if suite["split"] == "final" and (args.temperature is not None or args.ghosts == "none" or args.offsets == 0):
         parser.error("the final suite requires frozen temperature, offset tests, and verified ghost export")
+    if suite["split"] == "regression" and (args.temperature is not None or args.offsets == 0):
+        parser.error("regression suites require frozen temperature and offset tests")
     configure_runtime()
     model = JointPolicy.load(checkpoint)
     if file_digest(checkpoint) != sha256:
