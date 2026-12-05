@@ -80,7 +80,9 @@ class CampaignTrainingTests(unittest.TestCase):
         with torch.no_grad():
             actor.network[4].project.weight.normal_(std=.1)
             actor.network[0].branches[0].project.weight.normal_(std=.1)
-        model = joint_ppo(actor, env, SimpleNamespace(seed=3, lr=.0001, entropy=.001))
+        model = joint_ppo(actor, env, SimpleNamespace(seed=3, lr=.0001, entropy=.001, rollout_steps=128, gae_lambda=.98))
+        self.assertEqual(model.n_steps, 128)
+        self.assertEqual(model.gae_lambda, .98)
         states = torch.randn(16, width)
         torch.testing.assert_close(export_joint(actor, model.policy)(states), actor(states) / actor.temperature)
         parameters = {id(parameter) for group in model.policy.optimizer.param_groups for parameter in group["params"]}

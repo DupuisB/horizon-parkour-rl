@@ -110,8 +110,8 @@ def joint_ppo(source, env, args):
     if expanded:
         policy_kwargs["residual_blocks"] = source.residual_blocks
         policy_kwargs["obstacle_branches"] = source.obstacle_branches
-    model = TimedPPO(policy_type, env, device="cpu", seed=args.seed, n_steps=64,
-                     batch_size=256, n_epochs=4, gamma=.995, gae_lambda=.95,
+    model = TimedPPO(policy_type, env, device="cpu", seed=args.seed, n_steps=getattr(args, "rollout_steps", 64),
+                     batch_size=256, n_epochs=4, gamma=.995, gae_lambda=getattr(args, "gae_lambda", .95),
                      learning_rate=args.lr, ent_coef=args.entropy, clip_range=.10, target_kl=.012,
                      policy_kwargs=policy_kwargs,
                      rollout_buffer_class=NativeTickBuffer)

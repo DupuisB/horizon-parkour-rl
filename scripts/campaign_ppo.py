@@ -366,7 +366,7 @@ def run(args):
                    "dataset_sha256": dataset_digest(args.dataset),
                    "teacher_sha256": digest(args.teacher.read_bytes()) if args.teacher else None,
                    "runtime": runtime_provenance(),
-                   "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
+                   "practice_rotation_ticks": args.rollout_steps * args.groups * args.training_slots * args.rotate,
                    "action_vocabulary": source.actions.tolist()})
 
         def checkpoint(window, counters):
@@ -443,6 +443,8 @@ def main():
     parser.add_argument("--rotate", type=positive, default=24)
     parser.add_argument("--groups", type=positive, default=12)
     parser.add_argument("--training-slots", type=positive, default=4)
+    parser.add_argument("--rollout-steps", type=positive, default=64, help="native policy steps per slot and PPO window")
+    parser.add_argument("--gae-lambda", type=float, default=.95, help="GAE trace decay per native tick")
     parser.add_argument("--minimum-course-jumps", type=positive, default=4)
     parser.add_argument("--short-course-fraction", type=float, default=0.,
                         help="share of course groups drawn from available two- and three-jump drills within each family")
@@ -478,6 +480,7 @@ def main():
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
     if (args.groups < 2 or args.minimum_course_jumps < 2
+            or not 0 <= args.gae_lambda <= 1
             or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
             or not 0 <= args.short_course_fraction <= 1
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
