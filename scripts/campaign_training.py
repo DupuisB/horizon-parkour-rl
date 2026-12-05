@@ -328,6 +328,13 @@ def reflection_loss(predict, states, logits, symmetry, temperature=1.):
     return .5 * divergence.sum(dim=-1).mean()
 
 
+def jump_decision_loss(logits, labels, jump_packets):
+    """Match the jump decision across all compatible joint packets."""
+    jump_mass = logits[:, jump_packets].logsumexp(dim=-1)
+    ground_mass = logits[:, ~jump_packets].logsumexp(dim=-1)
+    return F.binary_cross_entropy_with_logits(jump_mass - ground_mass, jump_packets[labels].float())
+
+
 def dataset_rng(seed):
     return torch.Generator().manual_seed(seed)
 
@@ -417,6 +424,9 @@ def clone(args):
                                     args.challenge_emphasis, args.launch_emphasis)
     weights = last_archive_weights(weights, families, data_config, args.last_archive_share)
     symmetry = reflection_map(obs.shape[1], vocabulary) if args.reflection_weight else None
+    jump_packets = vocabulary[:, 2] == 1 if args.jump_loss else None
+    if jump_packets is not None and (challenges is None or not jump_packets.any() or jump_packets.all()):
+        raise ValueError("jump decision loss requires obstacle annotations and both jump and grounded packets")
     args.out.mkdir(parents=True, exist_ok=False)
     start = perf_counter()
     with ExitStack() as stack:
@@ -447,7 +457,12 @@ def clone(args):
                         states[:, :3] += torch.randn(states[:, :3].shape, generator=rng) * args.velocity_noise
                         states[:, :3].clamp_(-1., 1.)
                     outputs = actor(states)
-                    loss = F.cross_entropy(outputs / actor.temperature, labels[ids])
+                    logits = outputs / actor.temperature
+                    loss = F.cross_entropy(logits, labels[ids])
+                    if jump_packets is not None:
+                        grounded = challenges[ids] & (states[:, 3] == 1.)
+                        if grounded.any():
+                            loss += args.jump_loss * jump_decision_loss(logits[grounded], labels[ids[grounded]], jump_packets)
                     if symmetry is not None:
                         loss += args.reflection_weight * reflection_loss(actor, states, outputs, symmetry, actor.temperature)
                     ordinary = families[ids] == 0
@@ -545,6 +560,8 @@ def main():
     fit.add_argument("--lr", type=float, default=.0003)
     fit.add_argument("--distill", type=float, default=.3)
     fit.add_argument("--velocity-noise", type=float, default=.012)
+    fit.add_argument("--jump-loss", type=float, default=0.,
+                     help="additional jump decision loss at grounded annotated obstacle ticks")
     fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
     args = parser.parse_args()
     configure_runtime()
@@ -556,6 +573,7 @@ def main():
         if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
                 or (args.residual_blocks is not None and args.residual_blocks < 0)
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
+                or not np.isfinite(args.jump_loss) or args.jump_loss < 0
                 or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
                 or not np.isfinite(args.reflection_weight) or args.reflection_weight < 0
                 or any(not np.isfinite(value) or value <= 0

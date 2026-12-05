@@ -21,7 +21,7 @@ from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stag
                           extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rehearsal, rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights,
-                               last_archive_weights, observation_prefix, read_development, reflection_loss,
+                               jump_decision_loss, last_archive_weights, observation_prefix, read_development, reflection_loss,
                                reflection_map, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
@@ -159,6 +159,14 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual(indices.tolist(), [0, 2])
         self.assertEqual(inherited.tolist(), [2, 0])
         torch.testing.assert_close(expected, (teacher(states[indices, :44]) / teacher.temperature).softmax(dim=-1))
+
+    def test_jump_decision_loss_uses_total_packet_mass_and_both_labels(self):
+        logits = torch.tensor([[1., 2., 3.]]).log().repeat(2, 1).requires_grad_()
+        loss = jump_decision_loss(logits, torch.tensor([1, 0]), torch.tensor([False, True, True]))
+        torch.testing.assert_close(loss, -torch.tensor([5 / 6, 1 / 6]).log().mean())
+        loss.backward()
+        self.assertGreater(logits.grad[0, 0], 0.)
+        self.assertLess(logits.grad[1, 0], 0.)
 
     def test_prior_rehearsal_uses_the_initial_distribution_on_obstacle_rows(self):
         actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.53)
