@@ -202,12 +202,13 @@ def prepare(args):
 
 
 def observation_prefix(data, layout):
+    """Return a prefix view. Training gathers fresh rows for each minibatch."""
     observations = data["observations"]
     expected = LAYOUT_WIDTHS[layout]
     available = LAYOUT_WIDTHS[data["layout"]]
     if observations.shape[1] != available or expected > available:
         raise ValueError("prepared data cannot provide the requested clearance observation prefix")
-    return observations[:, :expected].contiguous()
+    return observations[:, :expected]
 
 
 def face_data(directory, layout, parent, initial):

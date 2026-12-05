@@ -141,7 +141,9 @@ class CampaignTrainingTests(unittest.TestCase):
     def test_route_data_provides_exact_prefixes_for_both_matched_controls(self):
         states = torch.randn(4, 103)
         data = {"observations": states, "layout": "clearance_3d_route"}
-        torch.testing.assert_close(observation_prefix(data, "clearance"), states[:, :44])
+        prefix = observation_prefix(data, "clearance")
+        torch.testing.assert_close(prefix, states[:, :44])
+        self.assertEqual(states.untyped_storage().data_ptr(), prefix.untyped_storage().data_ptr())
         torch.testing.assert_close(observation_prefix(data, "clearance_3d"), states[:, :89])
         with self.assertRaisesRegex(ValueError, "requested clearance observation prefix"):
             observation_prefix({"observations": states[:, :89], "layout": "clearance_3d"}, "clearance_3d_route")
