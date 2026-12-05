@@ -92,3 +92,16 @@ The opening pilot exercises those gaps with paired side guards at spawn, diagona
 ```
 
 The opening pilot manifest is `artifacts/v3-campaign/opening-obstacles/manifest.jsonl`. Include it in the split audit when training samples these courses.
+
+The connected-course audit counted 380 primary and augmented training sources. None combined a wall, Neo, and low ceiling on the same route. Only 40 embedded a Neo, with four ascending entries. Consecutive annotated movements were separated by one or two jumps in every case.
+
+The mixed connected bank targets four distinct orders of a wall, Neo, low ceiling, and turning connected pad. Routes have 6–12 jumps and one to four jumps between consecutive annotations. Dedicated diagonal and right-angle approaches vary entry elevation. Native acceptance checks the selected landing's actual lateral velocity and travel angle, the Neo's traversal of its runway and launch speed, and the collision or traversal evidence for every annotated obstacle. All published witnesses pass mirrored replay.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/audit_v3_connected_coverage.py
+.\.venv\Scripts\python.exe scripts/v3_campaign_connected_sequences.py generate
+.\.venv\Scripts\python.exe scripts/v3_campaign_connected_sequences.py verify
+.\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p test_v3_campaign_connected_sequences.py
+```
+
+The mixed bank publishes to `artifacts/v3-campaign/connected-sequences/manifest.jsonl`. Include it in the split audit when a training run uses it.
