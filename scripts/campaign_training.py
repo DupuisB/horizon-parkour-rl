@@ -243,10 +243,13 @@ def warm_actor(parent, width, vocabulary, original_labels, *, hidden_width=None,
     return actor
 
 
-def family_weights(families, ordinary_fraction, challenges=None, emphasis=1.):
+def family_weights(families, ordinary_fraction, challenges=None, emphasis=1., *,
+                   launches=None, launch_emphasis=1.):
     base = torch.ones(len(families), dtype=torch.float64)
     if challenges is not None:
         base[challenges] = emphasis
+    if launches is not None:
+        base[launches] *= launch_emphasis
     counts = torch.bincount(families, weights=base, minlength=len(FAMILIES))
     obstacle_count = int((counts[1:] > 0).sum())
     mass = torch.zeros(len(FAMILIES), dtype=torch.float64)
@@ -255,6 +258,15 @@ def family_weights(families, ordinary_fraction, challenges=None, emphasis=1.):
     if counts[0]:
         mass[0] = ordinary_fraction if obstacle_count else 1.
     return mass[families] * base / counts[families]
+
+
+def demonstration_weights(obs, actions, labels, families, challenges, ordinary_fraction, emphasis, launch_emphasis):
+    launches = None
+    if launch_emphasis != 1.:
+        # The grounded motion feature and Action v7 jump request are shared by all layouts.
+        launches = (families != 0) & (obs[:, 3] == 1.) & (actions[:, 2][labels] == 1)
+    return family_weights(families, ordinary_fraction, challenges, emphasis,
+                          launches=launches, launch_emphasis=launch_emphasis)
 
 
 def dataset_rng(seed):
@@ -341,7 +353,8 @@ def clone(args):
                        hidden_width=args.hidden_width, residual_blocks=args.residual_blocks)
     optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
     rng = dataset_rng(args.seed)
-    weights = family_weights(families, args.ordinary_fraction, challenges, args.challenge_emphasis)
+    weights = demonstration_weights(obs, vocabulary, labels, families, challenges, args.ordinary_fraction,
+                                    args.challenge_emphasis, args.launch_emphasis)
     args.out.mkdir(parents=True, exist_ok=False)
     start = perf_counter()
     with ExitStack() as stack:
@@ -419,6 +432,8 @@ def add_dev_arguments(parser):
     parser.add_argument("--deadline", type=parse_aware)
     parser.add_argument("--ordinary-fraction", type=float, default=.5)
     parser.add_argument("--challenge-emphasis", type=float, default=1.)
+    parser.add_argument("--launch-emphasis", type=float, default=1.,
+                        help="rehearsal weight for grounded jump requests on unusual routes")
 
 
 def main():
@@ -460,7 +475,8 @@ def main():
         if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
                 or (args.residual_blocks is not None and args.residual_blocks < 0)
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
-                or not np.isfinite(args.challenge_emphasis) or args.challenge_emphasis <= 0
+                or any(not np.isfinite(value) or value <= 0
+                       for value in (args.challenge_emphasis, args.launch_emphasis))
                 or any(not np.isfinite(value) or value <= 0 for value in args.temperatures)
                 or len({f"{value:.3f}" for value in args.temperatures}) != len(args.temperatures)):
             parser.error("invalid clone optimizer, augmentation, or calibration settings")

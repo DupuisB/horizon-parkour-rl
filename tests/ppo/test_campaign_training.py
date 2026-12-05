@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
 from campaign_ppo import CourseDeck, add_witness, extend_vocabulary, offset_spawn, teacher_targets
-from campaign_training import (challenge_frames, face_data, family_weights, observation_prefix, read_development,
-                               selection_key, warm_actor)
+from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights, observation_prefix,
+                               read_development, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged import ArrivalArchive
@@ -147,6 +147,16 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(float(weights[families == 0].sum()), .6)
         self.assertAlmostEqual(float(weights[challenges].sum()), .3)
         self.assertAlmostEqual(float(weights[(families == 1) & ~challenges].sum()), .1)
+
+    def test_launch_weight_favors_grounded_unusual_jumps_at_fixed_family_mass(self):
+        families = torch.tensor([0, 0, 1, 1, 1, 1])
+        actions = torch.tensor([[1, 0, 0, 1, 0, 3, 0], [1, 0, 1, 1, 0, 3, 0]])
+        labels = torch.tensor([0, 1, 0, 1, 1, 0])
+        observations = torch.zeros((len(labels), 44))
+        observations[:, 3] = torch.tensor([1, 1, 1, 1, 0, 0])
+        challenges = torch.tensor([False, False, True, True, True, True])
+        weights = demonstration_weights(observations, actions, labels, families, challenges, .6, 2., 3.)
+        torch.testing.assert_close(weights, torch.tensor([.3, .3, .4/6, .2, .4/6, .4/6], dtype=torch.float64))
 
     def test_challenge_windows_cover_each_sequence_element_after_prior_landing(self):
         row = {"verified_jumps": [{"landing_tick": tick} for tick in (8, 16, 24, 32)],

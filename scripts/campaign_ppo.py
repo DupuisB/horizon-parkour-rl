@@ -14,7 +14,7 @@ import torch
 from torch.nn import functional as F
 
 from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, LAYOUT_WIDTHS, add_dev_arguments, assess, bytes_at,
-                               dataset_rng, family_weights, observation_prefix, read_development, resources_for,
+                               dataset_rng, demonstration_weights, observation_prefix, read_development, resources_for,
                                runtime_provenance, save_actor, serialized_args, status_at, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
@@ -151,7 +151,7 @@ def extend_vocabulary(source, packets):
     return warm_actor(source, source.observation_width, vocabulary, indices[:len(source.actions)])
 
 
-def imitation_data(data, source, layout, ordinary_fraction, emphasis):
+def imitation_data(data, source, layout, ordinary_fraction, emphasis, launch_emphasis=1.):
     obs = observation_prefix(data, layout)
     if obs.shape[1] != source.observation_width:
         raise ValueError("source actor and rehearsal observations differ")
@@ -162,7 +162,9 @@ def imitation_data(data, source, layout, ordinary_fraction, emphasis):
     except KeyError as error:
         raise ValueError("PPO rehearsal contains a packet missing from the actor vocabulary") from error
     families = data["families"]
-    return obs, labels, families, family_weights(families, ordinary_fraction, data.get("challenges"), emphasis)
+    weights = demonstration_weights(obs, source.actions, labels, families, data.get("challenges"),
+                                    ordinary_fraction, emphasis, launch_emphasis)
+    return obs, labels, families, weights
 
 
 def teacher_targets(path, source, observations, families):
@@ -217,7 +219,7 @@ def run(args):
     if args.extend_vocabulary:
         source = extend_vocabulary(source, tensors["packets"])
     obs, labels, families, weights = imitation_data(tensors, source, args.layout, args.ordinary_fraction,
-                                                    args.challenge_emphasis)
+                                                    args.challenge_emphasis, args.launch_emphasis)
     del tensors
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
@@ -322,7 +324,8 @@ def main():
     args = parser.parse_args()
     if (args.groups < 2 or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or not 0 <= args.obstacle_practice <= 1
-            or any(not np.isfinite(x) or x <= 0 for x in (args.lr, args.aux_lr, args.challenge_emphasis))
+            or any(not np.isfinite(x) or x <= 0
+                   for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.launch,
                                                        args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
