@@ -1,0 +1,27 @@
+# V3 training and development courses
+
+The v3 corpus uses distinct seeded source templates and verifies a continuous Action v7 witness against Horizon at `41f822b659789780f58d32c63ddfb6887ea1b8bf`. The generator publishes only routes that finish every ordered jump in the guided full-map, staged, and route-policy environments. Challenge annotations require native evidence of head contact, travel around a wall or post, or traversal of the annotated grounded cells before takeoff.
+
+| Family | Training target | Development target | Geometry |
+| --- | ---: | ---: | --- |
+| Ordinary | 600 | 36 | 6–14 jumps with turns, elevation changes and varied runway lengths |
+| Tight low ceiling | 300 | 16 | Two lintel jumps per route with varied roof edges and flanks |
+| Wall wrap | 300 | 16 | Opening side walls, mid-course walls and paired walls that require opposite wraps |
+| Left Neo | 300 | 16 | Four lateral and vertical arrival patterns, including a spawn entry |
+| Right Neo | 300 | 16 | The same four arrival profiles for right wraps |
+| Beam takeoff | 300 | 16 | Straight and offset one-block runways with overhead blocks |
+| Connected strange | 300 | 16 | 6–12 jumps with three obstacles, including a turning connected pad |
+
+The seed for each candidate uses the split namespace, family, source slot and candidate index. Each source slot keeps its identity across rotations and offsets. Left and right Neos at the same ordinal share a source group. Each split uses distinct recipes and source namespaces. Publication rejects overlap after normalizing geometry for translation, horizontal rotation, reflection and block palette. This check includes v2, the historical training configuration if present, and the overnight holdout. The v2 final and overnight holdout geometry hashes serve only as exclusions. The sealed generator has its own freeze-gated entry point.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v3_campaign_courses.py generate --split train --workers 4
+.\.venv\Scripts\python.exe scripts/v3_campaign_courses.py generate --split dev --workers 3
+.\.venv\Scripts\python.exe scripts/v3_campaign_courses.py verify --split train --workers 4
+.\.venv\Scripts\python.exe scripts/v3_campaign_courses.py verify --split dev --workers 3
+.\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p test_v3_campaign_courses.py
+```
+
+Each split publishes its `manifest.jsonl` and geometry-only `suite.json` in `artifacts/v3-campaign/`. The manifest includes the exact native actions, route waypoints, proof of the challenge, and content hashes. To verify an immutable snapshot during generation, copy its manifest and pass `verify --manifest PATH`. A verification result identifies the checked rows and native extension by SHA-256. A full verification also checks the geometry suite against its manifest.
+
+Each split has one coordinator and a pool of native search workers. Rerunning generation resumes from the published manifest. An exhausted slot records its next candidate in `missing.json` so a subsequent invocation can continue the search. To stop a running generator, create `stop.request` in its split directory. The coordinator stops submitting work and publishes completed witnesses before exit. Remove that marker before restarting.
