@@ -49,3 +49,13 @@ The standalone curriculum crops one annotated obstacle from a primary or supplem
 ```
 
 The curriculum manifest is `artifacts/v3-campaign/standalone-obstacles/manifest.jsonl`. Pass it as another training manifest for imitation or rehearsal. Set `--minimum-course-jumps 2` for PPO to sample these courses as rollout environments. Include the manifest in the split audit for any experiment that consumes it.
+
+The post-arrival wall bank uses four- to seven-jump routes with a single wall after an ordered landing and at least one ordinary jump after it. The 96 slots include 48 right-angle, 24 diagonal, and 24 oblique entries. Each approach profile balances descending, level, and ascending entries to the wall runway. The native witness must clear the wall along its annotated side, and the direct-control search must fail with the wall in place and succeed after removal. The manifest records native velocity and yaw at the preceding landing as well as the geometric approach.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v3_campaign_wall_arrivals.py generate
+.\.venv\Scripts\python.exe scripts/v3_campaign_wall_arrivals.py verify
+.\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p test_v3_campaign_wall_arrivals.py
+```
+
+The bank publishes incrementally to `artifacts/v3-campaign/post-arrival-walls/manifest.jsonl`. Include that manifest in the split audit when the bank is used for training.
