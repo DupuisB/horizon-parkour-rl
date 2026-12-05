@@ -245,6 +245,7 @@ def group_role(index, rotation, groups, practice_fraction):
 def rotation_batch(stack, deck, rotation, args, resources):
     groups, descriptors = [], []
     ordinary_fraction = args.live_ordinary_fraction if args.live_ordinary_fraction is not None else args.ordinary_fraction
+    poses = tuple(tuple(component * args.spawn_jitter_scale for component in pose) for pose in POSES)
     for index, row in enumerate(deck.draw(args.groups, ordinary_fraction, rotation)):
         raw, archive = deck.materialize(row)
         stage_count = row["jump_count"]
@@ -290,8 +291,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
                                 for item in annotations if item["family"] == "wall_wrap"}
         if wall_launch_axes:
             guidance.update(wall_launch_axes=wall_launch_axes, wall_launch_weight=args.wall_launch_weight)
-        start_pose = (rotation + index // 4) % len(POSES)
-        choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
+        start_pose = (rotation + index // 4) % len(poses)
+        choices = (*poses[start_pose:], *poses[:start_pose], None) if jitter else (None,)
         rejected = []
         for pose in choices:
             definition = offset_spawn(raw, pose) if pose else raw
@@ -554,6 +555,8 @@ def main():
     parser.add_argument("--training-slots", type=positive, default=4)
     parser.add_argument("--live-ordinary-fraction", type=float,
                         help="ordinary course share in live rollouts, separate from rehearsal")
+    parser.add_argument("--spawn-jitter-scale", type=float, default=1.,
+                        help="scale position and yaw offsets for jittered live spawns")
     parser.add_argument("--rollout-steps", type=positive, default=64, help="native policy steps per slot and PPO window")
     parser.add_argument("--gae-lambda", type=float, default=.95, help="GAE trace decay per native tick")
     parser.add_argument("--critic-warmup", type=int, default=0, help="initial PPO windows with the actor frozen")
@@ -614,6 +617,7 @@ def main():
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or (args.live_ordinary_fraction is not None and not 0 < args.live_ordinary_fraction < 1)
+            or not np.isfinite(args.spawn_jitter_scale) or args.spawn_jitter_scale <= 0.
             or not 0 <= args.arrival_disturbance <= 1
             or (args.practice_group_fraction is not None and not 0 <= args.practice_group_fraction <= 1)
             or not 0 <= args.obstacle_practice <= 1

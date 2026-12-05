@@ -537,7 +537,7 @@ class CampaignTrainingTests(unittest.TestCase):
         deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None), priority=set(),
                                rng=SimpleNamespace(randint=lambda *_: 3))
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, live_ordinary_fraction=None,
-                               training_slots=4, layout="clearance",
+                               training_slots=4, layout="clearance", spawn_jitter_scale=1.5,
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
                                flank_weight=0., arrival_disturbance=0., contact_penalty=0., track_contacts=False,
@@ -548,8 +548,9 @@ class CampaignTrainingTests(unittest.TestCase):
               patch("campaign_ppo.batch_for", side_effect=[batch, batch, batch, blocked, batch]) as create,
               patch("campaign_ppo.MixedStagedBatch")):
             _, groups = rotation_batch(stack, deck, 0, args, None)
-        self.assertEqual([POSES[0]], groups[-1]["rejected_poses"])
-        self.assertEqual(POSES[1], groups[-1]["pose"])
+        first, second = (tuple(1.5 * value for value in pose) for pose in POSES[:2])
+        self.assertEqual([first], groups[-1]["rejected_poses"])
+        self.assertEqual(second, groups[-1]["pose"])
         self.assertAlmostEqual(.015, groups[-1]["progress_weight"])
         self.assertAlmostEqual(.015, create.call_args.kwargs["progress_weight"])
 
@@ -561,7 +562,7 @@ class CampaignTrainingTests(unittest.TestCase):
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
         deck = SimpleNamespace(draw=Mock(return_value=rows), materialize=lambda _: (raw, None), priority=set())
         args = SimpleNamespace(groups=3, ordinary_fraction=.5, live_ordinary_fraction=.3,
-                               training_slots=4, layout="clearance",
+                               training_slots=4, layout="clearance", spawn_jitter_scale=1.,
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=0.,
                                flank_weight=0., arrival_disturbance=.35, arrival_scope="obstacles",
