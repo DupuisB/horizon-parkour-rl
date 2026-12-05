@@ -79,23 +79,51 @@ def transfer_gates(candidate, baseline, historical):
     }
 
 
+def v3_targets(summary):
+    families = summary["groups"]["family"]
+    if set(families) != set(FAMILIES):
+        raise ValueError("v3 development targets require every route family")
+    scores = {}
+    for name, outcomes in families.items():
+        sampled = outcomes["canonical"]["sampled"]["finish_rate"]
+        greedy = outcomes["canonical"]["greedy"]["finish_rate"]
+        scores[name] = {"sampled": sampled, "greedy": greedy,
+                        "offset_sampled": outcomes["offset"]["sampled"]["finish_rate"],
+                        "exceeds_early_stop_target": sampled > .85 and greedy > .80}
+    ordinary = scores["ordinary"]
+    return {"family_scores": scores, "all_families_exceed_early_stop_target": all(
+                score["exceeds_early_stop_target"] for score in scores.values()),
+            "ordinary_meets_90_percent_target": min(ordinary["sampled"], ordinary["greedy"]) >= .90}
+
+
+def evaluation_pose_keys(summary):
+    return [
+        (row["course"], [(pose["pose"], pose["seed"], pose["course_sha256"]) for pose in row["poses"]])
+        for row in summary["courses"]
+    ]
+
+
 def freeze(args):
     inputs = {"candidate": args.candidate, "matched_baseline": args.baseline, "historical": args.historical}
     audits = {role: read_audit(directory.resolve(), role) for role, directory in inputs.items()}
     common = audits["candidate"][0]
+    candidate_summary = audits["candidate"][1]
     for role, (config, summary, _, _) in audits.items():
         fields = [field for field in MATCHED_AUDIT_FIELDS if config[field] != common[field]]
         if fields:
             raise ValueError(f"development evaluation protocol differs for {role}: {', '.join(fields)}")
         bank = [(row["course"], row["course_sha256"]) for row in summary["courses"]]
-        if bank != [(row["course"], row["course_sha256"]) for row in audits["candidate"][1]["courses"]]:
+        if bank != [(row["course"], row["course_sha256"]) for row in candidate_summary["courses"]]:
             raise ValueError(f"development evaluated courses differ for {role}")
+        if args.v3_targets and evaluation_pose_keys(summary) != evaluation_pose_keys(candidate_summary):
+            raise ValueError(f"development evaluated pose banks differ for {role}")
     historic_selection = json.loads((PROJECT / "artifacts/night/frozen/selection.json").read_bytes())
     if historic_selection["checkpoint_sha256"] != audits["historical"][0]["checkpoint_sha256"]:
         raise ValueError("historical audit must use the unchanged overnight checkpoint")
 
     metrics = {role: transfer_metrics(summary) for role, (_, summary, _, _) in audits.items()}
     gates = transfer_gates(metrics["candidate"], metrics["matched_baseline"], metrics["historical"])
+    robustness = {role: v3_targets(summary) for role, (_, summary, _, _) in audits.items()} if args.v3_targets else None
     checksums = {config["checkpoint_sha256"] for config, _, _, _ in audits.values()}
     if len(checksums) != len(audits):
         raise ValueError("the three frozen checkpoints must have distinct identities")
@@ -115,6 +143,8 @@ def freeze(args):
                 "git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
                 "development_suite": common["suite"], "development_seed": common["seed"], "development_metrics": metrics,
                 "development_quality_gates": gates, "met_all_gates": all(gates.values()), "checkpoints": entries}
+    if robustness is not None:
+        manifest["v3_development_targets"] = robustness
     write_json(args.out / "selection.json", manifest, replace=False)
     print(json.dumps({"gates": gates, "checksums": [row["sha256"] for row in entries]}), flush=True)
 
@@ -125,6 +155,8 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True, help="matched baseline's development audit directory")
     parser.add_argument("--historical", type=Path, required=True, help="overnight actor's development audit directory")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--v3-targets", action="store_true",
+                        help="verify paired poses and record the v3 per-family thresholds")
     freeze(parser.parse_args())
 
 

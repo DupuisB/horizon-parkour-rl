@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from campaign_results import bottleneck, counts
 from evaluate_campaign import file_digest
 from export_campaign_ghosts import choose, export, load_ghost, replay_bounds
-from freeze_campaign import transfer_gates
+from freeze_campaign import FAMILIES, evaluation_pose_keys, transfer_gates, v3_targets
 
 
 COURSE = {"id": "ledge-test", "blocks": [{"position": {"x": 0, "y": 63, "z": -1}}],
@@ -39,6 +39,29 @@ def ghost_course(name, family, *ghosts):
 
 
 class CampaignPackagingTests(unittest.TestCase):
+    def test_v3_stop_threshold_is_strict_and_requires_every_family(self):
+        families = {family: {"canonical": {"sampled": {"finish_rate": .91}, "greedy": {"finish_rate": .91}},
+                             "offset": {"sampled": {"finish_rate": .81}}} for family in FAMILIES}
+        summary = {"groups": {"family": families}}
+        self.assertTrue(v3_targets(summary)["all_families_exceed_early_stop_target"])
+        for mode, boundary in (("sampled", .85), ("greedy", .8)):
+            with self.subTest(mode=mode):
+                families["beam_takeoff"]["canonical"][mode]["finish_rate"] = boundary
+                result = v3_targets(summary)
+                self.assertFalse(result["all_families_exceed_early_stop_target"])
+                self.assertTrue(result["ordinary_meets_90_percent_target"])
+                families["beam_takeoff"]["canonical"][mode]["finish_rate"] = .91
+        del families["neo_right"]
+        with self.assertRaisesRegex(ValueError, "every route family"):
+            v3_targets(summary)
+
+    def test_paired_pose_identity_includes_proposal_seed_and_geometry(self):
+        summary = {"courses": [{"course": "ledge-test", "poses": [
+            {"pose": 0, "seed": 5, "course_sha256": "abc"},
+            {"pose": 2, "seed": 9, "course_sha256": "def"},
+        ]}]}
+        self.assertEqual([("ledge-test", [(0, 5, "abc"), (2, 9, "def")])], evaluation_pose_keys(summary))
+
     def test_studio_bounds_include_air_at_head_and_failed_route_end(self):
         self.assertEqual(replay_bounds(COURSE, FRAMES), ([-1, 57, -4], [1, 65, -1]))
 
