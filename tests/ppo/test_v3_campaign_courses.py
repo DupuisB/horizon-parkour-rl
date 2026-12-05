@@ -116,6 +116,15 @@ class ScaledCourseTests(unittest.TestCase):
         self.assertTrue(any(family.startswith("neo_") for names in annotated for family in names))
         self.assertTrue(any("beam_takeoff" in names for names in annotated))
 
+    def test_turning_layout_rejects_a_goal_obstructed_by_an_earlier_platform(self):
+        family = "wall_wrap"
+        index = 311
+        seed = (courses.NAMESPACES["train"], courses.COURSE_FAMILIES.index(family), index, 0)
+        rng = np.random.default_rng(np.random.SeedSequence(seed))
+        self.assertIsNone(courses.construct("train", family, index, rng))
+        course, _, _, _, _ = self.sample("train", family, index)
+        self.assertEqual(course["id"], "v3-train-wall-wrap-0312-j12")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -236,6 +236,11 @@ def construct(split, family, index, rng):
     supports.add((x, y, z))
     if any((px, py + dy, pz) in obstacle for px, py, pz in supports for dy in (0, 1, 2)):
         return None
+    if (x, y + 1, z) in supports:
+        return None
+    targets = [pad[0] for pad in pads[1:-1]]
+    if any((px, py + dh, pz) in supports for px, py, pz in targets for dh in (1, 2)):
+        return None
 
     def world(position):
         return rotate_cell(position, rotation, lift)
@@ -255,7 +260,7 @@ def construct(split, family, index, rng):
         "spawn": {"position": [0.5 + off_x, lift + 1.0, 0.5 + off_z],
                   "yaw": wrap_deg(90 * rotation + float(rng.choice(angles))), "pitch": 0.0},
         "goal": {key: point(world(pads[-1][0])) for key in ("min", "max")},
-        "route": {"version": 1, "targets": [point(world(pad[0])) for pad in pads[1:-1]]},
+        "route": {"version": 1, "targets": [point(world(target)) for target in targets]},
     }
     for challenge in challenges:
         direction = (rotation + challenge.pop("turn", 0)) % 4
