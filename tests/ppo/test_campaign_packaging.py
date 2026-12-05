@@ -12,6 +12,7 @@ from campaign_results import bottleneck, counts
 from evaluate_campaign import file_digest
 from export_campaign_ghosts import choose, export, load_ghost, replay_bounds
 from freeze_campaign import FAMILIES, evaluation_pose_keys, transfer_gates, v3_targets
+from rank_v3_development import ranking_score
 
 
 COURSE = {"id": "ledge-test", "blocks": [{"position": {"x": 0, "y": 63, "z": -1}}],
@@ -61,6 +62,20 @@ class CampaignPackagingTests(unittest.TestCase):
             {"pose": 2, "seed": 9, "course_sha256": "def"},
         ]}]}
         self.assertEqual([("ledge-test", [(0, 5, "abc"), (2, 9, "def")])], evaluation_pose_keys(summary))
+
+    def test_v3_ranking_uses_ordinary_target_and_weakest_family_pairs(self):
+        def scores(unusual, *, ordinary=.92):
+            rates = dict(zip(FAMILIES[1:], unusual, strict=True))
+            rates["ordinary"] = ordinary
+            return {"family_scores": {name: {"sampled": value, "greedy": value, "offset_sampled": value}
+                                       for name, value in rates.items()}, "ordinary_meets_90_percent_target": ordinary >= .9,
+                    "all_families_exceed_early_stop_target": False}
+
+        uniform = ranking_score(scores([.5] * 6))
+        uneven = ranking_score(scores([.1, .1, .7, .7, .7, .7]))
+        low_retention = ranking_score(scores([.7] * 6, ordinary=.89))
+        self.assertGreater(uniform, uneven)
+        self.assertGreater(uniform, low_retention)
 
     def test_studio_bounds_include_air_at_head_and_failed_route_end(self):
         self.assertEqual(replay_bounds(COURSE, FRAMES), ([-1, 57, -4], [1, 65, -1]))
