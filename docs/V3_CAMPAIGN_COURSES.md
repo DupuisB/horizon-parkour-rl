@@ -73,6 +73,13 @@ The pilot adds two- and three-block runways with a wider landing pocket. Its sou
 
 The pilot publishes completed pairs to `artifacts/v3-campaign/long-runway-neo/manifest.jsonl`. Include that manifest in the split audit when training uses the pilot.
 
+The separately seeded Neo expansion targets 30 left/right pairs on four- to seven-jump routes. At every combination of two- or three-block runway and descending, level, or ascending arrival, it plans three opposed-fast and two diagonal source pairs. The diagonal gate checks native yaw and the horizontal arrival velocity angle. Every accepted pair must pass the pilot's launch-speed and runway-traversal checks and complete mirrored replay. The expansion publishes to `artifacts/v3-campaign/long-runway-neo-scale/manifest.jsonl`.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v3_campaign_neo_entries.py generate --expanded
+.\.venv\Scripts\python.exe scripts/v3_campaign_neo_entries.py verify --expanded
+```
+
 The opening-obstacle audit found 282 wall starts and 121 low-ceiling starts in the early v3 training catalogs. All wall starts had a 14-degree first landing displacement, and all low-ceiling starts landed straight ahead. None had two lateral faces within 0.30 blocks of the standing box at spawn, and none had a lateral face that close at takeoff. The catalogs included nine roof-to-wall openings and no wall-to-roof or back-to-back wall openings.
 
 The opening pilot exercises those gaps with paired side guards at spawn, diagonal low-ceiling landings, and adjacent wall and roof movements. Roof-first courses require a lateral face within 0.30 blocks at takeoff. Wall-first courses keep the proven wall front and use a low outer guard so the witness can turn. A native replay must demonstrate the annotated obstacle at each jump, including head contact for roofs and the bounded direct-controller comparison for walls. The generator reports slots it cannot certify. The campaign pilot published 12 courses across all four opening profiles, with four wall-first slots left unfilled.
