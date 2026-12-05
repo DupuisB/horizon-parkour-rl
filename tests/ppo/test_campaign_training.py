@@ -1,11 +1,13 @@
 """Campaign split validation, actor initialization and native practice setup."""
 
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import gymnasium as gym
 import torch
@@ -14,7 +16,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
-from campaign_ppo import CourseDeck, add_witness, extend_vocabulary, offset_spawn, teacher_targets
+from campaign_ppo import POSES, CourseDeck, add_witness, extend_vocabulary, offset_spawn, rotation_batch, teacher_targets
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights, observation_prefix,
                                read_development, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
@@ -209,6 +211,25 @@ class CampaignTrainingTests(unittest.TestCase):
         spawn = json.loads(offset_spawn(raw, (.2, -.1, 15.)))["spawn"]
         self.assertEqual(spawn["yaw"], 105.)
         self.assertEqual(spawn["position"], [2.1, 7., 3.2])
+
+    def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
+        rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5} for index in range(4)]
+        raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
+        deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None),
+                               rng=SimpleNamespace(randint=lambda *_: 3))
+        args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
+                               seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
+                               landing=.18, fall=.13, practice_probability=.7)
+        batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
+        blocked = ValueError("the standing player hitbox intersects course geometry")
+        with (ExitStack() as stack,
+              patch("campaign_ppo.batch_for", side_effect=[batch, batch, batch, blocked, batch]) as create,
+              patch("campaign_ppo.MixedStagedBatch")):
+            _, groups = rotation_batch(stack, deck, 0, args, None)
+        self.assertEqual([POSES[0]], groups[-1]["rejected_poses"])
+        self.assertEqual(POSES[1], groups[-1]["pose"])
+        self.assertAlmostEqual(.015, groups[-1]["progress_weight"])
+        self.assertAlmostEqual(.015, create.call_args.kwargs["progress_weight"])
 
 
 if __name__ == "__main__":

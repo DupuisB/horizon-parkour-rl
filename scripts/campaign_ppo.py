@@ -21,7 +21,7 @@ from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
 from horizon_parkour.staged import Arrival, ArrivalArchive
 from horizon_parkour.staged_ppo import RecordDurations
-from multicourse_policy import batch_for, digest
+from multicourse_policy import batch_for, digest, spawn_intersects_geometry
 from overnight_report import write_json
 from refine_multicourse import export_joint, joint_ppo
 from staged_training import log, positive
@@ -115,7 +115,6 @@ def rotation_batch(stack, deck, rotation, args, resources):
         stage_count = row["jump_count"]
         role = (index + rotation) % 4
         practice = role < 2
-        pose = POSES[(rotation + index // 4) % len(POSES)] if role == 3 else None
         depth = stage_count
         lookback = args.lookback
         obstacle = None
@@ -128,19 +127,33 @@ def rotation_batch(stack, deck, rotation, args, resources):
             else:
                 depth = deck.rng.randint(2, stage_count)
                 lookback = min(lookback, depth - 1)
-        definition = offset_spawn(raw, pose) if pose else raw
         launch = args.launch if row["family"] in ("ordinary", "beam_takeoff") else 0.
-        group = stack.enter_context(closing(batch_for(
-            definition, args.training_slots, resources, args.layout, archive=archive if pose is None else None,
-            progress_weight=args.progress, landing_weight=args.landing, fall_penalty=args.fall, launch_weight=launch,
-            practice_probability=args.practice_probability if practice else 0., practice_lookback=lookback,
-            reset_seed=args.seed + 197 * rotation + index * args.training_slots,
-        )))
+        progress = args.progress if row["family"] == "ordinary" else args.progress * args.unusual_progress_scale
+        start_pose = (rotation + index // 4) % len(POSES)
+        choices = (*POSES[start_pose:], *POSES[:start_pose], None) if role == 3 else (None,)
+        rejected = []
+        for pose in choices:
+            definition = offset_spawn(raw, pose) if pose else raw
+            try:
+                batch = batch_for(
+                    definition, args.training_slots, resources, args.layout, archive=archive if pose is None else None,
+                    progress_weight=progress, landing_weight=args.landing, fall_penalty=args.fall, launch_weight=launch,
+                    practice_probability=args.practice_probability if practice else 0., practice_lookback=lookback,
+                    reset_seed=args.seed + 197 * rotation + index * args.training_slots,
+                )
+            except ValueError as error:
+                if pose is None or not spawn_intersects_geometry(error):
+                    raise
+                rejected.append(pose)
+                continue
+            group = stack.enter_context(closing(batch))
+            break
         group.set_depth(depth)
         groups.append(group)
         descriptors.append({"id": row["id"], "family": row["family"], "depth": depth,
-                            "pose": pose, "practice_prefix_stage": depth - lookback if practice else None,
-                            "focused_obstacle_jump": obstacle, "launch_weight": launch})
+                            "pose": pose, "rejected_poses": rejected,
+                            "practice_prefix_stage": depth - lookback if practice else None,
+                            "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -312,6 +325,8 @@ def main():
     parser.add_argument("--lr", type=float, default=.000075)
     parser.add_argument("--entropy", type=float, default=.0015)
     parser.add_argument("--progress", type=float, default=.07)
+    parser.add_argument("--unusual-progress-scale", type=float, default=1.,
+                        help="scale direct target-approach shaping on unusual routes")
     parser.add_argument("--landing", type=float, default=.12)
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--fall", type=float, default=.12)
@@ -326,7 +341,8 @@ def main():
             or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
-            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.landing, args.launch,
+            or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
+                                                       args.landing, args.launch,
                                                        args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
