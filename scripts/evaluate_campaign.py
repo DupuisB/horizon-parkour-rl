@@ -21,7 +21,7 @@ from campaign_diagnostics import failure_diagnostics
 from campaign_exposure import check_exposure_row, exposure_path
 from campaign_regressions import check_benchmark_view
 from horizon_parkour import Resources, _native
-from horizon_parkour import joint_policy, route_policy, staged
+from horizon_parkour import joint_policy, route_policy, staged, voxel_observation
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.route_policy import LAYOUTS
@@ -430,6 +430,7 @@ def main():
         "python_sources_sha256": {
             path.name: file_digest(path) for path in (
                 Path(joint_policy.__file__), Path(route_policy.__file__), Path(staged.__file__),
+                Path(voxel_observation.__file__),
                 Path(__file__).with_name("staged_training.py"), Path(__file__).with_name("campaign_diagnostics.py"),
             )
         },

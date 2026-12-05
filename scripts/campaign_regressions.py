@@ -14,6 +14,8 @@ from v2_campaign_courses import validate_freeze
 
 
 BENCHMARKS = {
+    "v3-sealed": ("artifacts/v3-campaign/sealed/suite.json",
+                  "8ab2ec578bac7ce6b8c1b41fd433047cb1babf17f62baa4d5eda73b73ffa0797"),
     "v2-final": ("artifacts/v2-campaign/final/suite.json",
                  "c6ae3bd830f8ecab32c6e39d4e734150cb1ef89ea5f2282bb2f84a69aeaa4d97"),
     "overnight-holdout": ("artifacts/night/holdout/MANIFEST.sha256",
@@ -30,7 +32,7 @@ def benchmark_courses(name, relative_to):
     raw = source.read_bytes()
     if sha256(raw).hexdigest() != expected_sha256:
         raise ValueError(f"regression source checksum changed: {source}")
-    if name == "v2-final":
+    if source.suffix == ".json":
         rows = json.loads(raw)["courses"]
     else:
         rows = []

@@ -54,9 +54,17 @@ The runway probes read the same indexed full-block course geometry. They use no 
 
 `clearance_3d_flanks` adds 72 channels for wider detours around a post or wall. It samples six target-bearing depths from 0 to 3.0 blocks in 0.6-block increments. Each depth reports center support, standing clearance and headroom at +1.2, −1.2, +1.8 and −1.8 blocks across the corridor. The first 197 channels match the runway layout.
 
+### Voxel Route Layout
+
+`RoutePolicyBatch(layout="voxel")` returns 1,513 float32 values. The first 17 contain ego velocity, grounded/sprint/crouch/jump readiness and held-control state, and ego-frame vectors from the feet to the current and following target centers. Target offsets are divided by eight and clipped to the observation bounds. The following vector is zero after the last intermediate landing.
+
+The remaining values form an `[8, 17, 11]` binary occupancy grid in height, depth, lateral order. Samples sit at heights `-2.25..3.0` in 0.75-block steps, depths `-2.5..5.5` in 0.5-block steps, and lateral offsets `-2.5..2.5` in 0.5-block steps from the feet. The grid points toward the current target in the horizontal plane and falls back to player yaw when that bearing vanishes. An exact horizontal cell face queries both neighbors. This preserves the convention under mirror reflection and keeps points between blocks from picking a preferred side. The grid reads full-block occupancy from the course geometry. Native collision and ordered landing logic remain in Horizon.
+
+`campaign_training.py clone --layout voxel --voxel-encoder {compact,deep}` uses height as input channels to a depth/lateral CNN. Both encoders use a stride-two spatial layer followed by learned fusion with a proprioception MLP. The deep variant adds a second convolution. Voxel actors use the existing packet vocabulary, reflection loss, weighted logit folding and native PPO. Folded convolution kernels and the spatial projection reverse the lateral axis. Both CNN arms can train from the same `scripts/reencode_voxel_archive.py` output. The re-encoding verifies the original and retained mirrored packet labels on the pinned physics and stores occupancy as bytes until minibatch assembly.
+
 ### Reflected Route Actor
 
-The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
+The clearance and voxel layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
 
 `calibrate_campaign.py --reflect --mirror-weight` can adjust the reflected share on development when equal weighting improves sampled play at the expense of greedy finishes.
 

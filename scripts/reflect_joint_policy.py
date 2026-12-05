@@ -1,4 +1,4 @@
-"""Fold the original and reflected logits of a trained clearance actor into a new checkpoint."""
+"""Fold the original and reflected logits of a trained route actor into a new checkpoint."""
 
 import argparse
 from hashlib import sha256
