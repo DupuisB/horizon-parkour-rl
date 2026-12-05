@@ -77,11 +77,22 @@ def fold_reflection(source):
 
     actor = JointPolicy(source.observation_width, source.actions.clone(),
                         2 * source.hidden_width, source.temperature,
-                        source.residual_blocks).to(device=device, dtype=dtype)
+                        source.residual_blocks, 2 * source.obstacle_branches).to(device=device, dtype=dtype)
     folded_input, folded_hidden, folded_output = actor.network[0], actor.network[2], actor.network[-1]
     mirrored_input = input_layer.weight[:, columns] * signs[columns]
     folded_input.weight.copy_(torch.cat((input_layer.weight, mirrored_input)))
     folded_input.bias.copy_(input_layer.bias.repeat(2))
+    if source.obstacle_branches:
+        first = folded_input.branches[:source.obstacle_branches]
+        second = folded_input.branches[source.obstacle_branches:]
+        width = source.hidden_width
+        for branch, primary, mirrored in zip(input_layer.branches, first, second, strict=True):
+            primary.depth.load_state_dict(branch.depth.state_dict())
+            primary.project.weight[:width].copy_(branch.project.weight)
+            lanes = columns[branch.start:branch.start + branch.channels] - branch.start
+            mirrored.depth.weight.copy_(branch.depth.weight[:, lanes])
+            mirrored.depth.bias.copy_(branch.depth.bias)
+            mirrored.project.weight[width:].copy_(branch.project.weight)
     duplicate_layer(hidden_layer, folded_hidden)
     for block, folded in zip(source.network[4:-1], actor.network[4:-1], strict=True):
         duplicate_layer(block.expand, folded.expand)

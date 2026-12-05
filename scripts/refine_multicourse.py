@@ -15,7 +15,7 @@ from stable_baselines3.common.policies import ActorCriticPolicy
 
 from course_experiment import clone_update
 from horizon_parkour import Resources
-from horizon_parkour.joint_policy import JointPolicy, PolicyResidual
+from horizon_parkour.joint_policy import JointPolicy, ObstacleInput, PolicyResidual
 from horizon_parkour.mixed_staged import MixedStagedBatch
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import ArrivalArchive
@@ -87,23 +87,29 @@ def curriculum(model, groups, collectors, samples, seed):
     return metrics
 
 
-class ResidualJointPPOPolicy(ActorCriticPolicy):
-    def __init__(self, *args, residual_blocks, **kwargs):
+class ConfigurableJointPPOPolicy(ActorCriticPolicy):
+    def __init__(self, *args, residual_blocks, obstacle_branches, **kwargs):
         self.residual_blocks = residual_blocks
+        self.obstacle_branches = obstacle_branches
         super().__init__(*args, **kwargs)
 
     def _build_mlp_extractor(self):
         super()._build_mlp_extractor()
         actor = self.mlp_extractor.policy_net
+        if self.obstacle_branches:
+            first = actor[0]
+            actor[0] = ObstacleInput(first.in_features, first.out_features, self.obstacle_branches)
         actor.extend(PolicyResidual(self.mlp_extractor.latent_dim_pi) for _ in range(self.residual_blocks))
 
 
 def joint_ppo(source, env, args):
     """Initialize PPO with the exact joint actor and a fresh value network."""
-    policy_type = ResidualJointPPOPolicy if source.residual_blocks else "MlpPolicy"
+    expanded = source.residual_blocks or source.obstacle_branches
+    policy_type = ConfigurableJointPPOPolicy if expanded else "MlpPolicy"
     policy_kwargs = {"net_arch": [source.hidden_width, source.hidden_width]}
-    if source.residual_blocks:
+    if expanded:
         policy_kwargs["residual_blocks"] = source.residual_blocks
+        policy_kwargs["obstacle_branches"] = source.obstacle_branches
     model = TimedPPO(policy_type, env, device="cpu", seed=args.seed, n_steps=64,
                      batch_size=256, n_epochs=4, gamma=.995, gae_lambda=.95,
                      learning_rate=args.lr, ent_coef=args.entropy, clip_range=.10, target_kl=.012,

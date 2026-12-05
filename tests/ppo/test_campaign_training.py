@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import gymnasium as gym
+import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv
 
@@ -63,19 +64,29 @@ class CampaignTrainingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contain the parent's"):
             warm_actor(actor, 89, packets, torch.arange(2), residual_blocks=1)
 
-    def test_residual_policy_can_round_trip_through_ppo_and_owned_optimizer(self):
-        env = DummyVecEnv([lambda: gym.make("CartPole-v1")] * 4)
+    def test_residual_and_obstacle_parameters_round_trip_through_ppo(self):
+        width = 197
+
+        def expanded_env():
+            return gym.wrappers.TransformObservation(gym.make("CartPole-v1"),
+                                                     lambda row: np.pad(row, (0, width - len(row))),
+                                                     gym.spaces.Box(-np.inf, np.inf, (width,), np.float32))
+
+        env = DummyVecEnv([expanded_env] * 4)
         self.addCleanup(env.close)
-        actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.65,
-                            residual_blocks=2)
+        actor = JointPolicy(width, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.65,
+                            residual_blocks=2, obstacle_branches=1)
         with torch.no_grad():
             actor.network[4].project.weight.normal_(std=.1)
+            actor.network[0].branches[0].project.weight.normal_(std=.1)
         model = joint_ppo(actor, env, SimpleNamespace(seed=3, lr=.0001, entropy=.001))
-        states = torch.randn(16, 4)
+        states = torch.randn(16, width)
         torch.testing.assert_close(export_joint(actor, model.policy)(states), actor(states) / actor.temperature)
         parameters = {id(parameter) for group in model.policy.optimizer.param_groups for parameter in group["params"]}
-        residual = model.policy.mlp_extractor.policy_net[4]
+        network = model.policy.mlp_extractor.policy_net
+        residual = network[4]
         self.assertTrue(all(id(parameter) in parameters for parameter in residual.parameters()))
+        self.assertTrue(all(id(parameter) in parameters for parameter in network[0].branches.parameters()))
 
     def test_trained_residual_actor_reflects_and_reloads(self):
         actions = torch.tensor([[0, 1, 0, 0, 0, 4, 0], [0, 2, 0, 0, 0, 2, 0]])
@@ -95,6 +106,25 @@ class CampaignTrainingTests(unittest.TestCase):
             restored = JointPolicy.load(path)
         self.assertEqual(restored.residual_blocks, 2)
         torch.testing.assert_close(restored(states), expected)
+
+    def test_shared_obstacle_encoder_warms_and_folds_for_both_layouts(self):
+        actions = torch.tensor([[0, 1, 0, 0, 0, 4, 0], [0, 2, 0, 0, 0, 2, 0]])
+        parent = JointPolicy(103, actions, hidden_width=8)
+        for width in (197, 269):
+            with self.subTest(width=width):
+                states = torch.randn(16, width)
+                actor = warm_actor(parent, width, actions, torch.arange(2), obstacle_encoder=True)
+                torch.testing.assert_close(actor(states), parent(states[:, :103]))
+                with torch.no_grad():
+                    actor.network[0].branches[0].project.weight.normal_(std=.1)
+                expanded = warm_actor(actor, width, actions, torch.arange(2), hidden_width=12)
+                torch.testing.assert_close(expanded(states), actor(states))
+                columns, signs = observation_reflection(width)
+                mirror = states[:, columns] * torch.tensor(signs)
+                expected = (actor(states) + actor(mirror)[:, action_reflection(actions)]) * .5
+                folded = fold_reflection(actor)
+                self.assertEqual(folded.obstacle_branches, 2)
+                torch.testing.assert_close(folded(states), expected)
 
     def test_ppo_continuation_adds_rehearsal_packets_and_keeps_inherited_logits(self):
         initial = JointPolicy(89, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.7)

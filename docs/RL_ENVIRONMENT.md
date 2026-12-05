@@ -64,6 +64,8 @@ The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a
 
 `campaign_training.py clone` accepts `--hidden-width` and `--residual-blocks` to expand an inherited actor. New blocks start as the identity and the expanded network preserves inherited packet logits before optimization. Both native PPO and folded reflection support the resulting checkpoint.
 
+`--obstacle-encoder` adds a shared 16-value embedding at each of the six forward profile depths. The actor keeps the original linear input and adds a learned projection of the ordered depth embeddings. The new projection starts at zero so the actor begins with its inherited decisions. This option supports the 197- and 269-channel layouts.
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):

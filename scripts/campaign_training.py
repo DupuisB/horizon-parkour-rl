@@ -220,15 +220,23 @@ def copy_linear_prefix(destination, source):
     destination.bias[:outputs].copy_(source.bias)
 
 
-def warm_actor(parent, width, vocabulary, original_labels, *, hidden_width=None, residual_blocks=None):
+def warm_actor(parent, width, vocabulary, original_labels, *, hidden_width=None, residual_blocks=None,
+               obstacle_encoder=False):
     """Copy inherited functions exactly and give previously unseen packets a small prior."""
     hidden_width = parent.hidden_width if hidden_width is None else hidden_width
     residual_blocks = parent.residual_blocks if residual_blocks is None else residual_blocks
     if width < parent.observation_width or hidden_width < parent.hidden_width or residual_blocks < parent.residual_blocks:
         raise ValueError("a warm actor must contain the parent's observation and network dimensions")
-    actor = JointPolicy(width, vocabulary, hidden_width, parent.temperature, residual_blocks)
+    obstacle_branches = max(parent.obstacle_branches, int(obstacle_encoder))
+    if parent.obstacle_branches and width != parent.observation_width:
+        raise ValueError("an inherited obstacle encoder requires the original observation layout")
+    actor = JointPolicy(width, vocabulary, hidden_width, parent.temperature, residual_blocks, obstacle_branches)
     with torch.no_grad():
         copy_linear_prefix(actor.network[0], parent.network[0])
+        if parent.obstacle_branches:
+            for branch, previous in zip(actor.network[0].branches, parent.network[0].branches, strict=True):
+                branch.depth.load_state_dict(previous.depth.state_dict())
+                branch.project.weight[:parent.hidden_width].copy_(previous.project.weight)
         copy_linear_prefix(actor.network[2], parent.network[2])
         for block, inherited_block in zip(actor.network[4:4 + parent.residual_blocks], parent.network[4:-1], strict=True):
             copy_linear_prefix(block.expand, inherited_block.expand)
@@ -352,7 +360,8 @@ def clone(args):
     obs, labels, families, challenges, vocabulary, inherited, starting = face_data(args.dataset, args.layout, parent, initial)
     torch.manual_seed(args.seed)
     actor = warm_actor(initial, obs.shape[1], vocabulary, starting,
-                       hidden_width=args.hidden_width, residual_blocks=args.residual_blocks)
+                       hidden_width=args.hidden_width, residual_blocks=args.residual_blocks,
+                       obstacle_encoder=args.obstacle_encoder)
     optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
     rng = dataset_rng(args.seed)
     weights = demonstration_weights(obs, vocabulary, labels, families, challenges, args.ordinary_fraction,
@@ -461,6 +470,7 @@ def main():
     fit.add_argument("--epochs", type=positive, default=32)
     fit.add_argument("--hidden-width", type=positive, help="expand the warm actor's hidden layers")
     fit.add_argument("--residual-blocks", type=int, help="expand the warm actor with identity-initialized residual blocks")
+    fit.add_argument("--obstacle-encoder", action="store_true", help="embed the runway or flank depth profiles")
     fit.add_argument("--every", type=positive, default=4)
     fit.add_argument("--minibatch", type=positive, default=512)
     fit.add_argument("--lr", type=float, default=.0003)
