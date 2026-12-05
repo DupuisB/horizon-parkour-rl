@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from calibrate_campaign import mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
                           extend_vocabulary, flank_guides, read_priority_manifest,
-                          group_role, offset_spawn, rotation_batch, teacher_targets)
+                          group_role, offset_spawn, rehearsal, rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights,
                                last_archive_weights, observation_prefix, read_development, reflection_loss,
                                reflection_map, selection_key, warm_actor)
@@ -159,6 +159,28 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual(indices.tolist(), [0, 2])
         self.assertEqual(inherited.tolist(), [2, 0])
         torch.testing.assert_close(expected, (teacher(states[indices, :44]) / teacher.temperature).softmax(dim=-1))
+
+    def test_prior_rehearsal_uses_the_initial_distribution_on_obstacle_rows(self):
+        actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.53)
+        env = DummyVecEnv([lambda: gym.make("CartPole-v1")])
+        self.addCleanup(env.close)
+        model = joint_ppo(actor, env, SimpleNamespace(seed=5, lr=.0001, entropy=.001, rollout_steps=256))
+        optimizer = torch.optim.SGD(model.policy.parameters(), lr=0.)
+        state = torch.full((1, 4), .3)
+        with torch.no_grad():
+            model.policy.action_net.bias[0].add_(.6)
+            expected = (actor(state) / actor.temperature).softmax(-1)
+            logits = export_joint(actor, model.policy)(state).log_softmax(-1)
+            kl = torch.nn.functional.kl_div(logits, expected, reduction="batchmean")
+        fixed = (model.policy, optimizer, state, torch.tensor([0]), torch.tensor([3]), torch.ones(1),
+                 1, torch.Generator().manual_seed(11))
+        loss, teacher_kl, prior_kl = rehearsal(*fixed)
+        self.assertIsNone(teacher_kl)
+        self.assertIsNone(prior_kl)
+        penalized, _, measured = rehearsal(*fixed, prior=actor, prior_kl=.8)
+        self.assertAlmostEqual(measured, kl.item(), places=6)
+        self.assertAlmostEqual(penalized, loss + .8 * measured, places=6)
+        self.assertTrue(all(parameter.grad is None for parameter in actor.parameters()))
 
     def test_weight_average_requires_matched_packet_order_and_retains_temperature(self):
         vocabulary = torch.tensor([[0, 0], [2, 0]])

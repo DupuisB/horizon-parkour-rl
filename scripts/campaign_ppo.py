@@ -343,10 +343,11 @@ def teacher_targets(path, source, observations, families):
 
 
 def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, teacher=None, distill=0.,
-              symmetry=None, reflection_weight=0.):
+              symmetry=None, reflection_weight=0., prior=None, prior_kl=0.):
     policy.train()
     losses = []
     kl_losses = []
+    prior_losses = []
     selected = torch.multinomial(weights, 256 * count, replacement=True, generator=rng)
 
     def predict(states):
@@ -359,6 +360,12 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
         loss = F.cross_entropy(logits, labels[ids])
         if symmetry is not None:
             loss += reflection_weight * reflection_loss(predict, states, logits, symmetry)
+        if prior is not None:
+            with torch.no_grad():
+                expected = (prior(states) / prior.temperature).softmax(dim=-1)
+            divergence = F.kl_div(logits.log_softmax(dim=-1), expected, reduction="batchmean")
+            loss += prior_kl * divergence
+            prior_losses.append(float(divergence.detach()))
         ordinary = families[ids] == 0
         if teacher is not None and ordinary.any():
             indices, expected, inherited = teacher
@@ -371,7 +378,8 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
         torch.nn.utils.clip_grad_norm_(policy.parameters(), .5)
         optimizer.step()
         losses.append(float(loss.detach()))
-    return float(np.mean(losses)), float(np.mean(kl_losses)) if kl_losses else None
+    return (float(np.mean(losses)), float(np.mean(kl_losses)) if kl_losses else None,
+            float(np.mean(prior_losses)) if prior_losses else None)
 
 
 def run(args):
@@ -449,8 +457,9 @@ def run(args):
                     if status != "budget complete":
                         break
                     metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
-                    loss, kl = rehearsal(model.policy, optimizer, obs, labels, families, weights, args.aux_batches, rng,
-                                         teacher, args.distill, symmetry, args.reflection_weight)
+                    loss, kl, prior_kl = rehearsal(model.policy, optimizer, obs, labels, families, weights,
+                                                    args.aux_batches, rng, teacher, args.distill, symmetry,
+                                                    args.reflection_weight, source if args.prior_kl else None, args.prior_kl)
                     trained = prior_policy + batch.policy_ticks
                     native = prior_native + batch.native_ticks
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
@@ -462,7 +471,7 @@ def run(args):
                     counters = {"trained_ticks": trained, "native_ticks": native, "practice_starts": practice,
                                 "disturbed_controls": disturbed, "contact_charges": contacts, "contact_stage_visits": visits}
                     log(args.out / "updates.jsonl", {"window": window, **metrics, **counters,
-                                                     "rehearsal_loss": loss, "teacher_kl": kl})
+                                                     "rehearsal_loss": loss, "teacher_kl": kl, "prior_kl": prior_kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
                         checkpoint(window, counters)
@@ -531,6 +540,8 @@ def main():
     parser.add_argument("--aux-lr", type=float, default=.00009)
     parser.add_argument("--teacher", type=Path, help="clearance actor for ordinary-state distillation during rehearsal")
     parser.add_argument("--distill", type=float, default=.55)
+    parser.add_argument("--prior-kl", type=float, default=0.,
+                        help="preserve the initial actor distribution on rehearsal states using KL divergence")
     parser.add_argument("--extend-vocabulary", action="store_true",
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
@@ -550,7 +561,7 @@ def main():
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
                                                        args.flank_weight, args.reflection_weight, args.contact_penalty,
                                                        args.landing, args.launch, args.challenge_reward,
-                                                       args.fall, args.distill))):
+                                                       args.fall, args.distill, args.prior_kl))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
     run(args)
