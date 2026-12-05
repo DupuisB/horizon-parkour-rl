@@ -3,16 +3,27 @@
 from math import isfinite
 
 import torch
+from torch import nn
 
 from . import ACTION_SIZES
 from .joint_policy import JointPolicy
 from .staged import HOLDS
+from .voxel_observation import PROPRIO_WIDTH, VOXEL_SHAPE, VOXEL_WIDTH
 
 
 def observation_reflection(width):
     """Return the channel permutation and signs for reflection across world x."""
+    if width == VOXEL_WIDTH:
+        lateral = VOXEL_SHAPE[-1]
+        columns = list(range(PROPRIO_WIDTH))
+        for start in range(PROPRIO_WIDTH, width, lateral):
+            columns.extend(range(start + lateral - 1, start - 1, -1))
+        signs = [1] * width
+        for index in (0, PROPRIO_WIDTH - 6, PROPRIO_WIDTH - 3):
+            signs[index] = -1
+        return columns, signs
     if width not in (44, 89, 103, 155, 197, 269):
-        raise ValueError("reflection requires a clearance route layout")
+        raise ValueError("reflection requires a clearance or voxel route layout")
     columns = list(range(width))
     signs = [1] * width
     # Ego lateral motion, target center/bounds, support center/bounds, flight residual/bearing.
@@ -73,19 +84,24 @@ def fold_reflection(source, mirror_weight=.5):
     columns, signs = observation_reflection(source.observation_width)
     partners = action_reflection(source.actions)
     input_layer, hidden_layer, output_layer = source.network[0], source.network[2], source.network[-1]
-    device = input_layer.weight.device
-    dtype = input_layer.weight.dtype
+    device = hidden_layer.weight.device
+    dtype = hidden_layer.weight.dtype
     columns = torch.tensor(columns, device=device)
     signs = torch.tensor(signs, device=device, dtype=dtype)
     partners = torch.tensor(partners, device=device)
 
     actor = JointPolicy(source.observation_width, source.actions.clone(),
                         2 * source.hidden_width, source.temperature,
-                        source.residual_blocks, 2 * source.obstacle_branches).to(device=device, dtype=dtype)
+                        source.residual_blocks, 2 * source.obstacle_branches, voxel_encoder=source.voxel_encoder,
+                        voxel_branches=2 * source.voxel_branches if source.voxel_encoder else 1,
+                        ).to(device=device, dtype=dtype)
     folded_input, folded_hidden, folded_output = actor.network[0], actor.network[2], actor.network[-1]
-    mirrored_input = input_layer.weight[:, columns] * signs[columns]
-    folded_input.weight.copy_(torch.cat((input_layer.weight, mirrored_input)))
-    folded_input.bias.copy_(input_layer.bias.repeat(2))
+    if source.voxel_encoder:
+        reflect_voxel_input(input_layer, folded_input, signs[:PROPRIO_WIDTH])
+    else:
+        mirrored_input = input_layer.weight[:, columns] * signs[columns]
+        folded_input.weight.copy_(torch.cat((input_layer.weight, mirrored_input)))
+        folded_input.bias.copy_(input_layer.bias.repeat(2))
     if source.obstacle_branches:
         first = folded_input.branches[:source.obstacle_branches]
         second = folded_input.branches[source.obstacle_branches:]
@@ -106,6 +122,20 @@ def fold_reflection(source, mirror_weight=.5):
                                           output_layer.weight[partners] * mirror_weight), dim=1))
     folded_output.bias.copy_(output_layer.bias * direct_weight + output_layer.bias[partners] * mirror_weight)
     return actor.eval()
+
+
+def reflect_voxel_input(source, folded, proprio_signs):
+    branches = len(source.branches)
+    for branch, primary, mirrored in zip(source.branches, folded.branches[:branches],
+                                        folded.branches[branches:], strict=True):
+        primary.load_state_dict(branch.state_dict())
+        mirrored.load_state_dict(branch.state_dict())
+        for conv in mirrored.spatial:
+            if isinstance(conv, nn.Conv2d):
+                conv.weight.copy_(conv.weight.flip(-1))
+        mirrored.proprio.weight.mul_(proprio_signs)
+        spatial = mirrored.fuse.weight[:, mirrored.proprio.out_features:].unflatten(-1, branch.spatial_shape)
+        spatial.copy_(spatial.flip(-1))
 
 
 def duplicate_layer(source, destination):

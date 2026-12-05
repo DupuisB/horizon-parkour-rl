@@ -19,10 +19,11 @@ import torch
 from torch.nn import functional as F
 
 from campaign_exposure import check_exposure_row, exposure_path
-from horizon_parkour import Resources, _native, joint_policy, route_policy, staged
-from horizon_parkour.joint_policy import JointPolicy
+from horizon_parkour import Resources, _native, joint_policy, route_policy, staged, voxel_observation
+from horizon_parkour.joint_policy import JointPolicy, VOXEL_ENCODERS
 from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
+from horizon_parkour.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH
 from multicourse_policy import batch_for, digest, geometry, mirror_course, replay_name, trace_data
 from overnight_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
@@ -34,6 +35,8 @@ LAYOUT_WIDTHS = {"clearance": CLEARANCE_WIDTH, "clearance_3d": 89, "clearance_3d
                  route_policy.RUNWAY_LAYOUT: 103 + getattr(_native, "RUNWAY_WIDTH", 52)}
 if hasattr(_native, "FLANK_WIDTH"):
     LAYOUT_WIDTHS[route_policy.FLANK_LAYOUT] = LAYOUT_WIDTHS[route_policy.RUNWAY_LAYOUT] + _native.FLANK_WIDTH
+if hasattr(_native, "VOXEL_SHAPE"):
+    LAYOUT_WIDTHS[VOXEL_LAYOUT] = VOXEL_WIDTH
 LAYOUTS = tuple(LAYOUT_WIDTHS)
 FAMILIES = ("ordinary", "low_ceiling", "wall_wrap", "neo_left", "neo_right", "beam_takeoff", "connected_strange")
 SPECIALIST_FAMILIES = {family: (FAMILIES.index(family),) for family in FAMILIES[1:] if not family.startswith("neo_")}
@@ -47,7 +50,7 @@ def resources_for(stack):
 
 
 def runtime_provenance():
-    sources = (Path(_native.__file__), Path(joint_policy.__file__), Path(route_policy.__file__), Path(staged.__file__))
+    sources = tuple(Path(module.__file__) for module in (_native, joint_policy, route_policy, staged, voxel_observation))
     return {"git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
             "horizon_commit": check_output(["git", "-C", "minecraft/horizon", "rev-parse", "HEAD"], cwd=PROJECT,
                                           text=True).strip(),
@@ -212,14 +215,51 @@ def prepare(args):
     print(json.dumps({k: v for k, v in config.items() if k not in ("source_training", "physics")}), flush=True)
 
 
+class VoxelRows:
+    """Keep binary voxels compact on disk and unpack only each sampled minibatch."""
+
+    def __init__(self, proprio, voxels):
+        self.shape = (len(proprio), VOXEL_WIDTH)
+        if (proprio.shape != (len(proprio), PROPRIO_WIDTH) or proprio.dtype != torch.float32
+                or voxels.shape != (len(proprio), VOXEL_WIDTH - PROPRIO_WIDTH) or voxels.dtype != torch.uint8):
+            raise ValueError("packed voxel tensor dimensions or dtypes differ from the observation contract")
+        self.proprio = proprio
+        self.voxels = voxels
+
+    @property
+    def grounded(self):
+        return self.proprio[:, 3]
+
+    def __getitem__(self, rows):
+        return torch.cat((self.proprio[rows], self.voxels[rows].float()), dim=-1)
+
+
 def observation_prefix(data, layout):
     """Return a prefix view. Training gathers fresh rows for each minibatch."""
+    if VOXEL_LAYOUT in (layout, data["layout"]):
+        if layout != data["layout"]:
+            raise ValueError("voxel and clearance observations do not share a prefix")
+        if "voxels" in data:
+            return VoxelRows(data["proprio"], data["voxels"])
     observations = data["observations"]
     expected = LAYOUT_WIDTHS[layout]
     available = LAYOUT_WIDTHS[data["layout"]]
     if observations.shape[1] != available or expected > available:
         raise ValueError("prepared data cannot provide the requested clearance observation prefix")
     return observations[:, :expected]
+
+
+def clearance_teacher_rows(config, observations):
+    if config["layout"] != VOXEL_LAYOUT:
+        return observations[:, :CLEARANCE_WIDTH]
+    archive = config.get("reencoded_archive")
+    if not archive:
+        raise ValueError("voxel distillation requires the aligned source clearance archive")
+    path = exposure_path(archive["path"])
+    if dataset_digest(path) != archive["dataset_sha256"]:
+        raise ValueError("aligned source clearance archive changed")
+    source = torch.load(path / "dataset.pt", weights_only=True, mmap=True)
+    return observation_prefix(source, "clearance")
 
 
 def packet_vocabulary(*parts):
@@ -243,6 +283,12 @@ def face_data(directory, layout, parent, initial, specialist_packets=()):
     if initial.observation_width > observations.shape[1]:
         raise ValueError("initial actor expects additional observation channels")
     vocabulary, labels = packet_vocabulary(parent.actions, initial.actions, *specialist_packets, data["packets"])
+    if layout == VOXEL_LAYOUT:
+        mirrored = vocabulary.clone()
+        mirrored[:, 1] = torch.tensor([0, 2, 1])[mirrored[:, 1]]
+        mirrored[:, 5] = 6 - mirrored[:, 5]
+        vocabulary, indices = packet_vocabulary(vocabulary, mirrored)
+        labels = indices[labels]
     specialist_count = sum(map(len, specialist_packets))
     teacher, starting, _, targets = labels.split((len(parent.actions), len(initial.actions), specialist_count,
                                                    len(data["packets"])))
@@ -266,9 +312,15 @@ def warm_actor(parent, width, vocabulary, original_labels, *, hidden_width=None,
     obstacle_branches = max(parent.obstacle_branches, int(obstacle_encoder))
     if parent.obstacle_branches and width != parent.observation_width:
         raise ValueError("an inherited obstacle encoder requires the original observation layout")
-    actor = JointPolicy(width, vocabulary, hidden_width, parent.temperature, residual_blocks, obstacle_branches)
+    if parent.voxel_encoder and (width != parent.observation_width or hidden_width != parent.hidden_width):
+        raise ValueError("an inherited voxel encoder requires the original observation and hidden widths")
+    actor = JointPolicy(width, vocabulary, hidden_width, parent.temperature, residual_blocks, obstacle_branches,
+                        voxel_encoder=parent.voxel_encoder, voxel_branches=parent.voxel_branches)
     with torch.no_grad():
-        copy_linear_prefix(actor.network[0], parent.network[0])
+        if parent.voxel_encoder:
+            actor.network[0].load_state_dict(parent.network[0].state_dict())
+        else:
+            copy_linear_prefix(actor.network[0], parent.network[0])
         if parent.obstacle_branches:
             for branch, previous in zip(actor.network[0].branches, parent.network[0].branches, strict=True):
                 branch.depth.load_state_dict(previous.depth.state_dict())
@@ -310,7 +362,8 @@ def demonstration_weights(obs, actions, labels, families, challenges, ordinary_f
     launches = None
     if launch_emphasis != 1.:
         # The grounded motion feature and Action v7 jump request are shared by all layouts.
-        launches = (families != 0) & (obs[:, 3] == 1.) & (actions[:, 2][labels] == 1)
+        grounded = obs.grounded if isinstance(obs, VoxelRows) else obs[:, 3]
+        launches = (families != 0) & (grounded == 1.) & (actions[:, 2][labels] == 1)
     return family_weights(families, ordinary_fraction, challenges, emphasis,
                           launches=launches, launch_emphasis=launch_emphasis)
 
@@ -516,10 +569,16 @@ def clone(args):
     if parent.observation_width != CLEARANCE_WIDTH:
         raise ValueError("the ordinary distillation actor must use the 44-channel clearance prefix")
     initial = JointPolicy.load(args.initialize).eval() if args.initialize else parent
+    voxel = args.layout == VOXEL_LAYOUT
+    encoder = getattr(args, "voxel_encoder", None)
+    if voxel and args.initialize and (initial.voxel_encoder is None or encoder not in (None, initial.voxel_encoder)):
+        raise ValueError("voxel cloning requires a matching voxel initialization")
     data_config = json.loads((args.dataset / "config.json").read_bytes())
     if data_config["dev_manifest_sha256"] != digest(manifest):
         raise ValueError("development split differs from the prepared data")
     specialists = {family: JointPolicy.load(path).eval() for family, path in args.specialist}
+    if voxel and specialists:
+        raise ValueError("specialist distillation requires clearance observations")
     if any(teacher.observation_width not in LAYOUT_WIDTHS.values() or teacher.observation_width > LAYOUT_WIDTHS[args.layout]
            for teacher in specialists.values()):
         raise ValueError("specialist teachers must use an observation prefix available to the actor")
@@ -527,6 +586,7 @@ def clone(args):
     obs, labels, families, challenges, vocabulary, inherited, starting = face_data(
         args.dataset, args.layout, parent, initial, specialist_packets,
     )
+    teacher_obs = clearance_teacher_rows(data_config, obs) if args.distill and voxel else None
     positions = {tuple(packet): index for index, packet in enumerate(vocabulary.tolist())} if specialists else {}
     teachers = [(torch.tensor(SPECIALIST_FAMILIES[family]), teacher,
                  torch.tensor([positions[tuple(packet)] for packet in teacher.actions.tolist()]))
@@ -550,9 +610,13 @@ def clone(args):
             teachers.extend(((torch.tensor([wanted]), teacher, indices),
                              (torch.tensor([opposite]), fold_reflection(teacher, 1.), indices)))
     torch.manual_seed(args.seed)
-    actor = warm_actor(initial, obs.shape[1], vocabulary, starting,
-                       hidden_width=args.hidden_width, residual_blocks=args.residual_blocks,
-                       obstacle_encoder=args.obstacle_encoder)
+    if voxel and not args.initialize:
+        actor = JointPolicy(VOXEL_WIDTH, vocabulary, args.hidden_width or 192,
+                            residual_blocks=args.residual_blocks or 0, voxel_encoder=encoder or "compact")
+    else:
+        actor = warm_actor(initial, obs.shape[1], vocabulary, starting,
+                           hidden_width=args.hidden_width, residual_blocks=args.residual_blocks,
+                           obstacle_encoder=args.obstacle_encoder)
     optimizer = torch.optim.AdamW(actor.parameters(), lr=args.lr, weight_decay=1e-5)
     rng = dataset_rng(args.seed)
     weights = demonstration_weights(obs, vocabulary, labels, families, challenges, args.ordinary_fraction,
@@ -605,8 +669,9 @@ def clone(args):
                         loss += args.reflection_weight * reflection_loss(actor, states, outputs, symmetry, actor.temperature)
                     ordinary = families[ids] == 0
                     if args.distill and ordinary.any():
+                        teacher_states = (teacher_obs[ids[ordinary]] if voxel else states[ordinary, :CLEARANCE_WIDTH])
                         with torch.no_grad():
-                            expected = (parent(states[ordinary, :CLEARANCE_WIDTH]) / parent.temperature).softmax(dim=-1)
+                            expected = (parent(teacher_states) / parent.temperature).softmax(dim=-1)
                         log_probs = (outputs[ordinary] / actor.temperature).log_softmax(dim=-1)[:, inherited]
                         loss += args.distill * F.kl_div(log_probs, expected, reduction="batchmean")
                     optimizer.zero_grad(set_to_none=True)
@@ -695,6 +760,7 @@ def main():
     fit.add_argument("--hidden-width", type=positive, help="expand the warm actor's hidden layers")
     fit.add_argument("--residual-blocks", type=int, help="expand the warm actor with identity-initialized residual blocks")
     fit.add_argument("--obstacle-encoder", action="store_true", help="embed the runway or flank depth profiles")
+    fit.add_argument("--voxel-encoder", choices=VOXEL_ENCODERS, help="spatial encoder for the voxel observation")
     fit.add_argument("--every", type=positive, default=4)
     fit.add_argument("--minibatch", type=positive, default=512)
     fit.add_argument("--examples-per-epoch", type=positive, help="set the sampled label budget between epoch logs")
@@ -721,6 +787,8 @@ def main():
         prepare(args)
     else:
         if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
+                or (args.voxel_encoder and args.layout != VOXEL_LAYOUT)
+                or (args.obstacle_encoder and args.layout == VOXEL_LAYOUT)
                 or (args.residual_blocks is not None and args.residual_blocks < 0)
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
                 or not np.isfinite(args.jump_loss) or args.jump_loss < 0

@@ -5,6 +5,11 @@ from math import isfinite
 import torch
 from torch import nn
 
+from .voxel_observation import PROPRIO_WIDTH, VOXEL_SHAPE, VOXEL_WIDTH
+
+
+VOXEL_ENCODERS = ("compact", "deep")
+
 
 class PolicyResidual(nn.Module):
     """An identity-initialized residual block in the actor's hidden space."""
@@ -48,9 +53,43 @@ class ObstacleInput(nn.Linear):
         return features
 
 
+class VoxelBranch(nn.Module):
+    """Use height as channels and learn local filters in the depth/lateral plane."""
+
+    def __init__(self, encoder, hidden_width):
+        super().__init__()
+        height, depth, lateral = VOXEL_SHAPE
+        channels = 8 if encoder == "compact" else 12
+        self.spatial = nn.Sequential(nn.Conv2d(height, channels, 3, stride=2, padding=1), nn.SiLU())
+        if encoder == "deep":
+            self.spatial.extend((nn.Conv2d(channels, channels, 3, padding=1), nn.SiLU()))
+        self.spatial_shape = (channels, (depth + 1) // 2, (lateral + 1) // 2)
+        self.proprio = nn.Linear(PROPRIO_WIDTH, 32)
+        spatial_width = self.spatial_shape[0] * self.spatial_shape[1] * self.spatial_shape[2]
+        self.fuse = nn.Linear(32 + spatial_width, hidden_width)
+
+    def forward(self, proprio, cells):
+        spatial = self.spatial(cells).flatten(1)
+        motion = torch.tanh(self.proprio(proprio))
+        return self.fuse(torch.cat((motion, spatial), dim=1))
+
+
+class VoxelInput(nn.Module):
+    def __init__(self, encoder, width, branches=1):
+        super().__init__()
+        self.branches = nn.ModuleList(VoxelBranch(encoder, width // branches) for _ in range(branches))
+
+    def forward(self, states):
+        rows = states.reshape(-1, VOXEL_WIDTH)
+        proprio = rows[:, :PROPRIO_WIDTH]
+        cells = rows[:, PROPRIO_WIDTH:].reshape(-1, *VOXEL_SHAPE)
+        features = [branch(proprio, cells) for branch in self.branches]
+        return torch.cat(features, dim=-1).reshape(*states.shape[:-1], -1)
+
+
 class JointPolicy(nn.Module):
     def __init__(self, observation_width, actions, hidden_width=192, temperature=1., residual_blocks=0,
-                 obstacle_branches=0):
+                 obstacle_branches=0, *, voxel_encoder=None, voxel_branches=1):
         super().__init__()
         if not isfinite(temperature) or temperature <= 0:
             raise ValueError("sampling temperature must be positive and finite")
@@ -60,14 +99,23 @@ class JointPolicy(nn.Module):
             raise ValueError("obstacle branch count must be a nonnegative integer")
         if obstacle_branches and observation_width not in (197, 269):
             raise ValueError("the obstacle encoder requires a runway or flank observation")
+        if (voxel_encoder is not None and (voxel_encoder not in VOXEL_ENCODERS or observation_width != VOXEL_WIDTH
+                                           or type(voxel_branches) is not int or voxel_branches < 1
+                                           or hidden_width % voxel_branches)
+                or voxel_encoder is None and voxel_branches != 1):
+            raise ValueError("invalid voxel observation or encoder dimensions")
         self.observation_width = observation_width
         self.hidden_width = hidden_width
         self.temperature = temperature
         self.residual_blocks = residual_blocks
         self.obstacle_branches = obstacle_branches
+        self.voxel_encoder = voxel_encoder
+        self.voxel_branches = voxel_branches
         self.register_buffer("actions", actions)
         input_layer = (ObstacleInput(observation_width, hidden_width, obstacle_branches) if obstacle_branches
                        else nn.Linear(observation_width, hidden_width))
+        if voxel_encoder:
+            input_layer = VoxelInput(voxel_encoder, hidden_width, voxel_branches)
         self.network = nn.Sequential(
             input_layer, nn.Tanh(), nn.Linear(hidden_width, hidden_width), nn.Tanh(),
             *(PolicyResidual(hidden_width) for _ in range(residual_blocks)),
@@ -92,12 +140,15 @@ class JointPolicy(nn.Module):
             checkpoint["residual_blocks"] = self.residual_blocks
         if self.obstacle_branches:
             checkpoint["obstacle_branches"] = self.obstacle_branches
+        if self.voxel_encoder:
+            checkpoint.update(voxel_encoder=self.voxel_encoder, voxel_branches=self.voxel_branches)
         torch.save(checkpoint, path)
 
     @classmethod
     def load(cls, path):
         saved = torch.load(path, map_location="cpu", weights_only=True)
         model = cls(saved["observation_width"], saved["state"]["actions"], saved["hidden_width"],
-                    saved.get("temperature", 1.), saved.get("residual_blocks", 0), saved.get("obstacle_branches", 0))
+                    saved.get("temperature", 1.), saved.get("residual_blocks", 0), saved.get("obstacle_branches", 0),
+                    voxel_encoder=saved.get("voxel_encoder"), voxel_branches=saved.get("voxel_branches", 1))
         model.load_state_dict(saved["state"])
         return model

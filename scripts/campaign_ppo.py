@@ -14,6 +14,7 @@ import torch
 from torch.nn import functional as F
 
 from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, LAYOUT_WIDTHS, add_dev_arguments, assess, bytes_at,
+                               clearance_teacher_rows,
                                dataset_digest, dataset_rng, demonstration_weights, last_archive_weights, observation_prefix,
                                packet_vocabulary, read_development, reflection_loss, reflection_map, resources_for,
                                runtime_provenance, save_actor, serialized_args, status_at, warm_actor)
@@ -455,7 +456,7 @@ def run(args):
     weights = last_archive_weights(weights, families, data, args.last_archive_share)
     symmetry = reflection_map(obs.shape[1], source.actions) if args.reflection_weight else None
     del tensors
-    teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
+    teacher = teacher_targets(args.teacher, source, clearance_teacher_rows(data, obs), families) if args.teacher else None
     dev = read_development(args.dev, manifest)
     priority, priority_sha256 = read_priority_manifest(args.priority_manifest)
     deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes,
