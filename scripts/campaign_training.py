@@ -381,11 +381,16 @@ def clone(args):
                    "action_vocabulary": vocabulary.tolist()})
         best = None
         status = status_at(args)
+        examples_per_epoch = args.examples_per_epoch or len(weights)
         for epoch in range(args.epochs + 1):
             losses = []
             if epoch:
                 actor.train()
-                for ids in torch.multinomial(weights, len(weights), replacement=True, generator=rng).split(args.minibatch):
+                seen = 0
+                order = torch.multinomial(weights, examples_per_epoch, replacement=True, generator=rng)
+                for index, ids in enumerate(order.split(args.minibatch)):
+                    if index % 32 == 0 and status_at(args) != "budget complete":
+                        break
                     states = obs[ids].clone()
                     if args.velocity_noise:
                         states[:, :3] += torch.randn(states[:, :3].shape, generator=rng) * args.velocity_noise
@@ -402,7 +407,10 @@ def clone(args):
                     loss.backward()
                     optimizer.step()
                     losses.append(float(loss.detach()))
+                    seen += len(ids)
                 status = status_at(args)
+                log(args.out / "updates.jsonl", {"epoch": epoch, "samples": seen,
+                    "loss": float(np.mean(losses)) if losses else None, "wall_seconds": perf_counter() - start})
             if epoch % args.every == 0 or epoch == args.epochs or status != "budget complete":
                 path = args.out / f"epoch-{epoch:04}.pt"
                 save_actor(path, actor)
@@ -419,13 +427,16 @@ def clone(args):
         actor = JointPolicy.load(best["checkpoint"])
         calibration = []
         for temperature in args.temperatures:
+            status = status_at(args)
+            if status != "budget complete":
+                break
             actor.temperature = temperature
             path = args.out / f"calibrated-{temperature:.3f}.pt"
             save_actor(path, actor)
             row = assess(actor, path, best["counter"], best["loss"], dev, batches, args, start)
             calibration.append(row)
             log(args.out / "calibration.jsonl", row)
-        calibrated = max(calibration, key=lambda row: row["score"])
+        calibrated = max(calibration, key=lambda row: row["score"], default=best)
         write_json(args.out / "summary.json", {"status": status, "best": best, "calibrated": calibrated})
         print(json.dumps({key: calibrated[key] for key in ("checkpoint", "temperature", "score", "family_scores")}),
               flush=True)
@@ -473,6 +484,7 @@ def main():
     fit.add_argument("--obstacle-encoder", action="store_true", help="embed the runway or flank depth profiles")
     fit.add_argument("--every", type=positive, default=4)
     fit.add_argument("--minibatch", type=positive, default=512)
+    fit.add_argument("--examples-per-epoch", type=positive, help="set the sampled label budget between epoch logs")
     fit.add_argument("--lr", type=float, default=.0003)
     fit.add_argument("--distill", type=float, default=.3)
     fit.add_argument("--velocity-noise", type=float, default=.012)
