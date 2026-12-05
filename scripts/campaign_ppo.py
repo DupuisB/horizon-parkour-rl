@@ -1,7 +1,7 @@
 """Refine a shared Action v7 actor with native PPO and balanced rehearsal."""
 
 import argparse
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from contextlib import ExitStack, closing
 import json
 from math import cos, radians, sin
@@ -30,6 +30,7 @@ from staged_training import log, positive
 
 POSES = ((.12, .08, 8.), (-.13, .06, -9.), (.07, -.11, -16.), (-.09, -.12, 16.))
 FLANK_FAMILIES = ("wall_wrap", "neo_left", "neo_right")
+COURSE_CACHE_SIZE = 256
 
 
 def offset_spawn(raw, pose):
@@ -169,7 +170,7 @@ class CourseDeck:
             self.queues[family] = deque(candidates)
         if not self.queues:
             raise ValueError(f"PPO requires training courses at least {minimum_jumps} jumps long")
-        self.cache = {}
+        self.cache = OrderedDict()
 
     def draw(self, count, ordinary_fraction, rotation):
         unusual = [family for family in FAMILIES[1:] if family in self.queues]
@@ -206,6 +207,11 @@ class CourseDeck:
             if guides:
                 self.guide_points[key] = guides
             self.cache[key] = (raw, archive)
+            if len(self.cache) > COURSE_CACHE_SIZE:
+                retired, _ = self.cache.popitem(last=False)
+                self.guide_points.pop(retired, None)
+        else:
+            self.cache.move_to_end(key)
         return self.cache[key]
 
 

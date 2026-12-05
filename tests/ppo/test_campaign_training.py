@@ -141,6 +141,20 @@ class CampaignTrainingTests(unittest.TestCase):
         torch.testing.assert_close(expanded.actions, torch.tensor([[0, 0], [1, 1], [2, 0]]))
         self.assertEqual(expanded.temperature, .7)
 
+    def test_course_deck_releases_stale_replays_and_their_guides(self):
+        rows = [{"jump_count": 4, "course_sha256": key, "family": "wall_wrap", "canonical_geometry_sha256": key,
+                 "course_file": "course.json", "replay_file": "replay.json", "replay_sha256": key}
+                for key in "abc"]
+        deck = CourseDeck(rows, 1, use_flank_guides=True)
+        with (patch("campaign_ppo.COURSE_CACHE_SIZE", 2), patch("campaign_ppo.bytes_at", return_value=b"{}"),
+              patch("campaign_ppo.add_witness"), patch("campaign_ppo.flank_guides", return_value={0: [1., 2.]})):
+            _, first = deck.materialize(rows[0])
+            deck.materialize(rows[1])
+            self.assertIs(deck.materialize(rows[0])[1], first)
+            deck.materialize(rows[2])
+            self.assertEqual(list(deck.cache), ["a", "c"])
+            self.assertEqual(set(deck.guide_points), {"a", "c"})
+
     def test_route_data_provides_exact_prefixes_for_both_matched_controls(self):
         states = torch.randn(4, 103)
         data = {"observations": states, "layout": "clearance_3d_route"}
