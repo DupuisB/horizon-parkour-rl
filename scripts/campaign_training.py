@@ -173,19 +173,24 @@ def samples_for_rows(rows, dev, resources, layout, out):
 
 def challenge_frames(row, trace, count):
     """Annotate samples from approach through obstacle arrival for rehearsal weighting."""
+    mask = np.zeros(count, dtype=bool)
+    for _, window in challenge_segments(row, trace, count, grace=4):
+        mask |= window
+    return mask
+
+
+def challenge_segments(row, trace, count, *, grace=0):
     challenge = row.get("challenge", {})
     jumps = row.get("verified_jumps", [])
-    mask = np.zeros(count, dtype=bool)
     if not jumps or not challenge:
-        return mask
+        return
     excluded = set(trace.get("excluded_imitation_ticks", []))
     ticks = np.asarray([frame["tick"] for frame in trace["frames"][1:] if frame["tick"] not in excluded])[:count]
     for item in challenge.get("sequence", [challenge]):
         jump = item["jump"]
         start = jumps[jump - 2]["landing_tick"] if jump > 1 else 0
-        end = jumps[jump - 1]["landing_tick"] + 4
-        mask |= (ticks > start) & (ticks <= end)
-    return mask
+        end = jumps[jump - 1]["landing_tick"] + grace
+        yield item, (ticks > start) & (ticks <= end)
 
 
 def prepare(args):
@@ -360,10 +365,8 @@ def specialist_path(value):
     return family, Path(checkpoint)
 
 
-def neo_specialist_tags(directory, config, families, challenges):
-    """Recover physical Neo handedness from the final shard's paired witness order."""
-    if challenges is None:
-        raise ValueError("side-specific Neo distillation requires obstacle decision annotations")
+def archive_witness_segments(directory, config, families):
+    """Bind the last prepared shard's witness sequence to the corresponding training rows."""
     archive = directory
     shards = config.get("merged_archives", [])
     if shards:
@@ -371,27 +374,56 @@ def neo_specialist_tags(directory, config, families, challenges):
         archive = exposure_path(leaf["path"])
         config = json.loads(bytes_at(archive / "config.json", leaf["config_sha256"]))
         if config.get("merged_archives") or config["label_ticks"] != leaf["label_ticks"]:
-            raise ValueError("side-specific Neo distillation requires a directly prepared final archive")
-    side_ids = SPECIALIST_FAMILIES["neo"]
-    tags = families.clone()
-    tags[torch.isin(tags, torch.tensor(side_ids))] = -1
-    start = len(tags) - config["label_ticks"]
-    expected = ((row["replay_sha256"], row["family"], mirrored)
-                for row in config["source_training"] for mirrored in (False, True))
+            raise ValueError("site-specific distillation requires a directly prepared final archive")
+    start = len(families) - config["label_ticks"]
+    expected = ((row, mirrored) for row in config["source_training"] for mirrored in (False, True))
     with open(exposure_path(archive / "demonstrations.jsonl"), encoding="utf-8") as stream:
-        for line, identity in zip(stream, expected, strict=True):
+        for line, (row, mirrored) in zip(stream, expected, strict=True):
             demo = json.loads(line)
+            identity = (row["replay_sha256"], row["family"], mirrored)
             actual = (demo["replay_sha256"], demo["family"], demo["mirrored"])
             stop = start + demo["label_ticks"]
             family = FAMILIES.index(demo["family"])
-            if actual != identity or not 0 <= start <= stop <= len(tags) or not (families[start:stop] == family).all():
-                raise ValueError("Neo orientation evidence differs from the prepared rows")
-            if family in side_ids:
-                physical_side = side_ids[1 - side_ids.index(family)] if demo["mirrored"] else family
-                tags[start:stop].masked_fill_(challenges[start:stop], physical_side)
+            if actual != identity or not 0 <= start <= stop <= len(families) or not (families[start:stop] == family).all():
+                raise ValueError("site-specific witness evidence differs from the prepared rows")
+            yield row, mirrored, slice(start, stop), family
             start = stop
-    if start != len(tags) or any(not (tags == side).any() for side in side_ids):
+    if start != len(families):
+        raise ValueError("site-specific witness evidence does not cover the final shard")
+
+
+def neo_specialist_tags(directory, config, families, challenges):
+    """Recover physical Neo handedness from the final shard's paired witness order."""
+    if challenges is None:
+        raise ValueError("side-specific Neo distillation requires obstacle decision annotations")
+    side_ids = SPECIALIST_FAMILIES["neo"]
+    tags = families.clone()
+    tags[torch.isin(tags, torch.tensor(side_ids))] = -1
+    for _, mirrored, segment, family in archive_witness_segments(directory, config, families):
+        if family in side_ids:
+            physical_side = side_ids[1 - side_ids.index(family)] if mirrored else family
+            tags[segment].masked_fill_(challenges[segment], physical_side)
+    if any(not (tags == side).any() for side in side_ids):
         raise ValueError("Neo orientation evidence needs both physical sides")
+    return tags
+
+
+def compound_specialist_tags(directory, config, families, mode):
+    """Label embedded obstacle approaches by course or by the actual upcoming obstacle."""
+    compound = FAMILIES.index("connected_strange")
+    tags = families.clone()
+    tags[families == compound] = -1
+    covered = False
+    for row, _, segment, family in archive_witness_segments(directory, config, families):
+        if family != compound or segment.start == segment.stop:
+            continue
+        trace = json.loads(bytes_at(exposure_path(row["replay_file"]), row["replay_sha256"]))
+        for item, window in challenge_segments(row, trace, segment.stop - segment.start):
+            selected = compound if mode == "course" else FAMILIES.index(item["family"])
+            tags[segment].masked_fill_(torch.from_numpy(window), selected)
+            covered = covered or window.any()
+    if not covered:
+        raise ValueError("embedded-obstacle distillation requires annotated connected courses in the final shard")
     return tags
 
 
@@ -500,7 +532,9 @@ def clone(args):
                  torch.tensor([positions[tuple(packet)] for packet in teacher.actions.tolist()]))
                 for family, teacher in specialists.items()]
     specialist_tags = families
-    if args.neo_teacher_view:
+    if args.compound_teacher_sites:
+        specialist_tags = compound_specialist_tags(args.dataset, data_config, families, args.compound_teacher_sites)
+    elif args.neo_teacher_view:
         specialist_tags = neo_specialist_tags(args.dataset, data_config, families, challenges)
         if args.neo_teacher_view != "native":
             wanted = FAMILIES.index(f"neo_{args.neo_teacher_view}")
@@ -669,6 +703,8 @@ def main():
     fit.add_argument("--specialist-weight", type=float, default=0.)
     fit.add_argument("--neo-teacher-view", choices=("native", "left", "right"),
                      help="teach annotated Neo states in the last archive with original or one canonical approach side")
+    fit.add_argument("--compound-teacher-sites", choices=("course", "obstacle"),
+                     help="teach each annotated destination in the final connected-course archive")
     fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
     args = parser.parse_args()
     configure_runtime()
@@ -685,6 +721,7 @@ def main():
                 or bool(args.specialist_weight) != bool(args.specialist)
                 or len(dict(args.specialist)) != len(args.specialist)
                 or (args.neo_teacher_view and "neo" not in dict(args.specialist))
+                or (args.compound_teacher_sites and (args.neo_teacher_view or not args.specialist))
                 or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
                 or not np.isfinite(args.reflection_weight) or args.reflection_weight < 0
                 or any(not np.isfinite(value) or value <= 0

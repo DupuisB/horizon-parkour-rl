@@ -21,7 +21,8 @@ from calibrate_campaign import fused_actor, mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
                           extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rehearsal, rotation_batch, set_actor_updates, teacher_targets)
-from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, demonstration_weights, face_data, family_weights,
+from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, compound_specialist_tags, demonstration_weights,
+                               face_data, family_weights,
                                jump_decision_loss, last_archive_weights, neo_specialist_tags, observation_prefix, packet_vocabulary,
                                read_development, reflection_loss,
                                reflection_map, selection_key, specialist_loss, warm_actor)
@@ -225,6 +226,26 @@ class CampaignTrainingTests(unittest.TestCase):
             challenges = torch.tensor([False, True, False, True, False, True, False, True, True])
             tags = neo_specialist_tags(shard, config, families, challenges)
         self.assertEqual(tags.tolist(), [0, -1, 2, 3, -1, 4, -1, 4, 3])
+
+    def test_compound_teachers_share_the_same_sites_and_choose_embedded_families(self):
+        with TemporaryDirectory() as directory:
+            shard = Path(directory)
+            replay = shard / "witness.json"
+            trace = {"frames": [{"tick": i} for i in range(7)], "excluded_imitation_ticks": [2]}
+            replay.write_text(json.dumps(trace), encoding="utf-8")
+            checksum = sha256(replay.read_bytes()).hexdigest()
+            row = {"family": "connected_strange", "replay_file": str(replay), "replay_sha256": checksum,
+                   "verified_jumps": [{"landing_tick": tick} for tick in (2, 4, 6)],
+                   "challenge": {"sequence": [{"jump": 1, "family": "wall_wrap"}, {"jump": 3, "family": "neo_left"}]}}
+            config = {"label_ticks": 10, "source_training": [row]}
+            log = [dict(family=row["family"], replay_sha256=checksum, mirrored=mirrored, label_ticks=5)
+                   for mirrored in (False, True)]
+            (shard / "demonstrations.jsonl").write_text("\n".join(map(json.dumps, log)) + "\n", encoding="utf-8")
+            families = torch.full((10,), 6)
+            whole = compound_specialist_tags(shard, config, families, "course")
+            by_obstacle = compound_specialist_tags(shard, config, families, "obstacle")
+        self.assertEqual(whole.tolist(), [6, -1, -1, 6, 6] * 2)
+        self.assertEqual(by_obstacle.tolist(), [2, -1, -1, 3, 3] * 2)
 
     def test_prior_rehearsal_uses_the_initial_distribution_on_obstacle_rows(self):
         actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.53)
