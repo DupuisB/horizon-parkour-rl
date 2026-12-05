@@ -7,6 +7,7 @@ import gymnasium as gym
 import numpy as np
 
 from . import ACTION_SIZES, STATE_WIDTH, ParkourBatch, _seed_value
+from .arrival_disturbance import ArrivalDisturbance
 from .experimental_rewards import SCORED_DEADLINE
 from .full_map import NEAR_SCALE, WIDE_LOG_SCALE, cell, goal_bounds, replay_frame
 
@@ -92,7 +93,7 @@ class StagedBatch(ParkourBatch):
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
                  launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
-                 flank_guides=None, flank_weight=0.0,
+                 flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0,
                  practice_lookback=1, reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -110,6 +111,9 @@ class StagedBatch(ParkourBatch):
             raise ValueError("reward weights and penalties must be nonnegative")
         if not 0 <= center_weight <= 1:
             raise ValueError("center weight must be in [0, 1]")
+        if not 0 <= arrival_disturbance <= 1 or (arrival_disturbance and variable_holds):
+            raise ValueError("arrival disturbances require a probability in [0, 1] and single-tick holds")
+        self.arrivals = ArrivalDisturbance(slots, reset_seed, arrival_disturbance) if arrival_disturbance else None
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
         if not np.isfinite(flank_weight) or flank_weight < 0:
@@ -335,6 +339,8 @@ class StagedBatch(ParkourBatch):
             self.start_stage[slot] = self.passed[slot]
         if self.flank_weight:
             self.flank_closest[mask] = self._flank_distances(info["position"])[mask]
+        if self.arrivals is not None:
+            self.arrivals.reset(mask, self.passed, self.depth)
         self.practice_starts += len(chosen)
         return self._observe(obs, info), {**info, "status": self.status.copy()}
 
@@ -348,6 +354,8 @@ class StagedBatch(ParkourBatch):
             raise ValueError("invalid staged controls")
         if not active.any() or np.any(self.status[active] != "running"):
             raise gym.error.ResetNeeded("select at least one running slot")
+        if self.arrivals is not None:
+            actions = self.arrivals.apply(actions, active, self.passed)
         native_actions = actions[:, :-1].copy()
         if self.fixed_opening_yaw:
             native_actions[self.passed == 0, -1] = NEUTRAL_YAW
@@ -359,6 +367,8 @@ class StagedBatch(ParkourBatch):
         for tick in range(int(holds[active].max())):
             targets = self._target_indices() if self.landing_weight else None
             obs, info, gained = self._advance(native_actions, active)
+            if self.arrivals is not None:
+                self.arrivals.advance(active, gained)
             self.last_durations += active
             rewards += gamma**tick * gained
             if targets is not None and gained.any():

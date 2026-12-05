@@ -74,6 +74,8 @@ For an optional PPO reward ablation, `campaign_ppo.py --flank-weight` measures p
 
 `--reflection-weight` adds a Jensen–Shannon penalty to disagreement between the original and mirrored action distributions during cloning or PPO rehearsal. It uses the same observation and action transforms as folded reflection. The actor still runs a single forward pass at inference unless exported as a reflection fold.
 
+`--arrival-disturbance` optionally replaces one yaw or sprint control for two native ticks shortly after a seeded, nonterminal ordered landing in PPO. The physics receives the changed packet and the policy continues from the resulting pose. Practice resets select landings beyond the restored prefix. Evaluation stays on its independent, declared control and perturbation protocol.
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):

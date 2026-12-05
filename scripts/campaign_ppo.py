@@ -217,6 +217,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
         progress = args.progress if row["family"] == "ordinary" else args.progress * args.unusual_progress_scale
         guides = deck.guide_points.get(row["course_sha256"], {}) if args.flank_weight else {}
         guidance = {"flank_guides": guides, "flank_weight": args.flank_weight} if guides else {}
+        if args.arrival_disturbance:
+            guidance["arrival_disturbance"] = args.arrival_disturbance
         start_pose = (rotation + index // 4) % len(POSES)
         choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
         rejected = []
@@ -242,7 +244,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "pose": pose, "rejected_poses": rejected,
                             "practice_prefix_stage": depth - lookback if practice else None,
                             "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress,
-                            "flank_guide_stages": sorted(guides)})
+                            "flank_guide_stages": sorted(guides), "arrival_disturbance": args.arrival_disturbance})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -340,7 +342,7 @@ def run(args):
                       use_flank_guides=args.flank_weight > 0.)
     rng = dataset_rng(args.seed)
     args.out.mkdir(parents=True, exist_ok=False)
-    prior_policy = prior_native = prior_practice = 0
+    prior_policy = prior_native = prior_practice = prior_disturbed = 0
     best = last = model = None
     status = status_at(args)
     with ExitStack() as stack:
@@ -357,18 +359,20 @@ def run(args):
                    "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
                    "action_vocabulary": source.actions.tolist()})
 
-        def checkpoint(window, trained, native, practice):
+        def checkpoint(window, trained, native, practice, disturbed):
             nonlocal best, last
             path = args.out / f"window-{window:05}.pt"
             actor = export_joint(source, model.policy)
             save_actor(path, actor)
             last = {**assess(actor, path, window, None, dev, batches, args, start, ghosts=True),
-                    "trained_ticks": trained, "native_ticks": native, "practice_starts": practice}
+                    "trained_ticks": trained, "native_ticks": native, "practice_starts": practice,
+                    "disturbed_controls": disturbed}
             log(args.out / "evaluations.jsonl", last)
             if best is None or best["counter"] == 0 or last["score"] > best["score"]:
                 best = last
                 write_json(args.out / "best.json", best)
-            keys = ("counter", "trained_ticks", "native_ticks", "practice_starts", "score", "family_scores", "wall_seconds")
+            keys = ("counter", "trained_ticks", "native_ticks", "practice_starts", "disturbed_controls",
+                    "score", "family_scores", "wall_seconds")
             print(json.dumps({key: last[key] for key in keys}), flush=True)
 
         for begin in range(1, args.windows + 1, args.rotate):
@@ -379,7 +383,7 @@ def run(args):
                 if model is None:
                     model = joint_ppo(source, env, args)
                     optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.aux_lr)
-                    checkpoint(0, 0, 0, 0)
+                    checkpoint(0, 0, 0, 0, 0)
                 else:
                     model.set_env(env, force_reset=True)
                 log(args.out / "rotations.jsonl", {"rotation": rotation, "first_window": begin, "groups": group_specs})
@@ -392,15 +396,20 @@ def run(args):
                     trained = prior_policy + batch.policy_ticks
                     native = prior_native + batch.native_ticks
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
+                    disturbed = prior_disturbed
+                    if args.arrival_disturbance:
+                        disturbed += sum(group.arrivals.changed_ticks for group in batch.groups)
                     log(args.out / "updates.jsonl", {"window": window, **metrics, "trained_ticks": trained,
                                                      "native_ticks": native, "practice_starts": practice,
-                                                     "rehearsal_loss": loss, "teacher_kl": kl})
+                                                     "disturbed_controls": disturbed, "rehearsal_loss": loss, "teacher_kl": kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
-                        checkpoint(window, trained, native, practice)
+                        checkpoint(window, trained, native, practice, disturbed)
                 prior_policy += batch.policy_ticks
                 prior_native += batch.native_ticks
                 prior_practice += sum(group.practice_starts for group in batch.groups)
+                if args.arrival_disturbance:
+                    prior_disturbed += sum(group.arrivals.changed_ticks for group in batch.groups)
             if status != "budget complete":
                 break
     write_json(args.out / "summary.json", {"status": status, "best": best, "last": last})
@@ -424,6 +433,8 @@ def main():
                         help="share of course groups drawn from available two- and three-jump drills within each family")
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
+    parser.add_argument("--arrival-disturbance", type=float, default=0.,
+                        help="per-rollout chance of a two-tick control disturbance after an ordered landing")
     parser.add_argument("--practice-group-fraction", type=float,
                         help="fraction of course groups with enabled practice resets")
     parser.add_argument("--practice-approach-prefixes", action="store_true",
@@ -452,6 +463,7 @@ def main():
             or not 0 <= args.short_course_fraction <= 1
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
+            or not 0 <= args.arrival_disturbance <= 1
             or (args.practice_group_fraction is not None and not 0 <= args.practice_group_fraction <= 1)
             or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0

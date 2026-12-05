@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from horizon_parkour import Resources
+from horizon_parkour.arrival_disturbance import ARRIVAL_CONTROLS
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from multicourse_policy import batch_for, digest, geometry, replay_name, trace_data
@@ -44,7 +45,7 @@ def disturbed_rollouts(batch, model, attempts, seed):
                 disturbed = active & (batch.passed == stages) & (age >= 0) & (age < 2)
                 for slot in np.flatnonzero(disturbed):
                     profile = profiles[slot]
-                    axis, value = ((5, 0), (5, 6), (3, 0))[profile]
+                    axis, value = ARRIVAL_CONTROLS[profile]
                     if actions[slot, axis] != value:
                         applied[slot].append(int(info["tick"][slot]) + 1)
                     actions[slot, axis] = value
