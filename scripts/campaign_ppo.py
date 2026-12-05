@@ -265,6 +265,11 @@ def rotation_batch(stack, deck, rotation, args, resources):
             contact_stages = annotated_contact_stages(row, args.contact_scope)
         if contact_stages:
             guidance.update(contact_stages=contact_stages, contact_weight=args.contact_penalty)
+        challenge_stages = []
+        challenge = row.get("challenge")
+        if args.challenge_reward and challenge:
+            challenge_stages = sorted({item["jump"] - 1 for item in challenge.get("sequence", [challenge])})
+            guidance.update(challenge_stages=challenge_stages, challenge_reward=args.challenge_reward)
         start_pose = (rotation + index // 4) % len(POSES)
         choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
         rejected = []
@@ -291,7 +296,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "practice_prefix_stage": depth - lookback if practice else None,
                             "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress,
                             "flank_guide_stages": sorted(guides), "arrival_disturbance": args.arrival_disturbance,
-                            "contact_stages": contact_stages,
+                            "contact_stages": contact_stages, "challenge_reward_stages": challenge_stages,
                             "priority_course": row["canonical_geometry_sha256"] in deck.priority})
     return MixedStagedBatch(groups), descriptors
 
@@ -518,6 +523,8 @@ def main():
     parser.add_argument("--contact-scope", choices=("all", "wall"), default="all",
                         help="apply contact measurement to wall and Neo stages, or only wall stages")
     parser.add_argument("--landing", type=float, default=.12)
+    parser.add_argument("--challenge-reward", type=float, default=0.,
+                        help="extra reward for ordered landings after annotated obstacles")
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--fall", type=float, default=.12)
     parser.add_argument("--aux-batches", type=positive, default=3)
@@ -542,7 +549,7 @@ def main():
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
                                                        args.flank_weight, args.reflection_weight, args.contact_penalty,
-                                                       args.landing, args.launch,
+                                                       args.landing, args.launch, args.challenge_reward,
                                                        args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()

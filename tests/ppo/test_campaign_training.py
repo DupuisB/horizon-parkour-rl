@@ -400,7 +400,8 @@ class CampaignTrainingTests(unittest.TestCase):
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
-                               flank_weight=0., arrival_disturbance=0., contact_penalty=0., track_contacts=False)
+                               flank_weight=0., arrival_disturbance=0., contact_penalty=0., track_contacts=False,
+                               challenge_reward=0.)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         blocked = ValueError("the standing player hitbox intersects course geometry")
         with (ExitStack() as stack,

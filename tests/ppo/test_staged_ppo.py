@@ -67,6 +67,24 @@ class NativeStagedTest(unittest.TestCase):
         np.testing.assert_array_equal(timeout, [True, False])
         self.assertEqual(env.native_ticks, 6)
 
+    def test_challenge_bonus_pays_only_for_the_annotated_ordered_landing(self):
+        for stages, expected in (([0], 1.4), ([1], 1.0)):
+            with self.subTest(stages=stages):
+                env = self.batch(challenge_stages=stages, challenge_reward=.4)
+                env.reset(seed=2)
+                for tick in range(1, 9):
+                    forward = int(tick >= 3)
+                    _, reward, *_ = env.step([[forward, 0, int(tick == 8), forward, 0, 3, 0], WAIT],
+                                             active=[True, False])
+                    np.testing.assert_array_equal(reward, [0., 0.])
+                long_wait = [0, 0, 0, 0, 0, 3, 2]
+                _, reward, *_ = env.step([long_wait, WAIT], active=[True, False])
+                np.testing.assert_array_equal(reward, [0., 0.])
+                _, reward, terminal, _, _ = env.step([long_wait, WAIT], active=[True, False])
+                self.assertTrue(terminal[0])
+                self.assertAlmostEqual(reward[0], .995**2 * expected)
+                self.assertEqual(reward[1], 0.)
+
     def test_first_native_landing_interrupts_hold_and_restores_exact_state(self):
         archive = ArrivalArchive()
         mask = [True, False]

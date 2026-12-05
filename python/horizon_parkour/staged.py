@@ -95,6 +95,7 @@ class StagedBatch(ParkourBatch):
                  launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
                  flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0,
                  contact_stages=(), contact_weight=0.0,
+                 challenge_stages=(), challenge_reward=0.0,
                  practice_lookback=1, reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -117,6 +118,14 @@ class StagedBatch(ParkourBatch):
         self.arrivals = ArrivalDisturbance(slots, reset_seed, arrival_disturbance) if arrival_disturbance else None
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
+        if not np.isfinite(challenge_reward) or challenge_reward < 0:
+            raise ValueError("challenge reward must be finite and nonnegative")
+        self.stage_bonus = None
+        if challenge_reward and challenge_stages:
+            if any(type(stage) is not int or not 0 <= stage < self.stage_count for stage in challenge_stages):
+                raise ValueError("challenge reward requires valid stage indices")
+            self.stage_bonus = np.zeros(self.stage_count)
+            self.stage_bonus[list(challenge_stages)] = challenge_reward
         if not np.isfinite(contact_weight) or contact_weight < 0:
             raise ValueError("contact penalty weight must be finite and nonnegative")
         self.contact_weight = float(contact_weight)
@@ -391,13 +400,16 @@ class StagedBatch(ParkourBatch):
         initial_active = active.copy()
         prev_closest = self.closest.copy()
         self.last_durations = np.zeros(self.num_envs, dtype=np.int64)
+        stages_needed = self.landing_weight or self.measure_contacts or self.stage_bonus is not None
         for tick in range(int(holds[active].max())):
-            targets = self._target_indices() if self.landing_weight or self.measure_contacts else None
+            targets = self._target_indices() if stages_needed else None
             obs, info, gained = self._advance(native_actions, active)
             if self.arrivals is not None:
                 self.arrivals.advance(active, gained)
             self.last_durations += active
             rewards += gamma**tick * gained
+            if self.stage_bonus is not None and gained.any():
+                rewards[gained] += gamma**tick * self.stage_bonus[targets[gained]]
             if self.landing_weight and gained.any():
                 landed = targets[gained]
                 feet = info["position"][gained][:, (0, 2)]
