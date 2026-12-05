@@ -36,6 +36,8 @@ if hasattr(_native, "FLANK_WIDTH"):
     LAYOUT_WIDTHS[route_policy.FLANK_LAYOUT] = LAYOUT_WIDTHS[route_policy.RUNWAY_LAYOUT] + _native.FLANK_WIDTH
 LAYOUTS = tuple(LAYOUT_WIDTHS)
 FAMILIES = ("ordinary", "low_ceiling", "wall_wrap", "neo_left", "neo_right", "beam_takeoff", "connected_strange")
+SPECIALIST_FAMILIES = {family: (FAMILIES.index(family),) for family in FAMILIES[1:] if not family.startswith("neo_")}
+SPECIALIST_FAMILIES["neo"] = (FAMILIES.index("neo_left"), FAMILIES.index("neo_right"))
 
 
 def resources_for(stack):
@@ -215,14 +217,16 @@ def observation_prefix(data, layout):
     return observations[:, :expected]
 
 
-def face_data(directory, layout, parent, initial):
+def face_data(directory, layout, parent, initial, specialist_packets=()):
     data = torch.load(directory / "dataset.pt", weights_only=True, mmap=True)
     observations = observation_prefix(data, layout)
     if initial.observation_width > observations.shape[1]:
         raise ValueError("initial actor expects additional observation channels")
-    packet_rows = torch.cat((parent.actions, initial.actions, data["packets"]))
+    packet_rows = torch.cat((parent.actions, initial.actions, *specialist_packets, data["packets"]))
     vocabulary, labels = torch.unique(packet_rows, dim=0, sorted=True, return_inverse=True)
-    teacher, starting, targets = labels.split((len(parent.actions), len(initial.actions), len(data["packets"])))
+    specialist_count = sum(map(len, specialist_packets))
+    teacher, starting, _, targets = labels.split((len(parent.actions), len(initial.actions), specialist_count,
+                                                   len(data["packets"])))
     return observations, targets, data["families"], data.get("challenges"), vocabulary, teacher, starting
 
 
@@ -335,6 +339,27 @@ def jump_decision_loss(logits, labels, jump_packets):
     return F.binary_cross_entropy_with_logits(jump_mass - ground_mass, jump_packets[labels].float())
 
 
+def specialist_path(value):
+    family, separator, checkpoint = value.partition("=")
+    if not separator or family not in SPECIALIST_FAMILIES or not checkpoint:
+        raise argparse.ArgumentTypeError(f"expected family=checkpoint for {', '.join(SPECIALIST_FAMILIES)}")
+    return family, Path(checkpoint)
+
+
+def specialist_loss(logits, states, families, teachers):
+    log_probs = logits.log_softmax(dim=-1)
+    divergence = logits.new_zeros(())
+    count = 0
+    for family_ids, teacher, inherited in teachers:
+        rows = torch.isin(families, family_ids)
+        if rows.any():
+            with torch.no_grad():
+                expected = (teacher(states[rows, :teacher.observation_width]) / teacher.temperature).softmax(dim=-1)
+            divergence += F.kl_div(log_probs[rows][:, inherited], expected, reduction="sum")
+            count += len(expected)
+    return divergence / max(count, 1)
+
+
 def dataset_rng(seed):
     return torch.Generator().manual_seed(seed)
 
@@ -413,7 +438,18 @@ def clone(args):
     data_config = json.loads((args.dataset / "config.json").read_bytes())
     if data_config["dev_manifest_sha256"] != digest(manifest):
         raise ValueError("development split differs from the prepared data")
-    obs, labels, families, challenges, vocabulary, inherited, starting = face_data(args.dataset, args.layout, parent, initial)
+    specialists = {family: JointPolicy.load(path).eval() for family, path in args.specialist}
+    if any(teacher.observation_width not in LAYOUT_WIDTHS.values() or teacher.observation_width > LAYOUT_WIDTHS[args.layout]
+           for teacher in specialists.values()):
+        raise ValueError("specialist teachers must use an observation prefix available to the actor")
+    specialist_packets = [teacher.actions for teacher in specialists.values()]
+    obs, labels, families, challenges, vocabulary, inherited, starting = face_data(
+        args.dataset, args.layout, parent, initial, specialist_packets,
+    )
+    positions = {tuple(packet): index for index, packet in enumerate(vocabulary.tolist())} if specialists else {}
+    teachers = [(torch.tensor(SPECIALIST_FAMILIES[family]), teacher,
+                 torch.tensor([positions[tuple(packet)] for packet in teacher.actions.tolist()]))
+                for family, teacher in specialists.items()]
     torch.manual_seed(args.seed)
     actor = warm_actor(initial, obs.shape[1], vocabulary, starting,
                        hidden_width=args.hidden_width, residual_blocks=args.residual_blocks,
@@ -439,6 +475,7 @@ def clone(args):
                    "dataset_sha256": dataset_digest(args.dataset),
                    "runtime": runtime_provenance(), "parent_sha256": digest(args.parent.read_bytes()),
                    "initialize_sha256": digest((args.initialize or args.parent).read_bytes()),
+                   "specialist_sha256": {family: digest(path.read_bytes()) for family, path in args.specialist},
                    "action_vocabulary": vocabulary.tolist()})
         best = None
         status = status_at(args)
@@ -463,6 +500,8 @@ def clone(args):
                         grounded = challenges[ids] & (states[:, 3] == 1.)
                         if grounded.any():
                             loss += args.jump_loss * jump_decision_loss(logits[grounded], labels[ids[grounded]], jump_packets)
+                    if teachers:
+                        loss += args.specialist_weight * specialist_loss(logits, states, families[ids], teachers)
                     if symmetry is not None:
                         loss += args.reflection_weight * reflection_loss(actor, states, outputs, symmetry, actor.temperature)
                     ordinary = families[ids] == 0
@@ -511,7 +550,10 @@ def clone(args):
 
 
 def serialized_args(args):
-    return {key: str(value) if isinstance(value, (Path, datetime)) else value for key, value in vars(args).items()}
+    result = {key: str(value) if isinstance(value, (Path, datetime)) else value for key, value in vars(args).items()}
+    if "specialist" in result:
+        result["specialist"] = {family: str(path) for family, path in args.specialist}
+    return result
 
 
 def add_dev_arguments(parser):
@@ -562,6 +604,9 @@ def main():
     fit.add_argument("--velocity-noise", type=float, default=.012)
     fit.add_argument("--jump-loss", type=float, default=0.,
                      help="additional jump decision loss at grounded annotated obstacle ticks")
+    fit.add_argument("--specialist", type=specialist_path, action="append", default=[],
+                     help="obstacle teacher as family=checkpoint, grouping both Neo sides together")
+    fit.add_argument("--specialist-weight", type=float, default=0.)
     fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
     args = parser.parse_args()
     configure_runtime()
@@ -574,6 +619,9 @@ def main():
                 or (args.residual_blocks is not None and args.residual_blocks < 0)
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
                 or not np.isfinite(args.jump_loss) or args.jump_loss < 0
+                or not np.isfinite(args.specialist_weight) or args.specialist_weight < 0
+                or bool(args.specialist_weight) != bool(args.specialist)
+                or len(dict(args.specialist)) != len(args.specialist)
                 or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
                 or not np.isfinite(args.reflection_weight) or args.reflection_weight < 0
                 or any(not np.isfinite(value) or value <= 0

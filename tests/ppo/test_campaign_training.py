@@ -20,9 +20,9 @@ from calibrate_campaign import mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
                           extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rehearsal, rotation_batch, teacher_targets)
-from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights,
+from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, demonstration_weights, face_data, family_weights,
                                jump_decision_loss, last_archive_weights, observation_prefix, read_development, reflection_loss,
-                               reflection_map, selection_key, warm_actor)
+                               reflection_map, selection_key, specialist_loss, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
@@ -48,10 +48,13 @@ class CampaignTrainingTests(unittest.TestCase):
             directory = Path(directory)
             torch.save({"packets": torch.tensor([[1, 1], [3, 0]]), "observations": torch.zeros((2, 89)),
                         "families": torch.tensor([0, 2]), "layout": "clearance_3d"}, directory / "dataset.pt")
-            _, labels, _, _, vocabulary, inherited, starting = face_data(directory, "clearance_3d", parent, initial)
+            _, labels, _, _, vocabulary, inherited, starting = face_data(
+                directory, "clearance_3d", parent, initial, [torch.tensor([[4, 0]])],
+            )
         torch.testing.assert_close(vocabulary[inherited], parent.actions)
         torch.testing.assert_close(vocabulary[starting], initial.actions)
         torch.testing.assert_close(vocabulary[labels], torch.tensor([[1, 1], [3, 0]]))
+        torch.testing.assert_close(vocabulary[-1], torch.tensor([4, 0]))
 
     def test_widening_and_adding_residual_blocks_preserves_trained_logits(self):
         packets = torch.tensor([[0, 0], [2, 0]])
@@ -167,6 +170,21 @@ class CampaignTrainingTests(unittest.TestCase):
         loss.backward()
         self.assertGreater(logits.grad[0, 0], 0.)
         self.assertLess(logits.grad[1, 0], 0.)
+
+    def test_neo_distillation_keeps_both_sides_and_remaps_teacher_packets(self):
+        actor = JointPolicy(44, torch.tensor([[2, 0], [0, 0]]), hidden_width=8, temperature=.65)
+        states = torch.randn(4, 89)
+        logits = torch.randn(4, 3, requires_grad=True)
+        families = torch.tensor([0, 3, 4, 2])
+        indices = torch.tensor([2, 0])
+        teachers = [(torch.tensor(SPECIALIST_FAMILIES["neo"]), actor, indices)]
+        loss = specialist_loss(logits, states, families, teachers)
+        expected = (actor(states[1:3, :44]) / actor.temperature).softmax(-1)
+        targets = logits[1:3].log_softmax(-1)[:, indices]
+        torch.testing.assert_close(loss, torch.nn.functional.kl_div(targets, expected, reduction="batchmean"))
+        loss.backward()
+        self.assertTrue(all(parameter.grad is None for parameter in actor.parameters()))
+        self.assertEqual(logits.grad[[0, 3]].abs().sum().item(), 0.)
 
     def test_prior_rehearsal_uses_the_initial_distribution_on_obstacle_rows(self):
         actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.53)
