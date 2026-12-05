@@ -92,6 +92,7 @@ class StagedBatch(ParkourBatch):
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
                  launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
+                 flank_guides=None, flank_weight=0.0,
                  practice_lookback=1, reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -111,6 +112,17 @@ class StagedBatch(ParkourBatch):
             raise ValueError("center weight must be in [0, 1]")
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
+        if not np.isfinite(flank_weight) or flank_weight < 0:
+            raise ValueError("flank reward weight must be finite and nonnegative")
+        self.flank_weight = float(flank_weight)
+        if self.flank_weight:
+            self.flank_guides = np.full((self.stage_count, 2), np.inf)
+            self.flank_closest = np.full(slots, np.inf)
+            for stage, point in (flank_guides or {}).items():
+                if (type(stage) is not int or not 0 <= stage < self.stage_count
+                        or np.shape(point) != (2,) or not np.all(np.isfinite(point))):
+                    raise ValueError("flank guides require valid stage indices and finite horizontal points")
+                self.flank_guides[stage] = point
         self.hop_ticks = hop_ticks
         self.depth = 1
         self.holds = HOLDS if variable_holds else (1,)
@@ -218,6 +230,19 @@ class StagedBatch(ParkourBatch):
         self.best_launch[slots] = np.maximum(alignment, self.best_launch[slots])
         return gains
 
+    def _flank_distances(self, positions):
+        guide = self.flank_guides[self._target_indices()]
+        return np.linalg.norm(positions[:, (0, 2)] - guide, axis=1)
+
+    def _flank_progress(self, positions, active, gained):
+        distances = self._flank_distances(positions)
+        gains = np.zeros(self.num_envs)
+        same_stage = active & ~gained
+        improve = same_stage & (distances < self.flank_closest)
+        gains[improve] = self.flank_closest[improve] - distances[improve]
+        self.flank_closest[improve | gained] = distances[improve | gained]
+        return gains
+
     def _advance(self, actions, active, *, restoring=False):
         obs, _, terminated, truncated, info = super().step(actions, active=active)
         if restoring:
@@ -308,6 +333,8 @@ class StagedBatch(ParkourBatch):
             if self.passed[slot] != practice_stage or self._state(info, slot) != entry.state:
                 raise RuntimeError("archived landing did not reproduce")
             self.start_stage[slot] = self.passed[slot]
+        if self.flank_weight:
+            self.flank_closest[mask] = self._flank_distances(info["position"])[mask]
         self.practice_starts += len(chosen)
         return self._observe(obs, info), {**info, "status": self.status.copy()}
 
@@ -343,6 +370,8 @@ class StagedBatch(ParkourBatch):
                 rewards[gained] += gamma**tick * self.landing_weight * centering
             if self.launch_weight:
                 rewards += gamma**tick * self.launch_weight * self._launch_progress(info, active & ~gained)
+            if self.flank_weight:
+                rewards += gamma**tick * self.flank_weight * self._flank_progress(info["position"], active, gained)
             active &= (self.status == "running") & ~gained & (tick + 1 < holds)
             if not active.any():
                 break

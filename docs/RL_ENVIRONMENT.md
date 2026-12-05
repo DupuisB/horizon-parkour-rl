@@ -66,6 +66,8 @@ The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a
 
 `--obstacle-encoder` adds a shared 16-value embedding at each of the six forward profile depths. The actor keeps the original linear input and adds a learned projection of the ordered depth embeddings. The new projection starts at zero so the actor begins with its inherited decisions. This option supports the 197- and 269-channel layouts.
 
+For an optional PPO reward ablation, `campaign_ppo.py --flank-weight` measures progress toward the verified witness crossing beside an annotated wall or Neo post. The reward pays only when the actor improves its closest horizontal distance within the current stage. It starts from the actual reset pose, including restored practice prefixes, and starts a fresh measurement after each ordered landing. Evaluation and policy observations use no witness crossing points.
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):

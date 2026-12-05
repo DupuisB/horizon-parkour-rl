@@ -17,13 +17,13 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
-from campaign_ppo import (POSES, CourseDeck, add_witness, approach_checkpoints, extend_vocabulary, offset_spawn,
-                          group_role, rotation_batch, teacher_targets)
+from campaign_ppo import (POSES, CourseDeck, add_witness, approach_checkpoints, extend_vocabulary, flank_guides,
+                          group_role, offset_spawn, rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights, observation_prefix,
                                read_development, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
-from horizon_parkour.staged import ArrivalArchive
+from horizon_parkour.staged import ArrivalArchive, StagedBatch
 from refine_multicourse import export_joint, joint_ppo
 
 
@@ -238,6 +238,17 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual([(True, False), (True, False), (False, False), (False, True)],
                          [group_role(index, 0, 4, None) for index in range(4)])
 
+    def test_short_sampling_draws_drills_without_displacing_other_families(self):
+        one = {"id": "opening", "jump_count": 2, "family": "neo_left",
+               "course_sha256": "short", "canonical_geometry_sha256": "short"}
+        full = {**one, "id": "full", "jump_count": 10, "course_sha256": "full",
+                "canonical_geometry_sha256": "full"}
+        wall = {**full, "id": "wall", "family": "wall_wrap", "course_sha256": "wall",
+                "canonical_geometry_sha256": "wall"}
+        deck = CourseDeck([one, full, wall], 12, minimum_jumps=2, short_course_fraction=1.)
+        self.assertEqual(["wall", "opening", "wall", "opening"], [row["id"] for row in deck.draw(4, .5, 0)])
+        self.assertEqual(["opening", "wall", "opening", "wall"], [row["id"] for row in deck.draw(4, .5, 1)])
+
     def test_archived_start_keeps_complete_action_prefix_and_arrival_state(self):
         raw = json.dumps({"id": "test", "route": {"targets": [{"x": -4, "y": 4, "z": 0}]}})
         launch = {"action": [1, 0, 1, 1], "crouch": False, "heading": 3, "landed_on": None}
@@ -279,6 +290,28 @@ class CampaignTrainingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid archived approach"):
             add_witness(ArrivalArchive(), raw, trace, checkpoints={7: 0})
 
+    def test_flank_reward_uses_witness_crossing_and_cannot_pay_for_backtracking(self):
+        row = {"verified_jumps": [{"takeoff_tick": 1, "landing_tick": 4}],
+               "challenge": {"jump": 1, "family": "wall_wrap", "obstacle": [[0, 64, 2], [0, 65, 2]],
+                             "forward_axis": [0, 1]}}
+        points = [[.5, 64., .5], [1., 65., 1.], [1.8, 65., 2.52], [1.6, 65., 3.], [.5, 64., 4.]]
+        self.assertEqual({0: [1.8, 2.52]}, flank_guides(row, {"frames": [{"position": point} for point in points]}))
+
+        batch = object.__new__(StagedBatch)
+        batch.num_envs = 1
+        batch.stage_count = 2
+        batch.passed = np.array([0])
+        batch.flank_guides = np.array([[2., 0.], [5., 0.]])
+        batch.flank_closest = np.array([2.])
+        active, unchanged = np.array([True]), np.array([False])
+        for x, expected in ((1., 1.), (.5, 0.), (1., 0.), (2., 1.)):
+            gained = batch._flank_progress(np.array([[x, 64., 0.]]), active, unchanged)
+            np.testing.assert_array_equal(gained, [expected])
+        batch.passed[0] = 1
+        np.testing.assert_array_equal(batch._flank_progress(np.array([[3., 64., 0.]]), active, active), [0.])
+        np.testing.assert_array_equal(batch.flank_closest, [2.])
+        np.testing.assert_array_equal(batch._flank_progress(np.array([[4., 64., 0.]]), active, unchanged), [1.])
+
     def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
         rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5} for index in range(4)]
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
@@ -286,7 +319,8 @@ class CampaignTrainingTests(unittest.TestCase):
                                rng=SimpleNamespace(randint=lambda *_: 3))
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
-                               landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None)
+                               landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
+                               flank_weight=0.)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         blocked = ValueError("the standing player hitbox intersects course geometry")
         with (ExitStack() as stack,

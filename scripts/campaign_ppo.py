@@ -68,6 +68,27 @@ def approach_checkpoints(row, trace):
     return checkpoints
 
 
+def flank_guides(row, trace):
+    """Locate the witness's horizontal crossing beside each annotated wall or Neo post."""
+    challenge = row.get("challenge")
+    jumps = row.get("verified_jumps")
+    guides = {}
+    if challenge and jumps:
+        for item in challenge.get("sequence", [challenge]):
+            if item["family"] not in ("wall_wrap", "neo_left", "neo_right") or not item.get("obstacle"):
+                continue
+            stage = item["jump"] - 1
+            jump = jumps[stage]
+            axis = np.asarray(item["forward_axis"])
+            obstacles = np.asarray(item["obstacle"])[:, (0, 2)] + .5
+            plane = np.median(obstacles @ axis)
+            positions = np.asarray([frame["position"] for frame in
+                                    trace["frames"][jump["takeoff_tick"] - 1:jump["landing_tick"] + 1]])[:, (0, 2)]
+            closest = int(np.argmin(np.abs(positions @ axis - plane)))
+            guides[stage] = positions[closest].tolist()
+    return guides
+
+
 def add_witness(archive, raw, trace, *, checkpoints=None):
     """Populate native practice starts with recorded arrivals and selected approaches."""
     course = json.loads(raw)
@@ -97,9 +118,14 @@ def add_witness(archive, raw, trace, *, checkpoints=None):
 class CourseDeck:
     """Rotate across training courses while keeping PPO's vector width fixed."""
 
-    def __init__(self, rows, seed, *, approach_prefixes=False, minimum_jumps=4):
+    def __init__(self, rows, seed, *, approach_prefixes=False, minimum_jumps=4, short_course_fraction=0.,
+                 use_flank_guides=False):
         self.rng = Random(seed)
+        self.short_rng = Random(seed)
         self.approach_prefixes = approach_prefixes
+        self.short_course_fraction = short_course_fraction
+        self.use_flank_guides = use_flank_guides
+        self.guide_points = {}
         templates = defaultdict(dict)
         self.witnesses = defaultdict(list)
         for row in rows:
@@ -107,9 +133,16 @@ class CourseDeck:
             if row["jump_count"] >= minimum_jumps:
                 templates[row["family"]].setdefault(row["canonical_geometry_sha256"], row)
         self.queues = {}
+        self.short_queues = {}
         for family, by_geometry in templates.items():
             candidates = list(by_geometry.values())
             self.rng.shuffle(candidates)
+            if short_course_fraction:
+                short = [row for row in candidates if row["jump_count"] < 4]
+                full = [row for row in candidates if row["jump_count"] >= 4]
+                if short and full:
+                    self.short_queues[family] = deque(short)
+                    candidates = full
             self.queues[family] = deque(candidates)
         if not self.queues:
             raise ValueError(f"PPO requires training courses at least {minimum_jumps} jumps long")
@@ -126,6 +159,8 @@ class CourseDeck:
         chosen = []
         for family in families:
             queue = self.queues[family]
+            if family in self.short_queues and self.short_rng.random() < self.short_course_fraction:
+                queue = self.short_queues[family]
             chosen.append(queue[0])
             queue.rotate(-1)
         return chosen
@@ -135,10 +170,16 @@ class CourseDeck:
         if key not in self.cache:
             raw = bytes_at(row["course_file"], key)
             archive = ArrivalArchive()
+            guides = {}
             for witness in self.witnesses[key]:
                 trace = json.loads(bytes_at(witness["replay_file"], witness["replay_sha256"]))
                 checkpoints = approach_checkpoints(witness, trace) if self.approach_prefixes else None
                 add_witness(archive, raw, trace, checkpoints=checkpoints)
+                if self.use_flank_guides:
+                    for stage, guide in flank_guides(witness, trace).items():
+                        guides.setdefault(stage, guide)
+            if guides:
+                self.guide_points[key] = guides
             self.cache[key] = (raw, archive)
         return self.cache[key]
 
@@ -173,6 +214,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
                 lookback = min(lookback, depth - 1)
         launch = args.launch if row["family"] in ("ordinary", "beam_takeoff") else 0.
         progress = args.progress if row["family"] == "ordinary" else args.progress * args.unusual_progress_scale
+        guides = deck.guide_points.get(row["course_sha256"], {}) if args.flank_weight else {}
+        guidance = {"flank_guides": guides, "flank_weight": args.flank_weight} if guides else {}
         start_pose = (rotation + index // 4) % len(POSES)
         choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
         rejected = []
@@ -183,7 +226,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
                     definition, args.training_slots, resources, args.layout, archive=archive if pose is None else None,
                     progress_weight=progress, landing_weight=args.landing, fall_penalty=args.fall, launch_weight=launch,
                     practice_probability=args.practice_probability if practice else 0., practice_lookback=lookback,
-                    reset_seed=args.seed + 197 * rotation + index * args.training_slots,
+                    reset_seed=args.seed + 197 * rotation + index * args.training_slots, **guidance,
                 )
             except ValueError as error:
                 if pose is None or not spawn_intersects_geometry(error):
@@ -194,10 +237,11 @@ def rotation_batch(stack, deck, rotation, args, resources):
             break
         group.set_depth(depth)
         groups.append(group)
-        descriptors.append({"id": row["id"], "family": row["family"], "depth": depth,
+        descriptors.append({"id": row["id"], "family": row["family"], "course_jumps": stage_count, "depth": depth,
                             "pose": pose, "rejected_poses": rejected,
                             "practice_prefix_stage": depth - lookback if practice else None,
-                            "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress})
+                            "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress,
+                            "flank_guide_stages": sorted(guides)})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -281,7 +325,8 @@ def run(args):
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
     deck = CourseDeck(data["source_training"], args.seed, approach_prefixes=args.practice_approach_prefixes,
-                      minimum_jumps=args.minimum_course_jumps)
+                      minimum_jumps=args.minimum_course_jumps, short_course_fraction=args.short_course_fraction,
+                      use_flank_guides=args.flank_weight > 0.)
     rng = dataset_rng(args.seed)
     args.out.mkdir(parents=True, exist_ok=False)
     prior_policy = prior_native = prior_practice = 0
@@ -364,6 +409,8 @@ def main():
     parser.add_argument("--groups", type=positive, default=12)
     parser.add_argument("--training-slots", type=positive, default=4)
     parser.add_argument("--minimum-course-jumps", type=positive, default=4)
+    parser.add_argument("--short-course-fraction", type=float, default=0.,
+                        help="share of course groups drawn from available two- and three-jump drills within each family")
     parser.add_argument("--lookback", type=positive, default=2)
     parser.add_argument("--practice-probability", type=float, default=.65)
     parser.add_argument("--practice-group-fraction", type=float,
@@ -377,6 +424,8 @@ def main():
     parser.add_argument("--progress", type=float, default=.07)
     parser.add_argument("--unusual-progress-scale", type=float, default=1.,
                         help="scale direct target-approach shaping on unusual routes")
+    parser.add_argument("--flank-weight", type=float, default=0.,
+                        help="reward closer approaches to witness crossings beside annotated walls or Neo posts")
     parser.add_argument("--landing", type=float, default=.12)
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--fall", type=float, default=.12)
@@ -388,12 +437,15 @@ def main():
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
     if (args.groups < 2 or args.minimum_course_jumps < 2
+            or not 0 <= args.short_course_fraction <= 1
+            or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
             or (args.practice_group_fraction is not None and not 0 <= args.practice_group_fraction <= 1)
             or not 0 <= args.obstacle_practice <= 1
             or any(not np.isfinite(x) or x <= 0
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
+                                                       args.flank_weight,
                                                        args.landing, args.launch,
                                                        args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
