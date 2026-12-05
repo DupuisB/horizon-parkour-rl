@@ -155,9 +155,10 @@ class CampaignTrainingTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "teacher.pt"
             teacher.save(path)
-            expected, inherited = teacher_targets(path, actor, states, torch.tensor([0, 3, 0]))
+            indices, expected, inherited = teacher_targets(path, actor, states, torch.tensor([0, 3, 0]))
+        self.assertEqual(indices.tolist(), [0, 2])
         self.assertEqual(inherited.tolist(), [2, 0])
-        torch.testing.assert_close(expected[[0, 2]], (teacher(states[[0, 2], :44]) / teacher.temperature).softmax(dim=-1))
+        torch.testing.assert_close(expected, (teacher(states[indices, :44]) / teacher.temperature).softmax(dim=-1))
 
     def test_weight_average_requires_matched_packet_order_and_retains_temperature(self):
         vocabulary = torch.tensor([[0, 0], [2, 0]])

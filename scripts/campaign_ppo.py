@@ -328,11 +328,13 @@ def teacher_targets(path, source, observations, families):
     indices = torch.nonzero(families == 0, as_tuple=True)[0]
     if len(indices) == 0:
         return None
-    targets = torch.empty((len(observations), len(inherited)), dtype=torch.float32)
+    targets = torch.empty((len(indices), len(inherited)), dtype=torch.float32)
     with torch.no_grad():
-        for chunk in indices.split(4096):
-            targets[chunk] = (teacher(observations[chunk, :CLEARANCE_WIDTH]) / teacher.temperature).softmax(dim=-1)
-    return targets, inherited
+        for chunk, output in zip(indices.split(4096), targets.split(4096), strict=True):
+            output.copy_((
+                teacher(observations[chunk, :CLEARANCE_WIDTH]) / teacher.temperature
+            ).softmax(dim=-1))
+    return indices, targets, inherited
 
 
 def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, teacher=None, distill=0.,
@@ -354,8 +356,9 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
             loss += reflection_weight * reflection_loss(predict, states, logits, symmetry)
         ordinary = families[ids] == 0
         if teacher is not None and ordinary.any():
-            expected, inherited = teacher
-            kl = F.kl_div(logits[ordinary].log_softmax(dim=-1)[:, inherited], expected[ids[ordinary]], reduction="batchmean")
+            indices, expected, inherited = teacher
+            target_rows = torch.searchsorted(indices, ids[ordinary])
+            kl = F.kl_div(logits[ordinary].log_softmax(dim=-1)[:, inherited], expected[target_rows], reduction="batchmean")
             loss += distill * kl
             kl_losses.append(float(kl.detach()))
         optimizer.zero_grad(set_to_none=True)
