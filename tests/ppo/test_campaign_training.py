@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from calibrate_campaign import mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
                           extend_vocabulary, flank_guides, read_priority_manifest,
-                          group_role, offset_spawn, rehearsal, rotation_batch, teacher_targets)
+                          group_role, offset_spawn, rehearsal, rotation_batch, set_actor_updates, teacher_targets)
 from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, demonstration_weights, face_data, family_weights,
                                jump_decision_loss, last_archive_weights, observation_prefix, read_development, reflection_loss,
                                reflection_map, selection_key, specialist_loss, warm_actor)
@@ -207,6 +207,23 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(measured, kl.item(), places=6)
         self.assertAlmostEqual(penalized, loss + .8 * measured, places=6)
         self.assertTrue(all(parameter.grad is None for parameter in actor.parameters()))
+
+    def test_critic_warmup_excludes_only_actor_parameters(self):
+        source = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8)
+        env = DummyVecEnv([lambda: gym.make("CartPole-v1")])
+        self.addCleanup(env.close)
+        model = joint_ppo(source, env, SimpleNamespace(seed=5, lr=.0001, entropy=.001, rollout_steps=256))
+        policy = model.policy
+        actor_parameters = list(policy.mlp_extractor.policy_net.parameters()) + list(policy.action_net.parameters())
+        set_actor_updates(policy, False)
+        values, log_probs, _ = policy.evaluate_actions(torch.rand(5, 4), torch.zeros(5, dtype=torch.long))
+        (values.square().mean() - log_probs.mean()).backward()
+        self.assertTrue(all(parameter.grad is None for parameter in actor_parameters))
+        self.assertIsNotNone(policy.value_net.weight.grad)
+        set_actor_updates(policy, True)
+        _, log_probs, _ = policy.evaluate_actions(torch.rand(5, 4), torch.zeros(5, dtype=torch.long))
+        log_probs.sum().backward()
+        self.assertTrue(all(parameter.grad is not None for parameter in actor_parameters))
 
     def test_weight_average_requires_matched_packet_order_and_retains_temperature(self):
         vocabulary = torch.tensor([[0, 0], [2, 0]])

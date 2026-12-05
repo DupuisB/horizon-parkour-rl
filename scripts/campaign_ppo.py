@@ -389,6 +389,11 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
             float(np.mean(prior_losses)) if prior_losses else None)
 
 
+def set_actor_updates(policy, enabled):
+    policy.mlp_extractor.policy_net.requires_grad_(enabled)
+    policy.action_net.requires_grad_(enabled)
+
+
 def run(args):
     start = perf_counter()
     source = JointPolicy.load(args.checkpoint)
@@ -455,6 +460,8 @@ def run(args):
                 if model is None:
                     model = joint_ppo(source, env, args)
                     optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.aux_lr)
+                    if args.critic_warmup:
+                        set_actor_updates(model.policy, False)
                     checkpoint(0, dict.fromkeys(("trained_ticks", "native_ticks", "practice_starts",
                                                  "disturbed_controls", "contact_charges", "contact_stage_visits"), 0))
                 else:
@@ -463,10 +470,16 @@ def run(args):
                 for window in range(begin, min(begin + args.rotate, args.windows + 1)):
                     if status != "budget complete":
                         break
+                    if args.critic_warmup and window == args.critic_warmup + 1:
+                        set_actor_updates(model.policy, True)
                     metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
-                    loss, kl, prior_kl = rehearsal(model.policy, optimizer, obs, labels, families, weights,
-                                                    args.aux_batches, rng, teacher, args.distill, symmetry,
-                                                    args.reflection_weight, source if args.prior_kl else None, args.prior_kl)
+                    actor_updates = window > args.critic_warmup
+                    loss = kl = prior_kl = None
+                    if actor_updates:
+                        loss, kl, prior_kl = rehearsal(model.policy, optimizer, obs, labels, families, weights,
+                                                       args.aux_batches, rng, teacher, args.distill, symmetry,
+                                                       args.reflection_weight, source if args.prior_kl else None,
+                                                       args.prior_kl)
                     trained = prior_policy + batch.policy_ticks
                     native = prior_native + batch.native_ticks
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
@@ -478,7 +491,8 @@ def run(args):
                     counters = {"trained_ticks": trained, "native_ticks": native, "practice_starts": practice,
                                 "disturbed_controls": disturbed, "contact_charges": contacts, "contact_stage_visits": visits}
                     log(args.out / "updates.jsonl", {"window": window, **metrics, **counters,
-                                                     "rehearsal_loss": loss, "teacher_kl": kl, "prior_kl": prior_kl})
+                                                     "actor_updates": actor_updates, "rehearsal_loss": loss,
+                                                     "teacher_kl": kl, "prior_kl": prior_kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
                         checkpoint(window, counters)
@@ -510,6 +524,7 @@ def main():
     parser.add_argument("--training-slots", type=positive, default=4)
     parser.add_argument("--rollout-steps", type=positive, default=64, help="native policy steps per slot and PPO window")
     parser.add_argument("--gae-lambda", type=float, default=.95, help="GAE trace decay per native tick")
+    parser.add_argument("--critic-warmup", type=int, default=0, help="initial PPO windows with the actor frozen")
     parser.add_argument("--minimum-course-jumps", type=positive, default=4)
     parser.add_argument("--short-course-fraction", type=float, default=0.,
                         help="share of course groups drawn from available two- and three-jump drills within each family")
@@ -554,7 +569,7 @@ def main():
     parser.add_argument("--extend-vocabulary", action="store_true",
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
-    if (args.groups < 2 or args.minimum_course_jumps < 2
+    if (args.groups < 2 or args.minimum_course_jumps < 2 or not 0 <= args.critic_warmup < args.windows
             or not 0 <= args.gae_lambda <= 1
             or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
             or not 0 <= args.short_course_fraction <= 1
