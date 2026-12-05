@@ -16,7 +16,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from calibrate_campaign import mean_actor
+from calibrate_campaign import fused_actor, mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
                           extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rehearsal, rotation_batch, set_actor_updates, teacher_targets)
@@ -265,6 +265,28 @@ class CampaignTrainingTests(unittest.TestCase):
         second.actions = vocabulary.flip(0)
         with self.assertRaisesRegex(ValueError, "same widths, temperature and action vocabulary"):
             mean_actor([first, second])
+
+    def test_logit_fusion_preserves_independent_residual_and_obstacle_paths(self):
+        packets = torch.tensor([[0, 0], [2, 0]])
+        first = JointPolicy(197, packets, hidden_width=8, temperature=.5, obstacle_branches=1)
+        second = JointPolicy(197, torch.tensor([[2, 0], [0, 0], [1, 1]]), hidden_width=12,
+                             temperature=.8, residual_blocks=2)
+        with torch.no_grad():
+            first.network[0].branches[0].project.weight.normal_(std=.1)
+            second.network[4].project.weight.normal_(std=.1)
+            second.network[5].project.weight.normal_(std=.1)
+        states = torch.randn(16, 197)
+        expected = .4 * first(states) / first.temperature + .6 * second(states)[:, [1, 0]] / second.temperature
+        with self.assertRaisesRegex(ValueError, "matching action vocabularies"):
+            fused_actor([first, second], [2, 3])
+        actor = fused_actor([first, second], [2, 3], common_actions=True)
+        self.assertEqual(actor.hidden_width, 20)
+        self.assertEqual(actor.temperature, 1.)
+        torch.testing.assert_close(actor(states), expected)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "fused.pt"
+            actor.save(path)
+            torch.testing.assert_close(JointPolicy.load(path)(states), expected)
 
     def test_rehearsal_has_fixed_ordinary_mass_and_equal_obstacle_family_mass(self):
         families = torch.tensor([0] * 47 + [1] * 21 + [3] * 4 + [6] * 2)
