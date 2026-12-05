@@ -465,6 +465,25 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(.015, groups[-1]["progress_weight"])
         self.assertAlmostEqual(.015, create.call_args.kwargs["progress_weight"])
 
+    def test_obstacle_arrival_scope_excludes_ordinary_and_opening_jumps(self):
+        challenges = (None, {"jump": 1}, {"sequence": [{"jump": 1}, {"jump": 3}, {"jump": 5}]})
+        rows = [{"id": str(index), "family": "ordinary" if challenge is None else "wall_wrap",
+                 "jump_count": 5, "challenge": challenge, "canonical_geometry_sha256": str(index)}
+                for index, challenge in enumerate(challenges)]
+        raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
+        deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None), priority=set())
+        args = SimpleNamespace(groups=3, ordinary_fraction=.5, training_slots=4, layout="clearance",
+                               seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
+                               landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=0.,
+                               flank_weight=0., arrival_disturbance=.35, arrival_scope="obstacles",
+                               contact_penalty=0., track_contacts=False, challenge_reward=0.)
+        batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
+        with (ExitStack() as stack, patch("campaign_ppo.batch_for", return_value=batch) as create,
+              patch("campaign_ppo.MixedStagedBatch")):
+            _, groups = rotation_batch(stack, deck, 0, args, None)
+        self.assertEqual([0., 0., .35], [group["arrival_disturbance"] for group in groups])
+        self.assertEqual([2, 4], create.call_args.kwargs["arrival_stages"])
+
 
 if __name__ == "__main__":
     unittest.main()

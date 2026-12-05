@@ -93,7 +93,7 @@ class StagedBatch(ParkourBatch):
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
                  launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
-                 flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0,
+                 flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0, arrival_stages=None,
                  contact_stages=(), contact_weight=0.0,
                  challenge_stages=(), challenge_reward=0.0,
                  practice_lookback=1, reset_seed=42, record=False, resources=None):
@@ -115,9 +115,13 @@ class StagedBatch(ParkourBatch):
             raise ValueError("center weight must be in [0, 1]")
         if not 0 <= arrival_disturbance <= 1 or (arrival_disturbance and variable_holds):
             raise ValueError("arrival disturbances require a probability in [0, 1] and single-tick holds")
-        self.arrivals = ArrivalDisturbance(slots, reset_seed, arrival_disturbance) if arrival_disturbance else None
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
+        if arrival_stages is not None and any(type(stage) is not int or not 0 < stage < self.stage_count
+                                             for stage in arrival_stages):
+            raise ValueError("arrival disturbances require valid post-landing stage indices")
+        self.arrivals = (ArrivalDisturbance(slots, reset_seed, arrival_disturbance, arrival_stages)
+                         if arrival_disturbance else None)
         if not np.isfinite(challenge_reward) or challenge_reward < 0:
             raise ValueError("challenge reward must be finite and nonnegative")
         self.stage_bonus = None

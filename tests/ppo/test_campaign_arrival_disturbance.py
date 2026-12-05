@@ -6,6 +6,14 @@ from horizon_parkour.arrival_disturbance import ArrivalDisturbance
 
 
 class ArrivalDisturbanceTest(unittest.TestCase):
+    def test_scoped_reset_selects_only_future_obstacle_approaches(self):
+        setup = ArrivalDisturbance(4, seed=11, probability=1., stages=[1, 4])
+        setup.reset(np.ones(4, dtype=bool), np.array([0, 1, 3, 4]), depth=5)
+        self.assertIn(setup.stage[0], (1, 4))
+        np.testing.assert_array_equal(setup.stage[1:], [4, 4, -1])
+        setup.reset(np.ones(4, dtype=bool), np.array([0, 0, 1, 1]), depth=4)
+        np.testing.assert_array_equal(setup.stage, [1, 1, -1, -1])
+
     def test_reset_schedules_only_future_nonterminal_landings(self):
         setups = [ArrivalDisturbance(4, seed=27, probability=1.) for _ in range(2)]
         mask = np.array([True, True, True, False])

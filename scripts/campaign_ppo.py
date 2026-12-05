@@ -258,17 +258,23 @@ def rotation_batch(stack, deck, rotation, args, resources):
         progress = args.progress if row["family"] == "ordinary" else args.progress * args.unusual_progress_scale
         guides = deck.guide_points.get(row["course_sha256"], {}) if args.flank_weight else {}
         guidance = {"flank_guides": guides, "flank_weight": args.flank_weight} if guides else {}
+        challenge = row.get("challenge") or {}
+        stages = sorted({item["jump"] - 1 for item in challenge.get("sequence", [challenge]) if item})
+        arrival_stages = None
         if args.arrival_disturbance:
-            guidance["arrival_disturbance"] = args.arrival_disturbance
+            if args.arrival_scope == "obstacles":
+                arrival_stages = [stage for stage in stages if 0 < stage < depth]
+            if arrival_stages:
+                guidance["arrival_stages"] = arrival_stages
+            if arrival_stages is None or arrival_stages:
+                guidance["arrival_disturbance"] = args.arrival_disturbance
         contact_stages = []
         if args.contact_penalty or args.track_contacts:
             contact_stages = annotated_contact_stages(row, args.contact_scope)
         if contact_stages:
             guidance.update(contact_stages=contact_stages, contact_weight=args.contact_penalty)
-        challenge_stages = []
-        challenge = row.get("challenge")
-        if args.challenge_reward and challenge:
-            challenge_stages = sorted({item["jump"] - 1 for item in challenge.get("sequence", [challenge])})
+        challenge_stages = stages if args.challenge_reward else []
+        if challenge_stages:
             guidance.update(challenge_stages=challenge_stages, challenge_reward=args.challenge_reward)
         start_pose = (rotation + index // 4) % len(POSES)
         choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
@@ -295,7 +301,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "pose": pose, "rejected_poses": rejected,
                             "practice_prefix_stage": depth - lookback if practice else None,
                             "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress,
-                            "flank_guide_stages": sorted(guides), "arrival_disturbance": args.arrival_disturbance,
+                            "flank_guide_stages": sorted(guides),
+                            "arrival_disturbance": guidance.get("arrival_disturbance", 0.), "arrival_stages": arrival_stages,
                             "contact_stages": contact_stages, "challenge_reward_stages": challenge_stages,
                             "priority_course": row["canonical_geometry_sha256"] in deck.priority})
     return MixedStagedBatch(groups), descriptors
@@ -465,7 +472,7 @@ def run(args):
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
                     disturbed = prior_disturbed
                     if args.arrival_disturbance:
-                        disturbed += sum(group.arrivals.changed_ticks for group in batch.groups)
+                        disturbed += sum(group.arrivals.changed_ticks for group in batch.groups if group.arrivals is not None)
                     contacts = prior_contacts + (sum(group.contact_charges for group in batch.groups) if track_contacts else 0)
                     visits = prior_contact_visits + (sum(group.contact_visits for group in batch.groups) if track_contacts else 0)
                     counters = {"trained_ticks": trained, "native_ticks": native, "practice_starts": practice,
@@ -479,7 +486,7 @@ def run(args):
                 prior_native += batch.native_ticks
                 prior_practice += sum(group.practice_starts for group in batch.groups)
                 if args.arrival_disturbance:
-                    prior_disturbed += sum(group.arrivals.changed_ticks for group in batch.groups)
+                    prior_disturbed += sum(group.arrivals.changed_ticks for group in batch.groups if group.arrivals is not None)
                 if track_contacts:
                     prior_contacts += sum(group.contact_charges for group in batch.groups)
                     prior_contact_visits += sum(group.contact_visits for group in batch.groups)
@@ -512,6 +519,8 @@ def main():
     parser.add_argument("--practice-probability", type=float, default=.65)
     parser.add_argument("--arrival-disturbance", type=float, default=0.,
                         help="per-rollout chance of a two-tick control disturbance after an ordered landing")
+    parser.add_argument("--arrival-scope", choices=("all", "obstacles"), default="all",
+                        help="restrict disturbances to arrivals immediately before annotated obstacles")
     parser.add_argument("--practice-group-fraction", type=float,
                         help="fraction of course groups with enabled practice resets")
     parser.add_argument("--practice-approach-prefixes", action="store_true",

@@ -7,9 +7,10 @@ ARRIVAL_CONTROLS = ((5, 0), (5, 6), (3, 0))
 
 
 class ArrivalDisturbance:
-    def __init__(self, slots, seed, probability):
+    def __init__(self, slots, seed, probability, stages=None):
         self.rng = np.random.default_rng(seed ^ 0x69D85)
         self.probability = probability
+        self.stages = None if stages is None else np.asarray(stages, dtype=np.intp)
         self.stage = np.full(slots, -1, dtype=np.intp)
         self.age = np.zeros(slots, dtype=np.intp)
         self.delay = np.zeros(slots, dtype=np.intp)
@@ -22,7 +23,13 @@ class ArrivalDisturbance:
         self.age[mask] = 0
         eligible = np.flatnonzero(mask & (passed + 1 < depth))
         for slot in eligible[self.rng.random(len(eligible)) < self.probability]:
-            self.stage[slot] = self.rng.integers(passed[slot] + 1, depth)
+            if self.stages is None:
+                self.stage[slot] = self.rng.integers(passed[slot] + 1, depth)
+            else:
+                available = self.stages[(self.stages > passed[slot]) & (self.stages < depth)]
+                if not available.size:
+                    continue
+                self.stage[slot] = self.rng.choice(available)
             self.delay[slot] = self.rng.integers(3)
             self.axis[slot], self.value[slot] = ARRIVAL_CONTROLS[self.rng.integers(len(ARRIVAL_CONTROLS))]
 
