@@ -28,6 +28,8 @@ from staged_training import PROJECT, evaluate, log, positive, publish_ghost, ran
 CLEARANCE_WIDTH = 44
 LAYOUT_WIDTHS = {"clearance": CLEARANCE_WIDTH, "clearance_3d": 89, "clearance_3d_route": 103,
                  route_policy.RUNWAY_LAYOUT: 103 + getattr(_native, "RUNWAY_WIDTH", 52)}
+if hasattr(_native, "FLANK_WIDTH"):
+    LAYOUT_WIDTHS[route_policy.FLANK_LAYOUT] = LAYOUT_WIDTHS[route_policy.RUNWAY_LAYOUT] + _native.FLANK_WIDTH
 LAYOUTS = tuple(LAYOUT_WIDTHS)
 FAMILIES = ("ordinary", "low_ceiling", "wall_wrap", "neo_left", "neo_right", "beam_takeoff", "connected_strange")
 

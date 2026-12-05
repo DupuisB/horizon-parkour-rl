@@ -52,6 +52,8 @@ Compare the route ablation with the 89-channel layout using `tests/ppo/measure_c
 
 The runway probes read the same indexed full-block course geometry. They use no template metadata or solver actions. Run `scripts/audit_runway_observations.py --manifest <verified-witnesses.jsonl> --out <audit-dir>` to compare quantized terrain signatures at launch, leading approach ticks and opening spawns. The audit also re-encodes the recorded pose after removing an annotated obstacle or widening a bare beam. Equal signatures on the compared poses indicate an alias at the audit's resolution.
 
+`clearance_3d_flanks` adds 72 channels for wider detours around a post or wall. It samples six target-bearing depths from 0 to 3.0 blocks in 0.6-block increments. Each depth reports center support, standing clearance and headroom at +1.2, −1.2, +1.8 and −1.8 blocks across the corridor. The first 197 channels match the runway layout.
+
 ### Reflected Route Actor
 
 The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.

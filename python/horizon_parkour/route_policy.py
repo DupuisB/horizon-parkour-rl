@@ -11,7 +11,9 @@ from .staged import StagedBatch, ego_landing_features
 
 
 RUNWAY_LAYOUT = "clearance_3d_runway"
-ROUTE_LAYOUTS = ("clearance_3d_route", RUNWAY_LAYOUT)
+FLANK_LAYOUT = "clearance_3d_flanks"
+RUNWAY_LAYOUTS = (RUNWAY_LAYOUT, FLANK_LAYOUT)
+ROUTE_LAYOUTS = ("clearance_3d_route", *RUNWAY_LAYOUTS)
 CLEARANCE_3D_LAYOUTS = ("clearance_3d", *ROUTE_LAYOUTS)
 TRANSITION_LAYOUTS = ("transition", *ROUTE_LAYOUTS)
 CLEARANCE_LAYOUTS = ("clearance", "transition", *CLEARANCE_3D_LAYOUTS)
@@ -113,8 +115,10 @@ class RoutePolicyBatch(StagedBatch):
                 width += 12
             if layout in ROUTE_LAYOUTS:
                 width += 2
-            if layout == RUNWAY_LAYOUT:
+            if layout in RUNWAY_LAYOUTS:
                 width += _native.RUNWAY_WIDTH
+            if layout == FLANK_LAYOUT:
+                width += _native.FLANK_WIDTH
             if layout == "terrain":
                 width += NEAREST * 4
             self.single_observation_space = gym.spaces.Box(-1, 1, (width,), np.float32)
@@ -154,9 +158,12 @@ class RoutePolicyBatch(StagedBatch):
                 topology = [self.support_topology.get(block, (False, False))
                             for block in self._native.supporting_blocks()]
                 features += (np.asarray(topology, np.bool_) & (staged[:, 3:4] == 1.),)
-            if self.layout == RUNWAY_LAYOUT:
+            if self.layout in RUNWAY_LAYOUTS:
                 runway = self.clearance_geometry.encode_runway(*buffers)
                 features += (np.frombuffer(runway, "<f4").reshape(len(feet), -1),)
+            if self.layout == FLANK_LAYOUT:
+                flanks = self.clearance_geometry.encode_flanks(*buffers)
+                features += (np.frombuffer(flanks, "<f4").reshape(len(feet), -1),)
             return np.column_stack(features)
         next_index = np.minimum(self.passed + 1, self.stage_count - 1)
         upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])

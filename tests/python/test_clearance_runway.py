@@ -5,13 +5,14 @@ import unittest
 import numpy as np
 
 from horizon_parkour import Resources, _native
-from horizon_parkour.route_policy import RUNWAY_LAYOUT, RoutePolicyBatch
+from horizon_parkour.route_policy import FLANK_LAYOUT, RUNWAY_LAYOUT, RoutePolicyBatch
 
 
-def profile(blocks, feet=(.5, 64., .5), yaw=0, target=(.5, 64., 7.5)):
+def profile(blocks, feet=(.5, 64., .5), yaw=0, target=(.5, 64., 7.5), *, flanks=False):
     buffers = (np.asarray([feet], "<f8").tobytes(), np.asarray([yaw], "<f4").tobytes(),
                np.asarray([target], "<f8").tobytes())
-    data = _native.ClearanceGeometry(list(blocks)).encode_runway(*buffers)
+    geometry = _native.ClearanceGeometry(list(blocks))
+    data = geometry.encode_flanks(*buffers) if flanks else geometry.encode_runway(*buffers)
     return np.frombuffer(data, "<f4")
 
 
@@ -77,15 +78,32 @@ class RunwayProfileTest(unittest.TestCase):
             raw = json.dumps(json.load(file))
         resources = Resources(os.environ["HORIZON_RESOURCES"])
         args = {"resources": resources, "variable_holds": False, "hop_ticks": 80, "fall_below_y": 60.}
-        batches = [RoutePolicyBatch(raw, 2, layout=layout, **args) for layout in ("clearance_3d_route", RUNWAY_LAYOUT)]
+        batches = [RoutePolicyBatch(raw, 2, layout=layout, **args)
+                   for layout in ("clearance_3d_route", RUNWAY_LAYOUT, FLANK_LAYOUT)]
         for batch in batches:
             self.addCleanup(batch.close)
         active = np.array([True, False])
-        old, new = [batch.reset(seed=7, mask=active)[0] for batch in batches]
+        old, new, flanks = [batch.reset(seed=7, mask=active)[0] for batch in batches]
         np.testing.assert_array_equal(old, new[:, :103])
+        np.testing.assert_array_equal(new, flanks[:, :197])
         np.testing.assert_array_equal(new[1, 103:], 0)
+        np.testing.assert_array_equal(flanks[1, 197:], 0)
         self.assertEqual(new.shape, (2, 197))
+        self.assertEqual(flanks.shape, (2, 269))
         self.assertTrue(batches[1].single_observation_space.contains(new[0]))
+        self.assertTrue(batches[2].single_observation_space.contains(flanks[0]))
+
+    def test_flanks_distinguish_room_beyond_the_runway_probes(self):
+        blocks = {(0, 63, 0), (2, 63, 1), (2, 64, 1), (2, 66, 2)}
+        feet, target = (.5, 64., .5), (.5, 64., 7.5)
+        np.testing.assert_array_equal(profile(blocks), profile({(0, 63, 0)}))
+        rows = profile(blocks, flanks=True).reshape(6, 3, 4)
+        np.testing.assert_array_equal(rows[2, 0], [0, 0, 1, 0])
+        np.testing.assert_array_equal(rows[2, 1], [1, 1, 0, 1])
+        self.assertAlmostEqual(float(rows[3, 2, 2]), .16, places=6)
+        reflected = profile([(-x - 1, y, z) for x, y, z in blocks],
+                            (-feet[0], feet[1], feet[2]), 0., (-target[0], target[1], target[2]), flanks=True)
+        np.testing.assert_array_equal(reflected.reshape(6, 3, 4)[:, :, [1, 0, 3, 2]], rows)
 
 
 if __name__ == "__main__":

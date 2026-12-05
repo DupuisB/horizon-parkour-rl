@@ -15,6 +15,10 @@ const REAR_DEPTHS: [f64; 5] = [0.45, 0.9, 1.35, 1.8, 2.7];
 const REAR_LENGTH: usize = REAR_DEPTHS.len() * 6;
 const LANDING_DEPTHS: [f64; 4] = [2.1, 2.9, 3.7, 4.5];
 pub(super) const RUNWAY_WIDTH: usize = PROFILE_LENGTH + 4 + REAR_LENGTH + LANDING_DEPTHS.len() * 3;
+const FLANK_DEPTHS: [f64; 6] = [0., 0.6, 1.2, 1.8, 2.4, 3.0];
+const FLANK_LANES: [f64; 4] = [1.2, -1.2, 1.8, -1.8];
+const FLANK_STRIDE: usize = 3 * FLANK_LANES.len();
+pub(super) const FLANK_WIDTH: usize = FLANK_DEPTHS.len() * FLANK_STRIDE;
 const HEADROOM: f64 = 1.25;
 const WALL_REACH: f64 = 0.95;
 const FLOOR_DEPTH: f64 = 0.025;
@@ -71,14 +75,31 @@ impl ClearanceGeometry {
     ) -> PyResult<Bound<'py, PyBytes>> {
         const BYTES: usize = RUNWAY_WIDTH * size_of::<f32>();
         encode_rows::<BYTES>(py, positions, yaws, targets, |feet, yaw, target, row| {
-            for (value, bytes) in self
-                .runway(feet, yaw, target)
-                .into_iter()
-                .zip(row.as_chunks_mut::<{ size_of::<f32>() }>().0)
-            {
-                *bytes = value.to_le_bytes();
-            }
+            encode_floats(row, &self.runway(feet, yaw, target));
         })
+    }
+
+    /// Pack support, standing clearance and headroom on the distant target-relative flanks.
+    fn encode_flanks<'py>(
+        &self,
+        py: Python<'py>,
+        positions: &[u8],
+        yaws: &[u8],
+        targets: &[u8],
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        const BYTES: usize = FLANK_WIDTH * size_of::<f32>();
+        encode_rows::<BYTES>(py, positions, yaws, targets, |feet, yaw, target, row| {
+            encode_floats(row, &self.flanks(feet, yaw, target));
+        })
+    }
+}
+
+fn encode_floats(row: &mut [u8], values: &[f32]) {
+    for (value, bytes) in values
+        .iter()
+        .zip(row.as_chunks_mut::<{ size_of::<f32>() }>().0)
+    {
+        *bytes = value.to_le_bytes();
     }
 }
 
@@ -135,6 +156,20 @@ fn offset(point: [f64; 2], direction: [f64; 2], depth: f64) -> [f64; 2] {
         point[0] + direction[0] * depth,
         point[1] + direction[1] * depth,
     ]
+}
+
+fn axes(feet: [f64; 3], yaw: f32, target: [f64; 3]) -> ([f64; 2], [f64; 2], [f64; 2]) {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let heading = [-sin, cos];
+    let dx = target[0] - feet[0];
+    let dz = target[2] - feet[2];
+    let distance = dx.hypot(dz);
+    let forward = if distance.is_finite() && distance > CONTACT_EPSILON {
+        [dx / distance, dz / distance]
+    } else {
+        heading
+    };
+    (heading, forward, [forward[1], -forward[0]])
 }
 
 fn ray_interval(origin: f64, direction: f64, low: f64, high: f64) -> (f64, f64) {
@@ -238,17 +273,7 @@ impl ClearanceGeometry {
             return row;
         }
         let [x, y, z] = feet;
-        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
-        let heading = [-sin, cos];
-        let dx = target[0] - x;
-        let dz = target[2] - z;
-        let distance = dx.hypot(dz);
-        let forward = if distance.is_finite() && distance > CONTACT_EPSILON {
-            [dx / distance, dz / distance]
-        } else {
-            heading
-        };
-        let left = [forward[1], -forward[0]];
+        let (heading, forward, left) = axes(feet, yaw, target);
         let right = [-left[0], -left[1]];
         let surface = y.round();
         let floor = surface as i32 - 1;
@@ -296,6 +321,35 @@ impl ClearanceGeometry {
                     profile[lane] =
                         self.center_supported(offset(center, left, side), landing_floor);
                 }
+            }
+        }
+        row
+    }
+
+    fn flanks(&self, feet: [f64; 3], yaw: f32, target: [f64; 3]) -> [f32; FLANK_WIDTH] {
+        let mut row = [0.; FLANK_WIDTH];
+        if !feet.into_iter().all(f64::is_finite) || !yaw.is_finite() {
+            return row;
+        }
+        let [x, y, z] = feet;
+        let (_, forward, left) = axes(feet, yaw, target);
+        let surface = y.round();
+        let floor = surface as i32 - 1;
+        let at_floor_height = (y - surface).abs() <= FLOOR_DEPTH;
+        let bands = self.bands(y);
+        for (depth, profile) in FLANK_DEPTHS
+            .into_iter()
+            .zip(row.as_chunks_mut::<FLANK_STRIDE>().0)
+        {
+            let center = offset([x, z], forward, depth);
+            for (lane, side) in FLANK_LANES.into_iter().enumerate() {
+                let [px, pz] = offset(center, left, side);
+                if at_floor_height {
+                    profile[lane] = self.center_supported([px, pz], floor);
+                }
+                let [body, head, _] = self.occupancy(px, pz, &bands);
+                profile[FLANK_LANES.len() + lane] = f32::from(1 - (body | head));
+                profile[2 * FLANK_LANES.len() + lane] = self.headroom([px, pz], y);
             }
         }
         row

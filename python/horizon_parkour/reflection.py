@@ -9,8 +9,8 @@ from .staged import HOLDS
 
 def observation_reflection(width):
     """Return the channel permutation and signs for reflection across world x."""
-    if width not in (44, 89, 103, 155, 197):
-        raise ValueError("reflection requires a clearance, clearance_3d, clearance_3d_route or clearance_3d_runway layout")
+    if width not in (44, 89, 103, 155, 197, 269):
+        raise ValueError("reflection requires a clearance route layout")
     columns = list(range(width))
     signs = [1] * width
     # Ego lateral motion, target center/bounds, support center/bounds, flight residual/bearing.
@@ -31,10 +31,12 @@ def observation_reflection(width):
         for depth in range(103, 151, 8):
             swaps.extend((depth + left, depth + left + 1) for left in (1, 4, 6))
         swaps.append((153, 154))
-    if width == 197:
+    if width >= 197:
         for depth in range(155, 185, 6):
             swaps.extend((depth + left, depth + left + 1) for left in (1, 4))
         swaps.extend((depth + 1, depth + 2) for depth in range(185, 197, 3))
+    if width == 269:
+        swaps.extend((lane, lane + 1) for lane in range(197, 269, 2))
     for left, right in swaps:
         columns[left], columns[right] = columns[right], columns[left]
     return columns, signs

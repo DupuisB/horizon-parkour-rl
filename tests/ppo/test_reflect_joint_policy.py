@@ -41,15 +41,17 @@ def mirrored_states(states):
     if states.shape[1] >= 155:
         reflected[:, 103:151] = states[:, 103:151].reshape(-1, 6, 8)[:, :, [0, 2, 1, 3, 5, 4, 7, 6]].flatten(1)
         reflected[:, 153:155] = states[:, [154, 153]]
-    if states.shape[1] == 197:
+    if states.shape[1] >= 197:
         reflected[:, 155:185] = states[:, 155:185].reshape(-1, 5, 6)[:, :, [0, 2, 1, 3, 5, 4]].flatten(1)
-        reflected[:, 185:] = states[:, 185:].reshape(-1, 4, 3)[:, :, [0, 2, 1]].flatten(1)
+        reflected[:, 185:197] = states[:, 185:197].reshape(-1, 4, 3)[:, :, [0, 2, 1]].flatten(1)
+    if states.shape[1] == 269:
+        reflected[:, 197:] = states[:, 197:].reshape(-1, 6, 3, 4)[:, :, :, [1, 0, 3, 2]].flatten(1)
     return reflected
 
 
 class ReflectJointPolicyTest(unittest.TestCase):
     def test_folded_logits_match_explicit_reflection_for_each_layout(self):
-        for width in (44, 89, 103, 155, 197):
+        for width in (44, 89, 103, 155, 197, 269):
             with self.subTest(width=width), torch.random.fork_rng(devices=[]):
                 torch.manual_seed(17)
                 source = JointPolicy(width, PACKETS.clone(), hidden_width=17, temperature=.73)
