@@ -32,3 +32,10 @@ The optional training supplement adds 128 ordinary templates and 80 per uncommon
 .\.venv\Scripts\python.exe scripts/v3_campaign_courses.py generate --split train --supplement --workers 2 --out artifacts/v3-campaign/augment
 .\.venv\Scripts\python.exe scripts/v3_campaign_courses.py verify --split train --workers 2 --out artifacts/v3-campaign/augment
 ```
+
+The beam recovery collector starts from a published training witness and inserts a short lateral input near its beam lip. It keeps a branch when the player remains grounded, its feet lie 0.20–0.65 blocks from the beam centerline, and a native teacher completes the beam jump and the remaining route. The replay begins at the authored spawn. Imitation labels begin after the injected input ends. The verification command independently reconstructs the disturbance and replays the full recovered trajectory. A recovery keeps the geometry and source-template identity of its training course.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v3_campaign_beam_recovery.py collect --train artifacts/v3-campaign/train/manifest.jsonl --train artifacts/v3-campaign/augment/train/manifest.jsonl
+.\.venv\Scripts\python.exe scripts/v3_campaign_beam_recovery.py verify
+```
