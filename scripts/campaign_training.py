@@ -535,7 +535,8 @@ def clone(args):
     if args.compound_teacher_sites:
         specialist_tags = compound_specialist_tags(args.dataset, data_config, families, args.compound_teacher_sites)
     elif args.neo_teacher_view:
-        specialist_tags = neo_specialist_tags(args.dataset, data_config, families, challenges)
+        grounded_sites = challenges & (obs[:, 3] == 1.) if challenges is not None else None
+        specialist_tags = neo_specialist_tags(args.dataset, data_config, families, grounded_sites)
         if args.neo_teacher_view != "native":
             wanted = FAMILIES.index(f"neo_{args.neo_teacher_view}")
             opposite = next(side for side in SPECIALIST_FAMILIES["neo"] if side != wanted)
@@ -702,7 +703,7 @@ def main():
                      help="obstacle teacher as family=checkpoint, grouping both Neo sides together")
     fit.add_argument("--specialist-weight", type=float, default=0.)
     fit.add_argument("--neo-teacher-view", choices=("native", "left", "right"),
-                     help="teach annotated Neo states in the last archive with original or one canonical approach side")
+                     help="teach grounded Neo decisions in the last archive with original or one canonical approach side")
     fit.add_argument("--compound-teacher-sites", choices=("course", "obstacle"),
                      help="teach each annotated destination in the final connected-course archive")
     fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
