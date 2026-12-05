@@ -59,3 +59,16 @@ The post-arrival wall bank uses four- to seven-jump routes with a single wall af
 ```
 
 The bank publishes incrementally to `artifacts/v3-campaign/post-arrival-walls/manifest.jsonl`. Include that manifest in the split audit when the bank is used for training.
+
+The long-runway Neo pilot targets a gap in the verified training entries. All 704 post-landing Neo witnesses in the primary and augmented banks have one block between the landing cell and the lip. Four arrive with yaw at least 45 degrees away from the designated flank and lateral velocity of at least 0.14 blocks per tick in that direction. The training-only audit measures that joint condition from the saved arrival frames.
+
+The pilot adds two- and three-block runways with a wider landing pocket. Its source plan favors opposed-fast entries, with smaller groups of flank-fast and oblique entries. A source publishes only after both its left and right variants meet the measured yaw and velocity criteria. A fresh native witness must traverse the runway on the ground, leave with at least 0.19 blocks per tick of forward velocity on the launch tick, and clear the Neo under the existing direct-control verification. The paired variants mirror the approach and use distinct final ordinary jumps.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/audit_neo_entry_coverage.py
+.\.venv\Scripts\python.exe scripts/v3_campaign_neo_entries.py generate
+.\.venv\Scripts\python.exe scripts/v3_campaign_neo_entries.py verify
+.\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p test_v3_campaign_neo_entries.py
+```
+
+The pilot publishes completed pairs to `artifacts/v3-campaign/long-runway-neo/manifest.jsonl`. Include that manifest in the split audit when training uses the pilot.
