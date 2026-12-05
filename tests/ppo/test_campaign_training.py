@@ -17,7 +17,8 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from calibrate_campaign import mean_actor
-from campaign_ppo import (POSES, CourseDeck, add_witness, approach_checkpoints, extend_vocabulary, flank_guides,
+from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
+                          extend_vocabulary, flank_guides,
                           group_role, offset_spawn, rotation_batch, teacher_targets)
 from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights,
                                last_archive_weights, observation_prefix, read_development, reflection_loss,
@@ -366,6 +367,13 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual(2, batch.contact_charges)
         self.assertEqual(1, batch.contact_visits)
 
+    def test_wall_contact_scope_preserves_neo_approach_contacts(self):
+        connected = {"challenge": {"sequence": [{"jump": 1, "family": "low_ceiling"},
+                                                 {"jump": 3, "family": "wall_wrap"},
+                                                 {"jump": 5, "family": "neo_left"}]}}
+        self.assertEqual([2, 4], annotated_contact_stages(connected, "all"))
+        self.assertEqual([2], annotated_contact_stages(connected, "wall"))
+
     def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
         rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5} for index in range(4)]
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
@@ -374,7 +382,7 @@ class CampaignTrainingTests(unittest.TestCase):
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
-                               flank_weight=0., arrival_disturbance=0., contact_penalty=0.)
+                               flank_weight=0., arrival_disturbance=0., contact_penalty=0., track_contacts=False)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         blocked = ValueError("the standing player hitbox intersects course geometry")
         with (ExitStack() as stack,

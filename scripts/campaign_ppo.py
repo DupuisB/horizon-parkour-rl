@@ -91,6 +91,14 @@ def flank_guides(row, trace):
     return guides
 
 
+def annotated_contact_stages(row, scope):
+    challenge = row.get("challenge")
+    if not challenge:
+        return []
+    families = ("wall_wrap",) if scope == "wall" else FLANK_FAMILIES
+    return [item["jump"] - 1 for item in challenge.get("sequence", [challenge]) if item["family"] in families]
+
+
 def add_witness(archive, raw, trace, *, checkpoints=None):
     """Populate native practice starts with recorded arrivals and selected approaches."""
     course = json.loads(raw)
@@ -220,11 +228,9 @@ def rotation_batch(stack, deck, rotation, args, resources):
         guidance = {"flank_guides": guides, "flank_weight": args.flank_weight} if guides else {}
         if args.arrival_disturbance:
             guidance["arrival_disturbance"] = args.arrival_disturbance
-        challenge = row.get("challenge")
         contact_stages = []
-        if challenge and (args.contact_penalty or args.track_contacts):
-            contact_stages = [item["jump"] - 1 for item in challenge.get("sequence", [challenge])
-                              if item["family"] in FLANK_FAMILIES]
+        if args.contact_penalty or args.track_contacts:
+            contact_stages = annotated_contact_stages(row, args.contact_scope)
         if contact_stages:
             guidance.update(contact_stages=contact_stages, contact_weight=args.contact_penalty)
         start_pose = (rotation + index // 4) % len(POSES)
@@ -469,6 +475,8 @@ def main():
                         help="charge the first native horizontal hit at an annotated wall or Neo stage")
     parser.add_argument("--track-contacts", action="store_true",
                         help="count horizontal contacts and annotated stage visits without changing rewards")
+    parser.add_argument("--contact-scope", choices=("all", "wall"), default="all",
+                        help="apply contact measurement to wall and Neo stages, or only wall stages")
     parser.add_argument("--landing", type=float, default=.12)
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--fall", type=float, default=.12)
