@@ -474,6 +474,23 @@ class CampaignTrainingTests(unittest.TestCase):
         self.assertEqual([2, 4], annotated_contact_stages(connected, "all"))
         self.assertEqual([2], annotated_contact_stages(connected, "wall"))
 
+    def test_wall_launch_credits_only_the_first_native_jump_on_annotated_stages(self):
+        batch = StagedBatch.__new__(StagedBatch)
+        batch.num_envs = 4
+        batch.wall_launch_stages = np.array([True, False])
+        batch.wall_launch_axes = np.array([np.eye(2), np.zeros((2, 2))])
+        batch.wall_launched = np.zeros(4, dtype=bool)
+        active = np.ones(4, dtype=bool)
+        gained = np.zeros(4, dtype=bool)
+        stages = np.array([0, 0, 0, 1])
+        info = {"jumped": active, "velocity": np.array([[.18, .42, .10], [-.18, .42, .10], [.09, .42, .05], [.18, .42, .10]])}
+        np.testing.assert_allclose(batch._wall_launch_bonus(info, stages, active, gained), [1., 0., .25, 0.])
+        np.testing.assert_array_equal(batch._wall_launch_bonus(info, stages, active, gained), [0., 0., 0., 0.])
+        gained[0] = True
+        np.testing.assert_array_equal(batch._wall_launch_bonus(info, stages, active, gained), [0., 0., 0., 0.])
+        gained[0] = False
+        np.testing.assert_array_equal(batch._wall_launch_bonus(info, stages, active, gained), [1., 0., 0., 0.])
+
     def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
         rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5,
                  "canonical_geometry_sha256": str(index)} for index in range(4)]
@@ -485,7 +502,7 @@ class CampaignTrainingTests(unittest.TestCase):
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
                                flank_weight=0., arrival_disturbance=0., contact_penalty=0., track_contacts=False,
-                               challenge_reward=0.)
+                               challenge_reward=0., wall_launch_weight=0.)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         blocked = ValueError("the standing player hitbox intersects course geometry")
         with (ExitStack() as stack,
@@ -509,7 +526,7 @@ class CampaignTrainingTests(unittest.TestCase):
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=0.,
                                flank_weight=0., arrival_disturbance=.35, arrival_scope="obstacles",
-                               contact_penalty=0., track_contacts=False, challenge_reward=0.)
+                               contact_penalty=0., track_contacts=False, challenge_reward=0., wall_launch_weight=0.)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         with (ExitStack() as stack, patch("campaign_ppo.batch_for", return_value=batch) as create,
               patch("campaign_ppo.MixedStagedBatch")):

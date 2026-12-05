@@ -266,7 +266,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
         guides = deck.guide_points.get(row["course_sha256"], {}) if args.flank_weight else {}
         guidance = {"flank_guides": guides, "flank_weight": args.flank_weight} if guides else {}
         challenge = row.get("challenge") or {}
-        stages = sorted({item["jump"] - 1 for item in challenge.get("sequence", [challenge]) if item})
+        annotations = challenge.get("sequence", [challenge] if challenge else [])
+        stages = sorted({item["jump"] - 1 for item in annotations})
         arrival_stages = None
         if args.arrival_disturbance:
             if args.arrival_scope == "obstacles":
@@ -283,6 +284,12 @@ def rotation_batch(stack, deck, rotation, args, resources):
         challenge_stages = stages if args.challenge_reward else []
         if challenge_stages:
             guidance.update(challenge_stages=challenge_stages, challenge_reward=args.challenge_reward)
+        wall_launch_axes = {}
+        if args.wall_launch_weight:
+            wall_launch_axes = {item["jump"] - 1: (item["forward_axis"], item["side_axis"])
+                                for item in annotations if item["family"] == "wall_wrap"}
+        if wall_launch_axes:
+            guidance.update(wall_launch_axes=wall_launch_axes, wall_launch_weight=args.wall_launch_weight)
         start_pose = (rotation + index // 4) % len(POSES)
         choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
         rejected = []
@@ -311,6 +318,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "flank_guide_stages": sorted(guides),
                             "arrival_disturbance": guidance.get("arrival_disturbance", 0.), "arrival_stages": arrival_stages,
                             "contact_stages": contact_stages, "challenge_reward_stages": challenge_stages,
+                            "wall_launch_stages": sorted(wall_launch_axes),
                             "priority_course": row["canonical_geometry_sha256"] in deck.priority})
     return MixedStagedBatch(groups), descriptors
 
@@ -568,6 +576,8 @@ def main():
     parser.add_argument("--challenge-reward", type=float, default=0.,
                         help="extra reward for ordered landings after annotated obstacles")
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
+    parser.add_argument("--wall-launch-weight", type=float, default=0.,
+                        help="flank-directed horizontal momentum bonus on the first native wall launch")
     parser.add_argument("--fall", type=float, default=.12)
     parser.add_argument("--aux-batches", type=positive, default=3)
     parser.add_argument("--aux-lr", type=float, default=.00009)
@@ -594,7 +604,8 @@ def main():
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
                                                        args.flank_weight, args.reflection_weight, args.contact_penalty,
-                                                       args.landing, args.launch, args.challenge_reward,
+                                                       args.landing, args.launch, args.wall_launch_weight,
+                                                       args.challenge_reward,
                                                        args.fall, args.distill, args.prior_kl))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
