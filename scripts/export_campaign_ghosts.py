@@ -48,9 +48,11 @@ def load_ghost(root, config, ghost):
 
 def choose(root, config, summary):
     candidates = {"learned-ordinary-finish": [], "learned-unusual-finish": [], "learned-remaining-failure": []}
+    all_ghosts = []
     for row in summary["courses"]:
         score = row["canonical"]["sampled"]
         for ghost in row["ghosts"]:
+            all_ghosts.append((row, ghost))
             if ghost["role"] == "first-finish" and ghost["pose"] == 0:
                 kind = "learned-ordinary-finish" if row["family"] == "ordinary" else "learned-unusual-finish"
                 key = (row["family"] == "connected_strange", row["stages"], ghost["mode"] == "greedy", score["finishes"])
@@ -66,13 +68,37 @@ def choose(root, config, summary):
                 continue
             candidates[kind].append((key, row, ghost))
     selected = []
-    for name, options in candidates.items():
-        for _, row, ghost in sorted(options, key=lambda item: item[0], reverse=True):
+    selected_episodes, selected_traces, selected_courses = set(), set(), set()
+
+    def add(name, requested_role, options):
+        for row, ghost in options:
+            episode = (row["course"], ghost["pose"], ghost["mode"], ghost["index"])
+            if episode in selected_episodes or ghost["trace_sha256"] in selected_traces:
+                continue
             paths = load_ghost(root, config, ghost)
-            if paths is not None:
-                selected.append({**ghost, **paths, "name": name, "course_id": row["course"], "family": row["family"],
-                                 "kind": "learned_policy", "jump_count": row["stages"]})
-                break
+            if paths is None:
+                continue
+            selected.append({**ghost, **paths, "name": name, "course_id": row["course"], "family": row["family"],
+                             "kind": "learned_policy", "jump_count": row["stages"], "requested_role": requested_role})
+            selected_episodes.add(episode)
+            selected_traces.add(ghost["trace_sha256"])
+            selected_courses.add(row["course"])
+            return True
+        return False
+
+    missing = []
+    for name, options in candidates.items():
+        ordered = sorted(options, key=lambda item: item[0], reverse=True)
+        if not add(name, name, ((row, ghost) for _, row, ghost in ordered)):
+            missing.append(name)
+    for index, requested_role in enumerate(missing, 1):
+        # Prefer a distinct course and a complete canonical run when filling a missing role.
+        ordered = sorted(all_ghosts, key=lambda item: (
+            item[0]["course"] not in selected_courses, item[1]["status"] == "success",
+            item[1]["pose"] == 0, item[1]["landings"], item[1]["mode"] == "greedy",
+        ), reverse=True)
+        if not add(f"learned-policy-fallback-{index:02}", requested_role, ordered):
+            break
     return selected
 
 
@@ -86,6 +112,8 @@ def export(audit, out):
     if file_digest(Path(config["checkpoint"])) != checkpoint_hash:
         raise ValueError("frozen candidate checkpoint has changed")
     selected = choose(audit, config, summary)
+    if len(selected) != 3:
+        raise ValueError(f"expected three distinct Studio-compatible learned-policy ghosts, found {len(selected)}")
     out.mkdir(parents=True, exist_ok=False)
     entries = []
     for item in selected:
@@ -105,8 +133,14 @@ def export(audit, out):
         spawn = "canonical spawn" if row["pose"] == 0 else f"offset spawn {row['pose']}"
         notes.append(f"- `{row['name']}` covers {row['course_id']} ({row['family']}). "
                      f"It reached {row['landings']}/{row['jump_count']} landings from the {spawn} over {row['verified_ticks']} ticks.")
+        if row["name"] != row["requested_role"]:
+            notes[-1] += (f" It fills `{row['requested_role']}` using the evaluation's `{row['role']}` recording "
+                          f"from {row['mode']} attempt {row['index']}.")
     write_text(out / "README.md", "\n".join(notes) + "\n")
-    print(json.dumps({"exported": [row["name"] for row in entries], "checkpoint_sha256": checkpoint_hash}), flush=True)
+    fallbacks = [{key: row[key] for key in ("name", "requested_role", "role", "course_id", "pose", "mode", "index")}
+                 for row in entries if row["name"] != row["requested_role"]]
+    print(json.dumps({"exported": [row["name"] for row in entries], "fallbacks": fallbacks,
+                      "checkpoint_sha256": checkpoint_hash}), flush=True)
 
 
 def main():

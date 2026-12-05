@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from campaign_results import bottleneck, counts
 from evaluate_campaign import file_digest
-from export_campaign_ghosts import load_ghost, replay_bounds
+from export_campaign_ghosts import choose, export, load_ghost, replay_bounds
 from freeze_campaign import transfer_gates
 
 
@@ -19,6 +19,23 @@ COURSE = {"id": "ledge-test", "blocks": [{"position": {"x": 0, "y": 63, "z": -1}
           "spawn": {"position": [.1, 64., -.6]}}
 FRAMES = [{"position": [.1, 64., -.6], "tick": 0, "status": "running"},
           {"position": [.8, 58., -2.9], "tick": 1, "status": "fell"}]
+
+
+def make_ghost(root, checkpoint, name, role, status, *, pose=0, index=0, ticks=2):
+    trace, course = root / f"{name}.json", root / f"{name}.course.json"
+    frames = [FRAMES[0], {**FRAMES[1], "tick": ticks, "status": status}]
+    course.write_text(json.dumps({**COURSE, "id": name}), encoding="utf-8")
+    trace.write_text(json.dumps({"checkpoint": checkpoint, "course": name, "action_version": 7, "frames": frames}),
+                     encoding="utf-8")
+    return {"role": role, "pose": pose, "mode": "sampled", "index": index, "status": status,
+            "landings": 2 if status == "success" else 0, "verified_ticks": ticks,
+            "trace": trace.name, "course": course.name, "trace_sha256": file_digest(trace),
+            "course_sha256": file_digest(course)}
+
+
+def ghost_course(name, family, *ghosts):
+    return {"course": name, "family": family, "stages": 2, "ghosts": ghosts,
+            "canonical": {"sampled": {"finishes": 1, "survival": [{"entered": 2, "landed": 1}]}}}
 
 
 class CampaignPackagingTests(unittest.TestCase):
@@ -38,6 +55,66 @@ class CampaignPackagingTests(unittest.TestCase):
             trace.write_text("{}", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "changed after native verification"):
                 load_ghost(root, {"checkpoint": "policy.pt"}, ghost)
+
+    def test_ghost_packaging_preserves_preferred_names_when_available(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            config = {"checkpoint": "policy.pt"}
+            summary = {"courses": [
+                ghost_course("ordinary", "ordinary", make_ghost(root, "policy.pt", "ordinary", "first-finish", "success")),
+                ghost_course("connected", "connected_strange",
+                             make_ghost(root, "policy.pt", "connected", "first-finish", "success")),
+                ghost_course("beam-miss", "beam_takeoff", make_ghost(root, "policy.pt", "beam-miss", "miss-01", "fell")),
+            ]}
+            entries = choose(root, config, summary)
+            self.assertEqual([row["name"] for row in entries],
+                             ["learned-ordinary-finish", "learned-unusual-finish", "learned-remaining-failure"])
+            self.assertTrue(all(row["requested_role"] == row["name"] for row in entries))
+
+    def test_ghost_fallback_skips_duplicate_episodes_and_reports_exact_role(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            checkpoint = root / "policy.pt"
+            checkpoint.write_bytes(b"frozen")
+            config = {"checkpoint": str(checkpoint), "checkpoint_sha256": file_digest(checkpoint),
+                      "suite": {"split": "final", "freeze": {"role": "candidate"}}}
+            ordinary = make_ghost(root, str(checkpoint), "ordinary", "first-finish", "success")
+            same_episode = {**make_ghost(root, str(checkpoint), "ordinary-alias", "best", "success", ticks=3),
+                            "trace": "unused.json"}
+            same_trace = {**ordinary, "role": "best", "index": 3}
+            miss = make_ghost(root, str(checkpoint), "beam-miss", "miss-01", "fell")
+            offset = make_ghost(root, str(checkpoint), "offset", "offset-finish", "success", pose=3, index=4)
+            summary = {"courses": [ghost_course("ordinary", "ordinary", ordinary, same_episode, same_trace, offset),
+                                   ghost_course("beam-miss", "beam_takeoff", miss)]}
+            (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            (root / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+            destination = root / "package"
+            export(root, destination)
+            entries = json.loads((destination / "manifest.json").read_bytes())["ghosts"]
+            self.assertEqual(len(entries), 3)
+            self.assertEqual(len({row["trace_sha256"] for row in entries}), 3)
+            fallback = entries[-1]
+            self.assertEqual((fallback["name"], fallback["requested_role"], fallback["role"]),
+                             ("learned-policy-fallback-01", "learned-unusual-finish", "offset-finish"))
+            self.assertEqual((fallback["pose"], fallback["mode"], fallback["index"]), (3, "sampled", 4))
+            self.assertIn("evaluation's `offset-finish` recording from sampled attempt 4",
+                          (destination / "README.md").read_text(encoding="utf-8"))
+
+    def test_ghost_packaging_does_not_publish_an_incomplete_package(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            checkpoint = root / "policy.pt"
+            checkpoint.write_bytes(b"frozen")
+            config = {"checkpoint": str(checkpoint), "checkpoint_sha256": file_digest(checkpoint),
+                      "suite": {"split": "final", "freeze": {"role": "candidate"}}}
+            only = make_ghost(root, str(checkpoint), "ordinary", "first-finish", "success")
+            summary = {"courses": [ghost_course("ordinary", "ordinary", only, {**only, "role": "best"})]}
+            (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            (root / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+            destination = root / "package"
+            with self.assertRaisesRegex(ValueError, "expected three distinct Studio-compatible learned-policy ghosts, found 1"):
+                export(root, destination)
+            self.assertFalse(destination.exists())
 
     def test_gates_require_retention_and_wall_or_neo_transfer(self):
         actor = {"ordinary_sampled_rate": .50, "ordinary_greedy_finishes": 19, "ordinary_pose_sampled_rate": .40,
