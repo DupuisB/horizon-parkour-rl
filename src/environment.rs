@@ -287,6 +287,11 @@ impl<'a> ParkourEnvironmentSet<'a> {
     }
 
     #[cfg(feature = "python")]
+    pub(crate) fn horizontal_contact(&self, env_id: usize) -> bool {
+        self.environments[env_id].player.collision.horizontal
+    }
+
+    #[cfg(feature = "python")]
     pub(crate) fn requested_keys(&self, env_id: usize) -> Option<Keys> {
         self.environments[env_id].requested_keys
     }

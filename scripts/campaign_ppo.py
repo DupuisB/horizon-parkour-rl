@@ -29,6 +29,7 @@ from staged_training import log, positive
 
 
 POSES = ((.12, .08, 8.), (-.13, .06, -9.), (.07, -.11, -16.), (-.09, -.12, 16.))
+FLANK_FAMILIES = ("wall_wrap", "neo_left", "neo_right")
 
 
 def offset_spawn(raw, pose):
@@ -76,7 +77,7 @@ def flank_guides(row, trace):
     guides = {}
     if challenge and jumps:
         for item in challenge.get("sequence", [challenge]):
-            if item["family"] not in ("wall_wrap", "neo_left", "neo_right") or not item.get("obstacle"):
+            if item["family"] not in FLANK_FAMILIES or not item.get("obstacle"):
                 continue
             stage = item["jump"] - 1
             jump = jumps[stage]
@@ -219,6 +220,13 @@ def rotation_batch(stack, deck, rotation, args, resources):
         guidance = {"flank_guides": guides, "flank_weight": args.flank_weight} if guides else {}
         if args.arrival_disturbance:
             guidance["arrival_disturbance"] = args.arrival_disturbance
+        challenge = row.get("challenge")
+        contact_stages = []
+        if challenge and (args.contact_penalty or args.track_contacts):
+            contact_stages = [item["jump"] - 1 for item in challenge.get("sequence", [challenge])
+                              if item["family"] in FLANK_FAMILIES]
+        if contact_stages:
+            guidance.update(contact_stages=contact_stages, contact_weight=args.contact_penalty)
         start_pose = (rotation + index // 4) % len(POSES)
         choices = (*POSES[start_pose:], *POSES[:start_pose], None) if jitter else (None,)
         rejected = []
@@ -244,7 +252,8 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "pose": pose, "rejected_poses": rejected,
                             "practice_prefix_stage": depth - lookback if practice else None,
                             "focused_obstacle_jump": obstacle, "launch_weight": launch, "progress_weight": progress,
-                            "flank_guide_stages": sorted(guides), "arrival_disturbance": args.arrival_disturbance})
+                            "flank_guide_stages": sorted(guides), "arrival_disturbance": args.arrival_disturbance,
+                            "contact_stages": contact_stages})
     return MixedStagedBatch(groups), descriptors
 
 
@@ -342,7 +351,8 @@ def run(args):
                       use_flank_guides=args.flank_weight > 0.)
     rng = dataset_rng(args.seed)
     args.out.mkdir(parents=True, exist_ok=False)
-    prior_policy = prior_native = prior_practice = prior_disturbed = 0
+    prior_policy = prior_native = prior_practice = prior_disturbed = prior_contacts = prior_contact_visits = 0
+    track_contacts = args.contact_penalty or args.track_contacts
     best = last = model = None
     status = status_at(args)
     with ExitStack() as stack:
@@ -359,20 +369,18 @@ def run(args):
                    "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
                    "action_vocabulary": source.actions.tolist()})
 
-        def checkpoint(window, trained, native, practice, disturbed):
+        def checkpoint(window, counters):
             nonlocal best, last
             path = args.out / f"window-{window:05}.pt"
             actor = export_joint(source, model.policy)
             save_actor(path, actor)
-            last = {**assess(actor, path, window, None, dev, batches, args, start, ghosts=True),
-                    "trained_ticks": trained, "native_ticks": native, "practice_starts": practice,
-                    "disturbed_controls": disturbed}
+            last = {**assess(actor, path, window, None, dev, batches, args, start, ghosts=True), **counters}
             log(args.out / "evaluations.jsonl", last)
             if best is None or best["counter"] == 0 or last["score"] > best["score"]:
                 best = last
                 write_json(args.out / "best.json", best)
-            keys = ("counter", "trained_ticks", "native_ticks", "practice_starts", "disturbed_controls",
-                    "score", "family_scores", "wall_seconds")
+            keys = ("counter", "trained_ticks", "native_ticks", "practice_starts", "disturbed_controls", "contact_charges",
+                    "contact_stage_visits", "score", "family_scores", "wall_seconds")
             print(json.dumps({key: last[key] for key in keys}), flush=True)
 
         for begin in range(1, args.windows + 1, args.rotate):
@@ -383,7 +391,8 @@ def run(args):
                 if model is None:
                     model = joint_ppo(source, env, args)
                     optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.aux_lr)
-                    checkpoint(0, 0, 0, 0, 0)
+                    checkpoint(0, dict.fromkeys(("trained_ticks", "native_ticks", "practice_starts",
+                                                 "disturbed_controls", "contact_charges", "contact_stage_visits"), 0))
                 else:
                     model.set_env(env, force_reset=True)
                 log(args.out / "rotations.jsonl", {"rotation": rotation, "first_window": begin, "groups": group_specs})
@@ -399,17 +408,23 @@ def run(args):
                     disturbed = prior_disturbed
                     if args.arrival_disturbance:
                         disturbed += sum(group.arrivals.changed_ticks for group in batch.groups)
-                    log(args.out / "updates.jsonl", {"window": window, **metrics, "trained_ticks": trained,
-                                                     "native_ticks": native, "practice_starts": practice,
-                                                     "disturbed_controls": disturbed, "rehearsal_loss": loss, "teacher_kl": kl})
+                    contacts = prior_contacts + (sum(group.contact_charges for group in batch.groups) if track_contacts else 0)
+                    visits = prior_contact_visits + (sum(group.contact_visits for group in batch.groups) if track_contacts else 0)
+                    counters = {"trained_ticks": trained, "native_ticks": native, "practice_starts": practice,
+                                "disturbed_controls": disturbed, "contact_charges": contacts, "contact_stage_visits": visits}
+                    log(args.out / "updates.jsonl", {"window": window, **metrics, **counters,
+                                                     "rehearsal_loss": loss, "teacher_kl": kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
-                        checkpoint(window, trained, native, practice, disturbed)
+                        checkpoint(window, counters)
                 prior_policy += batch.policy_ticks
                 prior_native += batch.native_ticks
                 prior_practice += sum(group.practice_starts for group in batch.groups)
                 if args.arrival_disturbance:
                     prior_disturbed += sum(group.arrivals.changed_ticks for group in batch.groups)
+                if track_contacts:
+                    prior_contacts += sum(group.contact_charges for group in batch.groups)
+                    prior_contact_visits += sum(group.contact_visits for group in batch.groups)
             if status != "budget complete":
                 break
     write_json(args.out / "summary.json", {"status": status, "best": best, "last": last})
@@ -448,6 +463,10 @@ def main():
                         help="scale direct target-approach shaping on unusual routes")
     parser.add_argument("--flank-weight", type=float, default=0.,
                         help="reward closer approaches to witness crossings beside annotated walls or Neo posts")
+    parser.add_argument("--contact-penalty", type=float, default=0.,
+                        help="charge the first native horizontal hit at an annotated wall or Neo stage")
+    parser.add_argument("--track-contacts", action="store_true",
+                        help="count horizontal contacts and annotated stage visits without changing rewards")
     parser.add_argument("--landing", type=float, default=.12)
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--fall", type=float, default=.12)
@@ -469,7 +488,7 @@ def main():
             or any(not np.isfinite(x) or x <= 0
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
-                                                       args.flank_weight, args.reflection_weight,
+                                                       args.flank_weight, args.reflection_weight, args.contact_penalty,
                                                        args.landing, args.launch,
                                                        args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")

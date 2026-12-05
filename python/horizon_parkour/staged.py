@@ -94,6 +94,7 @@ class StagedBatch(ParkourBatch):
                  progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
                  launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
                  flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0,
+                 contact_stages=(), contact_weight=0.0,
                  practice_lookback=1, reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -116,6 +117,18 @@ class StagedBatch(ParkourBatch):
         self.arrivals = ArrivalDisturbance(slots, reset_seed, arrival_disturbance) if arrival_disturbance else None
         self.platform_count = len(self.targets)
         self.stage_count = len(self.targets) + 1
+        if not np.isfinite(contact_weight) or contact_weight < 0:
+            raise ValueError("contact penalty weight must be finite and nonnegative")
+        self.contact_weight = float(contact_weight)
+        self.contact_charges = 0
+        self.contact_visits = 0
+        self.measure_contacts = bool(contact_stages)
+        if self.measure_contacts:
+            if any(type(stage) is not int or not 0 <= stage < self.stage_count for stage in contact_stages):
+                raise ValueError("contact penalty requires valid stage indices")
+            self.contact_stages = np.zeros(self.stage_count, dtype=bool)
+            self.contact_stages[list(contact_stages)] = True
+            self.contact_seen = np.zeros(slots, dtype=bool)
         if not np.isfinite(flank_weight) or flank_weight < 0:
             raise ValueError("flank reward weight must be finite and nonnegative")
         self.flank_weight = float(flank_weight)
@@ -247,6 +260,17 @@ class StagedBatch(ParkourBatch):
         self.flank_closest[improve | gained] = distances[improve | gained]
         return gains
 
+    def _charge_contacts(self, stages, active, gained):
+        charge = active & ~gained & self.contact_stages[stages] & ~self.contact_seen
+        if charge.any():
+            charge &= np.asarray(self._native.horizontal_contacts())
+        self.contact_seen |= charge
+        self.contact_seen[gained] = False
+        self.contact_charges += int(np.count_nonzero(charge))
+        entered = gained & (self.passed < self.depth)
+        self.contact_visits += int(np.count_nonzero(self.contact_stages[self.passed[entered]]))
+        return charge
+
     def _advance(self, actions, active, *, restoring=False):
         obs, _, terminated, truncated, info = super().step(actions, active=active)
         if restoring:
@@ -341,6 +365,9 @@ class StagedBatch(ParkourBatch):
             self.flank_closest[mask] = self._flank_distances(info["position"])[mask]
         if self.arrivals is not None:
             self.arrivals.reset(mask, self.passed, self.depth)
+        if self.measure_contacts:
+            self.contact_seen[mask] = False
+            self.contact_visits += int(np.count_nonzero(self.contact_stages[self.passed[mask]]))
         self.practice_starts += len(chosen)
         return self._observe(obs, info), {**info, "status": self.status.copy()}
 
@@ -365,13 +392,13 @@ class StagedBatch(ParkourBatch):
         prev_closest = self.closest.copy()
         self.last_durations = np.zeros(self.num_envs, dtype=np.int64)
         for tick in range(int(holds[active].max())):
-            targets = self._target_indices() if self.landing_weight else None
+            targets = self._target_indices() if self.landing_weight or self.measure_contacts else None
             obs, info, gained = self._advance(native_actions, active)
             if self.arrivals is not None:
                 self.arrivals.advance(active, gained)
             self.last_durations += active
             rewards += gamma**tick * gained
-            if targets is not None and gained.any():
+            if self.landing_weight and gained.any():
                 landed = targets[gained]
                 feet = info["position"][gained][:, (0, 2)]
                 centers = self.target_centers[landed][:, (0, 2)]
@@ -382,6 +409,8 @@ class StagedBatch(ParkourBatch):
                 rewards += gamma**tick * self.launch_weight * self._launch_progress(info, active & ~gained)
             if self.flank_weight:
                 rewards += gamma**tick * self.flank_weight * self._flank_progress(info["position"], active, gained)
+            if self.measure_contacts:
+                rewards -= gamma**tick * self.contact_weight * self._charge_contacts(targets, active, gained)
             active &= (self.status == "running") & ~gained & (tick + 1 < holds)
             if not active.any():
                 break

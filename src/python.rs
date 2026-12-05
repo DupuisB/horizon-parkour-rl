@@ -241,6 +241,13 @@ impl NativeBatch {
             .collect()
     }
 
+    fn horizontal_contacts(&self) -> Vec<bool> {
+        let set = self.set.borrow_dependent();
+        (0..self.courses.len())
+            .map(|id| set.horizontal_contact(id))
+            .collect()
+    }
+
     fn reset(&mut self, py: Python<'_>, slots: Vec<(usize, Option<i64>)>) -> PyResult<Frames> {
         if slots.iter().any(|(id, _)| *id >= self.courses.len()) {
             return Err(PyValueError::new_err("invalid reset slot"));

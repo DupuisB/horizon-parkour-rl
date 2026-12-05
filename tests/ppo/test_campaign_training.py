@@ -343,6 +343,27 @@ class CampaignTrainingTests(unittest.TestCase):
         np.testing.assert_array_equal(batch.flank_closest, [2.])
         np.testing.assert_array_equal(batch._flank_progress(np.array([[4., 64., 0.]]), active, unchanged), [1.])
 
+    def test_horizontal_contact_charge_is_bounded_by_annotated_stage(self):
+        batch = object.__new__(StagedBatch)
+        batch._native = SimpleNamespace(horizontal_contacts=lambda: [True, True, True])
+        batch.contact_stages = np.array([True, False, True])
+        batch.contact_seen = np.zeros(3, dtype=bool)
+        batch.contact_charges = 0
+        batch.contact_visits = 0
+        batch.passed = np.array([2, 1, 2])
+        batch.depth = 3
+        stages = np.array([0, 1, 2])
+        active = np.array([True, True, False])
+        unchanged = np.zeros(3, dtype=bool)
+        np.testing.assert_array_equal(batch._charge_contacts(stages, active, unchanged), [True, False, False])
+        np.testing.assert_array_equal(batch._charge_contacts(stages, active, unchanged), [False, False, False])
+        np.testing.assert_array_equal(batch._charge_contacts(stages, active, np.array([True, False, False])),
+                                      [False, False, False])
+        np.testing.assert_array_equal(batch._charge_contacts(np.array([2, 1, 2]), active, unchanged),
+                                      [True, False, False])
+        self.assertEqual(2, batch.contact_charges)
+        self.assertEqual(1, batch.contact_visits)
+
     def test_ppo_rotates_to_a_feasible_pose_and_can_reduce_unusual_progress(self):
         rows = [{"id": str(index), "family": "wall_wrap", "jump_count": 5} for index in range(4)]
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
@@ -351,7 +372,7 @@ class CampaignTrainingTests(unittest.TestCase):
         args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
-                               flank_weight=0., arrival_disturbance=0.)
+                               flank_weight=0., arrival_disturbance=0., contact_penalty=0.)
         batch = SimpleNamespace(set_depth=lambda _: None, close=lambda: None)
         blocked = ValueError("the standing player hitbox intersects course geometry")
         with (ExitStack() as stack,
