@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from freeze_campaign import MATCHED_AUDIT_FIELDS, evaluation_pose_keys, read_audit, v3_targets
+from freeze_campaign import MATCHED_AUDIT_FIELDS, check_v3_confirmation, evaluation_pose_keys, read_audit, v3_targets
 from overnight_report import write_json
 
 
@@ -23,6 +23,7 @@ def rank_audits(directories, role):
     protocol = poses = None
     for path in directories:
         config, summary, checkpoint, evidence = read_audit(path.resolve(), role)
+        check_v3_confirmation(config, summary)
         fields = {key: config[key] for key in MATCHED_AUDIT_FIELDS}
         keys = evaluation_pose_keys(summary)
         if protocol is None:

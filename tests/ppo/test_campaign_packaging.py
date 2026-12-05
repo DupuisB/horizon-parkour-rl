@@ -8,10 +8,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from campaign_results import bottleneck, counts
+from campaign_results import ACTORS, PROTOCOL_FIELDS, bottleneck, counts, read_results
 from evaluate_campaign import file_digest
 from export_campaign_ghosts import choose, export, load_ghost, replay_bounds
-from freeze_campaign import FAMILIES, evaluation_pose_keys, transfer_gates, v3_targets
+from freeze_campaign import FAMILIES, check_v3_confirmation, evaluation_pose_keys, transfer_gates, v3_targets
 from rank_v3_development import ranking_score
 
 
@@ -40,6 +40,46 @@ def ghost_course(name, family, *ghosts):
 
 
 class CampaignPackagingTests(unittest.TestCase):
+    def test_v3_confirmation_rejects_tuning_banks_and_incomplete_full_audits(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            full = root / "full.json"
+            full.write_text(json.dumps({"courses": [
+                {"id": "ledge-test", "course_sha256": "abc", "family": "ordinary", "jump_count": 2},
+            ]}), encoding="utf-8")
+            config = {"suite": {"split": "development", "path": str(root / "tune.json"), "sha256": file_digest(full)}}
+            summary = {"courses": []}
+            with self.assertRaisesRegex(ValueError, "fixed full development suite"):
+                check_v3_confirmation(config, summary, full)
+            config["suite"]["path"] = str(full)
+            with self.assertRaisesRegex(ValueError, "must contain every course"):
+                check_v3_confirmation(config, summary, full)
+            summary["courses"] = [{"course": "ledge-test", "course_sha256": "abc", "family": "ordinary", "stages": 2}]
+            check_v3_confirmation(config, summary, full)
+
+    def test_final_results_reject_different_accepted_offsets_under_same_config(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for actor in ACTORS:
+                folder = root / actor
+                folder.mkdir()
+                config = {field: 0 for field in PROTOCOL_FIELDS}
+                config.update(samples=100, offsets=1, offset_samples=1, practice_starts=0, prefix_ticks=0,
+                              training_updates=0, suite={"split": "final", "sha256": "suite",
+                                                        "freeze": {"role": actor, "sha256": "freeze"}})
+                course = {"course": "ledge-test", "course_sha256": "original", "poses": [
+                    {"pose": 0, "seed": 5, "course_sha256": "original"},
+                    {"pose": 1, "seed": 6, "course_sha256": "offset"},
+                ], "canonical": {"sampled": {"attempts": 100}, "greedy": {"attempts": 1}},
+                    "offset": {"sampled": {"attempts": 1}, "greedy": {"attempts": 1}}}
+                (folder / "config.json").write_text(json.dumps(config), encoding="utf-8")
+                (folder / "summary.json").write_text(json.dumps({"courses": [course]}), encoding="utf-8")
+            read_results(root)
+            course["poses"][1]["seed"] = 9
+            (folder / "summary.json").write_text(json.dumps({"courses": [course]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "suite, freeze, or trial bank differs"):
+                read_results(root)
+
     def test_v3_stop_threshold_is_strict_and_requires_every_family(self):
         families = {family: {"canonical": {"sampled": {"finish_rate": .91}, "greedy": {"finish_rate": .91}},
                              "offset": {"sampled": {"finish_rate": .81}}} for family in FAMILIES}

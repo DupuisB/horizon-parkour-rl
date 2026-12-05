@@ -6,7 +6,10 @@ import json
 import os
 from pathlib import Path
 from subprocess import check_output
+from tempfile import TemporaryDirectory
 
+from campaign_exposure import exposure_path
+from campaign_results import evaluation_pose_keys
 from campaign_training import FAMILIES, LAYOUT_WIDTHS
 from evaluate_campaign import file_digest
 from horizon_parkour.joint_policy import JointPolicy
@@ -19,7 +22,8 @@ LAYOUTS = {"candidate": tuple(layout for layout in LAYOUT_WIDTHS if layout != "c
            "historical": ("clearance",)}
 MATCHED_AUDIT_FIELDS = ("suite", "seed", "samples", "slots", "offsets", "offset_samples", "position_radius",
                         "yaw_radius", "physics", "native_sha256", "runner_sha256", "python_sources_sha256",
-                        "action_version", "hop_ticks", "tick_control")
+                        "action_version", "hop_ticks", "tick_control", "dependency_versions")
+V3_DEVELOPMENT = PROJECT / "artifacts/v3-campaign/dev/suite.json"
 
 
 def read_audit(directory, role):
@@ -96,11 +100,18 @@ def v3_targets(summary):
             "ordinary_meets_90_percent_target": min(ordinary["sampled"], ordinary["greedy"]) >= .90}
 
 
-def evaluation_pose_keys(summary):
-    return [
-        (row["course"], [(pose["pose"], pose["seed"], pose["course_sha256"]) for pose in row["poses"]])
-        for row in summary["courses"]
-    ]
+def check_v3_confirmation(config, summary, fixed_suite=None):
+    """Require the frozen development decision to cover the entire fixed v3 bank."""
+    path = exposure_path(fixed_suite or V3_DEVELOPMENT)
+    audited_suite = config["suite"]
+    if (audited_suite["split"] != "development" or exposure_path(audited_suite["path"]) != path
+            or audited_suite["sha256"] != file_digest(path)):
+        raise ValueError("v3 confirmation requires the fixed full development suite")
+    manifest = json.loads(path.read_bytes())
+    expected = sorted((row["id"], row["course_sha256"], row["family"], row["jump_count"]) for row in manifest["courses"])
+    actual = sorted((row["course"], row["course_sha256"], row["family"], row["stages"]) for row in summary["courses"])
+    if expected != actual:
+        raise ValueError("v3 confirmation must contain every course in the fixed full development suite")
 
 
 def freeze(args):
@@ -115,8 +126,10 @@ def freeze(args):
         bank = [(row["course"], row["course_sha256"]) for row in summary["courses"]]
         if bank != [(row["course"], row["course_sha256"]) for row in candidate_summary["courses"]]:
             raise ValueError(f"development evaluated courses differ for {role}")
-        if args.v3_targets and evaluation_pose_keys(summary) != evaluation_pose_keys(candidate_summary):
-            raise ValueError(f"development evaluated pose banks differ for {role}")
+        if args.v3_targets:
+            check_v3_confirmation(config, summary)
+            if evaluation_pose_keys(summary) != evaluation_pose_keys(candidate_summary):
+                raise ValueError(f"development evaluated pose banks differ for {role}")
     historic_selection = json.loads((PROJECT / "artifacts/night/frozen/selection.json").read_bytes())
     if historic_selection["checkpoint_sha256"] != audits["historical"][0]["checkpoint_sha256"]:
         raise ValueError("historical audit must use the unchanged overnight checkpoint")
@@ -124,28 +137,36 @@ def freeze(args):
     metrics = {role: transfer_metrics(summary) for role, (_, summary, _, _) in audits.items()}
     gates = transfer_gates(metrics["candidate"], metrics["matched_baseline"], metrics["historical"])
     robustness = {role: v3_targets(summary) for role, (_, summary, _, _) in audits.items()} if args.v3_targets else None
+    if args.require_v3_early_stop and (robustness is None or not robustness["candidate"]["all_families_exceed_early_stop_target"]):
+        raise ValueError("early freeze requires every family above 85% sampled and 80% greedy on the fixed full development suite")
     checksums = {config["checkpoint_sha256"] for config, _, _, _ in audits.values()}
     if len(checksums) != len(audits):
         raise ValueError("the three frozen checkpoints must have distinct identities")
-    args.out.mkdir(parents=True, exist_ok=False)
-    entries = []
-    for role, (config, _, checkpoint, evidence) in audits.items():
-        chosen = checkpoint
-        if role != "historical":
-            chosen = args.out / f"{role}.pt"
-            write_bytes(chosen, checkpoint.read_bytes(), replace=False)
-        if file_digest(chosen) != config["checkpoint_sha256"]:
-            raise ValueError(f"frozen checkpoint diverges from audited bytes for {role}")
-        entries.append({"role": role, "path": Path(os.path.relpath(chosen, args.out)).as_posix(),
-                        "sha256": config["checkpoint_sha256"], "layout": config["layout"], "temperature": config["temperature"],
-                        "source_checkpoint": str(checkpoint), "development_audit": evidence})
-    manifest = {"schema": 1, "frozen_utc": datetime.now(timezone.utc).isoformat(),
-                "git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
-                "development_suite": common["suite"], "development_seed": common["seed"], "development_metrics": metrics,
-                "development_quality_gates": gates, "met_all_gates": all(gates.values()), "checkpoints": entries}
-    if robustness is not None:
-        manifest["v3_development_targets"] = robustness
-    write_json(args.out / "selection.json", manifest, replace=False)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if args.out.exists():
+        raise FileExistsError(args.out)
+    with TemporaryDirectory(dir=args.out.parent, prefix=f".{args.out.name}-") as staging:
+        entries = []
+        for role, (config, _, checkpoint, evidence) in audits.items():
+            chosen = checkpoint
+            relative = Path(os.path.relpath(checkpoint, args.out)).as_posix()
+            if role != "historical":
+                relative = f"{role}.pt"
+                chosen = Path(staging) / relative
+                write_bytes(chosen, checkpoint.read_bytes(), replace=False)
+            if file_digest(chosen) != config["checkpoint_sha256"]:
+                raise ValueError(f"frozen checkpoint diverges from audited bytes for {role}")
+            entries.append({"role": role, "path": relative, "sha256": config["checkpoint_sha256"],
+                            "layout": config["layout"], "temperature": config["temperature"],
+                            "source_checkpoint": str(checkpoint), "development_audit": evidence})
+        manifest = {"schema": 1, "frozen_utc": datetime.now(timezone.utc).isoformat(),
+                    "git_head": check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT, text=True).strip(),
+                    "development_suite": common["suite"], "development_seed": common["seed"], "development_metrics": metrics,
+                    "development_quality_gates": gates, "met_all_gates": all(gates.values()), "checkpoints": entries}
+        if robustness is not None:
+            manifest["v3_development_targets"] = robustness
+        write_json(Path(staging) / "selection.json", manifest, replace=False)
+        Path(staging).rename(args.out)
     print(json.dumps({"gates": gates, "checksums": [row["sha256"] for row in entries]}), flush=True)
 
 
@@ -157,6 +178,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--v3-targets", action="store_true",
                         help="verify paired poses and record the v3 per-family thresholds")
+    parser.add_argument("--require-v3-early-stop", action="store_true",
+                        help="permit a v3 freeze only if every family strictly exceeds the early-stop thresholds")
     freeze(parser.parse_args())
 
 
