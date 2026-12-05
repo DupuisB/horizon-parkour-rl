@@ -36,7 +36,7 @@ MAX_APPROACH_TICKS = 32
 BRANCH_BACKTRACK = (0, 3, 7, 11)
 
 
-def train_rows(path):
+def train_rows(path, *, roots=TRAIN_ROOTS):
     rows = list(read_rows(path))
     if not rows or len({row["id"] for row in rows}) != len(rows):
         raise ValueError("expected a nonempty primary training catalog with distinct course IDs")
@@ -44,7 +44,7 @@ def train_rows(path):
         for label in ("course_file", "replay_file"):
             source = (ROOT / row[label]).resolve()
             if row["split"] not in ("train", "training") or not any(
-                source.is_relative_to(root) for root in TRAIN_ROOTS
+                source.is_relative_to(root) for root in roots
             ):
                 raise ValueError(f"expected a training-only {label}: {source}")
     return rows
