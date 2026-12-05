@@ -238,7 +238,8 @@ def group_role(index, rotation, groups, practice_fraction):
 
 def rotation_batch(stack, deck, rotation, args, resources):
     groups, descriptors = [], []
-    for index, row in enumerate(deck.draw(args.groups, args.ordinary_fraction, rotation)):
+    ordinary_fraction = args.live_ordinary_fraction if args.live_ordinary_fraction is not None else args.ordinary_fraction
+    for index, row in enumerate(deck.draw(args.groups, ordinary_fraction, rotation)):
         raw, archive = deck.materialize(row)
         stage_count = row["jump_count"]
         practice, jitter = group_role(index, rotation, args.groups, args.practice_group_fraction)
@@ -522,6 +523,8 @@ def main():
     parser.add_argument("--rotate", type=positive, default=24)
     parser.add_argument("--groups", type=positive, default=12)
     parser.add_argument("--training-slots", type=positive, default=4)
+    parser.add_argument("--live-ordinary-fraction", type=float,
+                        help="ordinary course share in live rollouts, separate from rehearsal")
     parser.add_argument("--rollout-steps", type=positive, default=64, help="native policy steps per slot and PPO window")
     parser.add_argument("--gae-lambda", type=float, default=.95, help="GAE trace decay per native tick")
     parser.add_argument("--critic-warmup", type=int, default=0, help="initial PPO windows with the actor frozen")
@@ -577,6 +580,7 @@ def main():
             or bool(args.priority_manifest) != bool(args.priority_fraction)
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
+            or (args.live_ordinary_fraction is not None and not 0 < args.live_ordinary_fraction < 1)
             or not 0 <= args.arrival_disturbance <= 1
             or (args.practice_group_fraction is not None and not 0 <= args.practice_group_fraction <= 1)
             or not 0 <= args.obstacle_practice <= 1

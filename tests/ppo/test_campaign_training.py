@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import gymnasium as gym
 import numpy as np
@@ -466,7 +466,8 @@ class CampaignTrainingTests(unittest.TestCase):
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
         deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None), priority=set(),
                                rng=SimpleNamespace(randint=lambda *_: 3))
-        args = SimpleNamespace(groups=4, ordinary_fraction=.5, training_slots=4, layout="clearance",
+        args = SimpleNamespace(groups=4, ordinary_fraction=.5, live_ordinary_fraction=None,
+                               training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=None,
                                flank_weight=0., arrival_disturbance=0., contact_penalty=0., track_contacts=False,
@@ -488,8 +489,9 @@ class CampaignTrainingTests(unittest.TestCase):
                  "jump_count": 5, "challenge": challenge, "canonical_geometry_sha256": str(index)}
                 for index, challenge in enumerate(challenges)]
         raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
-        deck = SimpleNamespace(draw=lambda *_: rows, materialize=lambda _: (raw, None), priority=set())
-        args = SimpleNamespace(groups=3, ordinary_fraction=.5, training_slots=4, layout="clearance",
+        deck = SimpleNamespace(draw=Mock(return_value=rows), materialize=lambda _: (raw, None), priority=set())
+        args = SimpleNamespace(groups=3, ordinary_fraction=.5, live_ordinary_fraction=.3,
+                               training_slots=4, layout="clearance",
                                seed=11, lookback=2, launch=.1, progress=.06, unusual_progress_scale=.25,
                                landing=.18, fall=.13, practice_probability=.7, practice_group_fraction=0.,
                                flank_weight=0., arrival_disturbance=.35, arrival_scope="obstacles",
@@ -500,6 +502,7 @@ class CampaignTrainingTests(unittest.TestCase):
             _, groups = rotation_batch(stack, deck, 0, args, None)
         self.assertEqual([0., 0., .35], [group["arrival_disturbance"] for group in groups])
         self.assertEqual([2, 4], create.call_args.kwargs["arrival_stages"])
+        deck.draw.assert_called_once_with(3, .3, 0)
 
 
 if __name__ == "__main__":
