@@ -537,6 +537,10 @@ def clone(args):
     elif args.neo_teacher_view:
         grounded_sites = challenges & (obs[:, 3] == 1.) if challenges is not None else None
         specialist_tags = neo_specialist_tags(args.dataset, data_config, families, grounded_sites)
+        if args.neo_teacher_target:
+            target = FAMILIES.index(f"neo_{args.neo_teacher_target}")
+            omitted = next(side for side in SPECIALIST_FAMILIES["neo"] if side != target)
+            specialist_tags.masked_fill_(specialist_tags == omitted, -1)
         if args.neo_teacher_view != "native":
             wanted = FAMILIES.index(f"neo_{args.neo_teacher_view}")
             opposite = next(side for side in SPECIALIST_FAMILIES["neo"] if side != wanted)
@@ -704,6 +708,8 @@ def main():
     fit.add_argument("--specialist-weight", type=float, default=0.)
     fit.add_argument("--neo-teacher-view", choices=("native", "left", "right"),
                      help="teach grounded Neo decisions in the last archive with original or one canonical approach side")
+    fit.add_argument("--neo-teacher-target", choices=("left", "right"),
+                     help="apply Neo teacher loss only on the selected physical side")
     fit.add_argument("--compound-teacher-sites", choices=("course", "obstacle"),
                      help="teach each annotated destination in the final connected-course archive")
     fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
@@ -722,6 +728,7 @@ def main():
                 or bool(args.specialist_weight) != bool(args.specialist)
                 or len(dict(args.specialist)) != len(args.specialist)
                 or (args.neo_teacher_view and "neo" not in dict(args.specialist))
+                or (args.neo_teacher_target and not args.neo_teacher_view)
                 or (args.compound_teacher_sites and (args.neo_teacher_view or not args.specialist))
                 or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
                 or not np.isfinite(args.reflection_weight) or args.reflection_weight < 0
