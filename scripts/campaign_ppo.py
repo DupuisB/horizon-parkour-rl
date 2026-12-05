@@ -15,7 +15,7 @@ from torch.nn import functional as F
 
 from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, LAYOUT_WIDTHS, add_dev_arguments, assess, bytes_at,
                                dataset_digest, dataset_rng, demonstration_weights, last_archive_weights, observation_prefix,
-                               read_development, reflection_loss, reflection_map, resources_for,
+                               packet_vocabulary, read_development, reflection_loss, reflection_map, resources_for,
                                runtime_provenance, save_actor, serialized_args, status_at, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
@@ -324,7 +324,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
 
 
 def extend_vocabulary(source, packets):
-    vocabulary, indices = torch.unique(torch.cat((source.actions, packets)), dim=0, sorted=True, return_inverse=True)
+    vocabulary, indices = packet_vocabulary(source.actions, packets)
     if torch.equal(vocabulary, source.actions):
         return source
     return warm_actor(source, source.observation_width, vocabulary, indices[:len(source.actions)])
@@ -335,7 +335,7 @@ def imitation_data(data, source, layout, ordinary_fraction, emphasis, launch_emp
     if obs.shape[1] != source.observation_width:
         raise ValueError("source actor and rehearsal observations differ")
     vocabulary = {tuple(packet): i for i, packet in enumerate(source.actions.tolist())}
-    packets, inverse = torch.unique(data["packets"], dim=0, return_inverse=True)
+    packets, inverse = packet_vocabulary(data["packets"])
     try:
         labels = torch.tensor([vocabulary[tuple(packet)] for packet in packets.tolist()])[inverse]
     except KeyError as error:

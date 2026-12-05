@@ -217,13 +217,27 @@ def observation_prefix(data, layout):
     return observations[:, :expected]
 
 
+def packet_vocabulary(*parts):
+    """Sort Action v7 packets as integer keys without sorting full rows."""
+    for packets in parts:
+        if packets.ndim != 2 or packets.shape[1] != 7 or packets.dtype != torch.int64:
+            return torch.unique(torch.cat(parts), dim=0, sorted=True, return_inverse=True)
+        if packets.numel():
+            low, high = torch.aminmax(packets)
+            if low < 0 or high >= 8:
+                return torch.unique(torch.cat(parts), dim=0, sorted=True, return_inverse=True)
+    places = parts[0].new_tensor([8**i for i in reversed(range(7))])
+    keys, labels = torch.unique(torch.cat([packets @ places for packets in parts]), sorted=True, return_inverse=True)
+    vocabulary = torch.div(keys[:, None], places, rounding_mode="floor").remainder(8)
+    return vocabulary, labels
+
+
 def face_data(directory, layout, parent, initial, specialist_packets=()):
     data = torch.load(directory / "dataset.pt", weights_only=True, mmap=True)
     observations = observation_prefix(data, layout)
     if initial.observation_width > observations.shape[1]:
         raise ValueError("initial actor expects additional observation channels")
-    packet_rows = torch.cat((parent.actions, initial.actions, *specialist_packets, data["packets"]))
-    vocabulary, labels = torch.unique(packet_rows, dim=0, sorted=True, return_inverse=True)
+    vocabulary, labels = packet_vocabulary(parent.actions, initial.actions, *specialist_packets, data["packets"])
     specialist_count = sum(map(len, specialist_packets))
     teacher, starting, _, targets = labels.split((len(parent.actions), len(initial.actions), specialist_count,
                                                    len(data["packets"])))

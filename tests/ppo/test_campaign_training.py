@@ -21,7 +21,8 @@ from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stag
                           extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rehearsal, rotation_batch, set_actor_updates, teacher_targets)
 from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, demonstration_weights, face_data, family_weights,
-                               jump_decision_loss, last_archive_weights, observation_prefix, read_development, reflection_loss,
+                               jump_decision_loss, last_archive_weights, observation_prefix, packet_vocabulary,
+                               read_development, reflection_loss,
                                reflection_map, selection_key, specialist_loss, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
@@ -140,6 +141,15 @@ class CampaignTrainingTests(unittest.TestCase):
         torch.testing.assert_close(expanded(states)[:, [0, 2]], initial(states))
         torch.testing.assert_close(expanded.actions, torch.tensor([[0, 0], [1, 1], [2, 0]]))
         self.assertEqual(expanded.temperature, .7)
+
+    def test_packed_action_vocabulary_has_exact_row_order_and_inverse_labels(self):
+        generator = torch.Generator().manual_seed(21)
+        rows = torch.randint(0, 8, (256, 7), generator=generator)
+        parts = (rows[23:50], rows, rows[:0])
+        expected, indices = torch.unique(torch.cat(parts), dim=0, sorted=True, return_inverse=True)
+        vocabulary, labels = packet_vocabulary(*parts)
+        torch.testing.assert_close(vocabulary, expected)
+        torch.testing.assert_close(labels, indices)
 
     def test_course_deck_releases_stale_replays_and_their_guides(self):
         rows = [{"jump_count": 4, "course_sha256": key, "family": "wall_wrap", "canonical_geometry_sha256": key,
