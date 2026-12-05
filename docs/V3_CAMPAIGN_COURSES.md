@@ -39,3 +39,13 @@ The beam recovery collector starts from a published training witness and inserts
 .\.venv\Scripts\python.exe scripts/v3_campaign_beam_recovery.py collect --train artifacts/v3-campaign/train/manifest.jsonl --train artifacts/v3-campaign/augment/train/manifest.jsonl
 .\.venv\Scripts\python.exe scripts/v3_campaign_beam_recovery.py verify
 ```
+
+The standalone curriculum crops one annotated obstacle from a primary or supplemental training course. An opening course has the obstacle followed by one ordinary jump. An interior course adds one ordinary lead-in. Interior Neo examples require a lateral lead-in to the flank. Adjacent annotated movements are excluded. Each crop keeps its parent's source template and receives a fresh native witness from its own spawn. The bank has four examples per placement for connected routes, wall wraps, and each Neo direction.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v3_campaign_obstacle_drills.py generate
+.\.venv\Scripts\python.exe scripts/v3_campaign_obstacle_drills.py verify
+.\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p test_v3_campaign_obstacle_drills.py
+```
+
+The curriculum manifest is `artifacts/v3-campaign/standalone-obstacles/manifest.jsonl`. Pass it as another training manifest for imitation or rehearsal. Set `--minimum-course-jumps 2` for PPO to sample these courses as rollout environments. Include the manifest in the split audit for any experiment that consumes it.
