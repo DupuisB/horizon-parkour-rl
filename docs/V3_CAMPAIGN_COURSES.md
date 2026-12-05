@@ -25,3 +25,10 @@ The seed for each candidate uses the split namespace, family, source slot and ca
 Each split publishes its `manifest.jsonl` and geometry-only `suite.json` in `artifacts/v3-campaign/`. The manifest includes the exact native actions, route waypoints, proof of the challenge, and content hashes. To verify an immutable snapshot during generation, copy its manifest and pass `verify --manifest PATH`. A verification result identifies the checked rows and native extension by SHA-256. A full verification also checks the geometry suite against its manifest.
 
 Each split has one coordinator and a pool of native search workers. Rerunning generation resumes from the published manifest. An exhausted slot records its next candidate in `missing.json` so a subsequent invocation can continue the search. To stop a running generator, create `stop.request` in its split directory. The coordinator stops submitting work and publishes completed witnesses before exit. Remove that marker before restarting.
+
+The optional training supplement adds 128 ordinary templates and 80 per uncommon family. It turns routes by 90 degrees at selected landings, puts walls next to opening spawn lanes, and puts awnings above beam takeoff lips. Selected connected routes combine the turning pad with a Neo or beam. Generate and examine the supplement independently before adding its manifest to an imitation or PPO run.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/v3_campaign_courses.py generate --split train --supplement --workers 2 --out artifacts/v3-campaign/augment
+.\.venv\Scripts\python.exe scripts/v3_campaign_courses.py verify --split train --workers 2 --out artifacts/v3-campaign/augment
+```

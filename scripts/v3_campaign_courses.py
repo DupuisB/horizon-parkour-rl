@@ -30,6 +30,7 @@ QUOTAS = {
     "train": {"ordinary": 600, **dict.fromkeys(FAMILIES, 300)},
     "dev": {"ordinary": 36, **dict.fromkeys(FAMILIES, 16)},
 }
+SUPPLEMENT = {"ordinary": 128, **dict.fromkeys(FAMILIES, 80)}
 RECIPES = {
     "train": {
         "ordinary": ("rolling-steps", "broken-zigzag", "staircase-weave", "long-landings"),
@@ -47,6 +48,14 @@ RECIPES = {
         "beam_takeoff": ("high-lip-awning", "forked-awning", "offset-awning", "long-awning"),
         "connected_strange": ("fin-roof-spur", "roof-spur-fin", "spur-fin-roof", "spur-roof-fin"),
     },
+}
+TURN_RECIPES = {
+    "ordinary": ("turning-terraces", "broken-corners", "right-angle-steps", "long-corner-approaches"),
+    "low_ceiling": ("angular-lintels", "angular-triple-roof", "angled-roof-entry", "turning-lintels"),
+    "wall_wrap": ("close-opening-wall", "turning-fin", "double-entry-slalom", "wall-lined-turn"),
+    "neo": ("right-angle-post", "return-angle-post", "stepped-angle-post", "inside-corner-post"),
+    "beam_takeoff": ("corner-lip-awning", "offset-lip-awning", "angular-awning", "extended-lip-awning"),
+    "connected_strange": ("elbow-neo-roof", "beam-elbow-fin", "fin-neo-elbow", "roof-beam-elbow"),
 }
 
 
@@ -74,6 +83,21 @@ def challenge_plan(family, variant, length, index, is_dev):
         first = 0 if variant == 1 and index // 4 % 2 == 0 else 1 + index // 4 % (length - 2)
         return {first: family}
     return {(index // 4 + variant) % (length - 1): family}
+
+
+def supplement_plan(family, variant, length, index, plan, side):
+    if family == "wall_wrap":
+        return {0: family, 2 + index // 4 % (length - 3): family} if variant == 2 else {0: family}
+    if family == "low_ceiling" and variant == 1:
+        return {0: family, 2: family, length - 2: family}
+    if family == "connected_strange":
+        neo = "neo_left" if side > 0 else "neo_right"
+        sequence = (
+            (family, neo, "low_ceiling"), ("beam_takeoff", family, "wall_wrap"),
+            ("wall_wrap", neo, family), ("low_ceiling", "beam_takeoff", family),
+        )[variant]
+        return dict(zip(plan, sequence, strict=True))
+    return plan
 
 
 def normal_step(rng, family, stage, variant, next_feature, is_dev, side):
@@ -148,29 +172,54 @@ def obstacle_step(rng, family, variant, is_dev, side, first):
     return shape, (0, int(rng.choice((0, 1))), int(rng.choice((2, 3)))), blocks
 
 
+def rotate_cell(position, turn, lift=0):
+    x, y, z = position
+    rx, rz = rotate(x, z, turn)
+    return rx, y + lift, rz
+
+
 def construct(split, family, index, rng):
     """Construct a single source template before verification, with its native search waypoints."""
     is_dev = split == "dev"
     kind = "neo" if family.startswith("neo_") else family
-    variant = index % len(RECIPES[split][kind])
-    recipe = RECIPES[split][kind][variant]
-    source = f"v3-{split}-{recipe}-{index // len(RECIPES[split][kind]) + 1:03d}"
-    length = 6 + (index + index // 4) % (9 if family == "ordinary" else 7)
-    plan = challenge_plan(family, variant, length, index, is_dev)
+    extra = split == "train" and index >= QUOTAS[split][family]
+    ordinal = index - QUOTAS[split][family] if extra else index
+    recipes = TURN_RECIPES[kind] if extra else RECIPES[split][kind]
+    variant = ordinal % len(recipes)
+    source = f"v3-{split}-{recipes[variant]}-{ordinal // len(recipes) + 1:03d}"
+    length = 6 + (ordinal + ordinal // 4) % (9 if family == "ordinary" else 7)
+    plan = challenge_plan(family, variant, length, ordinal, is_dev)
     lift, rotation = int(rng.integers(58, 79)), int(rng.integers(4))
     side = 1 if family == "neo_left" else -1 if family == "neo_right" else int(rng.choice((-1, 1)))
+    if extra:
+        plan = supplement_plan(family, variant, length, ordinal, plan, side)
     x = y = z = 0
     pads, challenges = [], []
     supports, obstacle = set(), set()
     for stage in range(length):
         feature = plan.get(stage)
         step_side = -side if feature == "wall_wrap" and stage > 0 and plan.get(0) == feature else side
+        extra_turn = extra and stage > 0 and (stage % 4 == 2 or (feature is not None and stage % 2 == 1))
+        turn = side % 4 if extra_turn else 0
         if feature:
             shape, delta, blocks = obstacle_step(rng, feature, variant, is_dev, step_side, stage == 0)
+            if extra and feature == "wall_wrap" and stage == 0:
+                blocks.update((-step_side, by, bz) for by in range(4) for bz in (0, 1))
+            if extra and feature == "beam_takeoff":
+                beam_x, beam_lip = shape[-1]
+                blocks.add((beam_x, 4, beam_lip))
+                if variant == 3:
+                    blocks.add((beam_x, 4, beam_lip + 1))
         else:
             shape, delta, blocks = normal_step(rng, family, stage, variant, plan.get(stage + 1, ""), is_dev, side)
+        if extra_turn:
+            shape = [rotate(px, pz, turn) for px, pz in shape]
+            blocks = {rotate_cell(block, turn) for block in blocks}
+            delta = rotate_cell(delta, turn)
         pad = [(x + px, y, z + pz) for px, pz in shape]
         blocked = {(x + bx, y + by, z + bz) for bx, by, bz in blocks}
+        if extra and (supports & set(pad) or obstacle & set(pad)):
+            return None
         pads.append(pad)
         supports.update(pad)
         obstacle.update(blocked)
@@ -179,16 +228,17 @@ def construct(split, family, index, rng):
             challenges.append({
                 "jump": stage + 1, "family": feature, "takeoff_pad": pad,
                 "takeoff": pad[-1], "landing": (x, y, z), "side": step_side, "obstacle": sorted(blocked),
+                **({"turn": turn} if extra else {}),
             })
+    if extra and (x, y, z) in supports:
+        return None
     pads.append([(x, y, z)])
     supports.add((x, y, z))
     if any((px, py + dy, pz) in obstacle for px, py, pz in supports for dy in (0, 1, 2)):
         return None
 
     def world(position):
-        px, py, pz = position
-        wx, wz = rotate(px, pz, rotation)
-        return wx, py + lift, wz
+        return rotate_cell(position, rotation, lift)
 
     side_offset = float(rng.choice((-0.20, -0.10, 0.0, 0.10, 0.20)))
     if plan.get(0, "").startswith("neo_"):
@@ -208,8 +258,9 @@ def construct(split, family, index, rng):
         "route": {"version": 1, "targets": [point(world(pad[0])) for pad in pads[1:-1]]},
     }
     for challenge in challenges:
-        challenge["side_axis"] = list(rotate(challenge["side"], 0, rotation))
-        challenge["forward_axis"] = list(rotate(0, 1, rotation))
+        direction = (rotation + challenge.pop("turn", 0)) % 4
+        challenge["side_axis"] = list(rotate(challenge["side"], 0, direction))
+        challenge["forward_axis"] = list(rotate(0, 1, direction))
         for name in ("takeoff_pad", "obstacle"):
             challenge[name] = [list(world(block)) for block in challenge[name]]
         for name in ("takeoff", "landing"):
@@ -412,23 +463,25 @@ def search(split, family, index, first_attempt, attempts):
     return None
 
 
-def generate(folder, split, families, count, attempts, workers, resource_path, excluded):
+def generate(folder, split, families, count, attempts, workers, resource_path, excluded, supplement):
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "generation.lock").open("a+b") as worker_lock:
         flock(worker_lock, LOCK_EX | LOCK_NB)
-        generate_locked(folder, split, families, count, attempts, workers, resource_path, excluded)
+        generate_locked(folder, split, families, count, attempts, workers, resource_path, excluded, supplement)
 
 
-def generate_locked(folder, split, families, count, attempts, workers, resource_path, excluded):
+def generate_locked(folder, split, families, count, attempts, workers, resource_path, excluded, supplement):
     entries = entries_for(folder)
     occupied = {(row["family"], row["sample_index"]) for row in entries}
-    counts = {family: count or QUOTAS[split][family] for family in families}
+    starts = {family: QUOTAS[split][family] if supplement else 0 for family in families}
+    counts = {family: count or (SUPPLEMENT if supplement else QUOTAS[split])[family] for family in families}
     gaps = folder / "missing.json"
     retry = {(row["family"], row["sample_index"]): row["next_attempt"]
              for row in read_json(gaps)} if gaps.exists() else {}
-    jobs = deque((family, index, retry.get((family, index), 0))
-                 for index in range(max(counts.values())) for family in families
-                 if index < counts[family] and (family, index) not in occupied)
+    slots = [(family, offset + starts[family]) for offset in range(max(counts.values())) for family in families
+             if offset < counts[family]]
+    jobs = deque((family, index, retry.get((family, index), 0)) for family, index in slots
+                 if (family, index) not in occupied)
     if not jobs:
         if entries:
             snapshots(folder, split, entries)
@@ -504,7 +557,7 @@ def generate_locked(folder, split, families, count, attempts, workers, resource_
     if stop.exists():
         print(f"{split}: stopped after publishing all completed witnesses", flush=True)
         return
-    missing = sum(family in families and index < counts[family] for family, index in retry)
+    missing = sum(slot in retry for slot in slots)
     if missing:
         raise RuntimeError(f"{missing} course slots exhausted native search; see {gaps}")
 
@@ -515,6 +568,7 @@ def main():
     parser.add_argument("--split", choices=tuple(NAMESPACES), required=True)
     parser.add_argument("--family", choices=("all", *COURSE_FAMILIES), default="all")
     parser.add_argument("--count", type=int, help="override the per-family quota")
+    parser.add_argument("--supplement", action="store_true", help="generate the supplemental training-only recipes")
     parser.add_argument("--attempts", type=int, default=32)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -522,16 +576,20 @@ def main():
     parser.add_argument("--manifest", type=Path, help="verify an immutable copy of a published witness manifest")
     args = parser.parse_args()
     if (not args.out.resolve().is_relative_to(DEFAULT_OUT) or min(args.attempts, args.workers) < 1
-            or args.count is not None and args.count < 1):
+            or args.count is not None and args.count < 1
+            or args.supplement and (args.split != "train" or args.command != "generate")):
         parser.error("provide a v3 campaign output directory and positive worker, attempt and count limits")
     folder = args.out.resolve() / args.split
     resources = args.resources.resolve()
     excluded = v3_exclusions()
+    if folder.parent != DEFAULT_OUT:
+        excluded.update(row["canonical_geometry_sha256"] for split in NAMESPACES
+                        for row in entries_for(DEFAULT_OUT / split))
     if args.command == "verify":
         verify(folder, args.split, args.workers, resources, excluded, args.manifest)
         return
     families = COURSE_FAMILIES if args.family == "all" else (args.family,)
-    generate(folder, args.split, families, args.count, args.attempts, args.workers, resources, excluded)
+    generate(folder, args.split, families, args.count, args.attempts, args.workers, resources, excluded, args.supplement)
 
 
 if __name__ == "__main__":

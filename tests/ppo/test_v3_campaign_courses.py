@@ -90,6 +90,32 @@ class ScaledCourseTests(unittest.TestCase):
         self.assertEqual(courses.canonical_geometry(json.dumps(original).encode()),
                          courses.canonical_geometry(json.dumps(counterpart).encode()))
 
+    def test_supplement_keeps_disjoint_provenance_and_adds_turns(self):
+        for family in courses.COURSE_FAMILIES:
+            past = {self.sample("train", family, index)[2] for index in range(4)}
+            first = courses.QUOTAS["train"][family]
+            axes = set()
+            for index in range(first, first + 4):
+                _, waypoints, source, _, challenge = self.sample("train", family, index)
+                self.assertNotIn(source, past)
+                displacements = [(following[0][0] - previous[-1][0], following[0][2] - previous[-1][2])
+                                 for previous, following in zip(waypoints, waypoints[1:])]
+                axes.update(abs(dx) > abs(dz) for dx, dz in displacements if abs(dx) != abs(dz))
+                if family == "beam_takeoff":
+                    x, y, z = challenge["takeoff"]
+                    self.assertIn([x, y + 4, z], challenge["obstacle"])
+                elif family == "wall_wrap":
+                    self.assertEqual(challenge["jump"], 1)
+                    self.assertGreaterEqual(len(challenge["obstacle"]), 16)
+            self.assertEqual(axes, {False, True}, family)
+        connected_sources = [self.sample("train", "connected_strange",
+                                         courses.QUOTAS["train"]["connected_strange"] + index)[-1]
+                             for index in range(4)]
+        annotated = [{entry["family"] for entry in courses.challenge_sequence(challenge)}
+                     for challenge in connected_sources]
+        self.assertTrue(any(family.startswith("neo_") for names in annotated for family in names))
+        self.assertTrue(any("beam_takeoff" in names for names in annotated))
+
 
 if __name__ == "__main__":
     unittest.main()
