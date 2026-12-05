@@ -18,6 +18,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from campaign_exposure import check_exposure_row, exposure_path
 from horizon_parkour import Resources, _native, joint_policy, route_policy, staged
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
@@ -92,16 +93,18 @@ def bytes_at(path, expected):
 
 
 def read_development(path, manifest=None):
+    path = exposure_path(path)
     suite = json.loads(path.read_bytes() if manifest is None else manifest)
     if suite.get("schema") != 1 or suite.get("split") != "development" or not suite.get("courses"):
         raise ValueError("training requires a nonempty development suite")
     rows = []
     used_ids = set()
     for row in suite["courses"]:
+        check_exposure_row(row)
         if row["family"] not in FAMILIES or row["id"] in used_ids or not row["source_template"]:
             raise ValueError("invalid development family, ID, or source template")
         used_ids.add(row["id"])
-        raw = bytes_at(path.parent / row["path"], row["course_sha256"])
+        raw = bytes_at(exposure_path(path.parent / row["path"]), row["course_sha256"])
         if json.loads(raw)["id"] != row["id"] or geometry(raw) != row["canonical_geometry_sha256"]:
             raise ValueError(f"development identity changed: {row['id']}")
         rows.append((row, raw))
@@ -111,16 +114,17 @@ def read_development(path, manifest=None):
 def read_training(manifests, historical, historical_count, seed):
     rows = []
     for manifest in manifests:
-        for line in manifest.read_text(encoding="utf-8").splitlines():
+        for line in exposure_path(manifest).read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             row = json.loads(line)
+            check_exposure_row(row)
             if row.get("split") not in ("training", "train") or row["family"] not in FAMILIES:
                 raise ValueError(f"expected verified training rows in {manifest}")
             rows.append({**row, "course_file": str(PROJECT / row["course_file"]),
                          "replay_file": str(PROJECT / row["replay_file"])})
     if historical_count:
-        historical_rows = json.loads(historical.read_bytes())["training"]
+        historical_rows = json.loads(exposure_path(historical).read_bytes())["training"]
         historical_rows = Random(seed).sample(historical_rows, min(historical_count, len(historical_rows)))
         rows.extend({"id": None, "family": "ordinary", "source_template": None,
                      "course_file": row["course"], "replay_file": row["trace"],
@@ -139,9 +143,9 @@ def samples_for_rows(rows, dev, resources, layout, out):
     observations, actions, families, challenges = [], [], [], []
     validated = []
     for i, row in enumerate(rows):
-        raw = bytes_at(row["course_file"], row["course_sha256"])
+        raw = bytes_at(exposure_path(row["course_file"]), row["course_sha256"])
         course = json.loads(raw)
-        trace = json.loads(bytes_at(row["replay_file"], row["replay_sha256"]))
+        trace = json.loads(bytes_at(exposure_path(row["replay_file"]), row["replay_sha256"]))
         canonical = geometry(raw)
         if canonical != row["canonical_geometry_sha256"] or row["id"] not in (None, course["id"]):
             raise ValueError(f"training identity changed: {row['course_file']}")

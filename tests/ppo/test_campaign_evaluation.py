@@ -15,6 +15,18 @@ from evaluate_campaign import (challenge_survival, derived_seed, evaluate_course
 
 
 class CampaignEvaluationTests(unittest.TestCase):
+    def test_relabeling_a_regression_course_as_development_is_rejected_before_open(self):
+        with TemporaryDirectory() as folder:
+            suite = Path(folder) / "suite.json"
+            from campaign_exposure import PROJECT
+
+            regression = PROJECT / "artifacts/night/holdout/must-not-be-opened.course.json"
+            suite.write_text(json.dumps({"schema": 1, "split": "development", "courses": [
+                {"path": str(regression), "course_sha256": "0" * 64},
+            ]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "sealed or regression file entered training or development"):
+                read_suite(suite, None, "clearance", None, None)
+
     def test_seeded_pose_bank_has_stable_prefix_and_bounded_offsets(self):
         short = pose_bank(7, "test-course", 3, .15, 12.)
         full = pose_bank(7, "test-course", 8, .15, 12.)

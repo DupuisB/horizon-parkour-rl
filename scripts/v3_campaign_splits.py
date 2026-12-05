@@ -12,6 +12,7 @@ from subprocess import CalledProcessError, check_output, run
 import numpy as np
 
 from best_recording import geometry_hash
+from campaign_exposure import SEALED_SOURCE_PREFIX, check_exposure_row, exposure_path as permitted_exposure_path
 from campaign_regressions import BENCHMARKS, benchmark_courses
 from generate_training_routes import DEFAULT_RESOURCES, verify_and_build_trace
 from horizon_parkour import Resources, _native
@@ -26,9 +27,9 @@ OUT = PROJECT / "artifacts/v3-campaign"
 V2 = PROJECT / "artifacts/v2-campaign"
 OVERNIGHT_TRAINING = PROJECT / "artifacts/night/runs/joint-refine-rehearsal/config.json"
 SEALED_NAMESPACE = 3184472971
-SEALED_SOURCE_PREFIX = "v3-sealed-"
 MAX_CANDIDATES = 96
-RECIPE_FILES = ("scripts/v3_campaign_splits.py", "scripts/v3_sealed_recipes.py", "scripts/v3_campaign_courses.py",
+RECIPE_FILES = ("scripts/v3_campaign_splits.py", "scripts/campaign_exposure.py", "scripts/v3_sealed_recipes.py",
+                "scripts/v3_campaign_courses.py",
                 "scripts/v2_campaign_obstacles.py", "scripts/v2_campaign_courses.py", "scripts/generate_training_routes.py")
 
 
@@ -53,11 +54,7 @@ def checked_identity(row, course_file):
 
 
 def exposure_path(path):
-    path = path.resolve()
-    if (path.is_relative_to(V2 / "final") or path.is_relative_to(PROJECT / "artifacts/night/holdout")
-            or (path.is_relative_to(OUT) and {"sealed", "sealed.pending"} & set(path.relative_to(OUT).parts))):
-        raise ValueError(f"a sealed or regression file entered training or development: {path}")
-    return path
+    return permitted_exposure_path(path, OUT)
 
 
 def manifest_identities(path, split):
@@ -68,7 +65,8 @@ def manifest_identities(path, split):
     for row in rows:
         if row["split"] not in split or not row.get("source_template"):
             raise ValueError(f"unexpected partition or missing source template: {path}:{row['id']}")
-        if row.get("seed_namespace") == SEALED_NAMESPACE or row["source_template"].startswith(SEALED_SOURCE_PREFIX):
+        check_exposure_row(row)
+        if row.get("seed_namespace") == SEALED_NAMESPACE:
             raise ValueError(f"reserved sealed source entered training or development: {path}:{row['id']}")
         identities.append(checked_identity(row, exposure_path(PROJECT / row["course_file"])))
     return identities
@@ -78,10 +76,13 @@ def suite_identities(path, split):
     suite = json.loads(exposure_path(path).read_bytes())
     if suite["schema"] != 1 or suite["split"] != split or not suite["courses"]:
         raise ValueError(f"expected a nonempty {split} suite: {path}")
-    rows = [checked_identity(row, exposure_path(path.parent / row["path"])) for row in suite["courses"]]
+    rows = []
+    for row in suite["courses"]:
+        check_exposure_row(row)
+        if not row.get("source_template"):
+            raise ValueError(f"missing source template in development: {path}")
+        rows.append(checked_identity(row, exposure_path(path.parent / row["path"])))
     unique_suite(path, rows)
-    if split == "development" and any(not row.source or row.source.startswith(SEALED_SOURCE_PREFIX) for row in rows):
-        raise ValueError(f"missing or reserved source template in development: {path}")
     return rows
 
 
@@ -146,8 +147,11 @@ def release_binding(freeze, output):
     selection = json.loads(freeze.read_bytes())
     dev = selection["development_suite"]
     dev_path = exposure_path(Path(dev["path"])).resolve(strict=True)
-    if dev["split"] != "development" or not dev_path.is_relative_to(output) or checksum(dev_path.read_bytes()) != dev["sha256"]:
-        raise ValueError("the freeze must bind an intact v3 development suite under the campaign output")
+    primary = output / "dev/suite.json"
+    if (dev["split"] != "development" or not dev_path.is_relative_to(output)
+            or checksum(dev_path.read_bytes()) != dev["sha256"]
+            or checksum(exposure_path(primary).read_bytes()) != dev["sha256"]):
+        raise ValueError("the freeze must bind the intact primary v3 development suite")
     revision = selection["git_head"]
     if len(revision) != 40 or set(revision) - set("0123456789abcdef"):
         raise ValueError("the freeze must record a full Git revision")
@@ -322,7 +326,7 @@ def generate_sealed(output, binding, partitions, audit, resources, jobs):
         folder.rename(final)
 
 
-def verify_sealed(output, binding, partitions, resources, jobs):
+def verify_sealed(output, binding, partitions, audit, resources, jobs):
     folder = output / "sealed"
     if json.loads((folder / "course-freeze.json").read_bytes()) != binding:
         raise ValueError("the sealed course suite is bound to a different freeze")
@@ -331,6 +335,9 @@ def verify_sealed(output, binding, partitions, resources, jobs):
     keys, summary = check_sealed_partition(folder, rows, partitions)
     if keys != set(recipe_keys()):
         raise ValueError("sealed suite does not fill every reserved key")
+    audited_sources = (folder / "split-audit.json").read_bytes()
+    if json.loads(audited_sources) != {**audit, "partitions": summary}:
+        raise ValueError("the sealed suite must be verified with its original audited exposure manifests")
     check_suite(folder / "suite.json", binding, rows)
     with ProcessPoolExecutor(max_workers=jobs, initializer=init_release_worker, initargs=(resources, set())) as pool:
         futures = [pool.submit(verify_replay, folder, row) for row in rows]
@@ -338,6 +345,8 @@ def verify_sealed(output, binding, partitions, resources, jobs):
             print(f"sealed replay: {future.result()}", flush=True)
     write_json(folder / "verification.json", {"suite_sha256": checksum((folder / "suite.json").read_bytes()),
                                               "manifest_sha256": checksum(manifest.read_bytes()), "partitions": summary,
+                                              "freeze_sha256": binding["freeze_sha256"],
+                                              "split_audit_sha256": checksum(audited_sources),
                                               "runtime_sha256": checksum(Path(_native.__file__).read_bytes()),
                                               "count": len(rows), "verified_utc": stamp()})
 
@@ -379,7 +388,7 @@ def main():
     elif args.command == "generate":
         generate_sealed(output, binding, partitions, report, args.resources.resolve(strict=True), args.jobs)
     else:
-        verify_sealed(output, binding, partitions, args.resources.resolve(strict=True), args.jobs)
+        verify_sealed(output, binding, partitions, report, args.resources.resolve(strict=True), args.jobs)
 
 
 if __name__ == "__main__":

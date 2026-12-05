@@ -18,6 +18,7 @@ import numpy as np
 
 from best_recording import geometry_hash
 from campaign_diagnostics import failure_diagnostics
+from campaign_exposure import check_exposure_row, exposure_path
 from campaign_regressions import check_benchmark_view
 from horizon_parkour import Resources, _native
 from horizon_parkour import joint_policy, route_policy, staged
@@ -89,14 +90,20 @@ def read_suite(path, checkpoint, layout, checkpoint_sha256, freeze_path):
                                layout, checkpoint_sha256)
     if split == "regression":
         check_benchmark_view(path, manifest)
+    exposure = split in ("training", "development")
+    if exposure:
+        exposure_path(path)
     if not manifest["courses"]:
         raise ValueError("course suite is empty")
 
     courses = []
     for row in manifest["courses"]:
+        if exposure:
+            check_exposure_row(row)
         if not HASH.fullmatch(row["course_sha256"]):
             raise ValueError("expected a SHA-256 for each course")
-        course_path = (path.parent / row["path"]).resolve(strict=True)
+        course_path = path.parent / row["path"]
+        course_path = exposure_path(course_path) if exposure else course_path.resolve(strict=True)
         course_raw = course_path.read_bytes()
         if digest(course_raw) != row["course_sha256"]:
             raise ValueError(f"course hash differs from manifest: {course_path}")
