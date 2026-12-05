@@ -41,9 +41,20 @@ The analysis uses indexed stone and cobblestone placements already present in co
 
 Compare the route ablation with the 89-channel layout using `tests/ppo/measure_clearance_3d.py --base-layout clearance_3d --compare-layout clearance_3d_route`.
 
+`clearance_3d_runway` appends 94 channels to the 103-channel layout. Probe distances are in blocks. The forward axis points toward the active target, with yaw as a fallback when the horizontal positions coincide.
+
+| Channels | Measurements |
+| --- | --- |
+| 103–150 | At depths 0, 0.45, 0.90, 1.35, 1.80 and 2.70, sample floor overlap and headroom in the center and ±0.65 lanes, then the left and right standing-body clearance. Headroom is divided by 1.25 and body clearance by 0.95. A value of 1 indicates a clear reach. |
+| 151–154 | Continuous floor overlap from the feet along yaw, target bearing, and the target bearing's left and right directions. Distances are divided by 2.70. Sampling brackets the first unsupported position and refines the bracket. |
+| 155–184 | At depths 0.45, 0.90, 1.35, 1.80 and 2.70 behind the feet, sample center support and headroom in each lane. Center support distinguishes a narrow beam from a runway that still overlaps the player's footprint on both sides. |
+| 185–196 | At forward depths 2.10, 2.90, 3.70 and 4.50, sample each lane for floor at the active target's landing height. |
+
+The runway probes read the same indexed full-block course geometry. They use no template metadata or solver actions. Run `scripts/audit_runway_observations.py --manifest <verified-witnesses.jsonl> --out <audit-dir>` to compare quantized terrain signatures at launch, leading approach ticks and opening spawns. The audit also re-encodes the recorded pose after removing an annotated obstacle or widening a bare beam. Equal signatures on the compared poses indicate an alias at the audit's resolution.
+
 ### Reflected Route Actor
 
-After training a `clearance`, `clearance_3d`, or `clearance_3d_route` joint-action actor, `scripts/reflect_joint_policy.py` can export a separate checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles both hidden layers and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
+The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles both hidden layers and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/reflect_joint_policy.py trained.pt reflected.pt

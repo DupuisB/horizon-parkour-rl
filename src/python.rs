@@ -317,6 +317,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("HELD_OBSERVATION_WIDTH", observation::WIDTH)?;
     module.add("HELD_STATE_WIDTH", observation::STATE_WIDTH)?;
     module.add("CLEARANCE_3D_WIDTH", clearance::WIDTH)?;
+    module.add("RUNWAY_WIDTH", clearance::RUNWAY_WIDTH)?;
     module.add("YAW_CHOICES", TURNS.len())?;
     Ok(())
 }

@@ -14,7 +14,8 @@ from overnight_report import write_bytes, write_json
 from staged_training import PROJECT
 
 
-LAYOUTS = {"candidate": ("clearance_3d", "clearance_3d_route"), "matched_baseline": ("clearance",),
+LAYOUTS = {"candidate": tuple(layout for layout in LAYOUT_WIDTHS if layout != "clearance"),
+           "matched_baseline": ("clearance",),
            "historical": ("clearance",)}
 MATCHED_AUDIT_FIELDS = ("suite", "seed", "samples", "slots", "offsets", "offset_samples", "position_radius",
                         "yaw_radius", "physics", "native_sha256", "runner_sha256", "python_sources_sha256",

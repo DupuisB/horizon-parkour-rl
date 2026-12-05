@@ -10,8 +10,10 @@ from .full_map import cell
 from .staged import StagedBatch, ego_landing_features
 
 
-CLEARANCE_3D_LAYOUTS = ("clearance_3d", "clearance_3d_route")
-TRANSITION_LAYOUTS = ("transition", "clearance_3d_route")
+RUNWAY_LAYOUT = "clearance_3d_runway"
+ROUTE_LAYOUTS = ("clearance_3d_route", RUNWAY_LAYOUT)
+CLEARANCE_3D_LAYOUTS = ("clearance_3d", *ROUTE_LAYOUTS)
+TRANSITION_LAYOUTS = ("transition", *ROUTE_LAYOUTS)
 CLEARANCE_LAYOUTS = ("clearance", "transition", *CLEARANCE_3D_LAYOUTS)
 FLIGHT_LAYOUTS = ("flight", *CLEARANCE_LAYOUTS)
 SUPPORT_LAYOUTS = ("support", *FLIGHT_LAYOUTS)
@@ -82,10 +84,10 @@ class RoutePolicyBatch(StagedBatch):
             self.support_min, self.support_max = support_boxes(blocks)
         if layout in CLEARANCE_3D_LAYOUTS:
             self.clearance_geometry = _native.ClearanceGeometry(blocks)
-        if layout == "clearance_3d_route":
+        if layout in ROUTE_LAYOUTS:
             self.support_topology = support_topology(blocks)
         super().__init__(definition, slots, **kwargs)
-        if layout == "clearance_3d_route":
+        if layout in ROUTE_LAYOUTS:
             # Each landing-floor probe is less than one block from a fixed landing center.
             cells = np.floor(self.target_centers[:, (0, 2)]).astype(np.intp)
             levels = self.lows[:, 1].astype(np.intp) - 1
@@ -109,8 +111,10 @@ class RoutePolicyBatch(StagedBatch):
                 width += _native.CLEARANCE_3D_WIDTH
             if layout in TRANSITION_LAYOUTS:
                 width += 12
-            if layout == "clearance_3d_route":
+            if layout in ROUTE_LAYOUTS:
                 width += 2
+            if layout == RUNWAY_LAYOUT:
+                width += _native.RUNWAY_WIDTH
             if layout == "terrain":
                 width += NEAREST * 4
             self.single_observation_space = gym.spaces.Box(-1, 1, (width,), np.float32)
@@ -137,18 +141,22 @@ class RoutePolicyBatch(StagedBatch):
                 features += (floor.astype(np.float32),)
             if self.layout in CLEARANCE_3D_LAYOUTS:
                 target_centers = self.target_centers[self._target_indices()]
-                occupancy = self.clearance_geometry.encode(
+                buffers = (
                     feet.astype("<f8", copy=False).tobytes(),
                     yaw.astype("<f4", copy=False).tobytes(),
                     target_centers.astype("<f8", copy=False).tobytes(),
                 )
+                occupancy = self.clearance_geometry.encode(*buffers)
                 features += (np.frombuffer(occupancy, np.uint8).reshape(len(feet), -1),)
             if self.layout in TRANSITION_LAYOUTS:
                 features += (self._transition(yaw),)
-            if self.layout == "clearance_3d_route":
+            if self.layout in ROUTE_LAYOUTS:
                 topology = [self.support_topology.get(block, (False, False))
                             for block in self._native.supporting_blocks()]
                 features += (np.asarray(topology, np.bool_) & (staged[:, 3:4] == 1.),)
+            if self.layout == RUNWAY_LAYOUT:
+                runway = self.clearance_geometry.encode_runway(*buffers)
+                features += (np.frombuffer(runway, "<f4").reshape(len(feet), -1),)
             return np.column_stack(features)
         next_index = np.minimum(self.passed + 1, self.stage_count - 1)
         upcoming = ego_landing_features(feet, yaw, self.lows[next_index], self.highs[next_index])
@@ -205,7 +213,7 @@ class RoutePolicyBatch(StagedBatch):
         angle = np.deg2rad(yaw)
         sin, cos = np.sin(angle), np.cos(angle)
         departure = np.clip(np.column_stack((x * cos + z * sin, y, -x * sin + z * cos)) / 6, -1, 1)
-        if self.layout == "clearance_3d_route":
+        if self.layout in ROUTE_LAYOUTS:
             probes = np.floor(floor_probes(landing, yaw)).astype(np.intp)
             offsets = probes - self.landing_cells[current, None, :] + 1
             floor = self.landing_floor[current[:, None], offsets[:, :, 0], offsets[:, :, 1]]
