@@ -1,5 +1,7 @@
 """Fold a route policy and its reflected logits into one inference actor."""
 
+from math import isfinite
+
 import torch
 
 from . import ACTION_SIZES
@@ -64,8 +66,10 @@ def action_reflection(actions):
 
 
 @torch.no_grad()
-def fold_reflection(source):
-    """Save the arithmetic mean of original and reflected logits in an ordinary MLP."""
+def fold_reflection(source, mirror_weight=.5):
+    """Save a weighted sum of original and reflected logits in one actor."""
+    if not isfinite(mirror_weight) or not 0. <= mirror_weight <= 1.:
+        raise ValueError("mirror weight must be in [0, 1]")
     columns, signs = observation_reflection(source.observation_width)
     partners = action_reflection(source.actions)
     input_layer, hidden_layer, output_layer = source.network[0], source.network[2], source.network[-1]
@@ -97,8 +101,10 @@ def fold_reflection(source):
     for block, folded in zip(source.network[4:-1], actor.network[4:-1], strict=True):
         duplicate_layer(block.expand, folded.expand)
         duplicate_layer(block.project, folded.project)
-    folded_output.weight.copy_(torch.cat((output_layer.weight, output_layer.weight[partners]), dim=1) * .5)
-    folded_output.bias.copy_((output_layer.bias + output_layer.bias[partners]) * .5)
+    direct_weight = 1. - mirror_weight
+    folded_output.weight.copy_(torch.cat((output_layer.weight * direct_weight,
+                                          output_layer.weight[partners] * mirror_weight), dim=1))
+    folded_output.bias.copy_(output_layer.bias * direct_weight + output_layer.bias[partners] * mirror_weight)
     return actor.eval()
 
 

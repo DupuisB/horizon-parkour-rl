@@ -89,6 +89,15 @@ class ReflectJointPolicyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reflection requires a clearance"):
             fold_reflection(JointPolicy(56, PACKETS, hidden_width=8))
 
+    def test_weighted_fold_matches_explicit_asymmetric_logit_mixture(self):
+        source = JointPolicy(197, PACKETS.clone(), hidden_width=8)
+        states = torch.randn(20, 197)
+        mirrored = source(mirrored_states(states))[:, MIRROR]
+        for mix in (0., .3, .75, 1.):
+            torch.testing.assert_close(fold_reflection(source, mix)(states), (1. - mix) * source(states) + mix * mirrored)
+        with self.assertRaisesRegex(ValueError, "mirror weight"):
+            fold_reflection(source, 1.1)
+
     def test_checkpoint_export_is_reproducible_and_preserves_existing_files(self):
         with TemporaryDirectory() as directory:
             source_file = Path(directory) / "original.pt"

@@ -58,6 +58,8 @@ The runway probes read the same indexed full-block course geometry. They use no 
 
 The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
 
+`calibrate_campaign.py --reflect --mirror-weight` can adjust the reflected share on development when equal weighting improves sampled play at the expense of greedy finishes.
+
 ```powershell
 .\.venv\Scripts\python.exe scripts/reflect_joint_policy.py trained.pt reflected.pt
 ```
