@@ -217,6 +217,10 @@ class CampaignTrainingTests(unittest.TestCase):
         for parameter, average in zip(combined.parameters(), expected, strict=True):
             torch.testing.assert_close(parameter, average)
         self.assertEqual(combined.temperature, .8)
+        expected = [.75 * a + .25 * b for a, b in zip(combined.parameters(), second.parameters(), strict=True)]
+        weighted = mean_actor([combined, second], [3, 1])
+        for parameter, average in zip(weighted.parameters(), expected, strict=True):
+            torch.testing.assert_close(parameter, average)
         second.actions = vocabulary.flip(0)
         with self.assertRaisesRegex(ValueError, "same widths, temperature and action vocabulary"):
             mean_actor([first, second])
