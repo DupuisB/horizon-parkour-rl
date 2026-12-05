@@ -224,12 +224,19 @@ class CampaignTrainingTests(unittest.TestCase):
             kl = torch.nn.functional.kl_div(logits, expected, reduction="batchmean")
         fixed = (model.policy, optimizer, state, torch.tensor([0]), torch.tensor([3]), torch.ones(1),
                  1, torch.Generator().manual_seed(11))
-        loss, teacher_kl, prior_kl = rehearsal(*fixed)
+        loss, teacher_kl, prior_kl, live_kl = rehearsal(*fixed)
         self.assertIsNone(teacher_kl)
         self.assertIsNone(prior_kl)
-        penalized, _, measured = rehearsal(*fixed, prior=actor, prior_kl=.8)
+        self.assertIsNone(live_kl)
+        penalized, _, measured, _ = rehearsal(*fixed, prior=actor, prior_kl=.8)
         self.assertAlmostEqual(measured, kl.item(), places=6)
         self.assertAlmostEqual(penalized, loss + .8 * measured, places=6)
+        penalized, _, measured_prior, measured_live = rehearsal(
+            *fixed, prior=actor, live_obs=state, live_rng=torch.Generator().manual_seed(12), live_prior_kl=.8,
+        )
+        self.assertIsNone(measured_prior)
+        self.assertAlmostEqual(measured_live, kl.item(), places=6)
+        self.assertAlmostEqual(penalized, loss + .8 * measured_live, places=6)
         self.assertTrue(all(parameter.grad is None for parameter in actor.parameters()))
 
     def test_critic_warmup_excludes_only_actor_parameters(self):

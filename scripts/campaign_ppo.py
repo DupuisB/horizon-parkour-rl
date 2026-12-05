@@ -364,12 +364,20 @@ def teacher_targets(path, source, observations, families):
     return indices, targets, inherited
 
 
+def divergence_from_prior(logits, states, prior):
+    with torch.no_grad():
+        expected = (prior(states) / prior.temperature).softmax(dim=-1)
+    return F.kl_div(logits.log_softmax(dim=-1), expected, reduction="batchmean")
+
+
 def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, teacher=None, distill=0.,
-              symmetry=None, reflection_weight=0., prior=None, prior_kl=0.):
+              symmetry=None, reflection_weight=0., prior=None, prior_kl=0., *, live_obs=None, live_rng=None,
+              live_prior_kl=0.):
     policy.train()
     losses = []
     kl_losses = []
     prior_losses = []
+    live_losses = []
     selected = torch.multinomial(weights, 256 * count, replacement=True, generator=rng)
 
     def predict(states):
@@ -382,12 +390,16 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
         loss = F.cross_entropy(logits, labels[ids])
         if symmetry is not None:
             loss += reflection_weight * reflection_loss(predict, states, logits, symmetry)
-        if prior is not None:
-            with torch.no_grad():
-                expected = (prior(states) / prior.temperature).softmax(dim=-1)
-            divergence = F.kl_div(logits.log_softmax(dim=-1), expected, reduction="batchmean")
+        if prior_kl:
+            divergence = divergence_from_prior(logits, states, prior)
             loss += prior_kl * divergence
             prior_losses.append(float(divergence.detach()))
+        if live_prior_kl:
+            live_rows = torch.randint(len(live_obs), (len(states),), generator=live_rng)
+            live_states = live_obs[live_rows]
+            divergence = divergence_from_prior(predict(live_states), live_states, prior)
+            loss += live_prior_kl * divergence
+            live_losses.append(float(divergence.detach()))
         ordinary = families[ids] == 0
         if teacher is not None and ordinary.any():
             indices, expected, inherited = teacher
@@ -400,8 +412,7 @@ def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, tea
         torch.nn.utils.clip_grad_norm_(policy.parameters(), .5)
         optimizer.step()
         losses.append(float(loss.detach()))
-    return (float(np.mean(losses)), float(np.mean(kl_losses)) if kl_losses else None,
-            float(np.mean(prior_losses)) if prior_losses else None)
+    return tuple(float(np.mean(series)) if series else None for series in (losses, kl_losses, prior_losses, live_losses))
 
 
 def set_actor_updates(policy, enabled):
@@ -433,6 +444,7 @@ def run(args):
                       minimum_jumps=args.minimum_course_jumps, short_course_fraction=args.short_course_fraction,
                       use_flank_guides=args.flank_weight > 0., priority=priority, priority_fraction=args.priority_fraction)
     rng = dataset_rng(args.seed)
+    live_rng = dataset_rng(args.seed ^ 0x411B) if args.live_prior_kl else None
     args.out.mkdir(parents=True, exist_ok=False)
     prior_policy = prior_native = prior_practice = prior_disturbed = prior_contacts = prior_contact_visits = 0
     track_contacts = args.contact_penalty or args.track_contacts
@@ -489,12 +501,15 @@ def run(args):
                         set_actor_updates(model.policy, True)
                     metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
                     actor_updates = window > args.critic_warmup
-                    loss = kl = prior_kl = None
+                    loss = kl = prior_kl = live_kl = None
                     if actor_updates:
-                        loss, kl, prior_kl = rehearsal(model.policy, optimizer, obs, labels, families, weights,
-                                                       args.aux_batches, rng, teacher, args.distill, symmetry,
-                                                       args.reflection_weight, source if args.prior_kl else None,
-                                                       args.prior_kl)
+                        live_obs = (torch.from_numpy(model.rollout_buffer.observations).reshape(-1, obs.shape[1])
+                                    if args.live_prior_kl else None)
+                        loss, kl, prior_kl, live_kl = rehearsal(
+                            model.policy, optimizer, obs, labels, families, weights, args.aux_batches, rng, teacher,
+                            args.distill, symmetry, args.reflection_weight, source, args.prior_kl,
+                            live_obs=live_obs, live_rng=live_rng, live_prior_kl=args.live_prior_kl,
+                        )
                     trained = prior_policy + batch.policy_ticks
                     native = prior_native + batch.native_ticks
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
@@ -507,7 +522,7 @@ def run(args):
                                 "disturbed_controls": disturbed, "contact_charges": contacts, "contact_stage_visits": visits}
                     log(args.out / "updates.jsonl", {"window": window, **metrics, **counters,
                                                      "actor_updates": actor_updates, "rehearsal_loss": loss,
-                                                     "teacher_kl": kl, "prior_kl": prior_kl})
+                                                     "teacher_kl": kl, "prior_kl": prior_kl, "live_prior_kl": live_kl})
                     status = status_at(args)
                     if window % args.every == 0 or window == args.windows or status != "budget complete":
                         checkpoint(window, counters)
@@ -585,6 +600,8 @@ def main():
     parser.add_argument("--distill", type=float, default=.55)
     parser.add_argument("--prior-kl", type=float, default=0.,
                         help="preserve the initial actor distribution on rehearsal states using KL divergence")
+    parser.add_argument("--live-prior-kl", type=float, default=0.,
+                        help="preserve the initial actor distribution on live rollout states during rehearsal")
     parser.add_argument("--extend-vocabulary", action="store_true",
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
@@ -606,7 +623,7 @@ def main():
                                                        args.flank_weight, args.reflection_weight, args.contact_penalty,
                                                        args.landing, args.launch, args.wall_launch_weight,
                                                        args.challenge_reward,
-                                                       args.fall, args.distill, args.prior_kl))):
+                                                       args.fall, args.distill, args.prior_kl, args.live_prior_kl))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()
     run(args)
