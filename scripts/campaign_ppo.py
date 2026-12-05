@@ -30,6 +30,7 @@ from staged_training import log, positive
 
 POSES = ((.12, .08, 8.), (-.13, .06, -9.), (.07, -.11, -16.), (-.09, -.12, 16.))
 FLANK_FAMILIES = ("wall_wrap", "neo_left", "neo_right")
+WALKOFF_FAMILIES = ("beam_takeoff", "low_ceiling", "neo_left", "neo_right")
 COURSE_CACHE_SIZE = 256
 
 
@@ -301,6 +302,11 @@ def rotation_batch(stack, deck, rotation, args, resources):
                                 for item in annotations if item["family"] == "wall_wrap"}
         if wall_launch_axes:
             guidance.update(wall_launch_axes=wall_launch_axes, wall_launch_weight=args.wall_launch_weight)
+        walkoff_stages = []
+        if args.walkoff_penalty:
+            walkoff_stages = [item["jump"] - 1 for item in annotations if item["family"] in WALKOFF_FAMILIES]
+        if walkoff_stages:
+            guidance.update(walkoff_stages=walkoff_stages, walkoff_weight=args.walkoff_penalty)
         start_pose = (rotation + index // 4) % len(poses)
         choices = (*poses[start_pose:], *poses[:start_pose], None) if jitter else (None,)
         rejected = []
@@ -330,6 +336,7 @@ def rotation_batch(stack, deck, rotation, args, resources):
                             "arrival_disturbance": guidance.get("arrival_disturbance", 0.), "arrival_stages": arrival_stages,
                             "contact_stages": contact_stages, "challenge_reward_stages": challenge_stages,
                             "wall_launch_stages": sorted(wall_launch_axes),
+                            "walkoff_stages": walkoff_stages,
                             "priority_course": row["canonical_geometry_sha256"] in deck.priority})
     return MixedStagedBatch(groups), descriptors
 
@@ -618,6 +625,8 @@ def main():
     parser.add_argument("--launch", type=float, default=0., help="takeoff alignment shaping for ordinary and beam courses")
     parser.add_argument("--wall-launch-weight", type=float, default=0.,
                         help="flank-directed horizontal momentum bonus on the first native wall launch")
+    parser.add_argument("--walkoff-penalty", type=float, default=0.,
+                        help="penalty for leaving an annotated beam, ceiling or Neo runway without a native jump")
     parser.add_argument("--fall", type=float, default=.12)
     parser.add_argument("--aux-batches", type=positive, default=3)
     parser.add_argument("--aux-lr", type=float, default=.00009)
@@ -649,7 +658,7 @@ def main():
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
                                                        args.flank_weight, args.reflection_weight, args.contact_penalty,
                                                        args.landing, args.launch, args.wall_launch_weight,
-                                                       args.challenge_reward,
+                                                       args.challenge_reward, args.walkoff_penalty,
                                                        args.fall, args.distill, args.prior_kl, args.live_prior_kl))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")
     configure_runtime()

@@ -85,6 +85,19 @@ class NativeStagedTest(unittest.TestCase):
                 self.assertAlmostEqual(reward[0], .995**2 * expected)
                 self.assertEqual(reward[1], 0.)
 
+    def test_walkoff_penalty_on_a_native_departure_without_jump(self):
+        env = self.batch(variable_holds=False, walkoff_stages=[0], walkoff_weight=.3)
+        env.reset(seed=2)
+        charges = []
+        sprint = [1, 0, 0, 1, 0, 3, 0]
+        for _ in range(30):
+            _, reward, ended, expired, info = env.step([sprint, WAIT], active=[True, False])
+            charges.append(reward[0])
+            if ended[0] or expired[0]:
+                break
+        self.assertEqual(info["status"][0], "fell")
+        self.assertEqual([-.3], [reward for reward in charges if reward != 0.])
+
     def test_first_native_landing_interrupts_hold_and_restores_exact_state(self):
         archive = ArrivalArchive()
         mask = [True, False]

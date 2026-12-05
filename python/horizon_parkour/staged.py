@@ -97,6 +97,7 @@ class StagedBatch(ParkourBatch):
                  contact_stages=(), contact_weight=0.0,
                  challenge_stages=(), challenge_reward=0.0,
                  wall_launch_axes=None, wall_launch_weight=0.0,
+                 walkoff_stages=(), walkoff_weight=0.0,
                  practice_lookback=1, reset_seed=42, record=False, resources=None):
         course = json.loads(definition)
         course_id = course.get("id")
@@ -145,6 +146,15 @@ class StagedBatch(ParkourBatch):
                     raise ValueError("wall launches require stage indices and orthogonal unit axes")
                 self.wall_launch_axes[stage] = axes
                 self.wall_launch_stages[stage] = True
+        if not np.isfinite(walkoff_weight) or walkoff_weight < 0:
+            raise ValueError("walk-off weight must be finite and nonnegative")
+        self.walkoff_weight = float(walkoff_weight) if walkoff_stages else 0.
+        if self.walkoff_weight:
+            if any(type(stage) is not int or not 0 <= stage < self.stage_count for stage in walkoff_stages):
+                raise ValueError("walk-off penalty requires valid stage indices")
+            self.walkoff_stages = np.zeros(self.stage_count, dtype=bool)
+            self.walkoff_stages[list(walkoff_stages)] = True
+            self.walkoff_seen = np.zeros(slots, dtype=bool)
         if not np.isfinite(contact_weight) or contact_weight < 0:
             raise ValueError("contact penalty weight must be finite and nonnegative")
         self.contact_weight = float(contact_weight)
@@ -292,6 +302,12 @@ class StagedBatch(ParkourBatch):
             bonus[launched] = np.clip(components / [.18, .10], 0., 1.).prod(axis=1)
         return bonus
 
+    def _charge_walkoffs(self, stages, active, gained, was_grounded, grounded, jumped):
+        charge = active & ~gained & was_grounded & ~grounded & ~jumped & self.walkoff_stages[stages] & ~self.walkoff_seen
+        self.walkoff_seen |= charge
+        self.walkoff_seen[gained] = False
+        return charge
+
     def _flank_progress(self, positions, active, gained):
         distances = self._flank_distances(positions)
         gains = np.zeros(self.num_envs)
@@ -406,6 +422,8 @@ class StagedBatch(ParkourBatch):
             self.flank_closest[mask] = self._flank_distances(info["position"])[mask]
         if self.wall_launch_weight:
             self.wall_launched[mask] = False
+        if self.walkoff_weight:
+            self.walkoff_seen[mask] = False
         if self.arrivals is not None:
             self.arrivals.reset(mask, self.passed, self.depth)
         if self.measure_contacts:
@@ -434,9 +452,11 @@ class StagedBatch(ParkourBatch):
         initial_active = active.copy()
         prev_closest = self.closest.copy()
         self.last_durations = np.zeros(self.num_envs, dtype=np.int64)
-        stages_needed = self.landing_weight or self.measure_contacts or self.wall_launch_weight or self.stage_bonus is not None
+        stages_needed = (self.landing_weight or self.measure_contacts or self.wall_launch_weight
+                         or self.walkoff_weight or self.stage_bonus is not None)
         for tick in range(int(holds[active].max())):
             targets = self._target_indices() if stages_needed else None
+            was_grounded = self._observations[:, 3] == 1. if self.walkoff_weight else None
             obs, info, gained = self._advance(native_actions, active)
             if self.arrivals is not None:
                 self.arrivals.advance(active, gained)
@@ -457,6 +477,9 @@ class StagedBatch(ParkourBatch):
                 rewards += gamma**tick * self.flank_weight * self._flank_progress(info["position"], active, gained)
             if self.wall_launch_weight:
                 rewards += gamma**tick * self.wall_launch_weight * self._wall_launch_bonus(info, targets, active, gained)
+            if self.walkoff_weight:
+                charge = self._charge_walkoffs(targets, active, gained, was_grounded, obs[:, 3] == 1., info["jumped"])
+                rewards -= gamma**tick * self.walkoff_weight * charge
             if self.measure_contacts:
                 rewards -= gamma**tick * self.contact_weight * self._charge_contacts(targets, active, gained)
             active &= (self.status == "running") & ~gained & (tick + 1 < holds)
