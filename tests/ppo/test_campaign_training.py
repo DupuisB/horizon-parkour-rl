@@ -1,6 +1,7 @@
 """Campaign split validation, actor initialization and native practice setup."""
 
 from contextlib import ExitStack
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -21,7 +22,7 @@ from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stag
                           extend_vocabulary, flank_guides, read_priority_manifest,
                           group_role, offset_spawn, rehearsal, rotation_batch, set_actor_updates, teacher_targets)
 from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, demonstration_weights, face_data, family_weights,
-                               jump_decision_loss, last_archive_weights, observation_prefix, packet_vocabulary,
+                               jump_decision_loss, last_archive_weights, neo_specialist_tags, observation_prefix, packet_vocabulary,
                                read_development, reflection_loss,
                                reflection_map, selection_key, specialist_loss, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
@@ -209,6 +210,21 @@ class CampaignTrainingTests(unittest.TestCase):
         loss.backward()
         self.assertTrue(all(parameter.grad is None for parameter in actor.parameters()))
         self.assertEqual(logits.grad[[0, 3]].abs().sum().item(), 0.)
+
+    def test_neo_transfer_tags_track_physical_side_and_mask_unannotated_rows(self):
+        witnesses = [{"replay_sha256": "l", "family": "neo_left"}, {"replay_sha256": "r", "family": "neo_right"}]
+        with TemporaryDirectory() as directory:
+            shard = Path(directory)
+            leaf = json.dumps({"label_ticks": 6, "source_training": witnesses}).encode()
+            (shard / "config.json").write_bytes(leaf)
+            log = [dict(row, mirrored=mirrored, label_ticks=1 if mirrored else 2)
+                   for row in witnesses for mirrored in (False, True)]
+            (shard / "demonstrations.jsonl").write_text("\n".join(map(json.dumps, log)) + "\n", encoding="utf-8")
+            config = {"merged_archives": [{"path": str(shard), "config_sha256": sha256(leaf).hexdigest(), "label_ticks": 6}]}
+            families = torch.tensor([0, 3, 2, 3, 3, 3, 4, 4, 4])
+            challenges = torch.tensor([False, True, False, True, False, True, False, True, True])
+            tags = neo_specialist_tags(shard, config, families, challenges)
+        self.assertEqual(tags.tolist(), [0, -1, 2, 3, -1, 4, -1, 4, 3])
 
     def test_prior_rehearsal_uses_the_initial_distribution_on_obstacle_rows(self):
         actor = JointPolicy(4, torch.tensor([[0, 0], [2, 0]]), hidden_width=8, temperature=.53)

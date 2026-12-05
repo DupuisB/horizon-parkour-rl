@@ -22,7 +22,7 @@ from campaign_exposure import check_exposure_row, exposure_path
 from horizon_parkour import Resources, _native, joint_policy, route_policy, staged
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
-from horizon_parkour.reflection import action_reflection, observation_reflection
+from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from multicourse_policy import batch_for, digest, geometry, mirror_course, replay_name, trace_data
 from overnight_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
@@ -360,6 +360,41 @@ def specialist_path(value):
     return family, Path(checkpoint)
 
 
+def neo_specialist_tags(directory, config, families, challenges):
+    """Recover physical Neo handedness from the final shard's paired witness order."""
+    if challenges is None:
+        raise ValueError("side-specific Neo distillation requires obstacle decision annotations")
+    archive = directory
+    shards = config.get("merged_archives", [])
+    if shards:
+        leaf = shards[-1]
+        archive = exposure_path(leaf["path"])
+        config = json.loads(bytes_at(archive / "config.json", leaf["config_sha256"]))
+        if config.get("merged_archives") or config["label_ticks"] != leaf["label_ticks"]:
+            raise ValueError("side-specific Neo distillation requires a directly prepared final archive")
+    side_ids = SPECIALIST_FAMILIES["neo"]
+    tags = families.clone()
+    tags[torch.isin(tags, torch.tensor(side_ids))] = -1
+    start = len(tags) - config["label_ticks"]
+    expected = ((row["replay_sha256"], row["family"], mirrored)
+                for row in config["source_training"] for mirrored in (False, True))
+    with open(exposure_path(archive / "demonstrations.jsonl"), encoding="utf-8") as stream:
+        for line, identity in zip(stream, expected, strict=True):
+            demo = json.loads(line)
+            actual = (demo["replay_sha256"], demo["family"], demo["mirrored"])
+            stop = start + demo["label_ticks"]
+            family = FAMILIES.index(demo["family"])
+            if actual != identity or not 0 <= start <= stop <= len(tags) or not (families[start:stop] == family).all():
+                raise ValueError("Neo orientation evidence differs from the prepared rows")
+            if family in side_ids:
+                physical_side = side_ids[1 - side_ids.index(family)] if demo["mirrored"] else family
+                tags[start:stop].masked_fill_(challenges[start:stop], physical_side)
+            start = stop
+    if start != len(tags) or any(not (tags == side).any() for side in side_ids):
+        raise ValueError("Neo orientation evidence needs both physical sides")
+    return tags
+
+
 def specialist_loss(logits, states, families, teachers):
     log_probs = logits.log_softmax(dim=-1)
     divergence = logits.new_zeros(())
@@ -464,6 +499,17 @@ def clone(args):
     teachers = [(torch.tensor(SPECIALIST_FAMILIES[family]), teacher,
                  torch.tensor([positions[tuple(packet)] for packet in teacher.actions.tolist()]))
                 for family, teacher in specialists.items()]
+    specialist_tags = families
+    if args.neo_teacher_view:
+        specialist_tags = neo_specialist_tags(args.dataset, data_config, families, challenges)
+        if args.neo_teacher_view != "native":
+            wanted = FAMILIES.index(f"neo_{args.neo_teacher_view}")
+            opposite = next(side for side in SPECIALIST_FAMILIES["neo"] if side != wanted)
+            teacher = specialists["neo"]
+            teachers = [(ids, model, actions) for ids, model, actions in teachers if model is not teacher]
+            indices = torch.tensor([positions[tuple(packet)] for packet in teacher.actions.tolist()])
+            teachers.extend(((torch.tensor([wanted]), teacher, indices),
+                             (torch.tensor([opposite]), fold_reflection(teacher, 1.), indices)))
     torch.manual_seed(args.seed)
     actor = warm_actor(initial, obs.shape[1], vocabulary, starting,
                        hidden_width=args.hidden_width, residual_blocks=args.residual_blocks,
@@ -515,7 +561,7 @@ def clone(args):
                         if grounded.any():
                             loss += args.jump_loss * jump_decision_loss(logits[grounded], labels[ids[grounded]], jump_packets)
                     if teachers:
-                        loss += args.specialist_weight * specialist_loss(logits, states, families[ids], teachers)
+                        loss += args.specialist_weight * specialist_loss(logits, states, specialist_tags[ids], teachers)
                     if symmetry is not None:
                         loss += args.reflection_weight * reflection_loss(actor, states, outputs, symmetry, actor.temperature)
                     ordinary = families[ids] == 0
@@ -621,6 +667,8 @@ def main():
     fit.add_argument("--specialist", type=specialist_path, action="append", default=[],
                      help="obstacle teacher as family=checkpoint, grouping both Neo sides together")
     fit.add_argument("--specialist-weight", type=float, default=0.)
+    fit.add_argument("--neo-teacher-view", choices=("native", "left", "right"),
+                     help="teach annotated Neo states in the last archive with original or one canonical approach side")
     fit.add_argument("--temperatures", type=float, nargs="+", default=(.45, .60, .75, .90, 1.05))
     args = parser.parse_args()
     configure_runtime()
@@ -636,6 +684,7 @@ def main():
                 or not np.isfinite(args.specialist_weight) or args.specialist_weight < 0
                 or bool(args.specialist_weight) != bool(args.specialist)
                 or len(dict(args.specialist)) != len(args.specialist)
+                or (args.neo_teacher_view and "neo" not in dict(args.specialist))
                 or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
                 or not np.isfinite(args.reflection_weight) or args.reflection_weight < 0
                 or any(not np.isfinite(value) or value <= 0
