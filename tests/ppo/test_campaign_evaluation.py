@@ -3,12 +3,15 @@ from math import hypot
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from campaign_diagnostics import failure_diagnostics
-from evaluate_campaign import challenge_survival, file_digest, metrics, pool, pose_bank, read_suite
+from evaluate_campaign import (challenge_survival, derived_seed, evaluate_course, file_digest, metrics, pool,
+                               pose_bank, read_suite)
 
 
 class CampaignEvaluationTests(unittest.TestCase):
@@ -19,6 +22,32 @@ class CampaignEvaluationTests(unittest.TestCase):
         self.assertEqual((0., 0., 0.), full[0])
         self.assertEqual(9, len(set(full)))
         self.assertTrue(all(hypot(x, z) <= .15 and abs(yaw) <= 12. for x, z, yaw in full))
+
+    def test_geometry_rejected_offsets_are_replaced_without_reusing_their_seeds(self):
+        raw = b'{"spawn":{"position":[0.5,64,0.5],"yaw":0}}'
+        entry = {"course": "test-course", "stages": 3, "course_sha256": "course-hash"}
+        args = SimpleNamespace(seed=7, offsets=2, position_radius=.15, yaw_radius=12., samples=1,
+                               offset_samples=1, slots=1, ghosts="none", out=Path("unused"), layout="clearance")
+        batch = SimpleNamespace(native_ticks=2, practice_starts=0, prefix_ticks=0, archive=None, close=lambda: None)
+        collision = ValueError("the standing player hitbox intersects course geometry")
+
+        def sample(_, __, count, seed, *, on_episode):
+            rows = [{"mode": mode, "index": 0, "world_seed": seed, "ticks": 1, "status": "success",
+                     "landings": 3} for mode in ("greedy", "sampled")]
+            for row in rows:
+                on_episode(row, [])
+            return rows, None, None
+
+        with (patch("evaluate_campaign.batch_for", side_effect=[batch, collision, batch, batch]),
+              patch("evaluate_campaign.evaluate", side_effect=sample), patch("evaluate_campaign.log")):
+            result = evaluate_course(None, None, entry, raw, None, args)
+        self.assertEqual([0, 2, 3], [row["pose"] for row in result["poses"]])
+        self.assertEqual(1, result["rejected_offsets"][0]["pose"])
+        self.assertEqual(derived_seed(7, "course-hash", 1), result["rejected_offsets"][0]["pose_seed"])
+        self.assertEqual(2, result["offset"]["sampled"]["attempts"])
+        with patch("evaluate_campaign.batch_for", side_effect=collision), self.assertRaisesRegex(
+                ValueError, "intersects course geometry"):
+            evaluate_course(None, None, entry, raw, None, args)
 
     def test_conditional_survival_and_group_denominators(self):
         rows = [

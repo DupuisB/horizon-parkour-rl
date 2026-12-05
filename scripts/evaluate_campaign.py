@@ -24,7 +24,7 @@ from horizon_parkour import joint_policy, route_policy, staged
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.route_policy import LAYOUTS
-from multicourse_policy import batch_for, digest, geometry, replay_name
+from multicourse_policy import batch_for, digest, geometry, replay_name, spawn_intersects_geometry
 from overnight_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
@@ -254,9 +254,10 @@ def verify_ghost(batch, trace):
 
 
 def evaluate_course(model, checkpoint, entry, raw, resources, args):
-    poses = pose_bank(args.seed, entry["course_sha256"], args.offsets, args.position_radius, args.yaw_radius)
+    proposals = max(32, 8 * args.offsets) if args.offsets else 0
+    poses = pose_bank(args.seed, entry["course_sha256"], proposals, args.position_radius, args.yaw_radius)
     stages, name = entry["stages"], entry["course"]
-    ghosts, poses_result, offset_rows = [], [], []
+    ghosts, poses_result, offset_rows, rejected = [], [], [], []
     selected_offsets = {}
     canonical = None
     total_ticks = 0
@@ -282,6 +283,8 @@ def evaluate_course(model, checkpoint, entry, raw, resources, args):
                                "course": sidecar.relative_to(args.out).as_posix(), "course_sha256": digest(variant)})
 
     for index, offset in enumerate(poses):
+        if len(poses_result) == args.offsets + 1:
+            break
         variant = at_pose(raw, offset)
         local_seed = derived_seed(args.seed, entry["course_sha256"], index)
         count = args.offset_samples if index else args.samples
@@ -310,7 +313,15 @@ def evaluate_course(model, checkpoint, entry, raw, resources, args):
                     selected[role] = choice, (row, frames)
 
         course = json.loads(variant)
-        with closing(batch_for(variant, min(args.slots, count), resources, args.layout, record=True)) as batch:
+        try:
+            batch = batch_for(variant, min(args.slots, count), resources, args.layout, record=True)
+        except ValueError as error:
+            if not index or not spawn_intersects_geometry(error):
+                raise
+            rejected.append({"pose": index, "offset": offset, "spawn": course["spawn"],
+                             "pose_seed": local_seed, "reason": str(error)})
+            continue
+        with closing(batch):
             rows, _, _ = evaluate(model, batch, count, local_seed, on_episode=observe)
             if batch.practice_starts or batch.prefix_ticks or batch.archive is not None:
                 raise ValueError("evaluation used a practice start")
@@ -336,10 +347,12 @@ def evaluate_course(model, checkpoint, entry, raw, resources, args):
                 canonical = scores
                 install(variant, {role: item for role, (_, item) in selected.items()}, batch.native_ticks)
 
+    if len(poses_result) != args.offsets + 1:
+        raise ValueError(f"{name}: only {len(poses_result) - 1} of {args.offsets} requested offset poses were valid")
     for role, (_, variant, item, ticks) in selected_offsets.items():
         install(variant, {role: item}, ticks)
     return {**entry, "canonical": canonical, "offset": metrics(offset_rows, stages), "poses": poses_result,
-            "ghosts": ghosts, "native_ticks": total_ticks}
+            "rejected_offsets": rejected, "ghosts": ghosts, "native_ticks": total_ticks}
 
 
 def evaluate_suite(model, checkpoint, courses, resources, args):
@@ -354,6 +367,7 @@ def evaluate_suite(model, checkpoint, courses, resources, args):
                           "offset_sampled_finishes": result["offset"]["sampled"]["finishes"]}), flush=True)
     return {"schema": 1, "courses": results, "groups": pool(results), "challenge_survival": challenge_survival(results),
             "native_ticks": sum(row["native_ticks"] for row in results),
+            "rejected_offsets": sum(len(row["rejected_offsets"]) for row in results),
             "ghosts_verified": sum(len(row["ghosts"]) for row in results), "seconds": perf_counter() - started}
 
 

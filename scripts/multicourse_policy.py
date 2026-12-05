@@ -54,6 +54,10 @@ def geometry(raw):
     return digest(json.dumps(min(shapes)).encode())
 
 
+def spawn_intersects_geometry(error):
+    return isinstance(error, ValueError) and str(error) == "the standing player hitbox intersects course geometry"
+
+
 def batch_for(raw, slots, resources, layout, *, record=False, **kwargs):
     course = json.loads(raw)
     cutoff = min(floor(course["spawn"]["position"][1]),
