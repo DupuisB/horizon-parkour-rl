@@ -131,7 +131,9 @@ mod tests {
                 [-target[0], target[1], target[2]],
             );
             assert!(left.iter().any(|&value| value != 0));
-            for (l, r) in left.chunks_exact(LATERAL).zip(right.chunks_exact(LATERAL)) {
+            let (left_rows, _) = left.as_chunks::<LATERAL>();
+            let (right_rows, _) = right.as_chunks::<LATERAL>();
+            for (l, r) in left_rows.iter().zip(right_rows) {
                 assert!(l.iter().eq(r.iter().rev()));
             }
         }
