@@ -72,3 +72,16 @@ The pilot adds two- and three-block runways with a wider landing pocket. Its sou
 ```
 
 The pilot publishes completed pairs to `artifacts/v3-campaign/long-runway-neo/manifest.jsonl`. Include that manifest in the split audit when training uses the pilot.
+
+The opening-obstacle audit found 282 wall starts and 121 low-ceiling starts in the early v3 training catalogs. All wall starts had a 14-degree first landing displacement, and all low-ceiling starts landed straight ahead. None had two lateral faces within 0.30 blocks of the standing box at spawn, and none had a lateral face that close at takeoff. The catalogs included nine roof-to-wall openings and no wall-to-roof or back-to-back wall openings.
+
+The opening pilot exercises those gaps with paired side guards at spawn, diagonal low-ceiling landings, and adjacent wall and roof movements. Roof-first courses require a lateral face within 0.30 blocks at takeoff. Wall-first courses keep the proven wall front and use a low outer guard so the witness can turn. A native replay must demonstrate the annotated obstacle at each jump, including head contact for roofs and the bounded direct-controller comparison for walls. The generator reports slots it cannot certify. The campaign pilot published 12 courses across all four opening profiles, with four wall-first slots left unfilled.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/audit_v3_opening_coverage.py
+.\.venv\Scripts\python.exe scripts/v3_campaign_opening_obstacles.py generate
+.\.venv\Scripts\python.exe scripts/v3_campaign_opening_obstacles.py verify
+.\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p test_v3_campaign_opening_obstacles.py
+```
+
+The opening pilot manifest is `artifacts/v3-campaign/opening-obstacles/manifest.jsonl`. Include it in the split audit when training samples these courses.
