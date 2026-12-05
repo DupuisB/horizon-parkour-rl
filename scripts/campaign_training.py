@@ -4,8 +4,10 @@ import argparse
 from collections import defaultdict
 from contextlib import ExitStack, closing
 from datetime import datetime, timezone
+from hashlib import file_digest
 from importlib.metadata import version
 import json
+from math import log as natural_log
 import os
 from pathlib import Path
 from random import Random
@@ -19,6 +21,7 @@ from torch.nn import functional as F
 from horizon_parkour import Resources, _native, joint_policy, route_policy, staged
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
+from horizon_parkour.reflection import action_reflection, observation_reflection
 from multicourse_policy import batch_for, digest, geometry, mirror_course, replay_name, trace_data
 from overnight_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
@@ -68,6 +71,11 @@ def dump_torch(path, value):
     temporary = path.with_name("." + path.name)
     torch.save(value, temporary)
     temporary.replace(path)
+
+
+def dataset_digest(directory):
+    with (directory / "dataset.pt").open("rb") as archive:
+        return file_digest(archive, "sha256").hexdigest()
 
 
 def save_actor(path, actor):
@@ -203,7 +211,7 @@ def observation_prefix(data, layout):
 
 
 def face_data(directory, layout, parent, initial):
-    data = torch.load(directory / "dataset.pt", weights_only=True)
+    data = torch.load(directory / "dataset.pt", weights_only=True, mmap=True)
     observations = observation_prefix(data, layout)
     if initial.observation_width > observations.shape[1]:
         raise ValueError("initial actor expects additional observation channels")
@@ -277,6 +285,42 @@ def demonstration_weights(obs, actions, labels, families, challenges, ordinary_f
         launches = (families != 0) & (obs[:, 3] == 1.) & (actions[:, 2][labels] == 1)
     return family_weights(families, ordinary_fraction, challenges, emphasis,
                           launches=launches, launch_emphasis=launch_emphasis)
+
+
+def last_archive_weights(weights, families, config, share):
+    """Change the recovery shard's share within families present in both archives."""
+    if share is None:
+        return weights
+    shards = config.get("merged_archives", [])
+    if len(shards) < 2 or not 0 < shards[-1]["label_ticks"] < len(weights):
+        raise ValueError("a last-archive share requires two nonempty merged imitation archives")
+    pivot = len(weights) - shards[-1]["label_ticks"]
+    prefix = torch.bincount(families[:pivot], weights=weights[:pivot], minlength=len(FAMILIES))
+    tail = torch.bincount(families[pivot:], weights=weights[pivot:], minlength=len(FAMILIES))
+    both = (prefix > 0) & (tail > 0)
+    mass = prefix[both] + tail[both]
+    prefix_factor = torch.ones_like(prefix)
+    tail_factor = torch.ones_like(tail)
+    prefix_factor[both] = (1. - share) * mass / prefix[both]
+    tail_factor[both] = share * mass / tail[both]
+    return torch.cat((weights[:pivot] * prefix_factor[families[:pivot]],
+                      weights[pivot:] * tail_factor[families[pivot:]]))
+
+
+def reflection_map(width, vocabulary):
+    columns, signs = observation_reflection(width)
+    return torch.tensor(columns), torch.tensor(signs), torch.tensor(action_reflection(vocabulary))
+
+
+def reflection_loss(predict, states, logits, symmetry, temperature=1.):
+    """Measure Jensen–Shannon divergence between native and reflected decisions."""
+    columns, signs, partners = symmetry
+    mirrored = predict(states[:, columns] * signs)[:, partners]
+    original_log = F.log_softmax(logits / temperature, dim=-1)
+    mirrored_log = F.log_softmax(mirrored / temperature, dim=-1)
+    mixture_log = torch.logaddexp(original_log, mirrored_log) - natural_log(2.)
+    divergence = original_log.exp() * (original_log - mixture_log) + mirrored_log.exp() * (mirrored_log - mixture_log)
+    return .5 * divergence.sum(dim=-1).mean()
 
 
 def dataset_rng(seed):
@@ -366,6 +410,8 @@ def clone(args):
     rng = dataset_rng(args.seed)
     weights = demonstration_weights(obs, vocabulary, labels, families, challenges, args.ordinary_fraction,
                                     args.challenge_emphasis, args.launch_emphasis)
+    weights = last_archive_weights(weights, families, data_config, args.last_archive_share)
+    symmetry = reflection_map(obs.shape[1], vocabulary) if args.reflection_weight else None
     args.out.mkdir(parents=True, exist_ok=False)
     start = perf_counter()
     with ExitStack() as stack:
@@ -375,7 +421,7 @@ def clone(args):
         batches = [stack.enter_context(closing(batch_for(raw, args.slots, resources, args.layout, record=True)))
                    for _, raw in dev]
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
-                   "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
+                   "dataset_sha256": dataset_digest(args.dataset),
                    "runtime": runtime_provenance(), "parent_sha256": digest(args.parent.read_bytes()),
                    "initialize_sha256": digest((args.initialize or args.parent).read_bytes()),
                    "action_vocabulary": vocabulary.tolist()})
@@ -397,6 +443,8 @@ def clone(args):
                         states[:, :3].clamp_(-1., 1.)
                     outputs = actor(states)
                     loss = F.cross_entropy(outputs / actor.temperature, labels[ids])
+                    if symmetry is not None:
+                        loss += args.reflection_weight * reflection_loss(actor, states, outputs, symmetry, actor.temperature)
                     ordinary = families[ids] == 0
                     if args.distill and ordinary.any():
                         with torch.no_grad():
@@ -456,6 +504,10 @@ def add_dev_arguments(parser):
     parser.add_argument("--challenge-emphasis", type=float, default=1.)
     parser.add_argument("--launch-emphasis", type=float, default=1.,
                         help="rehearsal weight for grounded jump requests on unusual routes")
+    parser.add_argument("--last-archive-share", type=float,
+                        help="sample fraction from the last merged archive within families seen in both inputs")
+    parser.add_argument("--reflection-weight", type=float, default=0.,
+                        help="imitation loss weight for agreement across mirrored observations and actions")
 
 
 def main():
@@ -499,6 +551,8 @@ def main():
         if (not 0 < args.ordinary_fraction < 1 or not np.isfinite(args.lr) or args.lr <= 0
                 or (args.residual_blocks is not None and args.residual_blocks < 0)
                 or not 0 <= args.distill or not 0 <= args.velocity_noise
+                or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
+                or not np.isfinite(args.reflection_weight) or args.reflection_weight < 0
                 or any(not np.isfinite(value) or value <= 0
                        for value in (args.challenge_emphasis, args.launch_emphasis))
                 or any(not np.isfinite(value) or value <= 0 for value in args.temperatures)

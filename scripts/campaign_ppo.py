@@ -14,7 +14,8 @@ import torch
 from torch.nn import functional as F
 
 from campaign_training import (CLEARANCE_WIDTH, FAMILIES, LAYOUTS, LAYOUT_WIDTHS, add_dev_arguments, assess, bytes_at,
-                               dataset_rng, demonstration_weights, observation_prefix, read_development, resources_for,
+                               dataset_digest, dataset_rng, demonstration_weights, last_archive_weights, observation_prefix,
+                               read_development, reflection_loss, reflection_map, resources_for,
                                runtime_provenance, save_actor, serialized_args, status_at, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.mixed_staged import MixedStagedBatch
@@ -284,15 +285,23 @@ def teacher_targets(path, source, observations, families):
     return targets, inherited
 
 
-def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, teacher=None, distill=0.):
+def rehearsal(policy, optimizer, obs, labels, families, weights, count, rng, teacher=None, distill=0.,
+              symmetry=None, reflection_weight=0.):
     policy.train()
     losses = []
     kl_losses = []
     selected = torch.multinomial(weights, 256 * count, replacement=True, generator=rng)
+
+    def predict(states):
+        features = policy.extract_features(states)
+        return policy.action_net(policy.mlp_extractor.forward_actor(features))
+
     for ids in selected.split(256):
-        features = policy.extract_features(obs[ids])
-        logits = policy.action_net(policy.mlp_extractor.forward_actor(features))
+        states = obs[ids]
+        logits = predict(states)
         loss = F.cross_entropy(logits, labels[ids])
+        if symmetry is not None:
+            loss += reflection_weight * reflection_loss(predict, states, logits, symmetry)
         ordinary = families[ids] == 0
         if teacher is not None and ordinary.any():
             expected, inherited = teacher
@@ -316,11 +325,13 @@ def run(args):
     manifest = args.dev.read_bytes()
     if digest(manifest) != data["dev_manifest_sha256"]:
         raise ValueError("development suite differs from data preparation")
-    tensors = torch.load(args.dataset / "dataset.pt", weights_only=True)
+    tensors = torch.load(args.dataset / "dataset.pt", weights_only=True, mmap=True)
     if args.extend_vocabulary:
         source = extend_vocabulary(source, tensors["packets"])
     obs, labels, families, weights = imitation_data(tensors, source, args.layout, args.ordinary_fraction,
                                                     args.challenge_emphasis, args.launch_emphasis)
+    weights = last_archive_weights(weights, families, data, args.last_archive_share)
+    symmetry = reflection_map(obs.shape[1], source.actions) if args.reflection_weight else None
     del tensors
     teacher = teacher_targets(args.teacher, source, obs, families) if args.teacher else None
     dev = read_development(args.dev, manifest)
@@ -340,7 +351,7 @@ def run(args):
                    for _, raw in dev]
         write_json(args.out / "config.json", {**serialized_args(args), "physics": physics,
                    "checkpoint_sha256": digest(args.checkpoint.read_bytes()),
-                   "dataset_sha256": digest((args.dataset / "dataset.pt").read_bytes()),
+                   "dataset_sha256": dataset_digest(args.dataset),
                    "teacher_sha256": digest(args.teacher.read_bytes()) if args.teacher else None,
                    "runtime": runtime_provenance(),
                    "practice_rotation_ticks": 64 * args.groups * args.training_slots * args.rotate,
@@ -377,7 +388,7 @@ def run(args):
                         break
                     metrics = model.learn_window(model.n_steps * env.num_envs, env, callback=RecordDurations())
                     loss, kl = rehearsal(model.policy, optimizer, obs, labels, families, weights, args.aux_batches, rng,
-                                         teacher, args.distill)
+                                         teacher, args.distill, symmetry, args.reflection_weight)
                     trained = prior_policy + batch.policy_ticks
                     native = prior_native + batch.native_ticks
                     practice = prior_practice + sum(group.practice_starts for group in batch.groups)
@@ -437,6 +448,7 @@ def main():
                         help="initialize new joint packets when continuing with additional witnesses")
     args = parser.parse_args()
     if (args.groups < 2 or args.minimum_course_jumps < 2
+            or (args.last_archive_share is not None and not 0 < args.last_archive_share < 1)
             or not 0 <= args.short_course_fraction <= 1
             or (args.short_course_fraction and args.minimum_course_jumps >= 4)
             or not 0 < args.ordinary_fraction < 1 or not 0 < args.practice_probability <= 1
@@ -445,7 +457,7 @@ def main():
             or any(not np.isfinite(x) or x <= 0
                    for x in (args.lr, args.aux_lr, args.challenge_emphasis, args.launch_emphasis))
             or any(not np.isfinite(x) or x < 0 for x in (args.entropy, args.progress, args.unusual_progress_scale,
-                                                       args.flank_weight,
+                                                       args.flank_weight, args.reflection_weight,
                                                        args.landing, args.launch,
                                                        args.fall, args.distill))):
         parser.error("invalid reward weights, optimizer settings, or course coverage")

@@ -19,8 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from calibrate_campaign import mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, approach_checkpoints, extend_vocabulary, flank_guides,
                           group_role, offset_spawn, rotation_batch, teacher_targets)
-from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights, observation_prefix,
-                               read_development, selection_key, warm_actor)
+from campaign_training import (challenge_frames, demonstration_weights, face_data, family_weights,
+                               last_archive_weights, observation_prefix, read_development, reflection_loss,
+                               reflection_map, selection_key, warm_actor)
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
@@ -190,6 +191,36 @@ class CampaignTrainingTests(unittest.TestCase):
         challenges = torch.tensor([False, False, True, True, True, True])
         weights = demonstration_weights(observations, actions, labels, families, challenges, .6, 2., 3.)
         torch.testing.assert_close(weights, torch.tensor([.3, .3, .4/6, .2, .4/6, .4/6], dtype=torch.float64))
+
+    def test_recovery_archive_share_preserves_family_mass(self):
+        families = torch.tensor([0, 1, 1, 2, 1, 3])
+        weights = family_weights(families, .6)
+        config = {"merged_archives": [{"label_ticks": 4}, {"label_ticks": 2}]}
+        mixed = last_archive_weights(weights, families, config, .25)
+        torch.testing.assert_close(torch.bincount(families, weights=mixed), torch.bincount(families, weights=weights))
+        self.assertAlmostEqual(.25, float(mixed[4] / mixed[families == 1].sum()))
+        with self.assertRaisesRegex(ValueError, "two nonempty"):
+            last_archive_weights(weights, families, {}, .25)
+
+    def test_reflection_loss_favors_consistent_packet_distributions(self):
+        packets = torch.tensor([[0, 1, 0, 0, 0, 4, 0], [0, 2, 0, 0, 0, 2, 0]])
+        mapping = reflection_map(44, packets)
+        states = torch.zeros((8, 44))
+        states[:, 0] = 1.
+
+        def symmetric(rows):
+            return torch.stack((rows[:, 0], -rows[:, 0]), dim=-1)
+
+        torch.testing.assert_close(reflection_loss(symmetric, states, symmetric(states), mapping), torch.tensor(0.))
+        asymmetry = torch.tensor(.5, requires_grad=True)
+
+        def asymmetric(rows):
+            return symmetric(rows) + torch.stack((asymmetry.expand(len(rows)), torch.zeros(len(rows))), dim=-1)
+
+        loss = reflection_loss(asymmetric, states, asymmetric(states), mapping)
+        loss.backward()
+        self.assertGreater(float(loss.detach()), 0.)
+        self.assertGreater(float(asymmetry.grad), 0.)
 
     def test_challenge_windows_cover_each_sequence_element_after_prior_landing(self):
         row = {"verified_jumps": [{"landing_tick": tick} for tick in (8, 16, 24, 32)],

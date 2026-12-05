@@ -68,6 +68,10 @@ The clearance layouts support `scripts/reflect_joint_policy.py`, which exports a
 
 For an optional PPO reward ablation, `campaign_ppo.py --flank-weight` measures progress toward the verified witness crossing beside an annotated wall or Neo post. The reward pays only when the actor improves its closest horizontal distance within the current stage. It starts from the actual reset pose, including restored practice prefixes, and starts a fresh measurement after each ordered landing. Evaluation and policy observations use no witness crossing points.
 
+`merge_campaign_data.py --input <base> --input <recovery> --out <merged>` combines prepared archives with identical observation, development, and physics contracts. Use `--last-archive-share` during cloning or PPO rehearsal to set the recovery share within each family represented in both archives. Families exclusive to one archive keep their existing sampling weights.
+
+`--reflection-weight` adds a Jensen–Shannon penalty to disagreement between the original and mirrored action distributions during cloning or PPO rehearsal. It uses the same observation and action transforms as folded reflection. The actor still runs a single forward pass at inference unless exported as a reflection fold.
+
 ## Experiment Profiles (`configs/`)
 
 All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):
