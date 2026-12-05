@@ -15,7 +15,7 @@ from horizon_parkour.joint_policy import JointPolicy, VOXEL_ENCODERS
 from horizon_parkour.ppo import ParkourVecEnv
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged_ppo import RecordDurations
-from horizon_parkour.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH
+from horizon_parkour.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH, observe_voxels
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
@@ -29,6 +29,25 @@ PACKETS = torch.tensor([[0, 0, 0, 0, 0, 3, 0], [1, 1, 1, 1, 0, 2, 0], [1, 2, 1, 
 
 
 class VoxelPolicyTest(unittest.TestCase):
+    def test_complete_observation_reflects_exact_counterpart_pose(self):
+        blocks = [(0, 63, 0), (1, 64, 1), (-2, 66, -1), (0, 63, 5)]
+        geometry = _native.VoxelGeometry(blocks)
+        mirror_geometry = _native.VoxelGeometry([(-x - 1, y, z) for x, y, z in blocks])
+        feet = np.array([[0., 64., 0.], [.5, 64.3, .5]])
+        yaw = np.array([0., 37.], dtype=np.float32)
+        current = np.array([[0., 64., 5.], [3., 65., 3.]])
+        following = np.array([[1.5, 65., 6.5], [0., 65., 4.]])
+        has_next = np.array([True, False])
+        player = np.tile([.125, -.25, .5, 1., 0., 0., 0., 1., 0., 0., .2, 1., 0., 1.], (2, 1))
+        mirrored_player = player.copy()
+        mirrored_player[:, 0] *= -1
+        sign = np.array([-1., 1., 1.])
+        obs = observe_voxels(geometry, player, feet, yaw, current, following, has_next)
+        reflected = observe_voxels(mirror_geometry, mirrored_player, feet * sign, -yaw,
+                                   current * sign, following * sign, has_next)
+        columns, signs = observation_reflection(VOXEL_WIDTH)
+        np.testing.assert_array_equal(reflected, obs[:, columns] * signs)
+
     def test_route_observations_reflect_on_native_poses(self):
         raw = COURSE.read_bytes()
         columns, signs = observation_reflection(VOXEL_WIDTH)
