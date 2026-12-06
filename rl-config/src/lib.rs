@@ -9,13 +9,21 @@ pub const MAX_BYTES: usize = 64 * 1024;
 #[serde(deny_unknown_fields)]
 pub struct ResolvedConfig {
     schema: u32,
-    pub action: Version<u8>,
+    pub action: Action,
     pub observation: Version<u8>,
     pub reward: Reward,
     pub task: Task,
     pub termination: Version<String>,
     pub policy: Policy,
     pub training: Training,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    pub version: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub force_forward: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -150,6 +158,12 @@ impl ResolvedConfig {
         known("reward", reward, REWARDS)?;
         known("task", task, TASKS)?;
         known("policy", policy, &[FULL_MAP_POLICY, STAGED_POLICY])?;
+        if self.action.force_forward && policy != FULL_MAP_POLICY {
+            return Err(
+                "incompatible component versions: holding forward requires a full-map policy"
+                    .into(),
+            );
+        }
         if self.termination.version != TERMINATION {
             return Err(format!(
                 "unsupported termination version: {}",
@@ -353,6 +367,7 @@ mod tests {
         assert!(ResolvedConfig::canonicalize(&canonical).is_ok());
 
         for mutate in [
+            |cfg: &mut serde_json::Value| cfg["action"]["force_forward"] = json!(true),
             |cfg: &mut serde_json::Value| cfg["observation"]["version"] = json!(6),
             |cfg: &mut serde_json::Value| cfg["reward"]["version"] = json!("ordered_landing_v1"),
             |cfg: &mut serde_json::Value| cfg["task"]["version"] = json!(TASK_GUIDED),

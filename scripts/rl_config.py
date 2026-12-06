@@ -64,12 +64,14 @@ def projection(payload):
     policy_version = policy.pop("version")
     policy["policy_kwargs"] = {"net_arch": policy.pop("net_arch")}
     task = payload["task"]
+    action = payload["action"]
     return {
         "termination_version": payload["termination"]["version"],
         "policy_version": policy_version,
         "task_version": task["version"],
         **payload["training"],
-        "action_version": payload["action"]["version"],
+        "action_version": action["version"],
+        **({"force_forward": True} if action.get("force_forward") else {}),
         "observation_version": payload["observation"]["version"],
         "reward_version": payload["reward"]["version"],
         "reward": payload["reward"]["coefficients"],
@@ -87,6 +89,7 @@ def read_run(run, config, *, launched=None):
     payload = load(archive_bytes(run, RESOLVED, MAX_BYTES), identity)
     projected = projection(payload)
     if (not projected.keys() <= config.keys()
+            or ("force_forward" in config and "force_forward" not in projected)
             or encode(projected) != encode({key: config[key] for key in projected})):
         raise ValueError("worker settings differ from resolved config")
     return payload

@@ -92,12 +92,13 @@ For an optional PPO reward ablation, `campaign_ppo.py --flank-weight` measures p
 
 ## Experiment Profiles (`configs/`)
 
-All five profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, `gamma = 0.995`, and fixed terminal rewards (`finish = +10.0`, `fell = -0.2`, `deadline = -0.2`):
+Full-map profiles share Action v7, Observation v6, `sb3_ppo_full_map_v2`, `scored_deadline_v1`, and `gamma = 0.995`. Sparse and potential-based profiles default to `+10.0` at the finish and `-0.2` on a fall or deadline.
 
 | Profile | Task | Reward | Needs `course.route`? | Shaping |
 | --- | --- | --- | --- | --- |
 | `A0` | `autonomous_parkour_v1` | `experimental_sparse_v1` | No | None (sparse terminal only) |
 | `A1` | `autonomous_parkour_v1` | `goal_potential_v1` | No | Discounted potential (`scale = 0.5`) toward finish |
+| `A1Z` | `autonomous_parkour_v1` | `goal_potential_v1` | No | Same as A1 with forward held |
 | `G0` | `guided_parkour_v1` | `experimental_sparse_v1` | Yes | None (route hint in observation only) |
 | `G1` | `guided_parkour_v1` | `guided_potential_v1` | Yes | Discounted potential (`scale = 0.5`) across ordered route objectives |
 | `G2` | `guided_parkour_v1` | `ordered_landing_v1` | Yes | `+1.0 / N` once per ordered intermediate native landing |

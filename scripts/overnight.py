@@ -27,7 +27,7 @@ from safe_files import read_course_file
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/training"
 DEFAULT_RESOURCES = ROOT / "minecraft/resources/26.3"
-PROFILES = ("A1", "A0", "G0", "G1", "G2", "S1")
+PROFILES = ("A1", "A1Z", "A0", "G0", "G1", "G2", "S1")
 STARTUP_SECONDS = 15
 
 

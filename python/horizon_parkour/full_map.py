@@ -5,7 +5,7 @@ import json
 import gymnasium as gym
 import numpy as np
 
-from . import ACTION_VERSION, ParkourBatch
+from . import ACTION_SIZES, ACTION_VERSION, ParkourBatch
 from . import experimental_rewards as experimental
 
 OBSERVATION_VERSION = 6
@@ -100,7 +100,8 @@ class FullMapBatch(ParkourBatch):
     """Synchronous slots on one course with full-map observations and immutable rewards."""
 
     def __init__(self, definition, slots, *, task, reward_version,
-                 termination_version=experimental.SCORED_DEADLINE, record=False, **kwargs):
+                 termination_version=experimental.SCORED_DEADLINE, record=False,
+                 force_forward=False, **kwargs):
         experimental.validate_contract(task, reward_version, termination_version)
         self.reward_version = reward_version
         self.termination_version = termination_version
@@ -113,8 +114,12 @@ class FullMapBatch(ParkourBatch):
             raise ValueError("expected an M1 course ID")
         self.course_id = course_id
         self.record = record
+        self.force_forward = force_forward
         # Native construction validates the entire course before building observation arrays.
         super().__init__([definition] * slots, track_position=True, track_movement=True, **kwargs)
+        if force_forward:
+            self.single_action_space = gym.spaces.MultiDiscrete((1, *ACTION_SIZES[1:]))
+            self.action_space = gym.vector.utils.batch_space(self.single_action_space, slots)
         self.reward_system = experimental.RewardSystem.from_course(
             course, task, reward_version, termination_version,
         )
@@ -183,6 +188,13 @@ class FullMapBatch(ParkourBatch):
         return self._observe(obs, info), info
 
     def step(self, actions, *, active=None):
+        if self.force_forward:
+            actions = np.asarray(actions)
+            if not self.action_space.contains(actions):
+                raise ValueError("expected actions in the forward-only batch action space")
+            # The policy's only longitudinal choice (0) decodes to native forward (1).
+            actions = actions.copy()
+            actions[:, 0] = 1
         obs, rewards, terminated, truncated, info = super().step(actions, active=active)
         finished = {}
         components = {}

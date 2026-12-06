@@ -495,6 +495,7 @@ def train(run):
             kwargs = dict(
                 resources=resources, record=True,
                 task=config["task_version"], reward_version=config["reward_version"],
+                force_forward=config.get("force_forward", False),
                 termination_version=config["termination_version"], **config["episode"],
             )
             env = TrainingEnv(FullMapBatch(definition, config["envs"], **kwargs), history, config["seed"])
