@@ -62,6 +62,12 @@ closest-approach shaping, `-0.02` crouch penalty, `0.0` fall/deadline). Passing
 
 Training runs in an independent detached worker process. Reopen the save at any time and run `/parkour best loop` to recover live ghost playback.
 
+## Evaluate a frozen research policy in Studio
+
+In a Creative save, export a course with intermediate route targets and keep its geometry loaded. Run `/parkour eval greedy COURSE` for the overnight clearance policy, `/parkour eval2 greedy COURSE` for the v3 runway policy, or `/parkour eval3 greedy COURSE` for the v4 voxel policy. Replace `greedy COURSE` with `sample COURSE 64` to include 64 sampled attempts. Studio plays the first finish or the best attempt if no attempt finishes.
+
+The commands use local checkpoint files. They look for `artifacts/night/frozen/policy.pt`, `artifacts/v3-campaign/frozen/candidate.pt`, and `artifacts/v4-voxel/frozen/voxel.pt`, respectively. Set `PARKOUR_EVAL_CHECKPOINT`, `PARKOUR_EVAL2_CHECKPOINT`, or `PARKOUR_EVAL3_CHECKPOINT` before launching the client to use a checkpoint at another path.
+
 ## Headless CLI Training & Course Generation
 
 ```powershell

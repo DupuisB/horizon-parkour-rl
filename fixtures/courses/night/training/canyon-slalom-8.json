@@ -1,0 +1,163 @@
+{
+  "format_version": 1,
+  "id": "canyon-slalom-8",
+  "blocks": [
+    {
+      "position": {
+        "x": 0,
+        "y": 80,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 80,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 5,
+        "y": 79,
+        "z": 2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 9,
+        "y": 78,
+        "z": -1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 14,
+        "y": 77,
+        "z": 1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 18,
+        "y": 76,
+        "z": -3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 22,
+        "y": 76,
+        "z": -3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 23,
+        "y": 76,
+        "z": -3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 24,
+        "y": 76,
+        "z": -3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 28,
+        "y": 77,
+        "z": -5
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 29,
+        "y": 78,
+        "z": -2
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 33,
+        "y": 78,
+        "z": 0
+      },
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.5,
+      81.0,
+      0.5
+    ],
+    "yaw": -90.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": 33,
+      "y": 78,
+      "z": 0
+    },
+    "max": {
+      "x": 33,
+      "y": 78,
+      "z": 0
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": 5,
+        "y": 79,
+        "z": 2
+      },
+      {
+        "x": 9,
+        "y": 78,
+        "z": -1
+      },
+      {
+        "x": 14,
+        "y": 77,
+        "z": 1
+      },
+      {
+        "x": 18,
+        "y": 76,
+        "z": -3
+      },
+      {
+        "x": 22,
+        "y": 76,
+        "z": -3
+      },
+      {
+        "x": 28,
+        "y": 77,
+        "z": -5
+      },
+      {
+        "x": 29,
+        "y": 78,
+        "z": -2
+      }
+    ]
+  }
+}

@@ -67,6 +67,37 @@ class NativeStagedTest(unittest.TestCase):
         np.testing.assert_array_equal(timeout, [True, False])
         self.assertEqual(env.native_ticks, 6)
 
+    def test_challenge_bonus_pays_only_for_the_annotated_ordered_landing(self):
+        for stages, expected in (([0], 1.4), ([1], 1.0)):
+            with self.subTest(stages=stages):
+                env = self.batch(challenge_stages=stages, challenge_reward=.4)
+                env.reset(seed=2)
+                for tick in range(1, 9):
+                    forward = int(tick >= 3)
+                    _, reward, *_ = env.step([[forward, 0, int(tick == 8), forward, 0, 3, 0], WAIT],
+                                             active=[True, False])
+                    np.testing.assert_array_equal(reward, [0., 0.])
+                long_wait = [0, 0, 0, 0, 0, 3, 2]
+                _, reward, *_ = env.step([long_wait, WAIT], active=[True, False])
+                np.testing.assert_array_equal(reward, [0., 0.])
+                _, reward, terminal, _, _ = env.step([long_wait, WAIT], active=[True, False])
+                self.assertTrue(terminal[0])
+                self.assertAlmostEqual(reward[0], .995**2 * expected)
+                self.assertEqual(reward[1], 0.)
+
+    def test_walkoff_penalty_on_a_native_departure_without_jump(self):
+        env = self.batch(variable_holds=False, walkoff_stages=[0], walkoff_weight=.3)
+        env.reset(seed=2)
+        charges = []
+        sprint = [1, 0, 0, 1, 0, 3, 0]
+        for _ in range(30):
+            _, reward, ended, expired, info = env.step([sprint, WAIT], active=[True, False])
+            charges.append(reward[0])
+            if ended[0] or expired[0]:
+                break
+        self.assertEqual(info["status"][0], "fell")
+        self.assertEqual([-.3], [reward for reward in charges if reward != 0.])
+
     def test_first_native_landing_interrupts_hold_and_restores_exact_state(self):
         archive = ArrivalArchive()
         mask = [True, False]

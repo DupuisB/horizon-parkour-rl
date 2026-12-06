@@ -1,0 +1,276 @@
+{
+  "format_version": 1,
+  "id": "prism-gauntlet",
+  "blocks": [
+    {
+      "position": {
+        "x": -10,
+        "y": 67,
+        "z": 3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -10,
+        "y": 67,
+        "z": 4
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -10,
+        "y": 67,
+        "z": 5
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -8,
+        "y": 67,
+        "z": -2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -7,
+        "y": 68,
+        "z": 8
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 68,
+        "z": -5
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -3,
+        "y": 69,
+        "z": 6
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 69,
+        "z": -8
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 69,
+        "z": -8
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 68,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 68,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 2,
+        "y": 69,
+        "z": 6
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 3,
+        "y": 69,
+        "z": 6
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 4,
+        "y": 68,
+        "z": -6
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 4,
+        "y": 69,
+        "z": 6
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 5,
+        "y": 69,
+        "z": 0
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 7,
+        "y": 69,
+        "z": -8
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 7,
+        "y": 69,
+        "z": -7
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 7,
+        "y": 70,
+        "z": 3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 69,
+        "z": -8
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 8,
+        "y": 69,
+        "z": -7
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 12,
+        "y": 69,
+        "z": -4
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 15,
+        "y": 70,
+        "z": -1
+      },
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.35,
+      69.0,
+      0.5
+    ],
+    "yaw": -90.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": 15,
+      "y": 70,
+      "z": -1
+    },
+    "max": {
+      "x": 15,
+      "y": 70,
+      "z": -1
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": 5,
+        "y": 69,
+        "z": 0
+      },
+      {
+        "x": 7,
+        "y": 70,
+        "z": 3
+      },
+      {
+        "x": 4,
+        "y": 69,
+        "z": 6
+      },
+      {
+        "x": -3,
+        "y": 69,
+        "z": 6
+      },
+      {
+        "x": -7,
+        "y": 68,
+        "z": 8
+      },
+      {
+        "x": -10,
+        "y": 67,
+        "z": 5
+      },
+      {
+        "x": -8,
+        "y": 67,
+        "z": -2
+      },
+      {
+        "x": -5,
+        "y": 68,
+        "z": -5
+      },
+      {
+        "x": -2,
+        "y": 69,
+        "z": -8
+      },
+      {
+        "x": 4,
+        "y": 68,
+        "z": -6
+      },
+      {
+        "x": 7,
+        "y": 69,
+        "z": -8
+      },
+      {
+        "x": 12,
+        "y": 69,
+        "z": -4
+      }
+    ]
+  }
+}

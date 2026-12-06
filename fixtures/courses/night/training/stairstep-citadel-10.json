@@ -1,0 +1,189 @@
+{
+  "format_version": 1,
+  "id": "stairstep-citadel-10",
+  "blocks": [
+    {
+      "position": {
+        "x": -2,
+        "y": 60,
+        "z": -7
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 62,
+        "z": -22
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 62,
+        "z": -21
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 62,
+        "z": -20
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 63,
+        "z": -26
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 58,
+        "z": -1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 58,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 59,
+        "z": -4
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 61,
+        "z": -10
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 62,
+        "z": -16
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 65,
+        "z": -23
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 3,
+        "y": 61,
+        "z": -13
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 3,
+        "y": 63,
+        "z": -29
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 4,
+        "y": 64,
+        "z": -26
+      },
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.5,
+      59.0,
+      0.5
+    ],
+    "yaw": -180.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": 1,
+      "y": 65,
+      "z": -23
+    },
+    "max": {
+      "x": 1,
+      "y": 65,
+      "z": -23
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": 0,
+        "y": 59,
+        "z": -4
+      },
+      {
+        "x": -2,
+        "y": 60,
+        "z": -7
+      },
+      {
+        "x": 0,
+        "y": 61,
+        "z": -10
+      },
+      {
+        "x": 3,
+        "y": 61,
+        "z": -13
+      },
+      {
+        "x": 1,
+        "y": 62,
+        "z": -16
+      },
+      {
+        "x": -1,
+        "y": 62,
+        "z": -20
+      },
+      {
+        "x": -1,
+        "y": 63,
+        "z": -26
+      },
+      {
+        "x": 3,
+        "y": 63,
+        "z": -29
+      },
+      {
+        "x": 4,
+        "y": 64,
+        "z": -26
+      }
+    ]
+  }
+}

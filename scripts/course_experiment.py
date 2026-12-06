@@ -22,6 +22,7 @@ from horizon_parkour.staged import ArrivalArchive, StagedBatch
 from horizon_parkour.staged_ppo import RecordDurations, make_model
 from overnight_report import write_bytes, write_json
 from physics_provenance import load_snapshot, physics_snapshot
+from self_imitation import PolicyPrefixMemory
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
 
 
@@ -86,7 +87,8 @@ class Evidence:
                       checkpoint, self.batch)
         return str((self.root / f"{name}.json").resolve())
 
-    def evaluate(self, model, evaluation_batch, settings, index, phase, update, start, loss):
+    def evaluate(self, model, evaluation_batch, settings, index, phase, update, start, loss,
+                 *, rehearsal_ticks=0):
         checkpoint = f"eval-{index:03}.zip"
         temporary = self.out / f".{checkpoint}"
         model.save(temporary)
@@ -131,6 +133,7 @@ class Evidence:
             "config_sha256": settings["config_sha256"],
             "native_ticks": self.batch.native_ticks, "policy_ticks": self.batch.policy_ticks,
             "prefix_ticks": self.batch.prefix_ticks,
+            "self_imitation_ticks": rehearsal_ticks,
             "demonstration_ticks": settings["demonstration_ticks"],
             "evaluation_ticks": evaluation_batch.native_ticks - ticks_before,
             "seconds": perf_counter() - start,
@@ -181,14 +184,44 @@ def read_args():
     parser.add_argument("--depth", type=positive)
     parser.add_argument("--curriculum", action="store_true",
                         help="advance PPO depth after greedy and 80% sampled arrival from spawn")
+    parser.add_argument("--stage-pass-rate", type=float, default=.8)
+    parser.add_argument("--sample-stage-pass", action="store_true",
+                        help="allow the sampled threshold to advance depth before a greedy arrival")
     parser.add_argument("--practice", type=float, default=0.5)
+    parser.add_argument("--practice-lookback", type=positive, default=1,
+                        help="number of jumps before the current training target to begin practice")
+    parser.add_argument("--practice-prefill", type=int, default=0,
+                        help="collect this many sampled spawn attempts with the loaded policy for practice")
+    parser.add_argument("--practice-archive", type=Path)
+    parser.add_argument("--self-imitation-updates", type=int, default=0)
+    parser.add_argument("--self-imitation-samples", type=positive, default=32)
+    parser.add_argument("--self-imitation-lr", type=float, default=.00015)
+    parser.add_argument("--self-imitation-full-course", action="store_true",
+                        help="also rehearse successful full routes while focusing on intermediate stages")
     parser.add_argument("--progress-weight", type=float, default=0.15)
     parser.add_argument("--crouch-penalty", type=float, default=0.02)
+    parser.add_argument("--center-weight", type=float, default=0.,
+                        help="fraction of progress distance measured to the landing center")
+    parser.add_argument("--launch-weight", type=float, default=0.,
+                        help="bounded reward for improving the estimated landing from takeoff velocity")
+    parser.add_argument("--fall-penalty", type=float, default=0.)
+    parser.add_argument("--landing-weight", type=float, default=0.,
+                        help="bonus for a native ordered landing centered within its target")
     parser.add_argument("--deadline-utc", type=datetime.fromisoformat)
     parser.add_argument("--continue-after-target", action="store_true")
     args = parser.parse_args()
     if args.clone_updates < 0 or args.ppo_windows < 0 or args.clone_lr <= 0:
         parser.error("invalid optimization budget or learning rate")
+    if args.practice_prefill < 0 or (args.practice_prefill and args.checkpoint is None):
+        parser.error("practice prefill requires a loaded checkpoint and a nonnegative count")
+    if (args.practice_prefill or args.practice_archive) and not (args.ppo_windows and args.practice):
+        parser.error("practice prefill or archive requires PPO with practice starts enabled")
+    if not 0 < args.stage_pass_rate <= 1:
+        parser.error("the stage pass rate must be in (0, 1]")
+    if args.self_imitation_updates < 0 or args.self_imitation_lr <= 0:
+        parser.error("invalid self-imitation optimizer settings")
+    if args.self_imitation_updates and not args.ppo_windows:
+        parser.error("self-imitation needs a PPO rollout budget")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,48}", args.label):
         parser.error("--label must be a short lowercase Studio replay name")
     if args.deadline_utc and args.deadline_utc.utcoffset() is None:
@@ -204,7 +237,11 @@ def run(args):
                      min(block["position"]["y"] for block in course["blocks"])) - 4
     env_config = {"hop_ticks": args.hop_ticks, "fall_below_y": fall_below,
                   "variable_holds": args.hold, "progress_weight": args.progress_weight,
-                  "crouch_penalty": args.crouch_penalty, "reset_seed": args.seed}
+                  "crouch_penalty": args.crouch_penalty, "center_weight": args.center_weight,
+                  "launch_weight": args.launch_weight, "fall_penalty": args.fall_penalty,
+                  "landing_weight": args.landing_weight,
+                  "practice_lookback": args.practice_lookback,
+                  "reset_seed": args.seed}
     args.out.mkdir(parents=True, exist_ok=False)
     write_bytes(args.out / "course.json", raw)
     start = perf_counter()
@@ -213,6 +250,8 @@ def run(args):
     if not horizon_dir.is_dir() and "HORIZON_DIR" not in os.environ:
         horizon_dir = PROJECT.parent / "horizon"
     archive = ArrivalArchive() if args.ppo_windows and args.practice else None
+    if args.practice_archive:
+        archive = ArrivalArchive.from_json(json.loads(args.practice_archive.read_bytes()))
     with ExitStack() as stack:
         snapshot, physics = stack.enter_context(physics_snapshot(resource_dir))
         shared = dict(env_config, resources=load_snapshot(Resources, snapshot))
@@ -225,6 +264,25 @@ def run(args):
         model = (TimedPPO.load(args.checkpoint, env=env, device="cpu") if args.checkpoint
                  else make_model(env, args.seed))
         model.set_random_seed(args.seed)
+        memory = collector_for_imitation = imitation_optimizer = None
+        if args.self_imitation_updates:
+            memory = PolicyPrefixMemory()
+            collector_for_imitation = StagedBatch(raw.decode("utf-8"), args.slots, **shared)
+            stack.callback(collector_for_imitation.close)
+            imitation_optimizer = torch.optim.Adam(model.policy.parameters(), lr=args.self_imitation_lr)
+            imitation_rng = np.random.default_rng(args.seed + 20000)
+        collected_ticks = 0
+        if args.practice_prefill:
+            collector = StagedBatch(raw.decode("utf-8"), args.slots, record=True, archive=archive, **shared)
+            stack.callback(collector.close)
+            rows, _, _ = evaluate(model, collector, args.practice_prefill, args.seed + 10000)
+            collected_ticks = collector.native_ticks
+            collector.close()
+            write_json(args.out / "practice-prefill.json", {
+                "method": "continuous attempts by the loaded policy", "seed": args.seed + 10000,
+                "ticks": collected_ticks, "episodes": len(rows),
+                "archived_arrivals": {key: len(value) for key, value in archive.stages.items()},
+            })
         demo_ticks = 0
         if args.demo:
             teacher = StagedBatch(raw.decode("utf-8"), 1, archive=archive, **shared)
@@ -247,6 +305,8 @@ def run(args):
             "demonstrations": [{"path": str(path.resolve()), "sha256": digest(path.read_bytes())}
                                for path in args.demo],
             "demonstration_ticks": demo_ticks,
+            "practice_prefill_ticks": collected_ticks,
+            "practice_archive_sha256": digest(args.practice_archive.read_bytes()) if args.practice_archive else None,
             "source_checkpoint_sha256": digest(args.checkpoint.read_bytes()) if args.checkpoint else None,
             "packages": {name: version(name) for name in ("stable-baselines3", "torch", "numpy", "gymnasium")},
             "ppo": {"batch_size": model.batch_size, "n_steps": model.n_steps, "n_epochs": model.n_epochs,
@@ -263,8 +323,11 @@ def run(args):
 
         def checkpoint(phase, update):
             nonlocal index, last_checkpoint
+            rehearsal_ticks = collector_for_imitation.native_ticks if collector_for_imitation else 0
             last_checkpoint = evidence.evaluate(model, evaluation_batch, settings, index,
-                                                phase, update, start, loss)
+                                                phase, update, start, loss, rehearsal_ticks=rehearsal_ticks)
+            if archive is not None:
+                write_json(args.out / "arrivals.json", archive.to_json())
             index += 1
 
         def stop_reason():
@@ -282,8 +345,9 @@ def run(args):
                 return
             depth = train_batch.depth
             rates = last_checkpoint["ordered_landing_rates"]
-            while depth < train_batch.stage_count and depth <= last_checkpoint["greedy_landings"]:
-                if rates[depth - 1] < 0.8:
+            while depth < train_batch.stage_count:
+                greedy_ok = args.sample_stage_pass or depth <= last_checkpoint["greedy_landings"]
+                if rates[depth - 1] < args.stage_pass_rate or not greedy_ok:
                     break
                 depth += 1
             if depth != train_batch.depth:
@@ -293,6 +357,20 @@ def run(args):
                 })
                 train_batch.set_depth(depth)
                 model.set_env(env, force_reset=True)
+
+        def collect_rehearsal(window):
+            if memory is None:
+                return
+            depths = {max(1, train_batch.depth - 1), train_batch.depth}
+            groups = 2
+            if args.self_imitation_full_course:
+                depths.add(train_batch.stage_count)
+                groups = 3
+            seed = args.seed + 21000 + (args.self_imitation_samples + 1) * (groups * window)
+            for index, depth in enumerate(sorted(depths)):
+                row = memory.collect(model, collector_for_imitation, depth, args.self_imitation_samples,
+                                     seed + index * (args.self_imitation_samples + 1))
+                log(args.out / "self-imitation.jsonl", {"window": window, **row})
 
         checkpoint("initial", 0)
         if args.demo:
@@ -305,19 +383,27 @@ def run(args):
                     checkpoint("cloning", update)
         loss = None
         advance_depth()
+        collect_rehearsal(0)
         for window in range(1, args.ppo_windows + 1):
             if stop_reason():
                 break
             stats = model.learn_window(model.n_steps * env.num_envs, env,
                                        callback=RecordDurations(adaptive_entropy=True))
+            for _ in range(args.self_imitation_updates):
+                rehearsal = memory.batch(imitation_rng)
+                if rehearsal is not None:
+                    clone_update(model.policy, imitation_optimizer, *rehearsal)
             log(args.out / "training-updates.jsonl",
                 {**stats, "native_ticks": train_batch.native_ticks, "window": window})
             if window % args.ppo_every == 0 or window == args.ppo_windows or stop_reason():
                 checkpoint("ppo", window)
                 advance_depth()
+                if not stop_reason():
+                    collect_rehearsal(window)
         write_json(args.out / "summary.json", {
             "status": stop_reason() or "budget complete", "seconds": perf_counter() - start,
             "best": evidence.best, "last": last_checkpoint, "first_finish": evidence.first_finish,
+            "self_imitation_ticks": collector_for_imitation.native_ticks if collector_for_imitation else 0,
         })
 
 

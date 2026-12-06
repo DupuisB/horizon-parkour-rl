@@ -207,10 +207,14 @@ impl ParkourAi {
             );
         }
         let (level, world) = self.replay.lock().unwrap().training_context(host, player)?;
-        self.training
-            .lock()
-            .unwrap()
-            .eval_command(host, player, level, world.as_deref(), command, args)
+        self.training.lock().unwrap().eval_command(
+            host,
+            player,
+            level,
+            world.as_deref(),
+            command,
+            args,
+        )
     }
 
     fn studio_request(

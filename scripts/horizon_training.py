@@ -11,6 +11,7 @@ import re
 import sys
 from tempfile import TemporaryDirectory
 from time import sleep, time
+from uuid import uuid4
 
 from index_runs import MAX_JSON_BYTES, build_run
 from overnight import ROOT, launch, parser_for_commands, request_stop, validate_custom_geometry
@@ -373,7 +374,8 @@ class Controller:
         start = perf_counter()
         resources = Resources(resources_env)
         model = mp.JointPolicy.load(checkpoint)
-        label = f"{prefix}-{mode}"
+        # A course name can be reused after editing an export or in another save.
+        label = f"{prefix}-{mode}-{uuid4().hex[:12]}"
         with TemporaryDirectory(prefix=f"parkour-{prefix}-") as scratch:
             scratch_path = Path(scratch)
             assessor = mp.Evaluator(

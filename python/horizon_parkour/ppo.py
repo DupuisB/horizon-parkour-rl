@@ -4,6 +4,7 @@ from collections import Counter
 from time import perf_counter
 
 import numpy as np
+from gymnasium.spaces import Discrete
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecEnv
 import torch
@@ -56,16 +57,24 @@ class ParkourVecEnv(VecEnv):
 
     render_mode = None
 
-    def __init__(self, batch, *, num_envs=None):
+    def __init__(self, batch, *, num_envs=None, action_vocabulary=None):
         self.batch = batch
+        self.action_vocabulary = action_vocabulary
+        action_space = batch.single_action_space
+        if action_vocabulary is not None:
+            self.action_vocabulary = np.asarray(action_vocabulary)
+            if (self.action_vocabulary.ndim != 2 or not len(self.action_vocabulary)
+                    or not all(action_space.contains(packet) for packet in self.action_vocabulary)):
+                raise ValueError("expected a vocabulary of native action packets")
+            action_space = Discrete(len(self.action_vocabulary))
         super().__init__(batch.num_envs if num_envs is None else num_envs,
-                         batch.single_observation_space, batch.single_action_space)
+                         batch.single_observation_space, action_space)
         self.actions = None
         self.returns = np.zeros(self.num_envs)
         self.start_window()
 
     def start_window(self):
-        self.metrics = Metrics(self.action_space.nvec)
+        self.metrics = Metrics(self.batch.single_action_space.nvec)
         self.step_seconds = 0.0
         self.reset_seconds = 0.0
 
@@ -83,7 +92,14 @@ class ParkourVecEnv(VecEnv):
         return observations
 
     def step_async(self, actions):
-        self.actions = actions
+        if self.action_vocabulary is None:
+            self.actions = actions
+        else:
+            indices = np.asarray(actions).reshape(-1)
+            if (len(indices) != self.num_envs or not np.issubdtype(indices.dtype, np.integer)
+                    or np.any(indices < 0) or np.any(indices >= len(self.action_vocabulary))):
+                raise ValueError("expected one valid vocabulary index per slot")
+            self.actions = self.action_vocabulary[indices]
 
     def _reset_batch(self, **kwargs):
         return self.batch.reset(**kwargs)

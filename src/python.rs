@@ -14,7 +14,9 @@ use pyo3::{
 use self_cell::self_cell;
 use std::{path::PathBuf, rc::Rc};
 
+mod clearance;
 mod observation;
+mod voxel;
 
 create_exception!(_native, NativeBatchError, PyRuntimeError);
 
@@ -230,6 +232,23 @@ impl NativeBatch {
         })
     }
 
+    fn supporting_blocks(&self) -> Vec<Option<(i32, i32, i32)>> {
+        let set = self.set.borrow_dependent();
+        (0..self.courses.len())
+            .map(|id| {
+                set.supporting_block(id)
+                    .map(|block| (block.x, block.y, block.z))
+            })
+            .collect()
+    }
+
+    fn horizontal_contacts(&self) -> Vec<bool> {
+        let set = self.set.borrow_dependent();
+        (0..self.courses.len())
+            .map(|id| set.horizontal_contact(id))
+            .collect()
+    }
+
     fn reset(&mut self, py: Python<'_>, slots: Vec<(usize, Option<i64>)>) -> PyResult<Frames> {
         if slots.iter().any(|(id, _)| *id >= self.courses.len()) {
             return Err(PyValueError::new_err("invalid reset slot"));
@@ -298,12 +317,18 @@ impl NativeBatch {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Resources>()?;
     module.add_class::<NativeBatch>()?;
+    module.add_class::<clearance::ClearanceGeometry>()?;
+    module.add_class::<voxel::VoxelGeometry>()?;
+    module.add("VOXEL_SHAPE", voxel::SHAPE)?;
     module.add(
         "NativeBatchError",
         module.py().get_type::<NativeBatchError>(),
     )?;
     module.add("HELD_OBSERVATION_WIDTH", observation::WIDTH)?;
     module.add("HELD_STATE_WIDTH", observation::STATE_WIDTH)?;
+    module.add("CLEARANCE_3D_WIDTH", clearance::WIDTH)?;
+    module.add("RUNWAY_WIDTH", clearance::RUNWAY_WIDTH)?;
+    module.add("FLANK_WIDTH", clearance::FLANK_WIDTH)?;
     module.add("YAW_CHOICES", TURNS.len())?;
     Ok(())
 }

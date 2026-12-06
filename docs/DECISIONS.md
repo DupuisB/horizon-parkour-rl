@@ -120,3 +120,23 @@ This document records the core technical and scientific decisions behind Horizon
   `sb3_ppo_full_map_v2` can use staged-like rewards (`+1.0` per ordered landing
   and finish, `0.0` fall/deadline, `0.15` monotonic closest-approach shaping,
   `-0.02` crouch penalty per tick).
+
+## Matched shared-policy campaign
+
+- Preserve the original 44 clearance features and append 45 native full-block
+  probes for the body, standing head, jump headroom, and target corridor. The
+  ordered target, movement, and nearby block geometry are policy inputs.
+- Expand both actors from the same overnight weights and Action v7 vocabulary.
+  Reproduce mirrored witness actions through Horizon to collect mirrored
+  labels. Use one tensor archive for both arms and give each unusual family
+  explicit sampling mass. Challenge timing can weight imitation examples.
+- Train with fixed-tick native PPO, continuous original-spawn episodes,
+  perturbed-spawn episodes, and replayed native arrivals. Rehearse the same
+  verified data throughout PPO. Track applied PPO controls separately from
+  restoration ticks and report full-course successes separately from practice.
+- Compare an optional reflection-averaged actor on the development suite.
+  Folding a reflection into a checkpoint preserves the original observation
+  contract and uses the same learned weights for both views.
+- Freeze the selected development-audited candidate and matched actors before
+  generating reserved final layouts. Bind each sealed suite and each replay
+  audit to the exact freeze bytes and checkpoint digests.

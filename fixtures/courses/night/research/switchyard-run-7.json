@@ -1,0 +1,198 @@
+{
+  "format_version": 1,
+  "id": "switchyard-run-7",
+  "blocks": [
+    {
+      "position": {
+        "x": -15,
+        "y": 66,
+        "z": -2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -12,
+        "y": 65,
+        "z": -1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -9,
+        "y": 64,
+        "z": 1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -8,
+        "y": 64,
+        "z": 1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 65,
+        "z": -3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 65,
+        "z": -2
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 65,
+        "z": -1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 65,
+        "z": 4
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 65,
+        "z": 5
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -5,
+        "y": 65,
+        "z": 6
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 64,
+        "z": 8
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 64,
+        "z": 9
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 64,
+        "z": 10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 63,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 63,
+        "z": 1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": 4
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": 5
+      },
+      "id": "minecraft:stone"
+    }
+  ],
+  "spawn": {
+    "position": [
+      0.5,
+      64.0,
+      0.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0
+  },
+  "goal": {
+    "min": {
+      "x": -15,
+      "y": 66,
+      "z": -2
+    },
+    "max": {
+      "x": -15,
+      "y": 66,
+      "z": -2
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": 0,
+        "y": 64,
+        "z": 4
+      },
+      {
+        "x": -2,
+        "y": 64,
+        "z": 8
+      },
+      {
+        "x": -5,
+        "y": 65,
+        "z": 6
+      },
+      {
+        "x": -5,
+        "y": 65,
+        "z": -1
+      },
+      {
+        "x": -8,
+        "y": 64,
+        "z": 1
+      },
+      {
+        "x": -12,
+        "y": 65,
+        "z": -1
+      }
+    ]
+  }
+}

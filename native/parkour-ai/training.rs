@@ -205,7 +205,9 @@ impl Training {
             worker,
             is_eval: true,
         });
-        Ok(format!("Evaluating frozen {label}policy on {name} ({mode})…"))
+        Ok(format!(
+            "Evaluating frozen {label}policy on {name} ({mode})…"
+        ))
     }
 
     pub fn command(
