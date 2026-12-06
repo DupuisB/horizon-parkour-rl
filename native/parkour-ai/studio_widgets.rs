@@ -645,6 +645,9 @@ impl Studio {
             "key.keyboard.backspace" if self.page == Page::Save && !self.saving => {
                 self.name.pop();
             }
+            "key.keyboard.backspace" if matches!(self.page, Page::RewardValue(_)) => {
+                self.reward_input.pop();
+            }
             "key.keyboard.page.up" => self.scroll_by(layout, -(layout.capacity as isize)),
             "key.keyboard.page.down" => self.scroll_by(layout, layout.capacity as isize),
             "key.keyboard.enter" | "key.keyboard.keypad.enter" | "key.keyboard.space" => {
@@ -659,11 +662,12 @@ impl Studio {
                     .and_then(|widget| widget.control.action)
                 {
                     self.activate(action);
-                } else if self.focus.is_none()
-                    && self.page == Page::Save
-                    && key != "key.keyboard.space"
-                {
-                    self.activate(Action::Save);
+                } else if self.focus.is_none() && key != "key.keyboard.space" {
+                    match self.page {
+                        Page::Save => self.activate(Action::Save),
+                        Page::RewardValue(key) => self.activate(Action::ApplyReward(key)),
+                        _ => {}
+                    }
                 }
             }
             "key.keyboard.tab" | "key.keyboard.up" | "key.keyboard.down" | "key.keyboard.left"
@@ -717,6 +721,12 @@ impl Studio {
             && (c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
         {
             self.name.push(c);
+        }
+        if matches!(self.page, Page::RewardValue(_))
+            && self.reward_input.len() < 24
+            && (c.is_ascii_digit() || matches!(c, '.' | ',' | 'e' | 'E' | '-' | '+'))
+        {
+            self.reward_input.push(c);
         }
         Flow::Cancel
     }

@@ -1,3 +1,4 @@
+use crate::resolved_config::{RewardParameter, reward_parameters, valid_reward_coefficient};
 use crate::{
     authoring::Cell,
     best_loop::{ReplayView, TrainingView},
@@ -7,7 +8,8 @@ use crate::{
     studio_profiles::{Component, Profile, Version},
 };
 use horizon_client::mod_api::{Host, NativeMod, NativeWorldEpoch};
-use std::sync::Arc;
+use serde_json::Number;
+use std::{collections::BTreeMap, sync::Arc};
 
 #[path = "studio_editor_view.rs"]
 mod editor_view;
@@ -41,6 +43,8 @@ pub enum Page {
     Training,
     TrainingCourse,
     TrainingMode,
+    RewardSettings,
+    RewardValue(&'static str),
     EnvironmentVersions,
     Version(Component),
     Combinations(Version),
@@ -64,6 +68,8 @@ impl Page {
             Self::Training => "AI training",
             Self::TrainingCourse => "Choose a course",
             Self::TrainingMode => "Training mode",
+            Self::RewardSettings => "Reward settings",
+            Self::RewardValue(_) => "Edit reward",
             Self::EnvironmentVersions => "Environment versions",
             Self::Version(component) => component.title(),
             Self::Combinations(_) => "Compatible combinations",
@@ -98,6 +104,9 @@ enum Action {
     ChooseTrainingCourse(Entry),
     CycleDuration,
     Profile(Profile),
+    EditReward(&'static str),
+    ApplyReward(&'static str),
+    ResetRewards,
     ToggleAdvanced,
     BrowseCourseReplays,
     WorldPreview,
@@ -105,6 +114,8 @@ enum Action {
     Run(String),
     Save,
 }
+
+type RewardOverrides = BTreeMap<&'static str, Number>;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum Request {
@@ -118,7 +129,7 @@ pub enum Request {
     SaveDraft(String),
     Delete(Entry, String),
     Train(Vec<String>),
-    Start(Entry, String, Profile, u64),
+    Start(Entry, String, Profile, u64, RewardOverrides),
     Replay(&'static str, Vec<String>),
     Playback(&'static str),
 }
@@ -185,6 +196,8 @@ pub struct Studio {
     pub training_status: Vec<String>,
     pub replay_status: Vec<String>,
     profile: Profile,
+    reward_overrides: BTreeMap<&'static str, RewardOverrides>,
+    reward_input: String,
     duration: usize,
     advanced: bool,
     training_save_wide: bool,
@@ -474,6 +487,47 @@ impl Studio {
         }
     }
 
+    fn reward_fields(&self) -> &'static [RewardParameter] {
+        reward_parameters(self.profile.definition().reward)
+    }
+
+    fn selected_reward_overrides(&self) -> Option<&RewardOverrides> {
+        self.reward_overrides.get(self.profile.0)
+    }
+
+    fn reward_value(&self, parameter: &RewardParameter) -> f64 {
+        self.selected_reward_overrides()
+            .and_then(|values| values.get(parameter.key))
+            .and_then(Number::as_f64)
+            .unwrap_or(parameter.default)
+    }
+
+    fn edited_reward_value(&self) -> Option<f64> {
+        self.reward_input
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|&value| valid_reward_coefficient(value))
+    }
+
+    fn apply_reward(&mut self, key: &'static str) {
+        let Some(parameter) = self.reward_fields().iter().find(|field| field.key == key) else {
+            return;
+        };
+        let Some(value) = self.edited_reward_value() else {
+            self.post(Err("Enter a nonnegative number.".into()));
+            return;
+        };
+        let overrides = self.reward_overrides.entry(self.profile.0).or_default();
+        if value == parameter.default {
+            overrides.remove(key);
+        } else {
+            overrides.insert(key, Number::from_f64(value).expect("finite reward setting"));
+        }
+        self.back();
+        self.post(Ok("Reward settings saved for the next run.".into()));
+    }
+
     fn rows(&self) -> Vec<Row> {
         match self.page {
             Page::Home => self.library_rows(false),
@@ -484,6 +538,8 @@ impl Studio {
             Page::Objective => self.objective_rows(),
             Page::Training => self.training_rows(),
             Page::TrainingMode => self.mode_rows(None),
+            Page::RewardSettings => self.reward_settings_rows(),
+            Page::RewardValue(key) => self.reward_value_rows(key),
             Page::EnvironmentVersions => self.environment_rows(),
             Page::Version(component) => self.version_choices(component),
             Page::Combinations(version) => self.mode_rows(Some(version)),
@@ -528,8 +584,10 @@ impl Studio {
                             cell_label(max)
                         )));
                     }
-                    if let Request::Start(entry, digest, profile, seconds) = request {
-                        rows.extend(self.start_config_rows(entry, digest, *profile, *seconds));
+                    if let Request::Start(entry, digest, profile, seconds, overrides) = request {
+                        rows.extend(
+                            self.start_config_rows(entry, digest, *profile, *seconds, overrides),
+                        );
                     } else {
                         rows.push(Row::label(label));
                     }
@@ -608,6 +666,23 @@ impl Studio {
             }
             Page::Editor => return self.editor_primary(),
             Page::Training => return self.training_primary(),
+            Page::RewardSettings => {
+                if self
+                    .selected_reward_overrides()
+                    .is_some_and(|values| !values.is_empty())
+                {
+                    Control::new("Reset defaults", Action::ResetRewards)
+                } else {
+                    Control::disabled("Reset defaults")
+                }
+            }
+            Page::RewardValue(key) => {
+                if self.edited_reward_value().is_some() {
+                    Control::new("Apply value", Action::ApplyReward(key))
+                } else {
+                    Control::disabled("Apply value")
+                }
+            }
             Page::Replays => return self.replay_primary(),
             Page::Run => return self.run_primary(),
             Page::Save if self.name.is_empty() || self.saving => Control::disabled("Save course"),
@@ -955,6 +1030,15 @@ impl Studio {
             Action::ChooseTrainingCourse(_) => {}
             Action::CycleDuration => self.duration = (self.duration + 1) % DURATIONS.len(),
             Action::Profile(profile) => self.choose_profile(profile),
+            Action::EditReward(key) => {
+                self.reward_input.clear();
+                self.go(Page::RewardValue(key));
+            }
+            Action::ApplyReward(key) => self.apply_reward(key),
+            Action::ResetRewards => {
+                self.reward_overrides.remove(self.profile.0);
+                self.post(Ok("Default reward settings restored.".into()));
+            }
             Action::ToggleAdvanced => self.advanced = !self.advanced,
             Action::BrowseCourseReplays => {
                 self.replay_filter = self.selected_entry().map(|entry| entry.name.clone());
@@ -1020,7 +1104,13 @@ mod m8_studio_tests {
             source: Source::BuiltIn,
             name: "six-jump".into(),
         };
-        let start = Request::Start(entry, "preview-digest".into(), Profile::DEFAULT, 30);
+        let start = Request::Start(
+            entry,
+            "preview-digest".into(),
+            Profile::DEFAULT,
+            30,
+            RewardOverrides::new(),
+        );
         studio.activate(Action::Confirm("Start?".into(), start.clone()));
         assert_eq!(studio.page, Page::Confirm);
         assert!(studio.request.is_none());
@@ -1031,7 +1121,7 @@ mod m8_studio_tests {
         studio.activate(Action::Request(start));
         assert!(matches!(
             studio.request.take(),
-            Some(Request::Start(_, _, Profile::DEFAULT, 30))
+            Some(Request::Start(_, _, Profile::DEFAULT, 30, _))
         ));
         let stop = Request::Train(vec!["stop".into()]);
         studio.activate(Action::Confirm("Stop?".into(), stop.clone()));

@@ -217,7 +217,7 @@ impl Training {
         level: LevelRef,
         world: Option<&str>,
         args: &[&str],
-        selection: Option<(&str, Profile)>,
+        selection: Option<(&str, Profile, &str)>,
     ) -> Result<String, String> {
         if args == ["profiles"] {
             let mut lines = vec!["Training profiles (Action v7 · Observation v6/v7):".into()];
@@ -235,7 +235,7 @@ impl Training {
         let world = world.ok_or(world_identity::UNAVAILABLE)?;
         let operation = match args {
             ["start", name, rest @ ..] => {
-                let (profile, seconds) = if let Some((_, profile)) = selection {
+                let (profile, seconds) = if let Some((_, profile, _)) = selection {
                     let seconds = match rest {
                         [_, seconds] | [seconds] => parse_duration(seconds)?,
                         _ => return Err("Choose a training duration.".into()),
@@ -268,10 +268,14 @@ impl Training {
                     level,
                     world,
                     name,
-                    selection.as_ref().map(|(expected, _)| *expected),
+                    selection.map(|(expected, _, _)| expected),
                     profile.definition().requires_route,
                 )?;
-                studio_operation(name, &digest, profile, seconds)
+                let mut operation = studio_operation(name, &digest, profile, seconds);
+                if let Some((_, _, rewards)) = selection {
+                    operation.push(rewards.into());
+                }
+                operation
             }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
             _ => {

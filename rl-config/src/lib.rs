@@ -40,6 +40,31 @@ pub struct Reward {
     pub coefficients: BTreeMap<String, f64>,
 }
 
+#[derive(Deserialize)]
+pub struct RewardParameter {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub default: f64,
+}
+
+pub fn reward_parameters(version: &str) -> &'static [RewardParameter] {
+    static PARAMETERS: std::sync::OnceLock<BTreeMap<&'static str, Vec<RewardParameter>>> =
+        std::sync::OnceLock::new();
+    PARAMETERS
+        .get_or_init(|| {
+            serde_json::from_str(include_str!(
+                "../../python/horizon_parkour/reward_parameters.json"
+            ))
+            .expect("bundled reward parameters")
+        })
+        .get(version)
+        .map_or(&[], Vec::as_slice)
+}
+
+pub fn valid_reward_coefficient(value: f64) -> bool {
+    value.is_finite() && value >= 0.0
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Task {
@@ -189,8 +214,16 @@ impl ResolvedConfig {
                 );
             }
         }
-        if !self.reward.coefficients.is_empty() {
-            return Err("immutable reward versions have no configurable coefficients".into());
+        let parameters = reward_parameters(reward);
+        for (key, &value) in &self.reward.coefficients {
+            if !parameters.iter().any(|parameter| parameter.key == key) {
+                return Err(format!("unknown reward coefficient for {reward}: {key}"));
+            }
+            if !valid_reward_coefficient(value) {
+                return Err(format!(
+                    "reward coefficient {key} must be finite and nonnegative"
+                ));
+            }
         }
         self.task.validate()?;
         let training = &self.training;

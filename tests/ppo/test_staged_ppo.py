@@ -155,6 +155,21 @@ class NativeStagedTest(unittest.TestCase):
         self.assertTrue(np.isfinite(episode["closest_to_next"]))
         self.assertAlmostEqual(episode["route_progress"], 1 / env.stage_count)
 
+    def test_zero_landing_reward_still_records_the_ordered_landing(self):
+        env = self.batch(landing_reward=0.0, record=True)
+        env.reset(seed=2)
+        mask = [True, False]
+        for tick in range(1, 9):
+            forward = int(tick >= 3)
+            env.step([[forward, 0, int(tick == 8), forward, 0, 3, 0], WAIT], active=mask)
+        long_wait = [0, 0, 0, 0, 0, 3, 2]
+        env.step([long_wait, WAIT], active=mask)
+        _, reward, terminal, _, info = env.step([long_wait, WAIT], active=mask)
+        self.assertTrue(terminal[0])
+        self.assertEqual(reward[0], 0.0)
+        _, frames = info["finished"][0]
+        self.assertEqual(frames[-1]["reward_components"]["landing"], 1.0)
+
     def test_seed_per_slot_respects_mask_and_rejects_ambiguous_reset(self):
         native = ParkourBatch([COURSE, COURSE])
         self.addCleanup(native.close)

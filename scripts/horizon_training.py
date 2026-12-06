@@ -179,7 +179,7 @@ class Controller:
             raise ChatError(f"Export {name} in this save with /parkour export {name} first.")
         return course
 
-    def start_studio(self, name, expected_hash, profile_id, seconds):
+    def start_studio(self, name, expected_hash, profile_id, seconds, reward_overrides=None):
         if self.world_id is None:
             raise ChatError("Studio training requires an active save.")
         profile = studio_config.profiles().get(profile_id)
@@ -210,6 +210,7 @@ class Controller:
                 eval_every=32768 if staged else 131072,
                 eval_samples=15 if staged else 3,
                 fall_below_y=fall_below_y,
+                reward_overrides=reward_overrides,
             )
             args = parser_for_commands().parse_args([
                 "start-config", str(output), identity, "--root", str(self.root),
@@ -419,8 +420,11 @@ def main(words):
             *([world] if scoped else []),
         )
         match words:
-            case ["start-studio", name, sha256_digest, profile_id, seconds] if seconds in {"0", "30", "60", "180", "600"}:
-                result = controller.start_studio(name, sha256_digest, profile_id, int(seconds))
+            case ["start-studio", name, sha256_digest, profile_id, seconds, *rewards] if (
+                seconds in {"0", "30", "60", "180", "600"} and len(rewards) <= 1
+            ):
+                overrides = archive_json(rewards[0]) if rewards else None
+                result = controller.start_studio(name, sha256_digest, profile_id, int(seconds), overrides)
             case ["eval-frozen", name, sha256_digest, mode, samples] if samples.isdigit():
                 result = controller.eval_frozen(name, sha256_digest, mode, int(samples))
             case ["eval-frozen-v3", name, sha256_digest, mode, samples] if samples.isdigit():

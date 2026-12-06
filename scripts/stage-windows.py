@@ -63,6 +63,9 @@ files += [ROOT / f"fixtures/courses/{name}.json" for name in ("six-jump", "ceili
 for file in files:
     copy(file, SOURCE / "crates/horizon-client/src" / file.name)
 copy(ROOT / "rl-config/src/lib.rs", SOURCE / "crates/horizon-client/src/resolved_config.rs")
+# Preserve the relative include used by the shared config validator.
+reward_parameters = Path("python/horizon_parkour/reward_parameters.json")
+copy(ROOT / reward_parameters, SOURCE / "crates" / reward_parameters)
 for file in (ROOT / "native/parkour-windows-files").rglob("*"):
     if file.is_file() and "target" not in file.parts:
         copy(file, SOURCE / "parkour-windows-files" / file.relative_to(ROOT / "native/parkour-windows-files"))

@@ -51,8 +51,8 @@ This document records the core technical and scientific decisions behind Horizon
 
 ## 4. Rewards, Termination & Reproducibility
 
-### Five immutable experiment profiles (`A0`, `A1`, `G0`, `G1`, `G2`)
-- **Decision:** Fix reward constants in code and forbid coefficient overrides:
+### Baseline experiment profiles (`A0`, `A1`, `G0`, `G1`, `G2`)
+- The baseline profiles defined these shared reward defaults.
   - Finish `+10.0`, fall `-0.2`, deadline `-0.2`, discount `gamma = 0.995`.
   - **Autonomous (`A0` sparse, `A1` goal potential):** Never reads `course.route`, even if present.
   - **Guided (`G0` sparse, `G1` guided potential, `G2` ordered landings):** Reads authored intermediate `course.route.targets` and advances strictly on native airborne landing contacts.
@@ -66,6 +66,8 @@ This document records the core technical and scientific decisions behind Horizon
 ### Canonical SHA-256-bound configurations (`rl-config`)
 - **Decision:** Compose YAML profiles with Hydra into canonical JSON validated by a standalone Rust binary (`parkour-config`) and bind every run, provenance record, and SB3 checkpoint to the SHA-256 digest.
 - **Reasoning:** Both the Python worker and the Rust Parkour Studio mod validate the exact same schema and reject silent tampering, drift, or cross-task checkpoint resumes before loading weights.
+
+Studio allows per-run reward overrides in the canonical `reward.coefficients` map. The validator and reward engine share the default values and coefficient names from `reward_parameters.json`. Training and evaluation use the same parameters for the entire run.
 
 ## 5. Parkour Studio Native Mod & Detached Windows Worker
 

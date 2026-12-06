@@ -9,7 +9,7 @@ A reproducible, headless Minecraft parkour reinforcement-learning environment an
   - **Action v7**: Held movement, jump, sprint, crouch, and 7-choice relative yaw steering (`[-15°, -6°, -2°, 0°, +2°, +6°, +15°]`).
   - **Observation v6**: 18 ego-frame player/control features, `7×9×9` local block occupancy, exact finish/target top-face rectangles, and canonical padded full-map block tokens (up to 8,192 blocks).
   - **Full-Map PPO v2**: Stable-Baselines3 `MultiInputActorCriticPolicy` with masked multi-head attention over integer-relative map blocks.
-  - **Immutable profiles (`configs/`)**: Autonomous (`A0` sparse, `A1` goal potential) and Guided (`G0` sparse, `G1` guided potential, `G2` ordered landings) with `scored_deadline_v1` timeout semantics and SHA-256-bound canonical configs.
+  - **Versioned profiles (`configs/`)** with autonomous, guided, and staged modes. Each run records its reward settings in a SHA-256-bound canonical config and uses `scored_deadline_v1` timeout semantics.
 - **Parkour Studio native mod** (`native/parkour-ai/`): Author courses in Horizon Creative, export them to v1 JSON, launch and monitor detached PPO runs, and watch live 20 Hz best/latest/swarm ghosts directly in-game.
 
 In Parkour Studio, select **Autonomous A1 - Hold Z** (`A1Z`) under **Train AI → Training mode** to train with forward held every tick. It uses the same reward and observations as A1.

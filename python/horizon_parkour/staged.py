@@ -91,8 +91,8 @@ class StagedBatch(ParkourBatch):
 
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
                  fixed_opening_yaw=False, archive=None, practice_probability=0.5,
-                 progress_weight=0.0, crouch_penalty=0.0, center_weight=0.0,
-                 launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
+                 progress_weight=0.0, crouch_penalty=0.0, landing_reward=1.0,
+                 center_weight=0.0, launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
                  flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0, arrival_stages=None,
                  contact_stages=(), contact_weight=0.0,
                  challenge_stages=(), challenge_reward=0.0,
@@ -111,8 +111,9 @@ class StagedBatch(ParkourBatch):
             raise ValueError("invalid hop deadline or practice probability")
         if type(practice_lookback) is not int or practice_lookback < 1:
             raise ValueError("practice lookback must be a positive jump count")
-        if min(progress_weight, crouch_penalty, launch_weight, fall_penalty, landing_weight) < 0:
-            raise ValueError("reward weights and penalties must be nonnegative")
+        coefficients = (progress_weight, crouch_penalty, landing_reward, launch_weight, fall_penalty, landing_weight)
+        if not np.isfinite(coefficients).all() or min(coefficients) < 0:
+            raise ValueError("reward weights and penalties must be finite and nonnegative")
         if not 0 <= center_weight <= 1:
             raise ValueError("center weight must be in [0, 1]")
         if not 0 <= arrival_disturbance <= 1 or (arrival_disturbance and variable_holds):
@@ -191,6 +192,7 @@ class StagedBatch(ParkourBatch):
         self.launch_weight = float(launch_weight)
         self.fall_penalty = float(fall_penalty)
         self.landing_weight = float(landing_weight)
+        self.landing_reward = float(landing_reward)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
         self.record = record
@@ -461,7 +463,7 @@ class StagedBatch(ParkourBatch):
             if self.arrivals is not None:
                 self.arrivals.advance(active, gained)
             self.last_durations += active
-            rewards += gamma**tick * gained
+            rewards += gamma**tick * self.landing_reward * gained
             if self.stage_bonus is not None and gained.any():
                 rewards[gained] += gamma**tick * self.stage_bonus[targets[gained]]
             if self.landing_weight and gained.any():

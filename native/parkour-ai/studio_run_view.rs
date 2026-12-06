@@ -319,12 +319,40 @@ impl Studio {
         rows
     }
 
+    pub(super) fn reward_settings_rows(&self) -> Vec<Row> {
+        let mut rows = vec![Row::heading(self.profile.definition().label)];
+        rows.extend(self.reward_fields().iter().map(|parameter| {
+            Row::button(
+                format!("{} · {}", parameter.label, self.reward_value(parameter)),
+                Action::EditReward(parameter.key),
+            )
+        }));
+        rows
+    }
+
+    pub(super) fn reward_value_rows(&self, key: &str) -> Vec<Row> {
+        let Some(parameter) = self.reward_fields().iter().find(|field| field.key == key) else {
+            return Vec::new();
+        };
+        vec![
+            Row::heading(parameter.label),
+            Row::label(format!(
+                "Current {} · Default {}",
+                self.reward_value(parameter),
+                parameter.default
+            )),
+            Row::field(format!("{}_", self.reward_input)),
+            Row::label("Type a nonnegative number. Zero disables this term."),
+        ]
+    }
+
     pub(super) fn start_config_rows(
         &self,
         entry: &Entry,
         digest: &str,
         profile: Profile,
         seconds: u64,
+        overrides: &RewardOverrides,
     ) -> Vec<Row> {
         let budget = match seconds {
             0 => "Unlimited (until stopped)".to_string(),
@@ -343,6 +371,15 @@ impl Studio {
             )),
         ];
         rows.extend(selected_versions(profile));
+        rows.extend(
+            reward_parameters(profile.definition().reward)
+                .iter()
+                .filter_map(|field| {
+                    overrides
+                        .get(field.key)
+                        .map(|value| Row::label(format!("{}  {value}", field.label)))
+                }),
+        );
         rows.extend(digest_rows("Source SHA-256", digest));
         rows
     }
@@ -455,6 +492,10 @@ impl Studio {
             rows.push(Row::button(
                 format!("Change duration · {duration_label}"),
                 Action::CycleDuration,
+            ));
+            rows.push(Row::button(
+                "Reward settings",
+                Action::Page(Page::RewardSettings),
             ));
             if let Some(bg) = bg {
                 rows.push(Row::heading("Active background run"));
@@ -632,6 +673,9 @@ impl Studio {
                             detail.digest.clone(),
                             self.profile,
                             seconds,
+                            self.selected_reward_overrides()
+                                .cloned()
+                                .unwrap_or_default(),
                         ),
                     ),
                 )
@@ -1010,7 +1054,7 @@ mod m8_run_view_tests {
         }
         studio.activate(studio.primary().unwrap().action.unwrap());
         assert!(matches!(studio.take_request(),
-            Some(Request::Start(entry, digest, profile, 180)) if entry.name == "six-jump"
+            Some(Request::Start(entry, digest, profile, 180, _)) if entry.name == "six-jump"
                 && digest == "a".repeat(64) && profile == guided.profile()));
 
         let mut studio = selected_studio(Source::Owned, true);
@@ -1045,7 +1089,7 @@ mod m8_run_view_tests {
         }
         studio.activate(studio.primary().unwrap().action.unwrap());
         assert!(matches!(studio.take_request(),
-            Some(Request::Start(entry, digest, profile, 0)) if entry.name == "six-jump"
+            Some(Request::Start(entry, digest, profile, 0, _)) if entry.name == "six-jump"
                 && digest == "a".repeat(64) && profile == staged.profile()));
     }
 

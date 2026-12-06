@@ -131,14 +131,23 @@ sys.exit(overnight.main())
         own = training.Controller(self.root, self.control, WORLD_A)
         other = training.Controller(self.root, self.control, WORLD_B)
         with patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)):
-            for selected, seconds in (("G1", 30), ("A1", 30), ("G2", 0), ("S1", 30)):
+            for selected, seconds in (("G1", 30), ("A1", 30), ("A1Z", 30), ("G2", 0), ("S1", 30)):
                 with self.subTest(selected=selected, seconds=seconds):
-                    run, message = self.start_worker(own, ("flat-platform", digest, selected, seconds))
-                    self.assertIn(selected, message)
+                    overrides = {
+                        "A1": {"progress_weight": 0.0, "finish_reward": 2.25},
+                        "A1Z": {"progress_weight": 0.0},
+                        "G2": {"fall_penalty": 0.75},
+                        "S1": {"landing_reward": 1.5, "crouch_penalty": 0.0},
+                    }.get(selected, {})
+                    run, message = self.start_worker(own, ("flat-platform", digest, selected, seconds, overrides))
+                    self.assertIn(studio_config.profiles()[selected]["label"], message)
                     status = own.status()
                     self.assertTrue(status["active"])
                     config = training.read_json(run / "config.json")
                     payload = rl_config.read_run(run, config)
+                    self.assertEqual(payload["reward"]["coefficients"], overrides)
+                    self.assertEqual(config["reward"], overrides)
+                    self.assertEqual(config.get("force_forward", False), selected == "A1Z")
                     self.assertEqual(payload["task"]["fall_below_y"], 59.0)
                     self.assertEqual(own.bound_world(run), WORLD_A)
                     self.assertIsNone(other.status()["run"])
@@ -185,6 +194,12 @@ sys.exit(overnight.main())
             ):
                 with self.subTest(config=config), self.assertRaisesRegex(ValueError, expected):
                     own.start_studio("flat-platform", course_hash, config, 30)
+            for overrides, expected in (
+                ({"progress_weight": -0.5}, "nonnegative"),
+                ({"landing_reward": 2.0}, "unknown reward coefficient"),
+            ):
+                with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, expected):
+                    own.start_studio("flat-platform", digest, "A1", 30, overrides)
             _, _, invalid = self.studio_export(targets=[target, target])
             with self.assertRaisesRegex((ValueError, RuntimeError), "[Rr]oute"):
                 own.start_studio("flat-platform", invalid, "G0", 30)

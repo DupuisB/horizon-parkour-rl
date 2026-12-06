@@ -33,6 +33,24 @@ def system(version, course=None):
 
 
 class ExperimentalArithmeticTest(unittest.TestCase):
+    def test_custom_rewards_disable_progress_and_change_terminal_rewards(self):
+        reward = RewardSystem.from_course(
+            arithmetic_course(), AUTONOMOUS_TASK, GOAL_POTENTIAL, SCORED_DEADLINE,
+            coefficients={"progress_weight": 0.0, "finish_reward": 3.5,
+                          "fall_penalty": 0.75, "timeout_penalty": 1.25},
+        )
+        for status, component, expected in (
+            ("success", "finish", 3.5), ("fell", "fell", -0.75),
+            ("truncated", "deadline", -1.25),
+        ):
+            with self.subTest(status=status):
+                state = RewardState(reward)
+                self.assertEqual(state.step(1, [5, 64, .5], None, "running")["shaping"], 0)
+                parts = state.step(2, [6, 64, .5], None, status)
+                self.assertEqual(parts["shaping"], 0)
+                self.assertEqual(parts[component], expected)
+                self.assertEqual(state.reward, expected)
+
     def test_reporting_tracks_once_only_landings_and_current_stage_distance(self):
         state = RewardState(system(SPARSE))
         self.assertEqual(state.closest, 4)
