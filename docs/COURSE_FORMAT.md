@@ -65,6 +65,10 @@ The validated reader orders blocks lexicographically by `(x, y, z)`. The writer 
 `Course::save_new` to publish with the same serialization and fail
 if the destination already exists.
 
+## Comparing course geometry
+
+Use `scripts/parkour_campaign_audit.py fingerprint COURSE [COURSE ...]` to compare labeled Course v1 geometry. The fingerprint includes block types, spawn pose, the finish rectangle, and ordered route targets. It canonicalizes integer translations and horizontal quarter-turns and reflections. Campaign split checks use the existing occupancy fingerprint to catch overlap even when a course has a different palette or spawn.
+
 ## Fixtures
 
 - A single flat platform with a goal stripe. [flat-platform.json](../fixtures/courses/flat-platform.json)
