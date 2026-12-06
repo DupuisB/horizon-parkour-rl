@@ -32,6 +32,12 @@ const USAGES: [&str; 7] = [
     "logs",
 ];
 
+const EVAL_USAGES: [&str; 3] = [
+    "greedy <course:word>",
+    "sample <course:word>",
+    "sample <course:word> <samples:word>",
+];
+
 fn parse_duration(text: &str) -> Result<u64, String> {
     if text.eq_ignore_ascii_case("unlimited") {
         return Ok(0);
@@ -48,6 +54,13 @@ struct Pending {
     epoch: NativeWorldEpoch,
     player: u128,
     worker: JoinHandle<Result<String, String>>,
+    is_eval: bool,
+}
+
+#[derive(Deserialize)]
+struct EvalResponse {
+    replay: Option<String>,
+    message: String,
 }
 
 #[derive(Default)]
@@ -62,6 +75,137 @@ impl Training {
                 .iter()
                 .map(|usage| NativeCommand::op(&format!("parkour train {usage}"), 4)),
         );
+        event.commands.extend(
+            EVAL_USAGES
+                .iter()
+                .map(|usage| NativeCommand::op(&format!("parkour eval {usage}"), 2)),
+        );
+        event.commands.extend(
+            EVAL_USAGES
+                .iter()
+                .map(|usage| NativeCommand::op(&format!("parkour eval2 {usage}"), 2)),
+        );
+        event.commands.extend(
+            EVAL_USAGES
+                .iter()
+                .map(|usage| NativeCommand::op(&format!("parkour eval3 {usage}"), 2)),
+        );
+    }
+
+    fn validate_live_course(
+        host: &dyn Host,
+        level: LevelRef,
+        world: &str,
+        name: &str,
+        expected_digest: Option<&str>,
+        require_route: bool,
+    ) -> Result<String, String> {
+        validate_name(name)?;
+        let directory = world_identity::export_dir(world)?;
+        let filename = format!("{name}.json");
+        if !directory.join(&filename).is_file() {
+            return Err(format!(
+                "Export {name} in this save with /parkour export {name} first."
+            ));
+        }
+        let definition = ReplayDirectory::open(&directory)
+            .and_then(|dir| dir.read(&format!("{name}.json")))
+            .map_err(|error| {
+                log::warn!("Parkour export {name} unavailable: {error}");
+                format!("Cannot read {filename}. Check the export and the Horizon log.")
+            })?;
+        let digest = format!("{:x}", Sha256::digest(&definition));
+        if expected_digest.is_some_and(|expected| expected != digest) {
+            return Err("Course changed since preview. Select it again.".into());
+        }
+        let course = Course::from_json(&definition).map_err(|error| {
+            log::warn!("Invalid Parkour M1 course {name}: {error}");
+            format!("Invalid course {filename}. Export the selection with a new name.")
+        })?;
+        if course.id.0 != *name {
+            return Err(format!(
+                "Export ID must match the selected course name {name}."
+            ));
+        }
+        if require_route && course.route.is_none() {
+            return Err("Add intermediate targets with /parkour route add X Y Z and export with a new name.".into());
+        }
+        let height = level
+            .height(host)
+            .ok_or("The training level is unavailable.")?;
+        let standing = horizon_client::pose::Pose::Standing.dimensions(1.0);
+        ReplayGeometry::for_live(
+            &course,
+            None,
+            height,
+            [f64::from(standing.width), f64::from(standing.height)],
+        )?
+        .validate(
+            |cell| level.is_loaded(host, cell),
+            |cell| level.block_state(host, cell),
+        )
+        .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
+        Ok(digest)
+    }
+
+    pub fn eval_command(
+        &mut self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+        level: LevelRef,
+        world: Option<&str>,
+        command: &str,
+        args: &[&str],
+    ) -> Result<String, String> {
+        if self.pending.is_some() {
+            return Err(
+                "A training or evaluation request is already running. Wait for its result.".into(),
+            );
+        }
+        let world = world.ok_or(world_identity::UNAVAILABLE)?;
+        let (mode, name, samples) = match args {
+            ["greedy", name] => ("greedy", *name, 0u32),
+            ["sample", name] => ("sample", *name, 64u32),
+            ["sample", name, count] => {
+                let n = count
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| (1..=256).contains(n))
+                    .ok_or("Choose between 1 and 256 sampled attempts.")?;
+                ("sample", *name, n)
+            }
+            _ => {
+                return Err(format!(
+                    "Use /parkour {command} greedy COURSE or /parkour {command} sample COURSE [SAMPLES]."
+                ));
+            }
+        };
+        let digest = Self::validate_live_course(host, level, world, name, None, true)?;
+        let (action, label) = match command {
+            "eval3" => ("eval-frozen-v4", "v4 voxel "),
+            "eval2" => ("eval-frozen-v3", "v3 "),
+            _ => ("eval-frozen", ""),
+        };
+        let words = vec![
+            "--world".to_owned(),
+            world.to_owned(),
+            action.to_owned(),
+            name.to_owned(),
+            digest,
+            mode.to_owned(),
+            samples.to_string(),
+        ];
+        let worker = thread::Builder::new()
+            .name("parkour-eval".into())
+            .spawn(move || helper(&words))
+            .map_err(|error| format!("Could not start evaluation request: {error}"))?;
+        self.pending = Some(Pending {
+            epoch: level.epoch(),
+            player: player.uuid,
+            worker,
+            is_eval: true,
+        });
+        Ok(format!("Evaluating frozen {label}policy on {name} ({mode})…"))
     }
 
     pub fn command(
@@ -117,51 +261,14 @@ impl Training {
                     };
                     (def.profile(), seconds)
                 };
-                validate_name(name)?;
-                let directory = world_identity::export_dir(world)?;
-                let filename = format!("{name}.json");
-                if !directory.join(&filename).is_file() {
-                    return Err(format!(
-                        "Export {name} in this save with /parkour export {name} first."
-                    ));
-                }
-                let definition = ReplayDirectory::open(&directory)
-                    .and_then(|dir| dir.read(&format!("{name}.json")))
-                    .map_err(|error| {
-                        log::warn!("Parkour export {name} unavailable: {error}");
-                        format!("Cannot read {filename}. Check the export and the Horizon log.")
-                    })?;
-                let digest = format!("{:x}", Sha256::digest(&definition));
-                if selection.is_some_and(|(expected, _)| expected != digest) {
-                    return Err("Course changed since preview. Select it again.".into());
-                }
-                let course = Course::from_json(&definition).map_err(|error| {
-                    log::warn!("Invalid Parkour M1 course {name}: {error}");
-                    format!("Invalid course {filename}. Export the selection with a new name.")
-                })?;
-                if course.id.0 != *name {
-                    return Err(format!(
-                        "Export ID must match the selected course name {name}."
-                    ));
-                }
-                if profile.definition().requires_route && course.route.is_none() {
-                    return Err("Add intermediate targets with /parkour route add X Y Z and export with a new name.".into());
-                }
-                let height = level
-                    .height(host)
-                    .ok_or("The training level is unavailable.")?;
-                let standing = horizon_client::pose::Pose::Standing.dimensions(1.0);
-                ReplayGeometry::for_live(
-                    &course,
-                    None,
-                    height,
-                    [f64::from(standing.width), f64::from(standing.height)],
-                )?
-                .validate(
-                    |cell| level.is_loaded(host, cell),
-                    |cell| level.block_state(host, cell),
-                )
-                .map_err(|error| format!("Restore {name} or export the new geometry. {error}"))?;
+                let digest = Self::validate_live_course(
+                    host,
+                    level,
+                    world,
+                    name,
+                    selection.as_ref().map(|(expected, _)| *expected),
+                    profile.definition().requires_route,
+                )?;
                 studio_operation(name, &digest, profile, seconds)
             }
             [action @ ("status" | "stop" | "logs")] => vec![(*action).to_owned()],
@@ -190,6 +297,7 @@ impl Training {
             epoch: level.epoch(),
             player: player.uuid,
             worker,
+            is_eval: false,
         });
         Ok("Checking training request…".into())
     }
@@ -198,7 +306,7 @@ impl Training {
         &mut self,
         host: &mut dyn Host,
         event: &ServerTickEvent<'_>,
-    ) -> Option<(u128, Result<String, String>)> {
+    ) -> Option<(u128, Result<String, String>, Option<String>)> {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd { .. })
             || !self
                 .pending
@@ -208,10 +316,21 @@ impl Training {
             return None;
         }
         let pending = self.pending.take().unwrap();
-        let result = pending
+        let raw_result = pending
             .worker
             .join()
             .unwrap_or_else(|_| Err("Training request failed.".into()));
+        let (result, auto_replay) = if pending.is_eval {
+            match raw_result {
+                Ok(json_str) => match serde_json::from_str::<EvalResponse>(&json_str) {
+                    Ok(parsed) => (Ok(parsed.message), parsed.replay),
+                    Err(_) => (Ok(json_str), None),
+                },
+                Err(err) => (Err(err), None),
+            }
+        } else {
+            (raw_result, None)
+        };
         if pending.epoch == event.context.epoch {
             match &result {
                 Ok(message) => {
@@ -223,7 +342,7 @@ impl Training {
                     host.tell(pending.player, feedback(Err(error.clone())));
                 }
             }
-            return Some((pending.player, result));
+            return Some((pending.player, result, auto_replay));
         }
         None
     }

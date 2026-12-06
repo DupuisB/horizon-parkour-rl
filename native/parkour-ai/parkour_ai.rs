@@ -194,6 +194,25 @@ impl ParkourAi {
         )
     }
 
+    fn eval_command(
+        &self,
+        host: &dyn Host,
+        player: &NativeServerPlayer,
+        command: &str,
+        args: &[&str],
+    ) -> Result<String, String> {
+        if !player.local_owner || player.permission < 2 || !matches!(player.game_mode, 1 | 3) {
+            return Err(
+                "Evaluation requires Creative or Spectator mode with commands enabled.".into(),
+            );
+        }
+        let (level, world) = self.replay.lock().unwrap().training_context(host, player)?;
+        self.training
+            .lock()
+            .unwrap()
+            .eval_command(host, player, level, world.as_deref(), command, args)
+    }
+
     fn studio_request(
         &self,
         host: &mut dyn Host,
@@ -442,11 +461,16 @@ impl Hooks for ParkourAi {
     fn perform_command(&self, host: &mut dyn Host, event: &mut PerformCommandEvent<'_>) -> Flow {
         let mut words = event.command.split_ascii_whitespace();
         if words.next() == Some("parkour")
-            && let Some(group @ ("replay" | "runs" | "train" | "best" | "latest")) = words.next()
+            && let Some(
+                group @ ("replay" | "runs" | "train" | "eval" | "eval2" | "eval3" | "best"
+                | "latest"),
+            ) = words.next()
         {
             let args = words.collect::<Vec<_>>();
             let result = if group == "train" {
                 self.training_command(host, event.player, &args, None)
+            } else if matches!(group, "eval" | "eval2" | "eval3") {
+                self.eval_command(host, event.player, group, &args)
             } else {
                 self.replay
                     .lock()
@@ -552,7 +576,19 @@ impl Hooks for ParkourAi {
             }
         }
         let training = self.training.lock().unwrap().finish(host, event);
-        if let Some((player, result)) = training {
+        if let Some((player, result, auto_replay)) = training {
+            if let Some(replay_name) = auto_replay
+                && let Some(server_player) =
+                    host.server_players().into_iter().find(|p| p.uuid == player)
+            {
+                let mut session = self.replay.lock().unwrap();
+                if let Err(error) = session
+                    .command(host, &server_player, "replay", &["load", &replay_name])
+                    .and_then(|_| session.command(host, &server_player, "replay", &["play"]))
+                {
+                    host.tell(player, feedback(Err(error)));
+                }
+            }
             let mut studio = self.studio.lock().unwrap();
             if studio.owner == Some(player) {
                 studio.training_status = match &result {
