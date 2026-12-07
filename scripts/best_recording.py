@@ -8,7 +8,7 @@ import os
 import stat
 from time import sleep
 
-from overnight_report import json_text, windows_replace, write_bytes, write_json
+from train_report import json_text, windows_replace, write_bytes, write_json
 from safe_files import open_shared_read
 
 

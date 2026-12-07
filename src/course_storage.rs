@@ -1,4 +1,4 @@
-//! Atomic publishing for M1 course files.
+//! Atomic publishing for course v1 files.
 
 use crate::course::{Course, CourseError};
 use std::{io::Write, path::Path};

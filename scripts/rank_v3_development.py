@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import mean
 
 from freeze_campaign import MATCHED_AUDIT_FIELDS, check_v3_confirmation, evaluation_pose_keys, read_audit, v3_targets
-from overnight_report import write_json
+from train_report import write_json
 
 
 def ranking_score(targets):

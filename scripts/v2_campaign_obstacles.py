@@ -11,7 +11,7 @@ from generate_training_routes import (
     target_yaw_deg, wrap_deg,
 )
 from horizon_parkour import ParkourBatch, STATE_WIDTH
-from overnight_report import json_text
+from train_report import json_text
 
 
 FAMILIES = ("low_ceiling", "wall_wrap", "neo_left", "neo_right", "beam_takeoff", "connected_strange")

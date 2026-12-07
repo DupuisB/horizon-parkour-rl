@@ -26,7 +26,7 @@ from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.route_policy import LAYOUTS
 from multicourse_policy import batch_for, digest, geometry, replay_name, spawn_intersects_geometry
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
 

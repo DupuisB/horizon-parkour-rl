@@ -16,7 +16,7 @@ from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import StagedBatch
 from horizon_parkour.staged_ppo import RecordDurations
 from multicourse_policy import digest
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from spawn_stress import POSES, evaluate_poses
 from staged_training import PROJECT, log, positive

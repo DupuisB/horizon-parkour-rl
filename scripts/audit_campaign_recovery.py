@@ -12,7 +12,7 @@ from evaluate_campaign import derived_seed, file_digest
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from multicourse_policy import batch_for, digest
-from overnight_report import write_json
+from train_report import write_json
 from staged_training import log, positive
 
 

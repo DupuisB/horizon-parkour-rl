@@ -15,7 +15,7 @@ from horizon_parkour import Resources, _native
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from multicourse_policy import batch_for, geometry, trace_data
-from overnight_report import json_text, read_rows, write_json
+from train_report import json_text, read_rows, write_json
 from staged_training import positive
 from v2_campaign_alternatives import read_bound
 from v2_campaign_corrections import controls, frame_digest

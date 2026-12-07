@@ -20,7 +20,7 @@ from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.route_policy import LAYOUTS, RoutePolicyBatch
 from horizon_parkour.staged_ppo import make_model
-from overnight_report import write_bytes, write_json
+from train_report import write_bytes, write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
 

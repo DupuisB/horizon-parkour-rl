@@ -6,7 +6,7 @@ from math import ceil, floor
 from pathlib import Path
 
 from evaluate_campaign import file_digest
-from overnight_report import write_bytes, write_json, write_text
+from train_report import write_bytes, write_json, write_text
 
 
 def replay_bounds(course, frames):

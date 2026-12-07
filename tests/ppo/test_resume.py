@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from best_recording import geometry_hash
-from overnight_report import read_json, read_rows, write_json
-import overnight_train as worker
+from train_report import read_json, read_rows, write_json
+import train_worker as worker
 from replay_retention import POLICY
 from resume_archive import resume_source
 import rl_config
@@ -174,7 +174,7 @@ class ManagedResumeTest(unittest.TestCase):
         self.reject("checkpoint PPO action, observation or reward semantics mismatch")
 
     def test_rejects_changed_source_or_physics_before_load(self):
-        self.before["source_sha256"]["scripts/overnight.py"] = "0" * 64
+        self.before["source_sha256"]["scripts/train_cli.py"] = "0" * 64
         self.rewrite()
         self.reject("resume provenance mismatch: source_sha256", before_load=True)
 

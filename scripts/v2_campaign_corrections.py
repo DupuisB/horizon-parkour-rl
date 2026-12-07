@@ -18,7 +18,7 @@ from horizon_parkour import Resources
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from multicourse_policy import batch_for, trace_data
-from overnight_report import json_text, read_rows, write_json, write_text
+from train_report import json_text, read_rows, write_json, write_text
 from process_lock import LOCK_EX, LOCK_NB, flock
 from v2_campaign_alternatives import read_bound, regenerate, state
 from v2_campaign_courses import (

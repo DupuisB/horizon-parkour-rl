@@ -13,7 +13,7 @@ from campaign_results import evaluation_pose_keys
 from campaign_training import FAMILIES, LAYOUT_WIDTHS
 from evaluate_campaign import file_digest
 from horizon_parkour.joint_policy import JointPolicy
-from overnight_report import write_bytes, write_json
+from train_report import write_bytes, write_json
 from staged_training import PROJECT
 
 

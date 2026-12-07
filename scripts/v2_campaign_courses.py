@@ -16,7 +16,7 @@ from generate_training_routes import (
 )
 from horizon_parkour import Resources
 from multicourse_policy import geometry as canonical_geometry
-from overnight_report import json_text, read_rows, write_bytes, write_json, write_text
+from train_report import json_text, read_rows, write_bytes, write_json, write_text
 from process_lock import LOCK_EX, flock
 from v2_campaign_obstacles import FAMILIES, construct, construct_reserved_ordinary, solve, verify_challenge
 

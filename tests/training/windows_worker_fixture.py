@@ -6,8 +6,8 @@ import sys
 from time import monotonic, sleep
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-import overnight
-from overnight_report import read_json, write_json
+import train_cli
+from train_report import read_json, write_json
 
 
 def enclosing_job(breakaway):
@@ -97,17 +97,17 @@ if __name__ == "__main__":
         if mode == "spoof":
             write_json(run / "worker.ready", {"pid": os.getpid(), "launch_id": "old-attempt"})
             sleep(5)
-        overnight.worker = stand_in
-        sys.exit(overnight.main())
+        train_cli.worker = stand_in
+        sys.exit(train_cli.main())
     elif sys.argv[1] in {"controller", "controller-job", "controller-restrictive-job"}:
         import horizon_training
         base = Path(sys.argv[2])
         if sys.argv[1] != "controller":
             job = enclosing_job(sys.argv[1] == "controller-job")
-        overnight.__file__ = __file__
+        train_cli.__file__ = __file__
         controller = horizon_training.Controller(base / "runs", base / "control")
         launch_info = read_json(base / "launch.json")
-        args = overnight.parser_for_commands().parse_args([
+        args = train_cli.parser_for_commands().parse_args([
             "start-config", launch_info["resolved"], launch_info["config_sha"],
             "--root", str(base / "runs"), "--course-file", launch_info["course"],
         ])
@@ -120,7 +120,7 @@ if __name__ == "__main__":
     elif sys.argv[1] == "dependencies":
         import json
         import subprocess
-        executable, env = overnight.windows_python()
+        executable, env = train_cli.windows_python()
         code = '''import ctypes, json, sys
 import numpy, torch, gymnasium, stable_baselines3
 k = ctypes.WinDLL("kernel32", use_last_error=True)

@@ -6,7 +6,7 @@ import re
 import stat
 
 from best_recording import geometry_hash, training_manifest, validate_recording
-from overnight_report import read_json, read_rows
+from train_report import read_json, read_rows
 import process_lock
 from replay_retention import POLICY
 from safe_files import open_shared_read

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from multicourse_policy import geometry
-from overnight_report import write_json
+from train_report import write_json
 from staged_training import PROJECT
 from v2_campaign_courses import validate_freeze
 

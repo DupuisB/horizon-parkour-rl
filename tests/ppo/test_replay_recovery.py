@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import best_recording
 from best_recording import geometry_hash
-from overnight import parser_for_commands, resolve_cli_start, worker
-from overnight_report import read_json, read_rows, write_json
-import overnight_train
+from train_cli import parser_for_commands, resolve_cli_start, worker
+from train_report import read_json, read_rows, write_json
+import train_worker
 from reconcile_recordings import inspect_run
 from replay_retention import ManagedRecordings, POLICY
 import rl_config
@@ -88,7 +88,7 @@ class ReplayRecoveryTest(unittest.TestCase):
     def test_persistent_1175_optimization_and_cooperative_final_checkpoint(self):
         run = self.prepare()
         original = best_recording.windows_replace
-        state = overnight_train.History.state
+        state = train_worker.History.state
         faults = []
 
         def fail_replay(source, destination, backup=None):
@@ -105,7 +105,7 @@ class ReplayRecoveryTest(unittest.TestCase):
         with (run / "train.log").open("w", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log), \
                     patch("best_recording.windows_replace", side_effect=fail_replay), \
-                    patch.object(overnight_train.History, "state", stop_after_optimization):
+                    patch.object(train_worker.History, "state", stop_after_optimization):
                 result = worker(run)
         final = read_json(run / "state.json")
         self.assertEqual(result, 0, (run / "train.log").read_text())
@@ -136,8 +136,8 @@ class ReplayRecoveryTest(unittest.TestCase):
     @isolated_worker
     def test_required_final_checkpoint_failure_is_failed_not_completed(self):
         run = self.prepare()
-        original = overnight_train.atomic_replace
-        state = overnight_train.History.state
+        original = train_worker.atomic_replace
+        state = train_worker.History.state
 
         def fail_checkpoint(source, destination):
             if destination.parent.name == "checkpoints" and "000000000000" not in destination.name:
@@ -151,8 +151,8 @@ class ReplayRecoveryTest(unittest.TestCase):
 
         with (run / "train.log").open("w", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log), \
-                    patch("overnight_train.atomic_replace", side_effect=fail_checkpoint), \
-                    patch.object(overnight_train.History, "state", stop_after_window):
+                    patch("train_worker.atomic_replace", side_effect=fail_checkpoint), \
+                    patch.object(train_worker.History, "state", stop_after_window):
                 result = worker(run)
         final = read_json(run / "state.json")
         self.assertEqual(result, 1)
@@ -165,7 +165,7 @@ class ReplayRecoveryTest(unittest.TestCase):
     @isolated_worker
     def test_required_state_failure_is_failed_not_optional_replay(self):
         run = self.prepare()
-        original = overnight_train.write_json
+        original = train_worker.write_json
         faults = []
 
         def fail_state(path, data, **kwargs):
@@ -176,7 +176,7 @@ class ReplayRecoveryTest(unittest.TestCase):
 
         with (run / "train.log").open("w", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log), \
-                    patch("overnight_train.write_json", side_effect=fail_state):
+                    patch("train_worker.write_json", side_effect=fail_state):
                 result = worker(run)
         final = read_json(run / "state.json")
         self.assertEqual(faults, [2048])
@@ -190,7 +190,7 @@ class ReplayRecoveryTest(unittest.TestCase):
     @isolated_worker
     def test_required_update_journal_failure_is_failed_not_optional_replay(self):
         run = self.prepare()
-        original = overnight_train.History.log
+        original = train_worker.History.log
 
         def fail_update(history, name, **row):
             if name == "training-updates":
@@ -199,7 +199,7 @@ class ReplayRecoveryTest(unittest.TestCase):
 
         with (run / "train.log").open("w", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log), \
-                    patch.object(overnight_train.History, "log", fail_update):
+                    patch.object(train_worker.History, "log", fail_update):
                 result = worker(run)
         final = read_json(run / "state.json")
         self.assertEqual(result, 1)
@@ -227,9 +227,9 @@ class ReplayRecoveryTest(unittest.TestCase):
                                               config["course_sha256"], config["replay_retention"],
                                               record_attempts=True)
                 with ExitStack() as stack:
-                    history = overnight_train.History(run, stack, monotonic(), publisher)
+                    history = train_worker.History(run, stack, monotonic(), publisher)
                     if phase == "temporary":
-                        stack.enter_context(patch("overnight_train.atomic_replace", side_effect=OSError("injected")))
+                        stack.enter_context(patch("train_worker.atomic_replace", side_effect=OSError("injected")))
                     else:
                         append = history.log
 
@@ -238,7 +238,7 @@ class ReplayRecoveryTest(unittest.TestCase):
                             raise OSError("injected after checkpoint journal append")
 
                         stack.enter_context(patch.object(history, "log", side_effect=fail_after_append))
-                    with self.assertRaises(overnight_train.RequiredPersistenceError):
+                    with self.assertRaises(train_worker.RequiredPersistenceError):
                         history.checkpoint(Model())
                     self.assertIsNone(history.latest_checkpoint)
                 findings = {}

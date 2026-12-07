@@ -12,7 +12,7 @@ A reproducible, headless Minecraft parkour reinforcement-learning environment an
   - **Versioned profiles (`configs/`)** with autonomous, guided, and staged modes. Each run records its reward settings in a SHA-256-bound canonical config and uses `scored_deadline_v1` timeout semantics.
 - **Parkour Studio native mod** (`native/parkour-ai/`): Author courses in Horizon Creative, export them to v1 JSON, launch and monitor detached PPO runs, and watch live 20 Hz best/latest/swarm ghosts directly in-game.
 
-In Parkour Studio, select **Autonomous A1 - Hold Z** (`A1Z`) under **Train AI → Training mode** to train with forward held every tick. It uses the same reward and observations as A1.
+In Parkour Studio, select **Autonomous A1 (Hold Forward)** (`A1Forward`) under **Train AI → Training mode** to train with forward held every tick. It uses the same reward and observations as A1.
 
 ## Quick start (Windows)
 

@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import torch
 
 from campaign_training import FAMILIES, LAYOUT_WIDTHS, dataset_digest, dump_torch
-from overnight_report import write_json
+from train_report import write_json
 
 
 TENSOR_FIELDS = ("observations", "packets", "families", "challenges")

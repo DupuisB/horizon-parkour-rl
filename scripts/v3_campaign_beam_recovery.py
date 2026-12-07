@@ -11,7 +11,7 @@ from random import Random
 from horizon_parkour import ParkourBatch, Resources
 from horizon_parkour.full_map import replay_frame
 from multicourse_policy import trace_data
-from overnight_report import json_text, read_json, read_rows, write_json, write_text
+from train_report import json_text, read_json, read_rows, write_json, write_text
 from process_lock import LOCK_EX, LOCK_NB, flock
 from v2_campaign_alternatives import read_bound, verified_alternative
 from v2_campaign_corrections import controls

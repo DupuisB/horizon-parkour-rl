@@ -15,7 +15,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from overnight_report import write_json
+from train_report import write_json
 from process_lock import LOCK_EX, LOCK_NB, flock
 
 WORLD = "Studio-Visual"

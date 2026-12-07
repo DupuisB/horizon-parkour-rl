@@ -86,7 +86,7 @@ pub const UNAVAILABLE: &str =
     "Save identity is unavailable. Reopen the save and check the Horizon log.";
 
 #[cfg(test)]
-mod m8_tests {
+mod parkour_tests {
     use super::*;
     use std::fs;
 

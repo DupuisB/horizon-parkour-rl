@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from overnight_report import write_text
+from train_report import write_text
 
 
 ACTORS = ("candidate", "matched_baseline", "historical")

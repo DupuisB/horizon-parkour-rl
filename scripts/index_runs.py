@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-from overnight_report import read_json, read_rows, run_status, write_text
+from train_report import read_json, read_rows, run_status, write_text
 from best_recording import valid_crouch
 
 
@@ -105,7 +105,7 @@ def build_run(root, run, name, *, state=None):
     config = read_json(run / "config.json")
     if (config["schema"] != 1 or course["format_version"] != 1
             or not NAME.fullmatch(course["id"]) or config.get("course_id", course["id"]) != course["id"]):
-        raise ValueError("expected overnight schema 1 with a matching M1 course")
+        raise ValueError("expected overnight schema 1 with a matching course v1")
     provenance = run / "provenance.json"
     if provenance.exists() and read_json(provenance)["course_sha256"] != course_ref["sha256"]:
         raise ValueError("course differs from training provenance")

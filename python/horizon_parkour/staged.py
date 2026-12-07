@@ -102,7 +102,7 @@ class StagedBatch(ParkourBatch):
         course = json.loads(definition)
         course_id = course.get("id")
         if not isinstance(course_id, str):
-            raise ValueError("expected an M1 course ID")
+            raise ValueError("expected an course v1 ID")
         self.course_id = course_id
         self.targets = tuple(cell(p) for p in course.get("route", {}).get("targets", ()))
         if not self.targets:

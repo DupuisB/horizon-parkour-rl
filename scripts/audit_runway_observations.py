@@ -11,7 +11,7 @@ from campaign_training import bytes_at
 from horizon_parkour import _native
 from horizon_parkour.route_policy import floor_probes
 from multicourse_policy import digest
-from overnight_report import write_json
+from train_report import write_json
 from staged_training import PROJECT
 
 

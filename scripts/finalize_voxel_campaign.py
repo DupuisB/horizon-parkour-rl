@@ -11,7 +11,7 @@ from campaign_results import evaluation_pose_keys, read_results
 from freeze_campaign import MATCHED_AUDIT_FIELDS, V3_DEVELOPMENT, check_v3_confirmation, read_audit, v3_targets
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.voxel_observation import VOXEL_LAYOUT
-from overnight_report import write_bytes, write_json
+from train_report import write_bytes, write_json
 from rank_v3_development import rank_audits
 from reflect_joint_policy import reflect_checkpoint
 from run_voxel_campaign import V3, json_read, keep_awake, run_blocking

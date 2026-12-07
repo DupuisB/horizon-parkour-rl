@@ -12,7 +12,7 @@ from time import perf_counter
 from horizon_parkour import Resources
 from horizon_parkour.ppo import TimedPPO, configure_runtime
 from horizon_parkour.staged import StagedBatch
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost
 

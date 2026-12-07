@@ -17,7 +17,7 @@ from campaign_regressions import BENCHMARKS, benchmark_courses
 from generate_training_routes import DEFAULT_RESOURCES, verify_and_build_trace
 from horizon_parkour import Resources, _native
 from multicourse_policy import geometry
-from overnight_report import json_text, read_rows, write_json, write_text
+from train_report import json_text, read_rows, write_json, write_text
 from process_lock import LOCK_EX, LOCK_NB, flock
 from staged_training import PROJECT
 from v2_campaign_courses import challenge_sequence, jump_velocity, publish_file, stamp, suite_row, validate_freeze

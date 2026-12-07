@@ -14,10 +14,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import horizon_training
-import overnight
+import train_cli
 import process_lock
 import rl_config
-from overnight_report import read_json, run_status, write_json
+from train_report import read_json, run_status, write_json
 
 FIXTURE = Path(__file__).with_name("windows_worker_fixture.py")
 
@@ -127,16 +127,16 @@ class WindowsWorkerTest(unittest.TestCase):
         return child
 
     def launch_args(self):
-        return overnight.parser_for_commands().parse_args([
+        return train_cli.parser_for_commands().parse_args([
             "start-config", str(self.resolved), self.config_sha,
             "--root", str(self.base / "runs"), "--course-file", str(self.course),
         ])
 
     def start(self, spawn=None):
-        with patch.object(overnight, "__file__", str(FIXTURE)), \
-                patch.object(overnight.sys, "executable", str(self.python)), \
-                patch.object(overnight.sys, "prefix", str(self.base / "venv")), \
-                patch.object(overnight, "subprocess") as process:
+        with patch.object(train_cli, "__file__", str(FIXTURE)), \
+                patch.object(train_cli.sys, "executable", str(self.python)), \
+                patch.object(train_cli.sys, "prefix", str(self.base / "venv")), \
+                patch.object(train_cli, "subprocess") as process:
             process.DEVNULL = subprocess.DEVNULL
             process.Popen.side_effect = spawn or self.spawn
             self.controller.launch(self.launch_args(), self.course_sha, "flat-platform")
@@ -168,7 +168,7 @@ class WindowsWorkerTest(unittest.TestCase):
             self.assertIn("Stop requested", self.stop())
             self.assertEqual(child.wait(timeout=5), 0)
             self.assert_inactive(run, "stopped")
-            self.assertFalse(overnight.request_stop(run))
+            self.assertFalse(train_cli.request_stop(run))
 
     def test_deterministic_observer_between_parent_unlock_and_child_acquire(self):
         def hold_observer(command, **kwargs):
@@ -210,7 +210,7 @@ class WindowsWorkerTest(unittest.TestCase):
         self.children[-1].wait(timeout=5)
         for mode in ("fail", "spoof"):
             with patch.dict(os.environ, WORKER_TEST_MODE=mode), \
-                    patch.object(overnight, "STARTUP_SECONDS", 0.5):
+                    patch.object(train_cli, "STARTUP_SECONDS", 0.5):
                 with self.assertRaisesRegex(RuntimeError if mode == "fail" else TimeoutError,
                                             "startup|acknowledge"):
                     self.start()
@@ -228,10 +228,10 @@ class WindowsWorkerTest(unittest.TestCase):
         for cancel in (False, True):
             run = self.base / ("cancel" if cancel else "expire")
             run.mkdir()
-            overnight.write_json(run / "state.json", {"status": "starting", "ticks": 0, "seconds": 0})
+            train_cli.write_json(run / "state.json", {"status": "starting", "ticks": 0, "seconds": 0})
             with (run / "worker.lock").open("w+b") as observer:
                 process_lock.flock(observer, process_lock.LOCK_EX | process_lock.LOCK_NB)
-                executable, env = overnight.windows_python()
+                executable, env = train_cli.windows_python()
                 child = self.spawn([
                     executable, str(FIXTURE), "_windows_worker", str(run), "attempt",
                     str(monotonic() + (3 if cancel else 0.3)), sys.prefix, str(run / "worker.lock"),

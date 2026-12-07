@@ -9,7 +9,7 @@ from best_recording import (
     OptionalReplayPublication, ReplayConflict, geometry_hash, immutable_bytes,
     replace_head, training_manifest, validate_recording,
 )
-from overnight_report import write_bytes
+from train_report import write_bytes
 
 MIB = 1024 * 1024
 POLICY = {

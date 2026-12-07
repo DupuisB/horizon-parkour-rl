@@ -9,9 +9,9 @@ mod commands;
 pub mod course;
 mod ghost;
 #[cfg(test)]
-mod m8b_tests;
+mod parkour_replay_fixtures;
 #[cfg(test)]
-mod m8c1_tests;
+mod parkour_replay_file_tests;
 mod parkour_ai;
 mod parkour_library;
 pub mod replay;

@@ -433,7 +433,7 @@ fn surface(
 }
 
 #[cfg(test)]
-mod m8_editor_tests {
+mod parkour_editor_tests {
     use super::*;
     const HEIGHT: (i32, i32) = (-64, 384);
     fn read([x, y, z]: Cell) -> Option<String> {

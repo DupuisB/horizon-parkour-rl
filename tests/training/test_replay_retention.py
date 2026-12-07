@@ -14,7 +14,7 @@ from unittest.mock import DEFAULT, patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import best_recording
-import overnight_report
+import train_report
 import replay_retention
 from reconcile_recordings import inspect_run
 from replay_retention import ManagedRecordings, POLICY
@@ -29,11 +29,11 @@ def setup(run):
     (run / "checkpoints").mkdir()
     (run / "worker.lock").touch()
     (run / "course.json").write_bytes(course_data)
-    overnight_report.write_json(run / "config.json", {
+    train_report.write_json(run / "config.json", {
         "replay_retention": POLICY, "course_sha256": writer.course_sha256,
         "geometry_sha256": writer.geometry_sha256,
     })
-    overnight_report.write_json(run / "state.json", {"status": "running"})
+    train_report.write_json(run / "state.json", {"status": "running"})
     writer.start()
     return writer
 
@@ -62,26 +62,26 @@ class RetentionTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows ReplaceFileW errors")
     def test_required_state_retries_only_intact_replacements(self):
         path = self.run / "state.json"
-        replace = overnight_report.windows_replace
+        replace = train_report.windows_replace
         intact = OSError("previous file could not be removed")
         intact.winerror = 1175
-        with patch.object(overnight_report, "windows_replace", wraps=replace, side_effect=(intact, DEFAULT)) as mocked:
-            overnight_report.write_json(path, {"status": "stopped"})
+        with patch.object(train_report, "windows_replace", wraps=replace, side_effect=(intact, DEFAULT)) as mocked:
+            train_report.write_json(path, {"status": "stopped"})
         self.assertEqual(mocked.call_count, 2)
-        self.assertEqual(overnight_report.read_json(path)["status"], "stopped")
+        self.assertEqual(train_report.read_json(path)["status"], "stopped")
 
         partial = OSError("replacement file could not be moved")
         partial.winerror = 1176
-        with patch.object(overnight_report, "windows_replace", side_effect=partial) as mocked:
+        with patch.object(train_report, "windows_replace", side_effect=partial) as mocked:
             with self.assertRaises(OSError) as raised:
-                overnight_report.write_json(path, {"status": "running"})
+                train_report.write_json(path, {"status": "running"})
         self.assertIs(raised.exception, partial)
         self.assertEqual(mocked.call_count, 1)
 
     def head(self, name):
-        manifest = overnight_report.read_json(self.run / f"latest-{name}.json")
+        manifest = train_report.read_json(self.run / f"latest-{name}.json")
         self.assertEqual(sha256((self.run / manifest["trace"]).read_bytes()).hexdigest(), manifest["trace_sha256"])
-        self.assertEqual(manifest, overnight_report.read_json(self.run / "attempts" / f"{manifest['id']}.json"))
+        self.assertEqual(manifest, train_report.read_json(self.run / "attempts" / f"{manifest['id']}.json"))
         return manifest
 
     def findings(self):
@@ -179,8 +179,8 @@ class RetentionTests(unittest.TestCase):
                     nonlocal faulted
                     if not faulted:
                         faulted = True
-                        latest = overnight_report.read_json(run / "latest-attempt.json")
-                        best = overnight_report.read_json(run / "latest-best.json")
+                        latest = train_report.read_json(run / "latest-attempt.json")
+                        best = train_report.read_json(run / "latest-best.json")
                         self.assertEqual(latest["episode"], 2 if phase.startswith("latest-") else 1)
                         self.assertEqual(best["episode"], 2 if phase == "latest-best.json" else 1)
                         error = OSError("injected sharing failure after publication")
@@ -203,7 +203,7 @@ class RetentionTests(unittest.TestCase):
                 self.assertTrue(faulted)
                 self.assertEqual(writer.publication.diagnostics["retries"], 1)
                 for name in ("latest-best.json", "latest-attempt.json"):
-                    self.assertEqual(overnight_report.read_json(run / name)["episode"], 2)
+                    self.assertEqual(train_report.read_json(run / name)["episode"], 2)
 
     def test_reconciliation_reports_orphans_and_corrupt_references(self):
         attempt(self.writer, 1, best=True)
@@ -246,10 +246,10 @@ class RetentionTests(unittest.TestCase):
         self.assertEqual(self.findings()[backup.relative_to(self.run).as_posix()], "previous_head_backup")
         self.assertFalse(head.exists())
         state = self.run / "state.json"
-        overnight_report.write_json(state, {"status": "completed"})
+        train_report.write_json(state, {"status": "completed"})
         with self.assertRaisesRegex(ValueError, "interrupted or failed"):
             inspect_run(self.run, lambda *_: None, restore_missing_heads=True)
-        overnight_report.write_json(state, {"status": "running"})
+        train_report.write_json(state, {"status": "running"})
         before = state.read_bytes()
         events = []
         inspect_run(self.run, lambda *event: events.append(event), restore_missing_heads=True)
@@ -261,17 +261,17 @@ class RetentionTests(unittest.TestCase):
     def test_torn_utf8_tail_differs_from_malformed_complete_record(self):
         path = self.run / "replays.jsonl"
         path.write_bytes(b'{"id":"valid"}\n{"text":"\xc3')
-        self.assertEqual(list(overnight_report.read_rows(path)), [{"id": "valid"}])
+        self.assertEqual(list(train_report.read_rows(path)), [{"id": "valid"}])
         with path.open("ab") as file:
             file.write(b"\n")
         with self.assertRaisesRegex(ValueError, "2: malformed complete journal record"):
-            list(overnight_report.read_rows(path))
+            list(train_report.read_rows(path))
 
     def test_report_sampling_keeps_endpoints_and_best(self):
         rows = ({"checkpoint": index} for index in range(50_001))
-        sampled, best, count = overnight_report.chart_rows(rows, keep=31_337)
+        sampled, best, count = train_report.chart_rows(rows, keep=31_337)
         self.assertEqual(count, 50_001)
-        self.assertLessEqual(len(sampled), overnight_report.REPORT_ROWS)
+        self.assertLessEqual(len(sampled), train_report.REPORT_ROWS)
         self.assertEqual((sampled[0]["checkpoint"], sampled[-1]["checkpoint"]), (0, 50_000))
         self.assertEqual(best["checkpoint"], 31_337)
 

@@ -14,7 +14,7 @@ from hashlib import sha256
 
 from best_recording import (BestRecording, OptionalReplayPublication, ReplayConflict,
                             geometry_hash, replace_head)
-from overnight_report import write_json
+from train_report import write_json
 from safe_files import open_shared_read
 
 

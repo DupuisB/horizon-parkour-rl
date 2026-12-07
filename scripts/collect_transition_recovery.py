@@ -16,7 +16,7 @@ from horizon_parkour.arrival_disturbance import ARRIVAL_CONTROLS
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.ppo import configure_runtime
 from multicourse_policy import batch_for, digest, geometry, replay_name, trace_data
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, log, positive, publish_ghost
 

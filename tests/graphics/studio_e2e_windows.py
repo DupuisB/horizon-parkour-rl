@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import process_lock as fcntl
 from best_recording import BestRecording
 from horizon_training import experiment_id
-from overnight_report import read_rows, write_json, write_text
+from train_report import read_rows, write_json, write_text
 
 
 def main():

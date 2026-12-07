@@ -12,7 +12,7 @@ import numpy as np
 from generate_training_routes import verify_and_build_trace, wrap_deg
 from horizon_parkour import ParkourBatch, Resources
 from horizon_parkour.full_map import replay_frame
-from overnight_report import json_text, read_rows, write_text
+from train_report import json_text, read_rows, write_text
 from process_lock import LOCK_EX, LOCK_NB, flock
 from v2_campaign_courses import (
     DEFAULT_OUT, DEFAULT_RESOURCES, ROOT, challenge_sequence, digest, entries_for,
