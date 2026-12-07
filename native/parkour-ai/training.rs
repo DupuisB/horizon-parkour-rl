@@ -33,10 +33,43 @@ const USAGES: [&str; 7] = [
 ];
 
 const EVAL_USAGES: [&str; 3] = [
+    "<model:word> greedy <course:word>",
+    "<model:word> sample <course:word>",
+    "<model:word> sample <course:word> <samples:word>",
+];
+
+const LEGACY_EVAL_USAGES: [&str; 3] = [
     "greedy <course:word>",
     "sample <course:word>",
     "sample <course:word> <samples:word>",
 ];
+
+fn parse_evaluation<'a>(
+    command: &str,
+    args: &'a [&'a str],
+) -> Result<(&'a str, &'a str, &'a str, u32), String> {
+    let (model, args) = match command {
+        "eval2" => ("runway", args),
+        "eval3" => ("voxel", args),
+        _ if matches!(args.first(), Some(&("greedy" | "sample"))) => ("clearance", args),
+        _ => args
+            .split_first()
+            .map(|(model, rest)| (*model, rest))
+            .unwrap_or(("", args)),
+    };
+    let (mode, course, samples) = match args {
+        ["greedy", course] => ("greedy", *course, 0),
+        ["sample", course] => ("sample", *course, 64),
+        ["sample", course, count] => {
+            let samples = count.parse::<u32>().ok()
+                .filter(|value| (1..=256).contains(value))
+                .ok_or("Choose between 1 and 256 sampled attempts.")?;
+            ("sample", *course, samples)
+        }
+        _ => return Err("Use /parkour eval MODEL greedy COURSE or /parkour eval MODEL sample COURSE [SAMPLES]. Models: clearance, runway, voxel, or LAYOUT=PATH.".into()),
+    };
+    Ok((model, mode, course, samples))
+}
 
 fn parse_duration(text: &str) -> Result<u64, String> {
     if text.eq_ignore_ascii_case("unlimited") {
@@ -80,16 +113,13 @@ impl Training {
                 .iter()
                 .map(|usage| NativeCommand::op(&format!("parkour eval {usage}"), 2)),
         );
-        event.commands.extend(
-            EVAL_USAGES
-                .iter()
-                .map(|usage| NativeCommand::op(&format!("parkour eval2 {usage}"), 2)),
-        );
-        event.commands.extend(
-            EVAL_USAGES
-                .iter()
-                .map(|usage| NativeCommand::op(&format!("parkour eval3 {usage}"), 2)),
-        );
+        for command in ["eval", "eval2", "eval3"] {
+            event.commands.extend(
+                LEGACY_EVAL_USAGES
+                    .iter()
+                    .map(|usage| NativeCommand::op(&format!("parkour {command} {usage}"), 2)),
+            );
+        }
     }
 
     fn validate_live_course(
@@ -163,33 +193,13 @@ impl Training {
             );
         }
         let world = world.ok_or(world_identity::UNAVAILABLE)?;
-        let (mode, name, samples) = match args {
-            ["greedy", name] => ("greedy", *name, 0u32),
-            ["sample", name] => ("sample", *name, 64u32),
-            ["sample", name, count] => {
-                let n = count
-                    .parse::<u32>()
-                    .ok()
-                    .filter(|n| (1..=256).contains(n))
-                    .ok_or("Choose between 1 and 256 sampled attempts.")?;
-                ("sample", *name, n)
-            }
-            _ => {
-                return Err(format!(
-                    "Use /parkour {command} greedy COURSE or /parkour {command} sample COURSE [SAMPLES]."
-                ));
-            }
-        };
+        let (model, mode, name, samples) = parse_evaluation(command, args)?;
         let digest = Self::validate_live_course(host, level, world, name, None, true)?;
-        let (action, label) = match command {
-            "eval3" => ("eval-frozen-v4", "v4 voxel "),
-            "eval2" => ("eval-frozen-v3", "v3 "),
-            _ => ("eval-frozen", ""),
-        };
         let words = vec![
             "--world".to_owned(),
             world.to_owned(),
-            action.to_owned(),
+            "evaluate-policy".to_owned(),
+            model.to_owned(),
             name.to_owned(),
             digest,
             mode.to_owned(),
@@ -205,9 +215,7 @@ impl Training {
             worker,
             is_eval: true,
         });
-        Ok(format!(
-            "Evaluating frozen {label}policy on {name} ({mode})…"
-        ))
+        Ok(format!("Evaluating {model} on {name} ({mode})…"))
     }
 
     pub fn command(
@@ -578,6 +586,33 @@ fn describe_status(data: &str) -> Result<String, String> {
 mod parkour_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn evaluation_accepts_named_models_paths_and_legacy_commands() {
+        use super::parse_evaluation;
+
+        assert_eq!(
+            parse_evaluation("eval", &["voxel", "greedy", "course"]).unwrap(),
+            ("voxel", "greedy", "course", 0)
+        );
+        assert_eq!(
+            parse_evaluation("eval", &["voxel=artifacts/model.pt", "sample", "course"]).unwrap(),
+            ("voxel=artifacts/model.pt", "sample", "course", 64)
+        );
+        assert_eq!(
+            parse_evaluation("eval", &["greedy", "course"]).unwrap(),
+            ("clearance", "greedy", "course", 0)
+        );
+        assert_eq!(
+            parse_evaluation("eval2", &["sample", "course", "1"]).unwrap(),
+            ("runway", "sample", "course", 1)
+        );
+        assert_eq!(
+            parse_evaluation("eval3", &["greedy", "course"]).unwrap(),
+            ("voxel", "greedy", "course", 0)
+        );
+        assert!(parse_evaluation("eval", &["runway", "sample", "course", "257"]).is_err());
+    }
 
     #[test]
     fn every_studio_profile_dispatches_only_its_allowlisted_id_and_course_binding() {

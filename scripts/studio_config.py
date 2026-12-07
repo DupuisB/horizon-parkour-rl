@@ -28,14 +28,12 @@ def components(config):
     }
 
 
-def resolve(profile, output, *, seconds, steps, eval_every, eval_samples, fall_below_y,
-            reward_overrides=None):
+def resolve(profile, output, *, seconds, steps, fall_below_y, reward_overrides=None):
     budget_seconds = "null" if seconds is None else seconds
     budget_steps = "null" if steps is None else steps
     overrides = [
         f"training.seconds={budget_seconds}", f"training.steps={budget_steps}",
         "training.record_attempts=true",
-        f"training.evaluation.every_ticks={eval_every}", f"training.evaluation.sampled_episodes={eval_samples}",
     ]
     if fall_below_y is not None:
         overrides.append(f"task.fall_below_y={fall_below_y}")

@@ -109,13 +109,26 @@ sys.exit(train_cli.main())
         training.write_json(export, course)
         return root, export, train_cli.sha256(export.read_bytes()).hexdigest()
 
+    def test_evaluation_model_selects_named_and_custom_checkpoints(self):
+        checkpoint = self.base / "runway.pt"
+        checkpoint.touch()
+        with patch.dict(os.environ, PARKOUR_EVAL2_CHECKPOINT=str(checkpoint),
+                        PARKOUR_EVAL2_LAYOUT="clearance_3d_flanks"):
+            self.assertEqual(training.evaluation_model("runway"),
+                             (checkpoint.resolve(), "clearance_3d_flanks"))
+        self.assertEqual(training.evaluation_model(f"voxel={checkpoint}"),
+                         (checkpoint.resolve(), "voxel"))
+        with self.assertRaisesRegex(ValueError, "not found"):
+            training.evaluation_model(f"voxel={self.base / 'missing.pt'}")
+        with self.assertRaisesRegex(ValueError, "Choose clearance"):
+            training.evaluation_model("invalid")
+
     def test_studio_profiles_resolve_all_components(self):
         for name, profile in studio_config.profiles().items():
             with self.subTest(name=name):
                 output = self.base / f"{name}.json"
                 identity = studio_config.resolve(
-                    profile, output, seconds=30, steps=1048576, eval_every=131072,
-                    eval_samples=3, fall_below_y=59.0,
+                    profile, output, seconds=30, steps=1048576, fall_below_y=59.0,
                 )
                 resolved = rl_config.load(output.read_bytes(), identity)
                 self.assertEqual(studio_config.components(resolved),
@@ -123,6 +136,9 @@ sys.exit(train_cli.main())
                 self.assertEqual(resolved["policy"]["gamma"], 0.995)
                 self.assertEqual(resolved["training"]["seconds"], 30)
                 self.assertEqual(resolved["training"]["steps"], 1048576)
+                evaluation = resolved["training"]["evaluation"]
+                expected = (32768, 15) if name == "S1" else (131072, 3)
+                self.assertEqual((evaluation["every_ticks"], evaluation["sampled_episodes"]), expected)
 
     def test_studio_launch_archives_effective_versions_and_preserves_save_worker_lock(self):
         target = {"x": 0, "y": 63, "z": 1}
@@ -282,11 +298,15 @@ sys.exit(train_cli.main())
     def test_studio_status_retries_a_transient_heartbeat_replacement(self):
         run = self.fixture("retry", world=WORLD_A)
         state = training.run_status(run)
-        with patch.object(training, "run_status", side_effect=[FileNotFoundError(), state]) as read:
-            snapshot, modified = training.read_worker_state(run)
-        self.assertEqual(snapshot, state)
-        self.assertEqual(modified, (run / "state.json").stat().st_mtime)
-        self.assertEqual(read.call_count, 2)
+        sharing_violation = PermissionError("heartbeat replacement in progress")
+        sharing_violation.winerror = 32
+        for error in (FileNotFoundError(), sharing_violation):
+            with self.subTest(error=error):
+                with patch.object(training, "run_status", side_effect=[error, state]) as read:
+                    snapshot, modified = training.read_worker_state(run)
+                self.assertEqual(snapshot, state)
+                self.assertEqual(modified, (run / "state.json").stat().st_mtime)
+                self.assertEqual(read.call_count, 2)
         with patch.object(training, "run_status", side_effect=FileNotFoundError()) as read:
             with self.assertRaises(FileNotFoundError):
                 training.read_worker_state(run)

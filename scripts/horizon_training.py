@@ -84,10 +84,34 @@ def read_worker_state(run):
         try:
             modified = (run / "state.json").stat().st_mtime
             return run_status(run), modified
-        except FileNotFoundError:
-            if attempt == 3:
+        except OSError as error:
+            # ReplaceFileW can briefly deny a shared read while publishing a heartbeat.
+            transient = isinstance(error, FileNotFoundError) or getattr(error, "winerror", None) in (32, 33)
+            if not transient or attempt == 3:
                 raise
             sleep(0.01)
+
+
+EVALUATION_MODELS = {
+    "clearance": ("PARKOUR_EVAL", "artifacts/night/frozen/policy.pt", "clearance"),
+    "runway": ("PARKOUR_EVAL2", "artifacts/v3-campaign/frozen/candidate.pt", "clearance_3d_runway"),
+    "voxel": ("PARKOUR_EVAL3", "artifacts/v4-voxel/frozen/voxel.pt", "voxel"),
+}
+
+
+def evaluation_model(selection):
+    if selection in EVALUATION_MODELS:
+        env, default, layout = EVALUATION_MODELS[selection]
+        path = os.environ.get(f"{env}_CHECKPOINT", default)
+        layout = os.environ.get(f"{env}_LAYOUT", layout)
+    else:
+        layout, _, path = selection.partition("=")
+        if not path or Path(path).suffix.lower() != ".pt":
+            raise ChatError("Choose clearance, runway, voxel, or LAYOUT=PATH.pt for a local checkpoint.")
+    checkpoint = (ROOT / path).resolve()
+    if not checkpoint.is_file():
+        raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
+    return checkpoint, layout
 
 
 class Controller:
@@ -203,13 +227,10 @@ class Controller:
             raise ChatError("The course fall cutoff must be finite.")
         with TemporaryDirectory(prefix="parkour-studio-") as scratch:
             output = Path(scratch) / "resolved-config.json"
-            staged = profile["task"] == "staged_parkour_v1"
             identity = studio_config.resolve(
                 profile, output,
                 seconds=None if seconds == 0 else seconds,
                 steps=None if seconds == 0 else 1048576,
-                eval_every=32768 if staged else 131072,
-                eval_samples=15 if staged else 3,
                 fall_below_y=fall_below_y,
                 reward_overrides=reward_overrides,
             )
@@ -315,7 +336,7 @@ class Controller:
                 warnings.append(f"{run.name}: {error}")
         return {"index": {"version": 1, "runs": entries}, "warning": warnings[0] if warnings else None}
 
-    def eval_frozen(self, name, expected_hash, mode, samples, *, variant="v1"):
+    def eval_frozen(self, selection, name, expected_hash, mode, samples):
         """Evaluate a frozen multi-course checkpoint on one exported course and publish ghosts."""
         if self.world_id is None:
             raise ChatError("Course evaluation requires an active save.")
@@ -335,35 +356,7 @@ class Controller:
         if not definition.get("route"):
             raise ChatError("Add intermediate targets with /parkour route add X Y Z and export again.")
         validate_custom_geometry(definition)
-        if variant == "v4":
-            checkpoint = Path(
-                os.environ.get(
-                    "PARKOUR_EVAL3_CHECKPOINT",
-                    str(ROOT / "artifacts/v4-voxel/frozen/voxel.pt"),
-                )
-            ).resolve()
-            layout = os.environ.get("PARKOUR_EVAL3_LAYOUT", "voxel")
-            prefix = "eval3"
-            tag = "Eval3"
-        elif variant == "v3":
-            checkpoint = Path(
-                os.environ.get(
-                    "PARKOUR_EVAL2_CHECKPOINT",
-                    str(ROOT / "artifacts/v3-campaign/frozen/candidate.pt"),
-                )
-            ).resolve()
-            layout = os.environ.get("PARKOUR_EVAL2_LAYOUT", "clearance_3d_runway")
-            prefix = "eval2"
-            tag = "Eval2"
-        else:
-            checkpoint = Path(
-                os.environ.get("PARKOUR_EVAL_CHECKPOINT", str(ROOT / "artifacts/night/frozen/policy.pt"))
-            ).resolve()
-            layout = os.environ.get("PARKOUR_EVAL_LAYOUT", "clearance")
-            prefix = "eval"
-            tag = "Eval"
-        if not checkpoint.is_file():
-            raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
+        checkpoint, layout = evaluation_model(selection)
         replays_dir = Path(os.environ.get("PARKOUR_REPLAY_DIR", str(ROOT / "artifacts/replays"))).resolve()
         replays_dir.mkdir(parents=True, exist_ok=True)
         resources_env = os.environ.get("HORIZON_RESOURCES")
@@ -373,12 +366,14 @@ class Controller:
         from horizon_parkour import Resources
         import multicourse_policy as mp
 
+        if layout not in mp.LAYOUTS:
+            raise ChatError(f"Unknown policy layout {layout!r}. Choose from: {', '.join(mp.LAYOUTS)}")
         start = perf_counter()
         resources = Resources(resources_env)
         model = mp.JointPolicy.load(checkpoint)
         # A course name can be reused after editing an export or in another save.
-        label = f"{prefix}-{mode}-{uuid4().hex[:12]}"
-        with TemporaryDirectory(prefix=f"parkour-{prefix}-") as scratch:
+        label = f"eval-{mode}-{uuid4().hex[:12]}"
+        with TemporaryDirectory(prefix="parkour-eval-") as scratch:
             scratch_path = Path(scratch)
             assessor = mp.Evaluator(
                 scratch_path,
@@ -394,13 +389,12 @@ class Controller:
         row = rows[0]
         stages = row["stages"]
         greedy_ok = "1/1" if row["greedy_finish"] else f"0/1 ({row['greedy_landings']}/{stages})"
+        replay = row.get("first_finish_ghost") or row["best_ghost"]
         if mode == "greedy":
-            replay = row.get("first_finish_ghost") or row["best_ghost"]
-            summary = f"{tag} {name} [greedy]: {greedy_ok} in {elapsed:.1f}s -> {replay}"
+            summary = f"Evaluation on {name} [greedy]: {greedy_ok} in {elapsed:.1f}s -> {replay}"
         else:
-            replay = row.get("first_finish_ghost") or row["best_ghost"]
             summary = (
-                f"{tag} {name} [sample {samples}]: greedy {greedy_ok}, "
+                f"Evaluation on {name} [sample {samples}]: greedy {greedy_ok}, "
                 f"sampled {row['sampled_finishes']}/{samples} (deepest {row['deepest']}/{stages}) "
                 f"in {elapsed:.1f}s -> {replay}"
             )
@@ -426,12 +420,8 @@ def main(words):
             ):
                 overrides = archive_json(rewards[0]) if rewards else None
                 result = controller.start_studio(name, sha256_digest, profile_id, int(seconds), overrides)
-            case ["eval-frozen", name, sha256_digest, mode, samples] if samples.isdigit():
-                result = controller.eval_frozen(name, sha256_digest, mode, int(samples))
-            case ["eval-frozen-v3", name, sha256_digest, mode, samples] if samples.isdigit():
-                result = controller.eval_frozen(name, sha256_digest, mode, int(samples), variant="v3")
-            case ["eval-frozen-v4", name, sha256_digest, mode, samples] if samples.isdigit():
-                result = controller.eval_frozen(name, sha256_digest, mode, int(samples), variant="v4")
+            case ["evaluate-policy", selection, name, sha256_digest, mode, samples] if samples.isdigit():
+                result = controller.eval_frozen(selection, name, sha256_digest, mode, int(samples))
             case ["stop"]:
                 result = controller.stop()
             case ["status"]:
