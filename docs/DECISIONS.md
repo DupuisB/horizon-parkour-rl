@@ -79,6 +79,10 @@ Studio allows per-run reward overrides in the canonical `reward.coefficients` ma
 - **Decision:** Hand off worker/controller locks via an acknowledged startup handshake (`worker.ready`), use cooperative `stop.requested` files instead of PIDs, write immutable episode traces once with SHA-256 digests, and swap `latest-best.json`/`latest-attempt.json` heads via `ReplaceFileW` with bounded retry/degradation for optional live replays.
 - **Reasoning:** Windows locks cannot be inherited across detached processes and NTFS fails plain renames while a reader holds a file open. `ReplaceFileW` lets the live 20 Hz ghost reader finish reading the prior manifest cleanly, while bounding optional replay I/O failures ensures a transient sharing error never aborts PPO training or checkpointing.
 
+### Warm stdio Python evaluation worker for Studio `/parkour eval`
+- **Decision:** Serve interactive `/parkour eval` requests through a lazily spawned, persistent `horizon_training.py eval-server` child process communicating over JSON-lines on piped `stdin`/`stdout` (with protocol `stdout` fd isolated from diagnostics), caching `Resources` and `JointPolicy` checkpoints (keyed by `(mtime_ns, size)`) and publishing only the single selected ghost (`first-finish` or `best`).
+- **Reasoning:** Spawning a fresh Python process per evaluation paid ~9s of cold-start overhead (`torch`, `multicourse_policy`, and Minecraft 26.3 `Resources`) even when a greedy rollout took ~0.3–0.6s. A direct piped child avoids both duplicating Python observation pipelines in Rust/ONNX and Windows detached-process lock management, exits automatically on `stdin` EOF when the client closes, and transparently respawns once on unexpected disconnect.
+
 ## 6. Fixed-course landing curriculum
 
 - Train a compact goal-conditioned PPO policy (`[128, 128]` MLP, `n_steps=64`,

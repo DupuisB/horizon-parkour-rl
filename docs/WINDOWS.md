@@ -72,7 +72,7 @@ In a Creative save, export a course with intermediate route targets and keep its
 /parkour eval voxel=artifacts/my-policy.pt greedy COURSE
 ```
 
-Use `clearance`, `runway` or `voxel` for a frozen campaign model. For your own local checkpoint, pass its observation layout and a `.pt` path without spaces as `LAYOUT=PATH`. For paths with spaces, set the corresponding checkpoint variable before launching the client. Sample mode defaults to 64 attempts and accepts 1?256. Studio plays the first finish or the best attempt if none finish.
+Use `clearance`, `runway` or `voxel` for a frozen campaign model. For your own local checkpoint, pass its observation layout and a `.pt` path without spaces as `LAYOUT=PATH`. For paths with spaces, set the corresponding checkpoint variable before launching the client. Sample mode defaults to 64 attempts and accepts 1–256. Studio publishes and plays the first finish or the best attempt if none finish, reusing a warm `eval-server` helper process across evaluations to avoid repeating Python/PyTorch/`Resources` startup (reloading modified `.pt` files automatically).
 
 | Model | Default checkpoint path | Override |
 | --- | --- | --- |
