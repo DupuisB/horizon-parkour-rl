@@ -4,21 +4,9 @@
 import argparse
 from hashlib import sha256
 from pathlib import Path
-import re
 
 from best_recording import immutable_bytes
-from rl_config import ROOT, resolve
-
-
-def compose_config(name, overrides=()):
-    from hydra import compose, initialize_config_dir
-    from omegaconf import OmegaConf
-
-    if not re.fullmatch(r"[a-zA-Z0-9_]+", name):
-        raise ValueError("invalid configuration name")
-    with initialize_config_dir(config_dir=str(ROOT / "configs"), version_base="1.3"):
-        result = compose(config_name=name, overrides=list(overrides))
-    return OmegaConf.to_container(result, resolve=True, throw_on_missing=True)
+from rl_config import compose_config, resolve
 
 
 def main():

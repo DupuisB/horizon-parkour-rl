@@ -6,6 +6,10 @@ defaults:
   - policy: staged_ppo
   - training: managed
   - _self_
+training:
+  evaluation:
+    every_ticks: 32768
+    sampled_episodes: 15
 schema: 1
 termination:
   version: scored_deadline_v1

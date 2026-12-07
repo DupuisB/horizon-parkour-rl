@@ -64,9 +64,23 @@ Training runs in an independent detached worker process. New installations keep 
 
 ## Evaluate a frozen research policy in Studio
 
-In a Creative save, export a course with intermediate route targets and keep its geometry loaded. Run `/parkour eval greedy COURSE` for the overnight clearance policy, `/parkour eval2 greedy COURSE` for the v3 runway policy, or `/parkour eval3 greedy COURSE` for the v4 voxel policy. Replace `greedy COURSE` with `sample COURSE 64` to include 64 sampled attempts. Studio plays the first finish or the best attempt if no attempt finishes.
+In a Creative save, export a course with intermediate route targets and keep its geometry loaded.
 
-The commands use local checkpoint files. They look for `artifacts/night/frozen/policy.pt`, `artifacts/v3-campaign/frozen/candidate.pt`, and `artifacts/v4-voxel/frozen/voxel.pt`, respectively. Set `PARKOUR_EVAL_CHECKPOINT`, `PARKOUR_EVAL2_CHECKPOINT`, or `PARKOUR_EVAL3_CHECKPOINT` before launching the client to use a checkpoint at another path.
+```text
+/parkour eval clearance greedy COURSE
+/parkour eval runway sample COURSE 64
+/parkour eval voxel=artifacts/my-policy.pt greedy COURSE
+```
+
+Use `clearance`, `runway` or `voxel` for a frozen campaign model. For your own local checkpoint, pass its observation layout and a `.pt` path without spaces as `LAYOUT=PATH`. For paths with spaces, set the corresponding checkpoint variable before launching the client. Sample mode defaults to 64 attempts and accepts 1?256. Studio plays the first finish or the best attempt if none finish.
+
+| Model | Default checkpoint path | Override |
+| --- | --- | --- |
+| `clearance` | `artifacts/night/frozen/policy.pt` | `PARKOUR_EVAL_CHECKPOINT` |
+| `runway` | `artifacts/v3-campaign/frozen/candidate.pt` | `PARKOUR_EVAL2_CHECKPOINT` |
+| `voxel` | `artifacts/v4-voxel/frozen/voxel.pt` | `PARKOUR_EVAL3_CHECKPOINT` |
+
+Existing `/parkour eval greedy COURSE`, `eval2` and `eval3` commands remain aliases.
 
 ## Headless CLI Training & Course Generation
 
@@ -80,6 +94,8 @@ The commands use local checkpoint files. They look for `artifacts/night/frozen/p
 .\scripts\training-windows.ps1 stop --root artifacts/cli-smoke
 .\scripts\training-windows.ps1 open --root artifacts/cli-smoke
 ```
+
+Pass `--unlimited` or `--seconds 0` to remove the time limit. An explicit `--steps` still caps training. CLI and Studio use each profile's evaluation defaults. Full-map profiles evaluate every 131,072 ticks with three sampled attempts, and S1 evaluates every 32,768 ticks with 15 sampled attempts. The CLI can override these using `--eval-every` and `--eval-samples`.
 
 ## Staged training on one authored course
 

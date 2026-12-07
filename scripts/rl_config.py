@@ -1,9 +1,10 @@
-"""Runtime bridge to the native resolved-config validator. Uses the standard library."""
+"""Compose managed profiles and validate resolved settings with the native config tool."""
 
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 from resume_archive import archive_bytes, archive_json
@@ -16,6 +17,17 @@ LAUNCH_SETTINGS = "PARKOUR_RUN_SETTINGS_SHA256"
 MAX_BYTES = 64 * 1024
 FULL_MAP_POLICY = "sb3_ppo_full_map_v2"
 STAGED_POLICY = "sb3_ppo_staged_v1"
+
+
+def compose_config(name, overrides=()):
+    from hydra import compose, initialize_config_dir
+    from omegaconf import OmegaConf
+
+    if not re.fullmatch(r"[a-zA-Z0-9_]+", name):
+        raise ValueError("invalid configuration name")
+    with initialize_config_dir(config_dir=str(ROOT / "configs"), version_base="1.3"):
+        result = compose(config_name=name, overrides=list(overrides))
+    return OmegaConf.to_container(result, resolve=True, throw_on_missing=True)
 
 
 def validator():

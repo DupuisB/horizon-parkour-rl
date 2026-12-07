@@ -79,8 +79,18 @@ def positive(text):
     return value
 
 
+def nonnegative(text):
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("expected a nonnegative integer")
+    return value
+
+
 def budget_flags(parser):
-    parser.add_argument("--seconds", type=positive, default=8 * 60 * 60)
+    duration = parser.add_mutually_exclusive_group()
+    duration.add_argument("--seconds", type=nonnegative, help="time limit in seconds (0 disables it)")
+    duration.add_argument("--unlimited", action="store_const", const=0, dest="seconds",
+                          help="run without a time limit")
     parser.add_argument("--steps", type=positive, help="maximum additional training ticks across all slots")
 
 
@@ -93,30 +103,24 @@ def find_run(path, root, *, resolve=True):
 
 
 def resolve_cli_start(args, parsed):
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("resolve_config", ROOT / "scripts/resolve-config.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     axes = validate_custom_geometry(parsed)
     fall_below_y = float(min(floor(parsed["spawn"]["position"][1]), min(axes[1])) - 4)
     if not isfinite(fall_below_y):
         raise ValueError("course fall cutoff must be finite")
-    overrides = [
-        f"training.seconds={args.seconds}",
-        f"training.steps={'null' if args.steps is None else args.steps}",
-        f"training.seed={args.seed}",
-        f"training.envs={args.envs}",
-        f"training.record_attempts={'true' if args.record_attempts else 'false'}",
-        f"training.evaluation.every_ticks={args.eval_every}",
-        f"training.evaluation.every_seconds={args.eval_seconds}",
-        f"training.evaluation.sampled_episodes={args.eval_samples}",
-        f"task.fall_below_y={fall_below_y}",
-    ]
-    if args.episode_ticks is not None:
-        overrides.append(f"task.max_ticks={args.episode_ticks}")
-    declaration = module.compose_config(args.profile, overrides)
-    return rl_config.resolve(declaration)
+    values = {
+        "training.seconds": "null" if args.seconds == 0 else args.seconds,
+        "training.steps": args.steps,
+        "training.seed": args.seed,
+        "training.envs": args.envs,
+        "training.record_attempts": "true" if args.record_attempts else None,
+        "training.evaluation.every_ticks": args.eval_every,
+        "training.evaluation.every_seconds": args.eval_seconds,
+        "training.evaluation.sampled_episodes": args.eval_samples,
+        "task.fall_below_y": fall_below_y,
+        "task.max_ticks": args.episode_ticks,
+    }
+    overrides = [f"{key}={value}" for key, value in values.items() if value is not None]
+    return rl_config.resolve(rl_config.compose_config(args.profile, overrides))
 
 
 def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha256=None, expected_course_id=None):
@@ -129,8 +133,11 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         payload = rl_config.read_run(parent, config)
         config["seed"] = (config["seed"] + 1) % (2**32)
         source[rl_config.IDENTITY] = config[rl_config.IDENTITY]
-        payload["training"].update(seed=config["seed"], seconds=args.seconds, steps=args.steps)
+        seconds = (rl_config.compose_config("A1")["training"]["seconds"]
+                   if args.seconds is None else args.seconds or None)
+        payload["training"].update(seed=config["seed"], seconds=seconds, steps=args.steps)
         resolved = rl_config.resolve(payload)
+        config.update(rl_config.projection(payload))
         course = parent / "course.json"
         definition = read_course_file(course)
         parsed = archive_json(definition)
@@ -139,7 +146,6 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         resolved = archive_bytes(path.parent, path.name, rl_config.MAX_BYTES)
         payload = rl_config.load(resolved, args.config_sha256)
         config = {"schema": 1, **rl_config.projection(payload)}
-        args.seconds, args.steps = config["seconds"], config["steps"]
         source = None
         course = args.course_file
         definition = read_course_file(course)
@@ -162,8 +168,6 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         raise ValueError("expected an course v1 ID")
     config.update(
         course_id=parsed["id"],
-        seconds=args.seconds,
-        steps=args.steps,
         resume=source,
         replay_retention=POLICY.copy(),
     )
@@ -180,18 +184,21 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         with physics_snapshot(resource_dir) as (snapshot, _):
             resources = load_snapshot(Resources, snapshot)
         if config["task_version"] == "staged_parkour_v1":
+            from horizon_parkour.experimental_rewards import reward_coefficients
             from horizon_parkour.staged import StagedBatch
             StagedBatch(
                 definition.decode("utf-8"), 1, resources=resources,
                 variable_holds=False, hop_ticks=config["episode"]["max_ticks"],
                 fall_below_y=config["episode"]["fall_below_y"],
-                fixed_opening_yaw=False, progress_weight=0.15, crouch_penalty=0.02,
+                fixed_opening_yaw=False,
+                **reward_coefficients(config["reward_version"], config["reward"]),
             ).close()
         else:
             from horizon_parkour.full_map import FullMapBatch
             FullMapBatch(
                 definition.decode("utf-8"), 1, resources=resources,
                 task=config["task_version"], reward_version=config["reward_version"],
+                reward_overrides=config["reward"], force_forward=config.get("force_forward", False),
                 termination_version=config["termination_version"], **config["episode"],
             ).close()
 
@@ -200,7 +207,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
                    or config.get("geometry_sha256", geometry) != geometry):
         raise ValueError("source course differs from its frozen hashes")
     config.update(course_sha256=fingerprint, geometry_sha256=geometry)
-    if args.steps is not None and args.steps < config["envs"]:
+    if config["steps"] is not None and config["steps"] < config["envs"]:
         raise ValueError("the step limit must allow at least one synchronous tick")
     args.root.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
@@ -303,11 +310,11 @@ def parser_for_commands():
     course.add_argument("--course-file", type=Path, help="validated exported course v1 JSON")
     start.add_argument("--episode-ticks", type=positive, default=None, help="episode tick limit (1..1200)")
     start.add_argument("--record-attempts", action="store_true", help="publish the bounded live attempt feed")
-    start.add_argument("--envs", type=positive, default=8)
-    start.add_argument("--seed", type=int, default=20261107)
-    start.add_argument("--eval-every", type=positive, default=131072, metavar="TICKS")
-    start.add_argument("--eval-seconds", type=positive, default=300)
-    start.add_argument("--eval-samples", type=positive, default=15)
+    start.add_argument("--envs", type=positive)
+    start.add_argument("--seed", type=int)
+    start.add_argument("--eval-every", type=positive, metavar="TICKS")
+    start.add_argument("--eval-seconds", type=positive)
+    start.add_argument("--eval-samples", type=positive)
 
     versioned = sub.add_parser("start-config", help="start from canonical JSON and its SHA-256")
     versioned.add_argument("resolved_config", type=Path)

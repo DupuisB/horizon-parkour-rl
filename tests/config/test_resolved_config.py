@@ -70,6 +70,24 @@ class ResolvedConfigTest(unittest.TestCase):
         self.assertEqual(current, legacy)
         self.assertTrue(json.loads(current)["action"]["force_forward"])
 
+    def test_cli_uses_profile_defaults_and_accepts_unlimited(self):
+        from train_cli import parser_for_commands, resolve_cli_start
+
+        parser = parser_for_commands()
+        course = json.loads((ROOT / "fixtures/courses/six-jump-guided.json").read_bytes())
+        for flags in (["--unlimited"], ["--seconds", "0"]):
+            with self.subTest(flags=flags):
+                args = parser.parse_args(["start", "--profile", "S1", "--steps", "64", *flags])
+                config = json.loads(resolve_cli_start(args, course))["training"]
+                self.assertIsNone(config["seconds"])
+                self.assertEqual(config["steps"], 64)
+                self.assertEqual(config["evaluation"]["every_ticks"], 32768)
+                self.assertEqual(config["evaluation"]["sampled_episodes"], 15)
+        args = parser.parse_args(["start", "--eval-samples", "7"])
+        config = json.loads(resolve_cli_start(args, course))["training"]
+        self.assertEqual(config["seconds"], 28800)
+        self.assertEqual(config["evaluation"]["sampled_episodes"], 7)
+
     def test_experimental_contract_rejects_semantic_overrides(self):
         for name in ("G0", "G1", "G2", "A0", "A1", "S1"):
             for override in ("termination.version=scored_deadline_v2", "policy.gamma=0.99",
