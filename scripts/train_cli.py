@@ -14,6 +14,7 @@ import sys
 import tempfile
 import traceback
 from time import monotonic, sleep
+from typing import Any
 from uuid import uuid4
 
 from best_recording import geometry_hash, immutable_bytes
@@ -145,7 +146,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         path = args.resolved_config.absolute()
         resolved = archive_bytes(path.parent, path.name, rl_config.MAX_BYTES)
         payload = rl_config.load(resolved, args.config_sha256)
-        config = {"schema": 1, **rl_config.projection(payload)}
+        config: dict[str, Any] = {"schema": 1, **rl_config.projection(payload)}
         source = None
         course = args.course_file
         definition = read_course_file(course)
@@ -156,7 +157,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
         parsed = archive_json(definition)
         resolved = resolve_cli_start(args, parsed)
         payload = rl_config.load(resolved, sha256(resolved).hexdigest())
-        config = {"schema": 1, **rl_config.projection(payload)}
+        config: dict[str, Any] = {"schema": 1, **rl_config.projection(payload)}
         source = None
 
     fingerprint = sha256(definition).hexdigest()

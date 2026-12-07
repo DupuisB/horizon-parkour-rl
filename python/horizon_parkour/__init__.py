@@ -6,7 +6,7 @@ from operator import index
 import gymnasium as gym
 import numpy as np
 
-from . import _native  # type: ignore[attr-defined]  # Provided by the PyO3 build.
+from . import _native  # ty: ignore[missing-module-member]  # Provided by the PyO3 build.
 
 Resources = _native.Resources
 ACTION_VERSION = 7
@@ -131,6 +131,7 @@ class ParkourBatch:
     def reset(self, *, seed=None, seeds=None, mask=None):
         """Reset selected slots using a base seed or one seed per slot."""
         mask = self._mask(mask)
+        assert self._native is not None
         seed = _seed_value(seed)
         ids = np.flatnonzero(mask)
         if seeds is None:
@@ -157,6 +158,7 @@ class ParkourBatch:
     def step(self, actions, *, active=None):
         """Advance active slots once, returning rows for all slots in construction order."""
         active = self._mask(active)
+        assert self._native is not None
         actions = np.asarray(actions)
         sizes = ACTION_SIZES
         if actions.shape != (self.num_envs, len(sizes)):
