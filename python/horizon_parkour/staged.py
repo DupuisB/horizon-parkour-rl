@@ -7,7 +7,6 @@ import gymnasium as gym
 import numpy as np
 
 from . import ACTION_SIZES, STATE_WIDTH, ParkourBatch, _seed_value
-from .arrival_disturbance import ArrivalDisturbance
 from .experimental_rewards import SCORED_DEADLINE
 from .full_map import NEAR_SCALE, WIDE_LOG_SCALE, cell, goal_bounds, replay_frame
 
@@ -123,8 +122,11 @@ class StagedBatch(ParkourBatch):
         if arrival_stages is not None and any(type(stage) is not int or not 0 < stage < self.stage_count
                                              for stage in arrival_stages):
             raise ValueError("arrival disturbances require valid post-landing stage indices")
-        self.arrivals = (ArrivalDisturbance(slots, reset_seed, arrival_disturbance, arrival_stages)
-                         if arrival_disturbance else None)
+        self.arrivals = None
+        if arrival_disturbance:
+            from .research.arrival_disturbance import ArrivalDisturbance
+
+            self.arrivals = ArrivalDisturbance(slots, reset_seed, arrival_disturbance, arrival_stages)
         if not np.isfinite(challenge_reward) or challenge_reward < 0:
             raise ValueError("challenge reward must be finite and nonnegative")
         self.stage_bonus = None

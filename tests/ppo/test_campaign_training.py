@@ -17,6 +17,7 @@ import torch
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from calibrate_campaign import fused_actor, mean_actor
 from campaign_ppo import (POSES, CourseDeck, add_witness, annotated_contact_stages, approach_checkpoints,
@@ -27,8 +28,8 @@ from campaign_training import (SPECIALIST_FAMILIES, challenge_frames, compound_s
                                jump_decision_loss, last_archive_weights, neo_specialist_tags, observation_prefix, packet_vocabulary,
                                read_development, reflection_loss,
                                reflection_map, selection_key, specialist_loss, warm_actor)
-from horizon_parkour.joint_policy import JointPolicy
-from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
+from horizon_parkour.research.joint_policy import JointPolicy
+from horizon_parkour.research.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
 from refine_multicourse import export_joint, joint_ppo
 

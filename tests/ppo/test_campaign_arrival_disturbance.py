@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from horizon_parkour.arrival_disturbance import ArrivalDisturbance
+from horizon_parkour.research.arrival_disturbance import ArrivalDisturbance
 
 
 class ArrivalDisturbanceTest(unittest.TestCase):

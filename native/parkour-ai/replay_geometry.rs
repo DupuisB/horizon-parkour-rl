@@ -68,7 +68,7 @@ impl ReplayGeometry {
                 ],
             );
         }
-        // The top of the whole M1 goal rectangle must be clear, even if the attempt missed it.
+        // The top of the whole course goal rectangle must be clear, even if the attempt missed it.
         if course.goal.max.y < top {
             let min = course.goal.min;
             let max = course.goal.max;
@@ -106,7 +106,7 @@ impl ReplayGeometry {
     }
 
     /// Validate the exported block box and the swept player space outside it.
-    /// M1 stores the placed blocks, so the original selection box is unavailable.
+    /// Course v1 stores the placed blocks, so the original selection box is unavailable.
     pub fn for_live(
         course: &Course,
         replay: Option<&Replay>,

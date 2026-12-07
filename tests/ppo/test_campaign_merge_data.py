@@ -7,6 +7,7 @@ import unittest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from merge_campaign_data import merge
 

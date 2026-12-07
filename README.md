@@ -43,6 +43,7 @@ Run a headless CLI training experiment:
 
 - [Design reasoning & decisions](docs/DECISIONS.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Research tools and campaigns](research/README.md)
 - [RL environment, rewards & configs](docs/RL_ENVIRONMENT.md)
 - [Course format](docs/COURSE_FORMAT.md)
 - [Windows setup & Parkour Studio](docs/WINDOWS.md)

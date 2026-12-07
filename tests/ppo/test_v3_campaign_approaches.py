@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from v3_campaign_approaches import approach_handoffs, packet_support, teacher_waypoints, train_rows
 

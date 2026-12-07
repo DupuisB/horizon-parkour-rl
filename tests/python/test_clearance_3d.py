@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from horizon_parkour import Resources, _native
-from horizon_parkour.route_policy import RoutePolicyBatch
+from horizon_parkour.research.route_policy import RoutePolicyBatch
 
 
 BASE_WIDTH = 44

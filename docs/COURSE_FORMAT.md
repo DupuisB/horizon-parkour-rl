@@ -67,7 +67,7 @@ if the destination already exists.
 
 ## Comparing course geometry
 
-Use `scripts/parkour_campaign_audit.py fingerprint COURSE [COURSE ...]` to compare labeled Course v1 geometry. The fingerprint includes block types, spawn pose, the finish rectangle, and ordered route targets. It canonicalizes integer translations and horizontal quarter-turns and reflections. Campaign split checks use the existing occupancy fingerprint to catch overlap even when a course has a different palette or spawn.
+Use `research/run.py parkour_campaign_audit fingerprint COURSE [COURSE ...]` to compare labeled Course v1 geometry. The fingerprint includes block types, spawn pose, the finish rectangle, and ordered route targets. It canonicalizes integer translations and horizontal quarter-turns and reflections. Campaign split checks use the existing occupancy fingerprint to catch overlap even when a course has a different palette or spawn.
 
 ## Fixtures
 

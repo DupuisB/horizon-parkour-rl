@@ -6,7 +6,7 @@ from operator import index
 import gymnasium as gym
 import numpy as np
 
-from . import _native
+from . import _native  # type: ignore[attr-defined]  # Provided by the PyO3 build.
 
 Resources = _native.Resources
 ACTION_VERSION = 7
@@ -65,7 +65,7 @@ class ParkourBatch:
             resources = Resources(root)
         self.num_envs = len(definitions)
         self.action_version = ACTION_VERSION
-        self.single_action_space = gym.spaces.MultiDiscrete(ACTION_SIZES)
+        self.single_action_space = gym.spaces.MultiDiscrete(list(ACTION_SIZES))
         self.single_observation_space = gym.spaces.Box(-1.0, 1.0, (OBSERVATION_WIDTH,), np.float32)
         self.neutral_action = np.array([0, 0, 0, 0, 0, 3], dtype=np.int64)  # Keep yaw.
         self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
@@ -78,7 +78,9 @@ class ParkourBatch:
         self._velocities = np.full((self.num_envs, 3), np.nan) if track_movement else None
         self._jumped = np.zeros(self.num_envs, dtype=bool) if track_movement else None
         self._yaw = np.zeros(self.num_envs, dtype=np.float32) if track_movement else None
-        self._landed_on = [None] * self.num_envs if track_movement else None
+        self._landed_on: list[tuple[int, int, int] | None] | None = (
+            [None] * self.num_envs if track_movement else None
+        )
         self._status = np.full(self.num_envs, 6, np.uint8)
         self._ticks = np.zeros(self.num_envs, np.uint32)
 
@@ -98,6 +100,8 @@ class ParkourBatch:
         if self._positions is not None:
             self._positions[ids] = np.frombuffer(positions, dtype="<f8").reshape(-1, 3)
         if movement is not None:
+            assert self._velocities is not None and self._jumped is not None
+            assert self._yaw is not None and self._landed_on is not None
             velocities, jumped, yaw, landings = movement
             self._velocities[ids] = np.frombuffer(velocities, dtype="<f8").reshape(-1, 3)
             self._jumped[ids] = jumped
@@ -109,7 +113,7 @@ class ParkourBatch:
         return rewards
 
     def _info(self):
-        info = {"status": _STATUS[self._status], "tick": self._ticks.copy()}
+        info: dict[str, np.ndarray | list] = {"status": _STATUS[self._status], "tick": self._ticks.copy()}
         state = self._observations[:, :STATE_WIDTH]
         for field, channel in (("crouching", 7), ("jump_ready", 8), ("supported", 9), ("jump_held", 11),
                                ("sprint_requested", 12), ("crouch_requested", 13)):
@@ -117,6 +121,7 @@ class ParkourBatch:
         if self._positions is not None:
             info["position"] = self._positions.copy()
         if self._velocities is not None:
+            assert self._jumped is not None and self._yaw is not None and self._landed_on is not None
             info["velocity"] = self._velocities.copy()
             info["jumped"] = self._jumped.copy()
             info["yaw"] = self._yaw.copy()

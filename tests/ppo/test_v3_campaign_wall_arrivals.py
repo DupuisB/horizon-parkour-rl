@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from v3_campaign_wall_arrivals import ANGLE_QUOTAS, ELEVATIONS, SLOT_PLAN, arrival_evidence, blueprint
 

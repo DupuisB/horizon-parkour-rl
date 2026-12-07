@@ -6,7 +6,6 @@ from html import escape
 import json
 import os
 from pathlib import Path
-import shlex
 import tempfile
 from time import monotonic, sleep
 from safe_files import open_shared_read

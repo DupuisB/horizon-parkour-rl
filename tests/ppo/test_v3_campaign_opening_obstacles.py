@@ -3,6 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from audit_v3_opening_coverage import clearance
 from v3_campaign_opening_obstacles import PLAN, PROFILE, challenge_sequence, construct, meets_clearance

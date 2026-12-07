@@ -31,17 +31,20 @@ from resume_ppo import make_model, semantics, verify_model
 import rl_config
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
-SOURCE_FILES = (
-    "scripts/train_cli.py", "scripts/train_worker.py", "scripts/train_report.py",
-    "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
-    "scripts/resume_archive.py", "scripts/resume_ppo.py", "scripts/physics_provenance.py",
-    "scripts/replay_retention.py", "scripts/rl_config.py",
-    "python/horizon_parkour/__init__.py", "python/horizon_parkour/ppo.py",
-    "python/horizon_parkour/full_map.py", "python/horizon_parkour/map_policy.py",
-    "python/horizon_parkour/experimental_rewards.py", "python/horizon_parkour/reward_parameters.json",
-    "python/horizon_parkour/staged.py", "python/horizon_parkour/staged_ppo.py",
-    "rl-config/src/lib.rs", "rl-config/src/main.rs", "rl-config/Cargo.toml", "rl-config/Cargo.lock",
-)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def source_hashes():
+    """Bind resume to managed Python sources and the native config contract."""
+    paths = [
+        *(ROOT / "scripts").glob("*.py"),
+        *(ROOT / "python/horizon_parkour").glob("*.py"),
+        ROOT / "python/horizon_parkour/reward_parameters.json",
+        *(ROOT / "rl-config/src").rglob("*.rs"),
+        ROOT / "rl-config/Cargo.toml",
+        ROOT / "rl-config/Cargo.lock",
+    ]
+    return {path.relative_to(ROOT).as_posix(): digest(path) for path in sorted(paths)}
 
 
 def digest(path):
@@ -74,7 +77,7 @@ def provenance(config, physics, payload):
         "physics_manifest": physics,
         "physics_lineage": "manifest-v1",
         "native_sha256": digest(_native.__file__),
-        "source_sha256": {name: digest(name) for name in SOURCE_FILES},
+        "source_sha256": source_hashes(),
         "training_settings": {name: config[name] for name in ("envs", "episode", "ppo", "reward", "evaluation")},
         "cargo_lock_sha256": digest("Cargo.lock"), "uv_lock_sha256": digest("uv.lock"),
         "geometry_sha256": config["geometry_sha256"],

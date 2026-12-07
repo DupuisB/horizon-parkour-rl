@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from campaign_diagnostics import failure_diagnostics
 from evaluate_campaign import (challenge_survival, derived_seed, evaluate_course, file_digest, metrics, pool,

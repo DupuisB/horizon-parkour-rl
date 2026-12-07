@@ -1,4 +1,4 @@
-//! The compact v1 index and its read-only links to archived M1 and M7 files.
+//! The compact v1 index and its read-only links to archived courses and training runs.
 use crate::{
     authoring::validate_name,
     course::Course,

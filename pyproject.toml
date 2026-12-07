@@ -10,7 +10,11 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["gymnasium==1.2.3", "hydra-core==1.3.8", "numpy==2.4.2", "omegaconf==2.3.0"]
 
 [dependency-groups]
-dev = ["maturin==1.12.6"]
+dev = [
+    "maturin==1.12.6",
+    "mypy==2.4.1",
+    "ruff==0.17.6",
+]
 ppo = ["stable-baselines3==2.7.1", "torch==2.9.1"]
 
 [tool.uv.sources]
@@ -20,6 +24,26 @@ torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platf
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+follow_imports = "silent"
+ignore_missing_imports = true
+files = [
+    "python/horizon_parkour/__init__.py",
+    "python/horizon_parkour/experimental_rewards.py",
+    "scripts/horizon_training.py",
+    "scripts/rl_config.py",
+    "scripts/studio_config.py",
+    "scripts/train_cli.py",
+]
 
 [tool.maturin]
 features = ["python"]

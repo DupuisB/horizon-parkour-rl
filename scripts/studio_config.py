@@ -12,6 +12,10 @@ ROOT = rl_config.ROOT
 PROFILES = ROOT / "native/parkour-ai/studio-profiles.json"
 
 
+def canonical_profile_id(profile_id: str) -> str:
+    return "A1Forward" if profile_id == "A1Z" else profile_id
+
+
 def profiles():
     entries = json.loads(PROFILES.read_text(encoding="utf-8"))
     return {entry["id"]: {"force_forward": False, **entry} for entry in entries}

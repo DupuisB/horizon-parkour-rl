@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from horizon_parkour import Resources
-from horizon_parkour.route_policy import RoutePolicyBatch, support_topology
+from horizon_parkour.research.route_policy import RoutePolicyBatch, support_topology
 
 
 NEUTRAL = np.array([[0, 0, 0, 0, 0, 3, 0]])
