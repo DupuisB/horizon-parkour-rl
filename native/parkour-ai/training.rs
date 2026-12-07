@@ -12,13 +12,17 @@ use horizon_client::mod_api::{
     Host, LevelRef, NativeCommand, NativeServerPlayer, NativeWorldEpoch, RegisterCommandsEvent,
     ServerTickEvent, ServerTickPhase,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     env,
+    ffi::OsStr,
+    io::{BufRead, BufReader, BufWriter, Write},
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    sync::{Arc, Mutex},
     thread::{self, JoinHandle},
+    time::{Duration, Instant},
 };
 
 pub const LAUNCH_GUIDANCE: &str = "Relaunch with scripts/launch-minecraft.ps1. If needed, run setup-windows.ps1 and build-windows.ps1.";
@@ -96,9 +100,167 @@ struct EvalResponse {
     message: String,
 }
 
+#[derive(Serialize)]
+struct EvalRequest<'a> {
+    world: &'a str,
+    selection: &'a str,
+    name: &'a str,
+    sha256: &'a str,
+    mode: &'a str,
+    samples: u32,
+}
+
+#[derive(Deserialize)]
+struct EvalServerResponse {
+    ok: bool,
+    replay: Option<String>,
+    message: Option<String>,
+    error: Option<String>,
+}
+
+struct EvalProcess {
+    child: Child,
+    stdin: Option<BufWriter<ChildStdin>>,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl EvalProcess {
+    fn spawn(python: &OsStr, helper: &OsStr) -> Result<Self, String> {
+        let mut child = Command::new(python)
+            .arg(helper)
+            .arg("eval-server")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|error| {
+                log::warn!("Could not start the Parkour eval worker: {error}");
+                LAUNCH_GUIDANCE.to_owned()
+            })?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| "Parkour eval worker stdin unavailable.".to_owned())?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "Parkour eval worker stdout unavailable.".to_owned())?;
+        Ok(Self {
+            child,
+            stdin: Some(BufWriter::new(stdin)),
+            stdout: BufReader::new(stdout),
+        })
+    }
+
+    fn round_trip(&mut self, payload: &str) -> Result<String, std::io::Error> {
+        let stdin = self.stdin.as_mut().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::BrokenPipe, "eval worker stdin closed")
+        })?;
+        stdin.write_all(payload.as_bytes())?;
+        stdin.write_all(b"\n")?;
+        stdin.flush()?;
+        let mut response = String::new();
+        let read = self.stdout.read_line(&mut response)?;
+        if read == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "eval worker closed stdout",
+            ));
+        }
+        Ok(response)
+    }
+}
+
+impl Drop for EvalProcess {
+    fn drop(&mut self) {
+        drop(self.stdin.take());
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) if Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Ok(None) | Err(_) => {
+                    let _ = self.child.kill();
+                    let _ = self.child.wait();
+                    return;
+                }
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct EvalWorker {
+    process: Option<EvalProcess>,
+}
+
+impl EvalWorker {
+    fn evaluate(
+        &mut self,
+        python: &OsStr,
+        helper: &OsStr,
+        request: &EvalRequest<'_>,
+    ) -> Result<String, String> {
+        let payload = serde_json::to_string(request)
+            .map_err(|error| format!("Could not encode evaluation request: {error}"))?;
+        for attempt in 0..2 {
+            if self.process.is_none() {
+                self.process = Some(EvalProcess::spawn(python, helper)?);
+            }
+            let response = match self.process.as_mut().unwrap().round_trip(&payload) {
+                Ok(line) => line,
+                Err(error) => {
+                    log::warn!(
+                        "Parkour eval worker disconnected on attempt {}: {error}",
+                        attempt + 1
+                    );
+                    self.process = None;
+                    if attempt == 0 {
+                        continue;
+                    }
+                    return Err(
+                        "Evaluation worker exited unexpectedly. See the Horizon log.".into(),
+                    );
+                }
+            };
+            let parsed: EvalServerResponse = match serde_json::from_str(response.trim_end()) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    log::warn!("Invalid Parkour eval worker response: {error}");
+                    self.process = None;
+                    return Err("Invalid evaluation response. See the Horizon log.".into());
+                }
+            };
+            if !parsed.ok {
+                let message = clean_line(
+                    parsed
+                        .error
+                        .as_deref()
+                        .unwrap_or("Evaluation failed. See the Horizon log."),
+                    155,
+                );
+                return Err(if message.is_empty() {
+                    "Evaluation failed. See the Horizon log.".into()
+                } else {
+                    message
+                });
+            }
+            let reply = serde_json::json!({
+                "replay": parsed.replay,
+                "message": parsed.message.unwrap_or_default(),
+            });
+            return Ok(reply.to_string());
+        }
+        Err("Evaluation worker exited unexpectedly. See the Horizon log.".into())
+    }
+}
+
 #[derive(Default)]
 pub struct Training {
     pending: Option<Pending>,
+    eval_worker: Arc<Mutex<EvalWorker>>,
 }
 
 impl Training {
@@ -195,19 +357,29 @@ impl Training {
         let world = world.ok_or(world_identity::UNAVAILABLE)?;
         let (model, mode, name, samples) = parse_evaluation(command, args)?;
         let digest = Self::validate_live_course(host, level, world, name, None, true)?;
-        let words = vec![
-            "--world".to_owned(),
-            world.to_owned(),
-            "evaluate-policy".to_owned(),
-            model.to_owned(),
-            name.to_owned(),
-            digest,
-            mode.to_owned(),
-            samples.to_string(),
-        ];
+        let python = env::var_os("PARKOUR_TRAIN_PYTHON").ok_or(LAUNCH_GUIDANCE)?;
+        let helper_script = env::var_os("PARKOUR_TRAIN_HELPER").ok_or(LAUNCH_GUIDANCE)?;
+        let eval_worker = Arc::clone(&self.eval_worker);
+        let world = world.to_owned();
+        let selection = model.to_owned();
+        let course_name = name.to_owned();
+        let mode_owned = mode.to_owned();
         let worker = thread::Builder::new()
             .name("parkour-eval".into())
-            .spawn(move || helper(&words))
+            .spawn(move || {
+                let request = EvalRequest {
+                    world: &world,
+                    selection: &selection,
+                    name: &course_name,
+                    sha256: &digest,
+                    mode: &mode_owned,
+                    samples,
+                };
+                let mut guard = eval_worker
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                guard.evaluate(&python, &helper_script, &request)
+            })
             .map_err(|error| format!("Could not start evaluation request: {error}"))?;
         self.pending = Some(Pending {
             epoch: level.epoch(),
@@ -671,5 +843,136 @@ mod parkour_tests {
         let status = describe_status(&data.to_string()).unwrap();
         assert!(status.contains("Worker exited before finalizing"));
         assert!(!status.contains(r"C:\hidden"));
+    }
+
+    #[test]
+    fn eval_worker_reuses_warm_process_handles_errors_respawns_and_drops_cleanly() {
+        let python = env::var_os("PYO3_PYTHON")
+            .or_else(|| env::var_os("PARKOUR_TRAIN_PYTHON"))
+            .unwrap_or_else(|| "python".into());
+        let unique = format!(
+            "parkour-eval-worker-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let dir = env::temp_dir().join(unique);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("stub_eval.py");
+        let exit_marker = dir.join("exited.txt");
+        let crash_flag = dir.join("crashed.flag");
+        let script_body = format!(
+            r#"import json, os, sys
+from pathlib import Path
+assert sys.argv[1:] == ["eval-server"], sys.argv
+exit_marker = Path({exit_marker:?})
+crash_flag = Path({crash_flag:?})
+for line in sys.stdin:
+    req = json.loads(line)
+    mode = req["mode"]
+    if mode == "fail":
+        resp = {{"ok": False, "error": f"bad course pid={{os.getpid()}}"}}
+    elif mode == "crash-once" and not crash_flag.exists():
+        crash_flag.write_text("1", encoding="utf-8")
+        sys.exit(2)
+    elif mode == "corrupt":
+        sys.stdout.write("not-json\n")
+        sys.stdout.flush()
+        continue
+    else:
+        resp = {{
+            "ok": True,
+            "replay": f"replay-{{req['name']}}-{{os.getpid()}}",
+            "message": f"ok pid={{os.getpid()}} samples={{req['samples']}}",
+        }}
+    sys.stdout.write(json.dumps(resp) + "\n")
+    sys.stdout.flush()
+exit_marker.write_text(str(os.getpid()), encoding="utf-8")
+"#,
+            exit_marker = exit_marker.to_string_lossy(),
+            crash_flag = crash_flag.to_string_lossy(),
+        );
+        std::fs::write(&script, script_body).unwrap();
+
+        let make_req = |mode: &'static str, samples: u32| EvalRequest {
+            world: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            selection: "voxel",
+            name: "six-jump",
+            sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            mode,
+            samples,
+        };
+
+        {
+            let mut worker = EvalWorker::default();
+
+            let first: EvalResponse = serde_json::from_str(
+                &worker
+                    .evaluate(&python, script.as_os_str(), &make_req("greedy", 0))
+                    .unwrap(),
+            )
+            .unwrap();
+            let first_child_id = worker.process.as_ref().unwrap().child.id();
+            assert!(
+                first
+                    .replay
+                    .as_deref()
+                    .is_some_and(|replay| replay.starts_with("replay-six-jump-"))
+            );
+            assert!(first.message.contains("samples=0"));
+
+            // Second request reuses the exact same warm child process (and Python interpreter PID).
+            let second: EvalResponse = serde_json::from_str(
+                &worker
+                    .evaluate(&python, script.as_os_str(), &make_req("sample", 16))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(worker.process.as_ref().unwrap().child.id(), first_child_id);
+            assert_eq!(second.replay, first.replay);
+            assert!(second.message.contains("samples=16"));
+
+            // Application error keeps the warm worker alive.
+            let err = worker
+                .evaluate(&python, script.as_os_str(), &make_req("fail", 0))
+                .unwrap_err();
+            assert!(err.contains("bad course"));
+            assert_eq!(worker.process.as_ref().unwrap().child.id(), first_child_id);
+
+            // Unexpected crash triggers a single transparent respawn and succeeds.
+            let recovered: EvalResponse = serde_json::from_str(
+                &worker
+                    .evaluate(&python, script.as_os_str(), &make_req("crash-once", 4))
+                    .unwrap(),
+            )
+            .unwrap();
+            let second_child_id = worker.process.as_ref().unwrap().child.id();
+            assert_ne!(second_child_id, first_child_id);
+            assert_ne!(recovered.replay, first.replay);
+            assert!(
+                recovered
+                    .replay
+                    .as_deref()
+                    .is_some_and(|replay| replay.starts_with("replay-six-jump-"))
+            );
+
+            // Corrupt protocol line resets the worker so a subsequent call respawns cleanly.
+            let corrupt_err = worker
+                .evaluate(&python, script.as_os_str(), &make_req("corrupt", 0))
+                .unwrap_err();
+            assert!(corrupt_err.contains("Invalid evaluation response"));
+            assert!(worker.process.is_none());
+
+            let after_corrupt = worker
+                .evaluate(&python, script.as_os_str(), &make_req("greedy", 0))
+                .unwrap();
+            assert!(after_corrupt.contains("ok pid="));
+        }
+
+        // Dropping EvalWorker closed stdin so the warm child exited cleanly on EOF.
+        assert!(exit_marker.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
