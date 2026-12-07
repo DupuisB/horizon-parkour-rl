@@ -11,13 +11,14 @@ import numpy as np
 import torch
 
 from horizon_parkour import _native
-from horizon_parkour.joint_policy import JointPolicy, VOXEL_ENCODERS
+from horizon_parkour.research.joint_policy import JointPolicy, VOXEL_ENCODERS
 from horizon_parkour.ppo import ParkourVecEnv
-from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
+from horizon_parkour.research.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.staged_ppo import RecordDurations
-from horizon_parkour.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH, observe_voxels
+from horizon_parkour.research.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH, observe_voxels
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from campaign_training import observation_prefix
 from multicourse_policy import batch_for, mirror_course

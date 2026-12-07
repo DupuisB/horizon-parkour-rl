@@ -7,10 +7,10 @@ The library uses Course v1 geometry and continuous Action v7 input sequences fro
 Generate ordinary courses and the obstacle families under `artifacts/v2-campaign`. Generation resumes from the last published entry in each family. Run one worker per split or assign nonoverlapping families to multiple workers.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split train --family all
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split dev --family all
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split train
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split dev
+.\.venv\Scripts\python.exe research/run.py v2_campaign_courses generate --split train --family all
+.\.venv\Scripts\python.exe research/run.py v2_campaign_courses generate --split dev --family all
+.\.venv\Scripts\python.exe research/run.py v2_campaign_courses verify --split train
+.\.venv\Scripts\python.exe research/run.py v2_campaign_courses verify --split dev
 ```
 
 The training target is 168 ordinary courses and 24 of each obstacle family. Development targets 38 ordinary courses and four of each obstacle family. Each split has explicit seed and source-template namespaces. Training ordinary routes use slalom, spirals and mixed turns. Development includes straight-weave and switchback routes plus ordered terrace and interior-slalom recipes. Several ordinary archetypes are also present in the earlier campaign, whose actor is the shared initialization. Course generation excludes canonical duplicates across the campaign splits, including translations, rotations, reflections and palette changes. If the historical rehearsal training configuration is present, generation and verification also check its canonical geometry hashes. Pass `--historical-training` to use that configuration from another location.
@@ -30,8 +30,8 @@ The training target is 168 ordinary courses and 24 of each obstacle family. Deve
 The alternate manifest uses the original course geometry, spawn and training source template. It targets two new native witnesses for at least six courses each in wall wrap, left neo, right neo and beam takeoff. Each alternate differs from the primary and other accepted alternates by at least 0.16 blocks in feet position, 0.045 blocks per tick in velocity, or 13 degrees in yaw at the obstacle takeoff or landing. Each passes the same continuous completion and obstacle checks. The trainer can pass `train-alternatives/manifest.jsonl` as another `--train` input alongside `train/manifest.jsonl`.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/v2_campaign_alternatives.py generate
-.\.venv\Scripts\python.exe scripts/v2_campaign_alternatives.py verify
+.\.venv\Scripts\python.exe research/run.py v2_campaign_alternatives generate
+.\.venv\Scripts\python.exe research/run.py v2_campaign_alternatives verify
 ```
 
 ## Corrective training witnesses
@@ -39,8 +39,8 @@ The alternate manifest uses the original course geometry, spawn and training sou
 Corrective collection samples the learned actor from each training course’s authored spawn. If an attempt fails after an ordered landing, the collector searches a native teacher suffix from that recorded arrival. The Action v7 trace retains the actor’s controls from spawn and labels only the teacher suffix for imitation. The manifest records the failed actor attempt, the landing pose and velocity, the checkpoint hash, and the first teacher tick. Verification resamples the exact actor checkpoint, reproduces the continuous teacher finish, and checks that the training reader emits exactly the teacher controls.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/v2_campaign_corrections.py collect --actor artifacts/v2-campaign/pilot-ppo-clearance_3d/best.json
-.\.venv\Scripts\python.exe scripts/v2_campaign_corrections.py verify
+.\.venv\Scripts\python.exe research/run.py v2_campaign_corrections collect --actor artifacts/v2-campaign/pilot-ppo-clearance_3d/best.json
+.\.venv\Scripts\python.exe research/run.py v2_campaign_corrections verify
 ```
 
 Use repeated `--focus-family` options to interleave selected obstacle families. `--annotated-only` limits collection to failures on a declared obstacle after a previous ordered landing. `--exclude-worklist` accepts another collection's `config.json` to keep its entire course worklist out of the next collection. The correction verifier checks these restrictions against the recorded worklists.
@@ -52,6 +52,6 @@ The final generator reserves six ordinary courses of 5, 7, 9, 11, 12 and 13 jump
 The command first validates the distinct candidate, matched baseline and historical checkpoint files against the freeze manifest. It binds the final output to that manifest and publishes the geometry-only suite after all 18 entries are verified. Both final generation and independent witness replay require the same freeze.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py generate --split final --freeze artifacts/v2-campaign/frozen/selection.json
-.\.venv\Scripts\python.exe scripts/v2_campaign_courses.py verify --split final --freeze artifacts/v2-campaign/frozen/selection.json
+.\.venv\Scripts\python.exe research/run.py v2_campaign_courses generate --split final --freeze artifacts/v2-campaign/frozen/selection.json
+.\.venv\Scripts\python.exe research/run.py v2_campaign_courses verify --split final --freeze artifacts/v2-campaign/frozen/selection.json
 ```

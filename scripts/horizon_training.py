@@ -364,6 +364,7 @@ class Controller:
             raise ChatError("Install the prepared Minecraft 26.3 bundle, then relaunch.")
         from time import perf_counter
         from horizon_parkour import Resources
+        sys.path.insert(0, str(ROOT / "research/scripts"))
         import multicourse_policy as mp
 
         if layout not in mp.LAYOUTS:

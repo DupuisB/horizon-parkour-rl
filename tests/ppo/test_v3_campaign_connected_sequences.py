@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from audit_v3_connected_coverage import family_of
 from v3_campaign_connected_sequences import ORDERS, PLAN, challenge_sequence, construct, layout, meets_native_entry

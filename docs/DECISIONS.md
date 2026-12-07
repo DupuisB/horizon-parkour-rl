@@ -103,7 +103,7 @@ Studio allows per-run reward overrides in the canonical `reward.coefficients` ma
   arrival. Charge those ticks to the budget and exclude them from PPO samples.
   Mix prefix practice with ordinary starts. Evaluation and in-game ghosts always
   come from continuous policy attempts from the original spawn.
-- Keep the standalone pilot/course runner (`scripts/staged_training.py`)
+- Keep the standalone pilot/course runner (`research/run.py staged_training`)
   available for paired hold-vs-tick comparisons, and also expose the Phase 1
   one-tick curriculum (`variable_holds=False`, `fixed_opening_yaw=False`,
   `progress_weight=0.15`, `crouch_penalty=0.02`, `hop_ticks=80`) as the
@@ -122,6 +122,12 @@ Studio allows per-run reward overrides in the canonical `reward.coefficients` ma
   `sb3_ppo_full_map_v2` can use staged-like rewards (`+1.0` per ordered landing
   and finish, `0.0` fall/deadline, `0.15` monotonic closest-approach shaping,
   `-0.02` crouch penalty per tick).
+
+## Managed training and research tools
+
+Managed CLI training and Studio read their evaluation defaults from the same YAML profiles. Studio keeps its own launch duration choices and a tick limit for bounded runs. Research commands run through `research/run.py`. Their existing fixture paths and evidence remain valid.
+
+Resume binds the managed Python source files, reward parameter definitions and native config validator sources to the recorded run. Discovering those files by directory keeps file renames from leaving a broken path list. Resume across source changes requires the checkout recorded by the original run. Archive viewing uses the stored canonical configuration.
 
 ## Matched shared-policy campaign
 

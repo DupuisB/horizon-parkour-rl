@@ -34,6 +34,7 @@ Parkour Studio Native Mod (native/parkour-ai/, native/parkour-windows-files/)
 - `python/horizon_parkour/` — Single modern Python package built via `maturin`.
 - `configs/` — Hydra YAML declarations for `A0`, `A1`, `A1Forward`, `G0`, `G1`, `G2` and `S1`.
 - `scripts/` — Windows setup, build, launch, verification, and detached training/replay management scripts.
+- `research/` ? Campaign generation, training, audit, and evaluation tools. The associated policy and observation modules are in `python/horizon_parkour/research/`.
 - `native/` — Parkour Studio native mod sources, patches against pinned Horizon, and Windows file-handle guard helper.
 - `fixtures/courses/` — Hand-authored v1 courses (`flat-platform`, `two-platform-gap`, `diagonal-jump`, `platform-sequence`, `six-jump`, `ceiling-two-jump`).
 - `tests/` — Rust unit/integration suites and Python suites (`rewards`, `config`, `training`, `python`, `ppo`, `graphics`).

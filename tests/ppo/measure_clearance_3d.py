@@ -9,8 +9,8 @@ from time import perf_counter
 
 import numpy as np
 
-from horizon_parkour.route_policy import CLEARANCE_3D_LAYOUTS, RoutePolicyBatch
-from horizon_parkour.voxel_observation import VOXEL_LAYOUT
+from horizon_parkour.research.route_policy import CLEARANCE_3D_LAYOUTS, RoutePolicyBatch
+from horizon_parkour.research.voxel_observation import VOXEL_LAYOUT
 
 
 def measure(definition, layout, slots, cycles):

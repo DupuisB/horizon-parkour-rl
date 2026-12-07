@@ -8,10 +8,11 @@ import unittest
 import numpy as np
 import torch
 
-from horizon_parkour.joint_policy import JointPolicy
-from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
+from horizon_parkour.research.joint_policy import JointPolicy
+from horizon_parkour.research.reflection import action_reflection, fold_reflection, observation_reflection
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from reflect_joint_policy import reflect_checkpoint
 

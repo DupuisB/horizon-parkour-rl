@@ -29,6 +29,8 @@ At reset, all held controls start released (`sprint=False`, `crouch=False`, `jum
 
 ## Experimental Route Policy Layout `clearance_3d`
 
+Use [the research runner](../research/README.md) to run the campaign commands in this section.
+
 `RoutePolicyBatch(layout="clearance_3d")` returns `float32[89]`. Channels 0–43 are the original `clearance` vector. Channels 44–88 are binary course-block overlaps with horizontal footprints sized using Horizon's player width. An overlap requires positive volume, so supporting floor and exact face contact are clear of a probe's interior.
 
 - **Local probes, channels 44–70.** For each vertical band, sample the current feet center, then forward, left, back, and right at 0.45 blocks and again at 0.90 blocks. Directions follow the player's yaw.
@@ -50,7 +52,7 @@ Compare the route ablation with the 89-channel layout using `tests/ppo/measure_c
 | 155–184 | At depths 0.45, 0.90, 1.35, 1.80 and 2.70 behind the feet, sample center support and headroom in each lane. Center support distinguishes a narrow beam from a runway that still overlaps the player's footprint on both sides. |
 | 185–196 | At forward depths 2.10, 2.90, 3.70 and 4.50, sample each lane for floor at the active target's landing height. |
 
-The runway probes read the same indexed full-block course geometry. They use no template metadata or solver actions. Run `scripts/audit_runway_observations.py --manifest <verified-witnesses.jsonl> --out <audit-dir>` to compare quantized terrain signatures at launch, leading approach ticks and opening spawns. The audit also re-encodes the recorded pose after removing an annotated obstacle or widening a bare beam. Equal signatures on the compared poses indicate an alias at the audit's resolution.
+The runway probes read the same indexed full-block course geometry. They use no template metadata or solver actions. Run `research/run.py audit_runway_observations --manifest <verified-witnesses.jsonl> --out <audit-dir>` to compare quantized terrain signatures at launch, leading approach ticks and opening spawns. The audit also re-encodes the recorded pose after removing an annotated obstacle or widening a bare beam. Equal signatures on the compared poses indicate an alias at the audit's resolution.
 
 `clearance_3d_flanks` adds 72 channels for wider detours around a post or wall. It samples six target-bearing depths from 0 to 3.0 blocks in 0.6-block increments. Each depth reports center support, standing clearance and headroom at +1.2, −1.2, +1.8 and −1.8 blocks across the corridor. The first 197 channels match the runway layout.
 
@@ -60,25 +62,25 @@ The runway probes read the same indexed full-block course geometry. They use no 
 
 The remaining values form an `[8, 17, 11]` binary occupancy grid in height, depth, lateral order. Samples sit at heights `-2.25..3.0` in 0.75-block steps, depths `-2.5..5.5` in 0.5-block steps, and lateral offsets `-2.5..2.5` in 0.5-block steps from the feet. The grid points toward the current target in the horizontal plane and falls back to player yaw when that bearing vanishes. An exact horizontal cell face queries both neighbors. This preserves the convention under mirror reflection and keeps points between blocks from picking a preferred side. The grid reads full-block occupancy from the course geometry. Native collision and ordered landing logic remain in Horizon.
 
-`campaign_training.py clone --layout voxel --voxel-encoder {compact,deep}` uses height as input channels to a depth/lateral CNN. Both encoders use a stride-two spatial layer followed by learned fusion with a proprioception MLP. The deep variant adds a second convolution. Voxel actors use the existing packet vocabulary, reflection loss, weighted logit folding and native PPO. Folded convolution kernels and the spatial projection reverse the lateral axis. Both CNN arms can train from the same `scripts/reencode_voxel_archive.py` output. The re-encoding verifies the original and retained mirrored packet labels on the pinned physics and stores occupancy as bytes until minibatch assembly.
+`research/run.py campaign_training clone --layout voxel --voxel-encoder {compact,deep}` uses height as input channels to a depth/lateral CNN. Both encoders use a stride-two spatial layer followed by learned fusion with a proprioception MLP. The deep variant adds a second convolution. Voxel actors use the existing packet vocabulary, reflection loss, weighted logit folding and native PPO. Folded convolution kernels and the spatial projection reverse the lateral axis. Both CNN arms can train from the same `research/run.py reencode_voxel_archive` output. The re-encoding verifies the original and retained mirrored packet labels on the pinned physics and stores occupancy as bytes until minibatch assembly.
 
 ### Reflected Route Actor
 
-The clearance and voxel layouts support `scripts/reflect_joint_policy.py`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
+The clearance and voxel layouts support `research/run.py reflect_joint_policy`, which exports a separate joint-action checkpoint that averages original and geometrically reflected logits before sampling. The action list must include the mirrored strafing and yaw packet for every entry. The export doubles the actor's hidden width and preserves packet order, observation width, and sampling temperature. It loads through the ordinary `JointPolicy` interface and requires a separate development evaluation.
 
 `calibrate_campaign.py --reflect --mirror-weight` can adjust the reflected share on development when equal weighting improves sampled play at the expense of greedy finishes.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/reflect_joint_policy.py trained.pt reflected.pt
+.\.venv\Scripts\python.exe research/run.py reflect_joint_policy trained.pt reflected.pt
 ```
 
-`campaign_training.py clone` accepts `--hidden-width` and `--residual-blocks` to expand an inherited actor. New blocks start as the identity and the expanded network preserves inherited packet logits before optimization. Both native PPO and folded reflection support the resulting checkpoint.
+`research/run.py campaign_training clone` accepts `--hidden-width` and `--residual-blocks` to expand an inherited actor. New blocks start as the identity and the expanded network preserves inherited packet logits before optimization. Both native PPO and folded reflection support the resulting checkpoint.
 
 `--obstacle-encoder` adds a shared 16-value embedding at each of the six forward profile depths. The actor keeps the original linear input and adds a learned projection of the ordered depth embeddings. The new projection starts at zero so the actor begins with its inherited decisions. This option supports the 197- and 269-channel layouts.
 
-For an optional PPO reward ablation, `campaign_ppo.py --flank-weight` measures progress toward the verified witness crossing beside an annotated wall or Neo post. The reward pays only when the actor improves its closest horizontal distance within the current stage. It starts from the actual reset pose, including restored practice prefixes, and starts a fresh measurement after each ordered landing. Evaluation and policy observations use no witness crossing points.
+For an optional PPO reward ablation, `research/run.py campaign_ppo --flank-weight` measures progress toward the verified witness crossing beside an annotated wall or Neo post. The reward pays only when the actor improves its closest horizontal distance within the current stage. It starts from the actual reset pose, including restored practice prefixes, and starts a fresh measurement after each ordered landing. Evaluation and policy observations use no witness crossing points.
 
-`merge_campaign_data.py --input <base> --input <recovery> --out <merged>` combines prepared archives with identical observation, development, and physics contracts. Use `--last-archive-share` during cloning or PPO rehearsal to set the recovery share within each family represented in both archives. Families exclusive to one archive keep their existing sampling weights.
+`research/run.py merge_campaign_data --input <base> --input <recovery> --out <merged>` combines prepared archives with identical observation, development, and physics contracts. Use `--last-archive-share` during cloning or PPO rehearsal to set the recovery share within each family represented in both archives. Families exclusive to one archive keep their existing sampling weights.
 
 `--reflection-weight` adds a Jensen–Shannon penalty to disagreement between the original and mirrored action distributions during cloning or PPO rehearsal. It uses the same observation and action transforms as folded reflection. The actor still runs a single forward pass at inference unless exported as a reflection fold.
 

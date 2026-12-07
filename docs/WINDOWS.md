@@ -105,8 +105,8 @@ one-, four-, or eight-tick holds. Its spawn already faces the straight opening
 jump. Omit `--fixed-opening-yaw` on a course that requires opening steering.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/staged_training.py pilot --course fixtures/courses/six-jump-guided.json --fixed-opening-yaw --out artifacts/staged-pilot
-.\.venv\Scripts\python.exe scripts/staged_training.py course --pilot artifacts/staged-pilot --out artifacts/staged-course
+.\.venv\Scripts\python.exe research/run.py staged_training pilot --course fixtures/courses/six-jump-guided.json --fixed-opening-yaw --out artifacts/staged-pilot
+.\.venv\Scripts\python.exe research/run.py staged_training course --pilot artifacts/staged-pilot --out artifacts/staged-course
 ```
 
 The pilot uses three paired seeds and 131,072 Horizon training ticks per arm

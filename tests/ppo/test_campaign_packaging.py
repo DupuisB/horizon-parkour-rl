@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from campaign_results import ACTORS, PROTOCOL_FIELDS, bottleneck, counts, read_results
 from evaluate_campaign import file_digest

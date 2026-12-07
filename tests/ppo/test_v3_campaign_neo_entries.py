@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from multicourse_policy import geometry
 from v3_campaign_neo_entries import FAMILIES, PAIR_PLAN, SCALE_PLAN, construct, meets_entry_profile

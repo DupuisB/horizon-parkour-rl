@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from v3_campaign_self_imitation import annotation_only, distinct_launches, episode_jumps, pose_seed, rare_success_records, worklist
 

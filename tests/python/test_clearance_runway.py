@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from horizon_parkour import Resources, _native
-from horizon_parkour.route_policy import FLANK_LAYOUT, RUNWAY_LAYOUT, RoutePolicyBatch
+from horizon_parkour.research.route_policy import FLANK_LAYOUT, RUNWAY_LAYOUT, RoutePolicyBatch
 
 
 def profile(blocks, feet=(.5, 64., .5), yaw=0, target=(.5, 64., 7.5), *, flanks=False):

@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research/scripts"))
 
 from v3_campaign_courses import COURSE_FAMILIES, NAMESPACES, cell, construct, point, rotate_cell
 from v3_campaign_obstacle_drills import canonical_geometry, crop, eligible
