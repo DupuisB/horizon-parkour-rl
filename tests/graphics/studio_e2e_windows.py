@@ -29,7 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("socket", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--legacy-run", type=Path, help="archived M8c3 run on the same test course")
+    parser.add_argument("--legacy-run", type=Path, help="archived training run on the same test course")
     args = parser.parse_args()
     control, output = args.socket.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -39,8 +39,8 @@ def main():
         legacy = runs / args.legacy_run.name
         shutil.copytree(args.legacy_run, legacy)
     transcript = []
-    world = f"Parkour-M8c3-{time.time_ns()}"
-    name = f"m8c3-gap-{time.time_ns()}"
+    world = f"Parkour-Studio-Test-{time.time_ns()}"
+    name = f"studio-test-gap-{time.time_ns()}"
     client = None
     log = None
     run = None

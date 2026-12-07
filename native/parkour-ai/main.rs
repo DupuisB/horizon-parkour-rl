@@ -8,12 +8,12 @@ mod best_loop;
 mod commands;
 pub mod course;
 mod ghost;
-#[cfg(test)]
-mod parkour_replay_fixtures;
-#[cfg(test)]
-mod parkour_replay_file_tests;
 mod parkour_ai;
 mod parkour_library;
+#[cfg(test)]
+mod parkour_replay_file_tests;
+#[cfg(test)]
+mod parkour_replay_fixtures;
 pub mod replay;
 mod replay_files;
 mod replay_geometry;
