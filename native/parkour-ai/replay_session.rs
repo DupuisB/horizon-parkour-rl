@@ -595,9 +595,9 @@ impl ReplaySession {
 }
 
 #[cfg(test)]
-mod m8b_tests {
+mod parkour_replay_tests {
     use super::*;
-    use crate::{m8b_tests::recording, replay::Status};
+    use crate::{parkour_replay_fixtures::recording, replay::Status};
 
     #[test]
     fn replays_are_available_in_creative_and_spectator() {

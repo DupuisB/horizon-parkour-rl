@@ -1008,7 +1008,7 @@ fn hud_panel(
 }
 
 #[cfg(test)]
-mod m8_tests {
+mod parkour_tests {
     use super::*;
     use horizon_client::mod_api::HudBatch;
 

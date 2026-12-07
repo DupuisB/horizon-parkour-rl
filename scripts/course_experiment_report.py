@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 
-from overnight_report import chart, read_rows, table, write_text
+from train_report import chart, read_rows, table, write_text
 
 
 STYLE = """

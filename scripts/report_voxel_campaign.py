@@ -9,7 +9,7 @@ from subprocess import check_output
 from campaign_results import bottleneck, read_results, table
 from finalize_voxel_campaign import REGRESSIONS
 from horizon_parkour.joint_policy import JointPolicy
-from overnight_report import write_json, write_text
+from train_report import write_json, write_text
 from run_voxel_campaign import json_read, jsonl
 
 

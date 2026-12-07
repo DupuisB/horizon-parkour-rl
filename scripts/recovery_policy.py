@@ -14,7 +14,7 @@ from course_experiment import clone_update
 from horizon_parkour import Resources
 from horizon_parkour.ppo import TimedPPO, configure_runtime
 from multicourse_policy import dataset, digest
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from spawn_stress import POSES, evaluate_poses
 from staged_training import PROJECT, log, positive

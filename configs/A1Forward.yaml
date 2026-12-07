@@ -1,0 +1,5 @@
+defaults:
+  - A1
+  - _self_
+action:
+  force_forward: true

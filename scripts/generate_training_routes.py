@@ -24,7 +24,7 @@ from horizon_parkour import Resources, ParkourBatch
 from horizon_parkour.full_map import FullMapBatch
 from horizon_parkour.staged import StagedBatch
 from multicourse_policy import geometry as canonical_geometry, trace_data
-from overnight_report import atomic_replace, json_text, write_bytes, write_json
+from train_report import atomic_replace, json_text, write_bytes, write_json
 
 DEFAULT_OUT = ROOT / "artifacts/night/procedural"
 DEFAULT_RESOURCES = ROOT / "minecraft/resources/26.3"

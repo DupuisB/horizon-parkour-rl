@@ -1089,7 +1089,7 @@ fn cell_label([x, y, z]: Cell) -> String {
 }
 
 #[cfg(test)]
-mod m8_studio_tests {
+mod parkour_studio_tests {
     use super::*;
 
     #[test]

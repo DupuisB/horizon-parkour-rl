@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import rl_config
 
 COMPOSER = ROOT / "scripts" / "resolve-config.py"
-CONTROLLER = ROOT / "scripts" / "overnight.py"
+CONTROLLER = ROOT / "scripts" / "train_cli.py"
 compose = runpy.run_path(str(COMPOSER))["compose_config"]
 
 
@@ -62,6 +62,13 @@ class ResolvedConfigTest(unittest.TestCase):
                     self.assertEqual(result.stdout.strip(), identity)
                     self.assertEqual(path.read_bytes(), canonical)
         self.assertEqual(len(identities), 6)
+
+    def test_hold_forward_profile_keeps_legacy_config_identity(self):
+        overrides = ["task.fall_below_y=59"]
+        current = rl_config.resolve(compose("A1Forward", overrides))
+        legacy = rl_config.resolve(compose("A1Z", overrides))
+        self.assertEqual(current, legacy)
+        self.assertTrue(json.loads(current)["action"]["force_forward"])
 
     def test_experimental_contract_rejects_semantic_overrides(self):
         for name in ("G0", "G1", "G2", "A0", "A1", "S1"):

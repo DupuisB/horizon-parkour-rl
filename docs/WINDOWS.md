@@ -17,7 +17,7 @@ From PowerShell at the repository root:
 ```powershell
 .\scripts\setup-windows.ps1        # provisions Python 3.12.14, .venv, Windows SDK, checks pin, and builds
 .\scripts\build-windows.ps1        # rebuilds Python extension, rl-config, tools, and modded horizon-client
-.\scripts\verify-windows.ps1       # runs fmt, clippy, Rust, Python, config, archive, PPO & native mod tests
+.\scripts\verify-windows.ps1       # runs fmt, clippy, Rust, Python, config, training, PPO & native mod tests
 ```
 
 Use `.\scripts\setup-windows.ps1 -SkipBuild` to provision toolchains without building, or `.\scripts\build-windows.ps1 -PythonOnly` to rebuild only the PyO3 extension.
@@ -60,7 +60,7 @@ closest-approach shaping, `-0.02` crouch penalty, `0.0` fall/deadline). Passing
 `unlimited` (or `0`, or choosing `Unlimited` in Studio) runs until
 `/parkour train stop`.
 
-Training runs in an independent detached worker process. Reopen the save at any time and run `/parkour best loop` to recover live ghost playback.
+Training runs in an independent detached worker process. New installations keep Studio control state in `.local/studio-training/`. Existing installations continue using their previous control directory to retain run associations and worker locks. Reopen the save at any time and run `/parkour best loop` to recover live ghost playback.
 
 ## Evaluate a frozen research policy in Studio
 

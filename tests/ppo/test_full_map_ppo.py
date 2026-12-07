@@ -17,7 +17,7 @@ from horizon_parkour.ppo import ParkourVecEnv, observation_rows
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import overnight_train as worker
+import train_worker as worker
 import rl_config
 from resume_ppo import make_model
 

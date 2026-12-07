@@ -13,7 +13,7 @@ from best_recording import geometry_hash
 from generate_training_routes import target_yaw_deg, verify_and_build_trace, wrap_deg
 from horizon_parkour import Resources, _native
 from multicourse_policy import geometry as canonical_geometry
-from overnight_report import json_text, read_rows, write_json, write_text
+from train_report import json_text, read_rows, write_json, write_text
 from process_lock import LOCK_EX, LOCK_NB, flock
 from safe_files import open_shared_read
 from v2_campaign_alternatives import read_bound

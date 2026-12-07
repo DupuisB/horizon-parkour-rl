@@ -23,7 +23,7 @@ from horizon_parkour.full_map import FullMapBatch, rank
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime, observation_rows
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
 from horizon_parkour.staged_ppo import RecordDurations
-from overnight_report import atomic_replace, write_json
+from train_report import atomic_replace, write_json
 from physics_provenance import LEGACY_FILES, load_snapshot, physics_snapshot
 from replay_retention import ManagedRecordings, POLICY
 from resume_archive import archive_bytes, archive_json, checkpoint_name, resume_record, verified_checkpoint
@@ -32,7 +32,7 @@ import rl_config
 
 HORIZON_REVISION = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
 SOURCE_FILES = (
-    "scripts/overnight.py", "scripts/overnight_train.py", "scripts/overnight_report.py",
+    "scripts/train_cli.py", "scripts/train_worker.py", "scripts/train_report.py",
     "scripts/best_recording.py", "scripts/process_lock.py", "scripts/safe_files.py",
     "scripts/resume_archive.py", "scripts/resume_ppo.py", "scripts/physics_provenance.py",
     "scripts/replay_retention.py", "scripts/rl_config.py",

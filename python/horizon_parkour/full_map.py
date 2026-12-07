@@ -112,7 +112,7 @@ class FullMapBatch(ParkourBatch):
             raise ValueError(f"full-map observations require 1 to {MAX_BLOCKS} blocks")
         course_id = course.get("id")
         if not isinstance(course_id, str):
-            raise ValueError("expected an M1 course ID")
+            raise ValueError("expected an course v1 ID")
         self.course_id = course_id
         self.record = record
         self.force_forward = force_forward

@@ -28,8 +28,8 @@ from horizon_parkour.full_map import rank
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import index_runs
-import overnight_train as worker
-from overnight_report import read_json, read_rows, report_contents, write_json, write_report
+import train_worker as worker
+from train_report import read_json, read_rows, report_contents, write_json, write_report
 from replay_retention import ManagedRecordings, POLICY
 from resume_ppo import make_model
 

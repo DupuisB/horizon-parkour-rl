@@ -887,7 +887,7 @@ impl Studio {
 }
 
 #[cfg(test)]
-mod m8_run_view_tests {
+mod parkour_run_view_tests {
     use super::*;
     use crate::{
         best_files::Evaluation,
@@ -1118,7 +1118,7 @@ mod m8_run_view_tests {
 
     #[test]
     fn effective_config_screen_rejects_a_changed_projection_with_the_original_digest() {
-        use crate::{archived_config::UNAVAILABLE, best_files::m8c3_tests::studio_archive_rows};
+        use crate::{archived_config::UNAVAILABLE, best_files::parkour_replay_tests::studio_archive_rows};
 
         for (task, reward, profile, obs) in [
             (

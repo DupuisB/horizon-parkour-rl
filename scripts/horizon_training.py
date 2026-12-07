@@ -14,15 +14,16 @@ from time import sleep, time
 from uuid import uuid4
 
 from index_runs import MAX_JSON_BYTES, build_run
-from overnight import ROOT, launch, parser_for_commands, request_stop, validate_custom_geometry
-from overnight_report import read_json, run_status, write_json
+from train_cli import ROOT, launch, parser_for_commands, request_stop, validate_custom_geometry
+from train_report import read_json, run_status, write_json
 import process_lock as fcntl
 from resume_archive import archive_json
 from safe_files import read_course_file
 import studio_config
 
 RUNS = ROOT / "artifacts/horizon-training"
-CONTROL = ROOT / ".local/m8c2-training"
+LEGACY_CONTROL = ROOT / ".local/m8c2-training"
+CONTROL = ROOT / ".local/studio-training"
 RUN_NAME = re.compile(r"run-\d{8}T\d{6}\.\d{6}Z-[a-z0-9_]+")
 COURSE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 WORLD_ID = re.compile(r"[a-f0-9]{64}")
@@ -182,7 +183,7 @@ class Controller:
     def start_studio(self, name, expected_hash, profile_id, seconds, reward_overrides=None):
         if self.world_id is None:
             raise ChatError("Studio training requires an active save.")
-        profile = studio_config.profiles().get(profile_id)
+        profile = studio_config.profiles().get("A1Forward" if profile_id == "A1Z" else profile_id)
         if profile is None:
             raise ChatError("Unknown Studio training combination. Choose a listed training mode.")
         if seconds not in (0, 30, 60, 180, 600):
@@ -416,7 +417,7 @@ def main(words):
             world, *words = words[1:]
         controller = Controller(
             Path(os.environ.get("PARKOUR_TRAIN_DIR", RUNS)).resolve(),
-            Path(os.environ.get("PARKOUR_TRAIN_CONTROL", CONTROL)).resolve(),
+            Path(os.environ.get("PARKOUR_TRAIN_CONTROL", LEGACY_CONTROL if LEGACY_CONTROL.is_dir() else CONTROL)).resolve(),
             *([world] if scoped else []),
         )
         match words:

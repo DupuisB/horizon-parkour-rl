@@ -20,9 +20,9 @@ from horizon_parkour.staged_ppo import NativeTickBuffer, RecordDurations
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from best_recording import geometry_hash
-from overnight import parser_for_commands, resolve_cli_start, worker
-from overnight_report import read_json, read_rows, write_json
-import overnight_train
+from train_cli import parser_for_commands, resolve_cli_start, worker
+from train_report import read_json, read_rows, write_json
+import train_worker
 from reconcile_recordings import inspect_run
 from replay_retention import POLICY
 from resume_archive import resume_source
@@ -288,7 +288,7 @@ class StagedWorkerIntegrationTest(unittest.TestCase):
             root = Path(scratch).resolve()
             definition = (ROOT / "fixtures/courses/six-jump-guided.json").read_bytes()
             run, payload = self.prepare_run(root, "initial", definition, steps=1024, eval_every=512)
-            with patch.object(overnight_train, "configure_runtime"):
+            with patch.object(train_worker, "configure_runtime"):
                 self.assertEqual(worker(run), 0)
 
             state = read_json(run / "state.json")
@@ -318,7 +318,7 @@ class StagedWorkerIntegrationTest(unittest.TestCase):
                 root, "resumed", definition, steps=512, eval_every=512,
                 resume=(run, payload), seed=20261108,
             )
-            with patch.object(overnight_train, "configure_runtime"):
+            with patch.object(train_worker, "configure_runtime"):
                 self.assertEqual(worker(child), 0)
             child_state = read_json(child / "state.json")
             self.assertEqual(child_state["status"], "completed")
@@ -359,7 +359,7 @@ class StagedWorkerIntegrationTest(unittest.TestCase):
         env = StubEnv()
         model = StubModel()
         history = StubHistory()
-        overnight_train.advance_staged_depth(env, model, history)
+        train_worker.advance_staged_depth(env, model, history)
         self.assertEqual(env.batch.depth, 2)
         self.assertEqual(model.reset_calls, 1)
         self.assertEqual(history.ticks, 42)
@@ -367,11 +367,11 @@ class StagedWorkerIntegrationTest(unittest.TestCase):
         with TemporaryDirectory() as scratch:
             run = Path(scratch)
             course = json.loads(COURSE)
-            publisher = overnight_train.ManagedRecordings(
+            publisher = train_worker.ManagedRecordings(
                 run, course, sha256(COURSE.encode()).hexdigest(), POLICY, record_attempts=True,
             )
-            with overnight_train.ExitStack() as stack:
-                h = overnight_train.History(run, stack, 0.0, publisher)
+            with train_worker.ExitStack() as stack:
+                h = train_worker.History(run, stack, 0.0, publisher)
                 h.training_episodes = 1
                 ep = {
                     "status": "fell", "ticks": 5, "reward": 0.1,

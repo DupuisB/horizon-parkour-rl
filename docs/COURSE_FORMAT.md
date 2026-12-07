@@ -11,7 +11,7 @@ A course is a UTF-8 JSON object containing all of its placed blocks. A generated
 | `goal` | Object containing `min` and `max` block positions. These are the inclusive corners of the target rectangle on one Y layer. |
 | `route` | Optional training metadata. Version `1` contains `version` and an ordered `targets` array of 1–64 distinct block positions. |
 
-Unknown or duplicate object fields fail parsing. The two accepted block IDs represent their default full-cube states. State properties, state suffixes, numeric registry IDs, partial blocks, block entities, and fluids are outside v1. Every unlisted cell is empty. Each route target must be a placed block with two empty cells above it, separate from the spawn support and goal. The writer omits absent route metadata. [Ordered-route authoring and training](research/LEGACY_SIX_JUMP_TRAINING_RESTORATION.md#opt-in-to-six-jump-style-custom-training).
+Unknown or duplicate object fields fail parsing. The two accepted block IDs represent their default full-cube states. State properties, state suffixes, numeric registry IDs, partial blocks, block entities, and fluids are outside v1. Every unlisted cell is empty. Each route target must be a placed block with two empty cells above it, separate from the spawn support and goal. The writer omits absent route metadata. [Ordered-route authoring and training](WINDOWS.md#staged-training-on-one-authored-course).
 
 ## Coordinates and placement
 
@@ -23,7 +23,7 @@ V1 uses a fixed Overworld-style placement range. X and Z are in `[-30_000_000, 3
 
 The spawn position is the center of the player's feet in world coordinates, with no eye-height or block-center offset. The cell containing that point, found by flooring each coordinate, must be empty. A spawn on a block's top face lies in the cell above it. Airborne starts are allowed. The format checks that single point, and the Horizon environment checks the full player hitbox. Yaw is in `[-180, 180)` degrees. Zero faces +Z and +90 faces -X. Pitch is in `[-90, 90]` degrees. Zero is level and positive values look down.
 
-The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. The landing region is at `min.y + 1` with X in `[min.x, max.x + 1)` and Z in `[min.z, max.z + 1)`. The minimum edges are included and the maximum edges are excluded, following grid membership. A one-block goal uses identical corners. The format validates the surface geometry. The environment evaluates grounded contact and goal success during a physics tick. [Landing rule](ENVIRONMENT.md#outcome-and-reward).
+The goal corners must have the same Y and be ordered along X and Z. Every cell in the rectangle must contain a placed block, and the cell immediately above each target block must be empty. The landing region is at `min.y + 1` with X in `[min.x, max.x + 1)` and Z in `[min.z, max.z + 1)`. The minimum edges are included and the maximum edges are excluded, following grid membership. A one-block goal uses identical corners. The format validates the surface geometry. The environment evaluates grounded contact and goal success during a physics tick. [Training profiles and rewards](RL_ENVIRONMENT.md#experiment-profiles-configs).
 
 ## Jump sizes for course design
 
@@ -76,8 +76,8 @@ Use `scripts/parkour_campaign_audit.py fingerprint COURSE [COURSE ...]` to compa
 - Two pads offset on both horizontal axes, with a negative-X start. [diagonal-jump.json](../fixtures/courses/diagonal-jump.json)
 - Four separated platforms with a change of elevation. [platform-sequence.json](../fixtures/courses/platform-sequence.json)
 
-M2b verifies a scripted jump across the two-platform gap. [Scripted validation](ENVIRONMENT.md#scripted-validation).
+The [Horizon movement integration test](../tests/horizon_movement.rs) verifies a scripted jump across the two-platform gap.
 
 ## Horizon boundary
 
-The M2b loader validates the course, resolves the namespaced block IDs to the pinned Horizon registry's default states and places the blocks using its world and chunk APIs. The environment uses the same spawn and goal fields for reset and landing checks. [Environment API](ENVIRONMENT.md).
+The Horizon environment loader validates the course, resolves the namespaced block IDs to the pinned Horizon registry's default states and places the blocks using its world and chunk APIs. The environment uses the same spawn and goal fields for reset and landing checks. [Environment implementation](../src/environment.rs).

@@ -16,12 +16,12 @@ try {
     Run 'cargo' @('test','--locked','--features','horizon')
     Run 'cargo' @('test','--locked','--features','python','--lib','python::tests')
     Run $python @('-m','unittest','discover','-s','tests/config','-v')
-    Run $python @('-m','unittest','discover','-s','tests/archive','-v')
+    Run $python @('-m','unittest','discover','-s','tests/training','-v')
     Run $python @('-m','unittest','discover','-s','tests/python','-v')
     Run $python @('-m','unittest','discover','-s','tests/ppo','-v')
     & "$PSScriptRoot\build-windows.ps1" -Test
     if ($Graphics) {
-        Run $python @('tests/graphics/m8c3_windows.py','.local/windows/acceptance-control.json','artifacts/windows/graphics')
+        Run $python @('tests/graphics/studio_e2e_windows.py','.local/windows/acceptance-control.json','artifacts/windows/graphics')
     }
     Write-Host 'Automated Windows verification passed.'
 } finally { Pop-Location }

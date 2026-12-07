@@ -733,7 +733,7 @@ impl Studio {
 }
 
 #[cfg(test)]
-mod m8_studio_widget_tests {
+mod parkour_studio_widget_tests {
     use super::*;
     use crate::parkour_library::{Entry, Source};
 

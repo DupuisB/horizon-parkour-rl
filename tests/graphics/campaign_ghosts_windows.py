@@ -15,7 +15,7 @@ import time
 from studio_visual_windows import ROOT, wait_for
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from overnight_report import write_json
+from train_report import write_json
 
 
 def digest(path):

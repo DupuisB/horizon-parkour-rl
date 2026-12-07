@@ -34,7 +34,7 @@ function Resolve-LaunchPath([string]$Path) {
 }
 $resources = Resolve-LaunchPath $resources
 if (!(Test-Path -LiteralPath (Join-Path $resources 'horizon-resources.json') -PathType Leaf)) {
-    throw "Missing Minecraft 26.3 resource bundle. Copy the full prepared bundle to '$resources' or pass --resources with its folder in -ClientArguments. See docs/HORIZON_INTEGRATION.md."
+    throw "Missing Minecraft 26.3 resource bundle. Copy the full prepared bundle to '$resources' or pass --resources with its folder in -ClientArguments. See docs/WINDOWS.md."
 }
 foreach ($path in @($binary,$python,$exporter)) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -50,7 +50,11 @@ $env:PARKOUR_REPLAY_DIR = if ($ReplayRoot) {
 $env:PARKOUR_TRAIN_PYTHON = $python
 $env:PARKOUR_TRAIN_HELPER = Join-Path $Project 'scripts\horizon_training.py'
 $env:PARKOUR_TRAIN_DIR = Join-Path $Project 'artifacts\horizon-training'
-$env:PARKOUR_TRAIN_CONTROL = Join-Path $Project '.local\m8c2-training'
+$legacyControl = Join-Path $Project '.local\m8c2-training'
+$studioControl = Join-Path $Project '.local\studio-training'
+$env:PARKOUR_TRAIN_CONTROL = if (Test-Path -LiteralPath $legacyControl -PathType Container) {
+    $legacyControl
+} else { $studioControl }
 $env:PARKOUR_EXPERIMENT_DIR = if ($ArchiveRoot) {
     Resolve-LaunchPath $ArchiveRoot
 } else { Join-Path $Project 'artifacts' }

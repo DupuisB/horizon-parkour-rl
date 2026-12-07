@@ -17,7 +17,7 @@ from best_recording import validate_recording
 from horizon_parkour import Resources
 from horizon_parkour.ppo import TimedPPO, configure_runtime
 from horizon_parkour.staged import StagedBatch
-from overnight_report import write_bytes, write_json
+from train_report import write_bytes, write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from spawn_stress import POSES
 from staged_training import PROJECT, log

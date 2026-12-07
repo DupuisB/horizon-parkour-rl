@@ -9,7 +9,7 @@ from pathlib import Path
 from horizon_parkour.joint_policy import JointPolicy
 from horizon_parkour.reflection import fold_reflection
 
-from overnight_report import write_bytes
+from train_report import write_bytes
 
 
 def reflect_checkpoint(source, output):

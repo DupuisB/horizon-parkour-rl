@@ -119,7 +119,7 @@ impl Training {
             return Err("Course changed since preview. Select it again.".into());
         }
         let course = Course::from_json(&definition).map_err(|error| {
-            log::warn!("Invalid Parkour M1 course {name}: {error}");
+            log::warn!("Invalid Parkour course v1 {name}: {error}");
             format!("Invalid course {filename}. Export the selection with a new name.")
         })?;
         if course.id.0 != *name {
@@ -255,7 +255,14 @@ impl Training {
                     };
                     let def = definitions()
                         .iter()
-                        .find(|def| def.id == profile_id)
+                        .find(|def| {
+                            def.id
+                                == if profile_id == "A1Z" {
+                                    "A1Forward"
+                                } else {
+                                    profile_id
+                                }
+                        })
                         .ok_or("Unknown profile. Use /parkour train profiles.")?;
                     let seconds = match seconds_str {
                         None => 0,
@@ -568,7 +575,7 @@ fn describe_status(data: &str) -> Result<String, String> {
 }
 
 #[cfg(test)]
-mod m8_tests {
+mod parkour_tests {
     use super::*;
     use serde_json::json;
 

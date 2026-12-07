@@ -25,7 +25,7 @@ from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.reflection import action_reflection, fold_reflection, observation_reflection
 from horizon_parkour.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH
 from multicourse_policy import batch_for, digest, geometry, mirror_course, replay_name, trace_data
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank
 

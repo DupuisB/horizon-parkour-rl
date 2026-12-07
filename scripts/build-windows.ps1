@@ -16,6 +16,6 @@ try {
     $target = Join-Path $Project '.local\windows\target'
     $action = if ($Test) { 'test' } else { 'build' }
     $arguments = @($action,'--locked','--profile','fast','--manifest-path',$manifest,'--target-dir',$target,'-p','horizon-client','--bin','horizon-client','--no-default-features','--features','serde_json/float_roundtrip')
-    if ($Test) { $arguments += 'm8' }
+    if ($Test) { $arguments += 'parkour_' }
     Run 'cargo' $arguments
 } finally { Pop-Location }

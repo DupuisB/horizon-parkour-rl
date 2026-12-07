@@ -24,7 +24,7 @@ from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
 from horizon_parkour.staged import Arrival, ArrivalArchive
 from horizon_parkour.staged_ppo import RecordDurations
 from multicourse_policy import batch_for, digest, spawn_intersects_geometry
-from overnight_report import write_json
+from train_report import write_json
 from refine_multicourse import export_joint, joint_ppo
 from staged_training import log, positive
 

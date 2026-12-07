@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from overnight_report import write_json
+from train_report import write_json
 from staged_training import log, positive
 
 

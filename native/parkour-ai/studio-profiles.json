@@ -13,8 +13,8 @@
     "episode_ticks": 600
   },
   {
-    "id": "A1Z",
-    "label": "Autonomous A1 - Hold Z",
+    "id": "A1Forward",
+    "label": "Autonomous A1 (Hold Forward)",
     "description": "Hold forward every tick. The policy chooses steering, jumps, sprint and crouch.",
     "action": 7,
     "force_forward": true,

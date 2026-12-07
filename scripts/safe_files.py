@@ -116,8 +116,8 @@ def read_course_file(path):
     with os.fdopen(fd, "rb") as file:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_COURSE_BYTES:
-            raise ValueError(f"expected a regular M1 course file of at most 4 MiB: {path}")
+            raise ValueError(f"expected a regular course v1 file of at most 4 MiB: {path}")
         data = file.read(MAX_COURSE_BYTES + 1)
     if len(data) > MAX_COURSE_BYTES:
-        raise ValueError(f"M1 course exceeds 4 MiB: {path}")
+        raise ValueError(f"course v1 exceeds 4 MiB: {path}")
     return data

@@ -20,7 +20,7 @@ from horizon_parkour import Resources, _native
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.staged import ArrivalArchive, StagedBatch
 from horizon_parkour.staged_ppo import RecordDurations, make_model
-from overnight_report import write_bytes, write_json
+from train_report import write_bytes, write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from self_imitation import PolicyPrefixMemory
 from staged_training import PROJECT, evaluate, log, positive, publish_ghost, rank

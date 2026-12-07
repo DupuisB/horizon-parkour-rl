@@ -247,7 +247,7 @@ impl ReplayDirectory {
     pub fn load(&self, name: &str) -> Result<(Course, Replay, Metadata), String> {
         validate_name(name)?;
         let course = Course::from_json(&self.read(&format!("{name}.course.json"))?)
-            .map_err(|error| format!("Invalid M1 course for {name}: {error}"))?;
+            .map_err(|error| format!("Invalid course v1 for {name}: {error}"))?;
         let (replay, metadata) = parse_recording(&course, &self.read(&format!("{name}.json"))?)
             .map_err(|error| format!("Invalid M7 replay {name}: {error}"))?;
         Ok((course, replay, metadata))
@@ -299,9 +299,9 @@ pub fn parse_recording(course: &Course, data: &str) -> Result<(Replay, Metadata)
 }
 
 #[cfg(test)]
-mod m8b_tests {
+mod parkour_replay_tests {
     use super::*;
-    use crate::m8b_tests::{COURSE, TRACE};
+    use crate::parkour_replay_fixtures::{COURSE, TRACE};
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
     #[cfg(windows)]

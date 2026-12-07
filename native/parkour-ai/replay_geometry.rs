@@ -280,9 +280,9 @@ impl ReplayGeometry {
 }
 
 #[cfg(test)]
-mod m8b_tests {
+mod parkour_replay_tests {
     use super::*;
-    use crate::m8b_tests::{COURSE, TRACE, recording};
+    use crate::parkour_replay_fixtures::{COURSE, TRACE, recording};
 
     #[test]
     fn exact_cells_cover_negative_coordinates_support_and_air_along_the_trace() {

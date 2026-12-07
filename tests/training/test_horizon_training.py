@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import horizon_training as training
-import overnight
+import train_cli
 import rl_config
 import studio_config
 
@@ -54,24 +54,24 @@ from pathlib import Path
 import sys
 from time import monotonic, sleep
 sys.path.insert(0, str(Path.cwd() / "scripts"))
-import overnight
+import train_cli
 import os
 import rl_config
 
 def stand_in(run):
     if rl_config.LAUNCH_IDENTITY in os.environ:
-        config = overnight.read_json(run / "config.json")
+        config = train_cli.read_json(run / "config.json")
         rl_config.read_run(run, config, launched=os.environ[rl_config.LAUNCH_IDENTITY])
         assert rl_config.settings_identity(config) == os.environ[rl_config.LAUNCH_SETTINGS]
     deadline = monotonic() + 20
     while not (run / "stop.requested").exists() and monotonic() < deadline:
         sleep(0.02)
     if (run / "stop.requested").exists():
-        overnight.write_json(run / "state.json", {"status":"stopped","ticks":8,"seconds":1})
+        train_cli.write_json(run / "state.json", {"status":"stopped","ticks":8,"seconds":1})
     return 0
 
-overnight.worker = stand_in
-sys.exit(overnight.main())
+train_cli.worker = stand_in
+sys.exit(train_cli.main())
 """)
 
         def spawn(*args, **kwargs):
@@ -85,7 +85,7 @@ sys.exit(overnight.main())
             self.addCleanup(stop_fixture)
             return child
 
-        with patch.object(overnight, "__file__", str(worker)), patch.object(overnight, "subprocess") as process:
+        with patch.object(train_cli, "__file__", str(worker)), patch.object(train_cli, "subprocess") as process:
             process.Popen.side_effect = spawn
             process.DEVNULL = subprocess.DEVNULL
             try:
@@ -107,7 +107,7 @@ sys.exit(overnight.main())
         export = root / world / "flat-platform.json"
         export.parent.mkdir(parents=True, exist_ok=True)
         training.write_json(export, course)
-        return root, export, overnight.sha256(export.read_bytes()).hexdigest()
+        return root, export, train_cli.sha256(export.read_bytes()).hexdigest()
 
     def test_studio_profiles_resolve_all_components(self):
         for name, profile in studio_config.profiles().items():
@@ -131,11 +131,11 @@ sys.exit(overnight.main())
         own = training.Controller(self.root, self.control, WORLD_A)
         other = training.Controller(self.root, self.control, WORLD_B)
         with patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)):
-            for selected, seconds in (("G1", 30), ("A1", 30), ("A1Z", 30), ("G2", 0), ("S1", 30)):
+            for selected, seconds in (("G1", 30), ("A1", 30), ("A1Forward", 30), ("G2", 0), ("S1", 30)):
                 with self.subTest(selected=selected, seconds=seconds):
                     overrides = {
                         "A1": {"progress_weight": 0.0, "finish_reward": 2.25},
-                        "A1Z": {"progress_weight": 0.0},
+                        "A1Forward": {"progress_weight": 0.0},
                         "G2": {"fall_penalty": 0.75},
                         "S1": {"landing_reward": 1.5, "crouch_penalty": 0.0},
                     }.get(selected, {})
@@ -147,7 +147,7 @@ sys.exit(overnight.main())
                     payload = rl_config.read_run(run, config)
                     self.assertEqual(payload["reward"]["coefficients"], overrides)
                     self.assertEqual(config["reward"], overrides)
-                    self.assertEqual(config.get("force_forward", False), selected == "A1Z")
+                    self.assertEqual(config.get("force_forward", False), selected == "A1Forward")
                     self.assertEqual(payload["task"]["fall_below_y"], 59.0)
                     self.assertEqual(own.bound_world(run), WORLD_A)
                     self.assertIsNone(other.status()["run"])
@@ -184,7 +184,7 @@ sys.exit(overnight.main())
         root, _, digest = self.studio_export(targets=None)
         own = training.Controller(self.root, self.control, WORLD_A)
         with (patch.dict(os.environ, HORIZON_RESOURCES=str(self.resources), PARKOUR_EXPORT_DIR=str(root)),
-              patch.object(overnight, "subprocess") as worker):
+              patch.object(train_cli, "subprocess") as worker):
             for config, course_hash, expected in (
                 ("../G1.yaml", digest, "Unknown Studio"),
                 ("G1", digest, "needs valid authored"),
@@ -248,7 +248,7 @@ sys.exit(overnight.main())
         course["id"] = course_id
         training.write_json(run / "course.json", course)
         config = {"schema": 1, "course_id": course_id,
-                  "course_sha256": overnight.sha256((run / "course.json").read_bytes()).hexdigest()}
+                  "course_sha256": train_cli.sha256((run / "course.json").read_bytes()).hexdigest()}
         training.write_json(run / "config.json", config)
         (run / "worker.lock").touch()
         training.write_json(run / "state.json", {"status": state, "ticks": 400, "trained_ticks": 384,

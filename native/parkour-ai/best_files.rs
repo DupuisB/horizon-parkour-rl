@@ -491,7 +491,7 @@ fn candidates(
         return Err("Frozen course SHA-256 mismatch.".into());
     }
     let course =
-        Course::from_json(&definition).map_err(|error| format!("Invalid M1 course: {error}"))?;
+        Course::from_json(&definition).map_err(|error| format!("Invalid course v1: {error}"))?;
     if course.id.0 != head.course_id || geometry_hash(&course)? != head.geometry_sha256 {
         return Err("Frozen course identity or geometry SHA-256 mismatch.".into());
     }
@@ -741,9 +741,9 @@ fn discover(
 }
 
 #[cfg(test)]
-pub mod m8c3_tests {
+pub mod parkour_replay_tests {
     use super::*;
-    use crate::m8b_tests::{COURSE, TRACE};
+    use crate::parkour_replay_fixtures::{COURSE, TRACE};
     use serde_json::{Value, json};
     use std::{
         fs,

@@ -1,5 +1,5 @@
 use crate::{
-    m8b_tests::{COURSE, TRACE},
+    parkour_replay_fixtures::{COURSE, TRACE},
     replay::{Replay, Status},
     run_index::{INDEX_NAME, Index, load_snapshot},
 };

@@ -13,10 +13,10 @@ Rust Core (src/)
    ▼
 Python RL & Training (python/horizon_parkour/, scripts/, configs/, rl-config/)
    ├─ __init__.py                               — ParkourBatch & ParkourEnv (Gymnasium)
-   ├─ full_map.py + experimental_rewards.py     — Dict observations, G0/G1/G2/A0/A1 rewards, recording
+   ├─ full_map.py + experimental_rewards.py     — Dict observations, full-map rewards, recording
    ├─ map_policy.py + ppo.py                    — FullMapExtractorV2 / FullMapPolicyV2, ParkourVecEnv, TimedPPO
    ├─ configs/ + rl-config/                     — Hydra YAML profiles → canonical SHA-256 JSON validator
-   └─ scripts/overnight*.py, horizon_training.py— Detached Windows PPO worker, provenance, atomic replays
+   └─ scripts/train_*.py, horizon_training.py— Detached Windows PPO worker, provenance, atomic replays
    │
    ▼
 Parkour Studio Native Mod (native/parkour-ai/, native/parkour-windows-files/)
@@ -32,8 +32,8 @@ Parkour Studio Native Mod (native/parkour-ai/, native/parkour-windows-files/)
 - `src/` — Core Rust library, `generate-course`, and `parkour-export` binaries.
 - `rl-config/` — Standalone Rust validator (`parkour-config`) shared by Python scripts and the native Studio mod.
 - `python/horizon_parkour/` — Single modern Python package built via `maturin`.
-- `configs/` — Hydra YAML declarations for `A0`, `A1`, `G0`, `G1`, `G2`.
+- `configs/` — Hydra YAML declarations for `A0`, `A1`, `A1Forward`, `G0`, `G1`, `G2` and `S1`.
 - `scripts/` — Windows setup, build, launch, verification, and detached training/replay management scripts.
 - `native/` — Parkour Studio native mod sources, patches against pinned Horizon, and Windows file-handle guard helper.
 - `fixtures/courses/` — Hand-authored v1 courses (`flat-platform`, `two-platform-gap`, `diagonal-jump`, `platform-sequence`, `six-jump`, `ceiling-two-jump`).
-- `tests/` — Rust unit/integration suites and Python suites (`rewards`, `config`, `archive`, `python`, `ppo`, `graphics`).
+- `tests/` — Rust unit/integration suites and Python suites (`rewards`, `config`, `training`, `python`, `ppo`, `graphics`).

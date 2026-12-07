@@ -17,7 +17,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 from best_recording import geometry_hash, immutable_bytes
-from overnight_report import read_json, run_status, write_json, write_report
+from train_report import read_json, run_status, write_json, write_report
 import process_lock as fcntl
 from replay_retention import POLICY
 from resume_archive import archive_bytes, archive_json, resume_source
@@ -27,7 +27,7 @@ from safe_files import read_course_file
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/training"
 DEFAULT_RESOURCES = ROOT / "minecraft/resources/26.3"
-PROFILES = ("A1", "A1Z", "A0", "G0", "G1", "G2", "S1")
+PROFILES = ("A1", "A1Forward", "A1Z", "A0", "G0", "G1", "G2", "S1")
 STARTUP_SECONDS = 15
 
 
@@ -63,9 +63,9 @@ def validate_custom_geometry(course):
     try:
         axes = [[block["position"][axis] for block in blocks] for axis in "xyz"]
     except (KeyError, TypeError):
-        raise ValueError("expected integer M1 block coordinates") from None
+        raise ValueError("expected integer course v1 block coordinates") from None
     if not all(type(value) is int for axis in axes for value in axis):
-        raise ValueError("expected integer M1 block coordinates")
+        raise ValueError("expected integer course v1 block coordinates")
     sides = [max(axis) - min(axis) + 1 for axis in axes]
     if max(sides) > 64 or prod(sides) > 16384:
         raise ValueError("custom course block box exceeds 64 blocks per axis or 16384 cells")
@@ -159,7 +159,7 @@ def launch(args, parent=None, *, on_create=None, lifetime_lock=None, course_sha2
     if expected_course_id is not None and parsed.get("id") != expected_course_id:
         raise ValueError("course ID differs from the selected course")
     if not isinstance(parsed.get("id"), str):
-        raise ValueError("expected an M1 course ID")
+        raise ValueError("expected an course v1 ID")
     config.update(
         course_id=parsed["id"],
         seconds=args.seconds,
@@ -271,7 +271,7 @@ def worker(run):
     try:
         for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
             os.environ[name] = "1"
-        from overnight_train import train
+        from train_worker import train
         train(run)
         write_report(run, ROOT)
     except BaseException as error:
@@ -295,12 +295,12 @@ def open_report(path):
 def parser_for_commands():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    start = sub.add_parser("start", help="start a full-map PPO run from a profile in configs/")
+    start = sub.add_parser("start", help="start a PPO run from a managed training profile")
     budget_flags(start)
     start.add_argument("--profile", choices=PROFILES, default="A1", help="YAML profile in configs/ (default A1)")
     course = start.add_mutually_exclusive_group()
     course.add_argument("--course", default="six-jump", help="fixture name under fixtures/courses/ (default six-jump)")
-    course.add_argument("--course-file", type=Path, help="validated exported M1 course JSON")
+    course.add_argument("--course-file", type=Path, help="validated exported course v1 JSON")
     start.add_argument("--episode-ticks", type=positive, default=None, help="episode tick limit (1..1200)")
     start.add_argument("--record-attempts", action="store_true", help="publish the bounded live attempt feed")
     start.add_argument("--envs", type=positive, default=8)
@@ -312,7 +312,7 @@ def parser_for_commands():
     versioned = sub.add_parser("start-config", help="start from canonical JSON and its SHA-256")
     versioned.add_argument("resolved_config", type=Path)
     versioned.add_argument("config_sha256")
-    versioned.add_argument("--course-file", required=True, type=Path, help="validated M1 course JSON")
+    versioned.add_argument("--course-file", required=True, type=Path, help="validated course v1 JSON")
 
     for name, help_text in (
         ("status", "show training progress"),
@@ -398,7 +398,7 @@ def main():
                 inspect_run(run, emit, restore_missing_heads=args.restore_missing_heads)
                 return int(corrupt)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        print(f"overnight: {error}", file=sys.stderr)
+        print(f"parkour training: {error}", file=sys.stderr)
         return 1
     return 0
 

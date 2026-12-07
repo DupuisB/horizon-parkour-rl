@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from campaign_training import bytes_at, parse_aware
 from collect_transition_recovery import run as collect
 from multicourse_policy import digest
-from overnight_report import write_bytes, write_json, write_text
+from train_report import write_bytes, write_json, write_text
 from staged_training import PROJECT, positive
 
 

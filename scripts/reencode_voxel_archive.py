@@ -16,7 +16,7 @@ from campaign_training import bytes_at, dataset_digest, dump_torch, runtime_prov
 from horizon_parkour import Resources
 from horizon_parkour.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH
 from multicourse_policy import digest, mirror_course, trace_data
-from overnight_report import write_json
+from train_report import write_json
 from physics_provenance import load_snapshot, physics_snapshot
 from staged_training import PROJECT, positive
 

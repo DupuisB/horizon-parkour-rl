@@ -1046,9 +1046,9 @@ impl BestLoop {
 }
 
 #[cfg(test)]
-mod m8c3_tests {
+mod parkour_replay_tests {
     use super::*;
-    use crate::best_files::m8c3_tests::example;
+    use crate::best_files::parkour_replay_tests::example;
 
     #[test]
     fn training_view_compares_distinct_evaluations_only_within_the_same_run() {
@@ -1232,7 +1232,7 @@ mod m8c3_tests {
             kind: Mode::Swarm,
             ..Playback::default()
         };
-        let course = crate::m8b_tests::recording().0;
+        let course = crate::parkour_replay_fixtures::recording().0;
         for episode in 1..=100 {
             let mut candidate = example(episode);
             let mut frames = vec![candidate.replay.frames()[1]; 1201];
@@ -1327,7 +1327,7 @@ mod m8c3_tests {
             kind: Mode::Swarm,
             ..Playback::default()
         };
-        let course = crate::m8b_tests::recording().0;
+        let course = crate::parkour_replay_fixtures::recording().0;
         for episode in 1..=16 {
             let mut c = example(episode);
             c.geometry =
@@ -1493,7 +1493,7 @@ mod m8c3_tests {
         for episode in 9..12 {
             playback.queue(example(episode));
         }
-        let (course, original) = crate::m8b_tests::recording();
+        let (course, original) = crate::parkour_replay_fixtures::recording();
         let mut frames = original.frames().to_vec();
         frames.insert(
             2,

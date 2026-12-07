@@ -617,7 +617,7 @@ pub fn place(
 }
 
 #[cfg(test)]
-mod m8_placement_tests {
+mod parkour_placement_tests {
     use super::*;
     use std::collections::HashMap;
     const HEIGHT: (i32, i32) = (-64, 384);
