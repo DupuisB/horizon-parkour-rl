@@ -79,7 +79,7 @@ class RewardSystem:
         finish = (low, high)
         spawn = tuple(course["spawn"]["position"])
         # Autonomous never reads course.route, even when valid metadata exists.
-        targets = ()
+        targets: tuple[tuple[int, ...], ...] = ()
         if task == "guided_parkour_v1":
             targets = tuple(tuple(target[axis] for axis in "xyz")
                             for target in course.get("route", {}).get("targets", ()))

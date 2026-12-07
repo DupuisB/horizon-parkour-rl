@@ -193,10 +193,10 @@ class Controller:
     def course_path(self, name, expected_hash):
         if not COURSE_NAME.fullmatch(name) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
             raise ChatError("Invalid export name. Use lowercase letters, digits, hyphens or underscores.")
-        directory = os.environ.get("PARKOUR_EXPORT_DIR")
-        if not directory:
+        export_root = os.environ.get("PARKOUR_EXPORT_DIR")
+        if not export_root:
             raise ChatError("Course export directory is unavailable. Relaunch Parkour AI.")
-        directory = Path(directory)
+        directory = Path(export_root)
         if self.world_id is not None:
             directory = directory / self.world_id
         course = directory / f"{name}.json"
@@ -207,7 +207,7 @@ class Controller:
     def start_studio(self, name, expected_hash, profile_id, seconds, reward_overrides=None):
         if self.world_id is None:
             raise ChatError("Studio training requires an active save.")
-        profile = studio_config.profiles().get("A1Forward" if profile_id == "A1Z" else profile_id)
+        profile = studio_config.profiles().get(studio_config.canonical_profile_id(profile_id))
         if profile is None:
             raise ChatError("Unknown Studio training combination. Choose a listed training mode.")
         if seconds not in (0, 30, 60, 180, 600):

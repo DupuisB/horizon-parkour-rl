@@ -1,4 +1,4 @@
-"""Bounded M1 reads: reject reparse points, hard links, devices and races."""
+"""Bounded course file reads: reject reparse points, hard links, devices and races."""
 from contextlib import contextmanager
 import os
 from pathlib import Path

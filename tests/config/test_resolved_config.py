@@ -83,7 +83,8 @@ class ResolvedConfigTest(unittest.TestCase):
                 self.assertEqual(config["steps"], 64)
                 self.assertEqual(config["evaluation"]["every_ticks"], 32768)
                 self.assertEqual(config["evaluation"]["sampled_episodes"], 15)
-        args = parser.parse_args(["start", "--eval-samples", "7"])
+        args = parser.parse_args(["start", "--profile", "A1Z", "--eval-samples", "7"])
+        self.assertEqual(args.profile, "A1Forward")
         config = json.loads(resolve_cli_start(args, course))["training"]
         self.assertEqual(config["seconds"], 28800)
         self.assertEqual(config["evaluation"]["sampled_episodes"], 7)

@@ -23,18 +23,18 @@ from replay_retention import POLICY
 from resume_archive import archive_bytes, archive_json, resume_source
 import rl_config
 from safe_files import read_course_file
+from studio_config import canonical_profile_id, profiles
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "artifacts/training"
 DEFAULT_RESOURCES = ROOT / "minecraft/resources/26.3"
-PROFILES = ("A1", "A1Forward", "A1Z", "A0", "G0", "G1", "G2", "S1")
 STARTUP_SECONDS = 15
 
 
 def windows_python():
     # CPython's venv redirector starts another process without our creation flags.
     # Use its underlying runtime and the same venv selection variable it sets.
-    executable = sys._base_executable
+    executable = getattr(sys, "_base_executable", None)
     if not executable or not Path(executable).is_file():
         raise RuntimeError("cannot locate the base Python interpreter")
     env = {**os.environ, "__PYVENV_LAUNCHER__": sys.executable}
@@ -304,7 +304,8 @@ def parser_for_commands():
     sub = parser.add_subparsers(dest="command", required=True)
     start = sub.add_parser("start", help="start a PPO run from a managed training profile")
     budget_flags(start)
-    start.add_argument("--profile", choices=PROFILES, default="A1", help="YAML profile in configs/ (default A1)")
+    start.add_argument("--profile", choices=profiles(), type=canonical_profile_id, default="A1",
+                       help="managed training profile (default A1)")
     course = start.add_mutually_exclusive_group()
     course.add_argument("--course", default="six-jump", help="fixture name under fixtures/courses/ (default six-jump)")
     course.add_argument("--course-file", type=Path, help="validated exported course v1 JSON")
@@ -352,7 +353,9 @@ def windows_worker(run, launch_id, deadline, prefix, paths):
         with ExitStack() as stack:
             if Path(sys.prefix).resolve() != Path(prefix).resolve():
                 raise RuntimeError("detached worker did not preserve the Python environment")
-            cancelled = lambda: (run / "stop.requested").exists()
+            def cancelled():
+                return (run / "stop.requested").exists()
+
             for path in paths:
                 lock = stack.enter_context(Path(path).open("r+b"))
                 fcntl.acquire_until(lock, deadline, cancelled)
