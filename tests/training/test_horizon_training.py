@@ -327,6 +327,217 @@ sys.exit(train_cli.main())
                 self.assertNotIn(str(log), chat.getvalue())
                 self.assertIn(str(error), detail.getvalue())
 
+    def test_eval_cache_reuses_resources_and_reloads_modified_checkpoints(self):
+        checkpoint = self.base / "policy.pt"
+        checkpoint.write_bytes(b"v1")
+        loaded_models = []
+
+        class FakeJointPolicy:
+            @staticmethod
+            def load(path):
+                token = (path, path.read_bytes())
+                loaded_models.append(token)
+                return token
+
+        class FakePolicyModule:
+            JointPolicy = FakeJointPolicy
+
+        cache = training.EvalCache()
+        cache.policy_module = FakePolicyModule()
+        first = cache.get_model(checkpoint)
+        second = cache.get_model(checkpoint)
+        self.assertIs(first, second)
+        self.assertEqual(len(loaded_models), 1)
+
+        checkpoint.write_bytes(b"v2-updated")
+        third = cache.get_model(checkpoint)
+        self.assertNotEqual(first, third)
+        self.assertEqual(len(loaded_models), 2)
+
+        resources_calls = []
+
+        def fake_resources(path):
+            resources_calls.append(path)
+            return ("resources", path)
+
+        with patch("horizon_parkour.Resources", side_effect=fake_resources):
+            res_a = cache.get_resources(str(self.base))
+            res_b = cache.get_resources(str(self.base / "."))
+            other_dir = self.base / "other"
+            other_dir.mkdir()
+            res_c = cache.get_resources(str(other_dir))
+        self.assertIs(res_a, res_b)
+        self.assertNotEqual(res_a, res_c)
+        self.assertEqual(len(resources_calls), 2)
+
+    def test_eval_frozen_publishes_single_selected_ghost_and_uses_cache(self):
+        target = {"x": 0, "y": 63, "z": 1}
+        export_root, _, digest = self.studio_export(targets=[target], world=WORLD_A)
+        checkpoint = self.base / "voxel.pt"
+        checkpoint.write_bytes(b"weights")
+        replays = self.base / "replays"
+        published = []
+        model_loads = []
+
+        class FakeBatch:
+            stage_count = 2
+
+            def close(self):
+                pass
+
+        class FakeJointPolicy:
+            @staticmethod
+            def load(path):
+                model_loads.append(path)
+                return "fake-model"
+
+        def make_mp(success):
+            class FakeMp:
+                LAYOUTS = ("voxel",)
+                JointPolicy = FakeJointPolicy
+
+                @staticmethod
+                def batch_for(data, slots, resources, layout, record=False):
+                    return FakeBatch()
+
+                @staticmethod
+                def evaluate(model, batch, samples, seed, *, on_episode=None):
+                    print("stray diagnostic stdout")
+                    rows = [
+                        {"mode": "greedy", "status": "fell", "landings": 1, "ticks": 12},
+                        {
+                            "mode": "sampled",
+                            "status": "success" if success else "fell",
+                            "landings": 2 if success else 1,
+                            "ticks": 20,
+                        },
+                    ]
+                    if on_episode is not None:
+                        for row in rows:
+                            on_episode(row, [{"tick": 0}])
+                    return rows, rows[1], [{"tick": 0}]
+
+                @staticmethod
+                def replay_name(label, name, role):
+                    return f"{label}-{name}-{role}"
+
+                @staticmethod
+                def publish_ghost(root, replay, *args, **kwargs):
+                    published.append((root, replay))
+
+            return FakeMp
+
+        cache = training.EvalCache()
+        cache.resources_path = str(self.base.resolve())
+        cache.resources = "cached-resources"
+        own = training.Controller(self.root, self.control, WORLD_A)
+
+        with patch.dict(
+            os.environ,
+            PARKOUR_EXPORT_DIR=str(export_root),
+            PARKOUR_REPLAY_DIR=str(replays),
+            PARKOUR_EVAL3_CHECKPOINT=str(checkpoint),
+        ):
+            cache.policy_module = make_mp(success=True)
+            with redirect_stdout(StringIO()):
+                first = own.eval_frozen("voxel", "flat-platform", digest, "sample", 4, cache=cache)
+            self.assertEqual(len(published), 1)
+            self.assertTrue(first["replay"].endswith("-first-finish"))
+            self.assertIn("sampled 1/4", first["message"])
+
+            cache.policy_module = make_mp(success=False)
+            with redirect_stdout(StringIO()):
+                second = own.eval_frozen("voxel", "flat-platform", digest, "greedy", 0, cache=cache)
+            self.assertEqual(len(published), 2)
+            self.assertTrue(second["replay"].endswith("-best"))
+            self.assertIn("[greedy]: 0/1 (1/2)", second["message"])
+            self.assertEqual(len(model_loads), 1)
+
+    def test_eval_server_handles_sequential_requests_errors_and_stdout_isolation(self):
+        requests = [
+            "not json\n",
+            json.dumps({"world": WORLD_A, "selection": "voxel", "name": "gap", "sha256": "a" * 64,
+                        "mode": "greedy", "samples": True}) + "\n",
+            json.dumps({"world": WORLD_A, "selection": "voxel", "name": "gap", "sha256": "a" * 64,
+                        "mode": "greedy", "samples": 0}) + "\n",
+            json.dumps({"world": WORLD_A, "selection": "voxel", "name": "gap", "sha256": "a" * 64,
+                        "mode": "greedy", "samples": 0}) + "\n",
+            json.dumps({"world": WORLD_A, "selection": "voxel", "name": "gap", "sha256": "a" * 64,
+                        "mode": "greedy", "samples": 0}) + "\n",
+        ]
+        side_effects = [
+            training.ChatError("Export gap first."),
+            RuntimeError(r"C:\secret\trace.pt failed"),
+            {"replay": "eval-greedy-123-best", "message": "Evaluation on gap [greedy]: 1/1 in 0.2s -> eval-greedy-123-best"},
+        ]
+
+        def fake_eval(self, selection, name, expected_hash, mode, samples, *, cache=None):
+            print("noisy library print")
+            outcome = side_effects.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        protocol_out = StringIO()
+        stderr_out = StringIO()
+        with (
+            patch.object(training.Controller, "eval_frozen", fake_eval),
+            redirect_stderr(stderr_out),
+            redirect_stdout(stderr_out),
+        ):
+            training.run_eval_server(StringIO("".join(requests)), protocol_out)
+
+        responses = [json.loads(line) for line in protocol_out.getvalue().splitlines()]
+        self.assertEqual(len(responses), 5)
+        self.assertFalse(responses[0]["ok"])
+        self.assertFalse(responses[1]["ok"])
+        self.assertEqual(responses[2], {"ok": False, "error": "Export gap first."})
+        self.assertEqual(responses[3], {"ok": False, "error": "Evaluation failed. See the Horizon log for details."})
+        self.assertNotIn("secret", responses[3]["error"])
+        self.assertEqual(responses[4]["ok"], True)
+        self.assertEqual(responses[4]["replay"], "eval-greedy-123-best")
+        self.assertIn("noisy library print", stderr_out.getvalue())
+
+    def test_eval_server_subprocess_isolates_protocol_stdout_and_exits_on_eof(self):
+        env = {
+            **os.environ,
+            "PARKOUR_TRAIN_DIR": str(self.root),
+            "PARKOUR_TRAIN_CONTROL": str(self.control),
+            "PARKOUR_EXPORT_DIR": str(self.base / "exports"),
+        }
+        proc = subprocess.Popen(
+            [sys.executable, str(training.ROOT / "scripts/horizon_training.py"), "eval-server"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+        try:
+            req = json.dumps({
+                "world": WORLD_A,
+                "selection": "invalid",
+                "name": "missing",
+                "sha256": "a" * 64,
+                "mode": "greedy",
+                "samples": 0,
+            })
+            proc.stdin.write(req + "\n")
+            proc.stdin.flush()
+            first_line = proc.stdout.readline()
+            parsed = json.loads(first_line)
+            self.assertFalse(parsed["ok"])
+            self.assertIn("Export missing", parsed["error"])
+            proc.stdin.close()
+            self.assertEqual(proc.wait(timeout=10), 0)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+            proc.stdout.close()
+            proc.stderr.close()
+
 
 if __name__ == "__main__":
     unittest.main()

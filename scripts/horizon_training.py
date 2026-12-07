@@ -1,6 +1,6 @@
 """Trusted local controller for the Horizon Creative training commands."""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, redirect_stdout
 from hashlib import sha256
 from heapq import nlargest
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
-from time import sleep, time
+from time import perf_counter, sleep, time
 from uuid import uuid4
 
 from index_runs import MAX_JSON_BYTES, build_run
@@ -112,6 +112,46 @@ def evaluation_model(selection):
     if not checkpoint.is_file():
         raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
     return checkpoint, layout
+
+
+class EvalCache:
+    """In-process cache of evaluation modules, Horizon resources, and loaded checkpoints."""
+
+    def __init__(self):
+        self.policy_module = None
+        self.resources_path = None
+        self.resources = None
+        self.models = {}
+
+    def load_policy_module(self):
+        if self.policy_module is None:
+            research_scripts = str(ROOT / "research/scripts")
+            if research_scripts not in sys.path:
+                sys.path.insert(0, research_scripts)
+            import multicourse_policy as mp
+
+            self.policy_module = mp
+        return self.policy_module
+
+    def get_resources(self, resources_env):
+        resolved = str(Path(resources_env).resolve())
+        if self.resources is None or self.resources_path != resolved:
+            from horizon_parkour import Resources
+
+            self.resources = Resources(resources_env)
+            self.resources_path = resolved
+        return self.resources
+
+    def get_model(self, checkpoint):
+        mp = self.load_policy_module()
+        stat = checkpoint.stat()
+        signature = (stat.st_mtime_ns, stat.st_size)
+        cached = self.models.get(checkpoint)
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+        model = mp.JointPolicy.load(checkpoint)
+        self.models[checkpoint] = (signature, model)
+        return model
 
 
 class Controller:
@@ -336,8 +376,8 @@ class Controller:
                 warnings.append(f"{run.name}: {error}")
         return {"index": {"version": 1, "runs": entries}, "warning": warnings[0] if warnings else None}
 
-    def eval_frozen(self, selection, name, expected_hash, mode, samples):
-        """Evaluate a frozen multi-course checkpoint on one exported course and publish ghosts."""
+    def eval_frozen(self, selection, name, expected_hash, mode, samples, *, cache=None):
+        """Evaluate a frozen multi-course checkpoint on one exported course and publish a ghost."""
         if self.world_id is None:
             raise ChatError("Course evaluation requires an active save.")
         if mode not in {"greedy", "sample"}:
@@ -362,47 +402,142 @@ class Controller:
         resources_env = os.environ.get("HORIZON_RESOURCES")
         if not resources_env:
             raise ChatError("Install the prepared Minecraft 26.3 bundle, then relaunch.")
-        from time import perf_counter
-        from horizon_parkour import Resources
-        sys.path.insert(0, str(ROOT / "research/scripts"))
-        import multicourse_policy as mp
-
+        eval_cache = cache if cache is not None else EvalCache()
+        mp = eval_cache.load_policy_module()
         if layout not in mp.LAYOUTS:
             raise ChatError(f"Unknown policy layout {layout!r}. Choose from: {', '.join(mp.LAYOUTS)}")
         start = perf_counter()
-        resources = Resources(resources_env)
-        model = mp.JointPolicy.load(checkpoint)
+        resources = eval_cache.get_resources(resources_env)
+        model = eval_cache.get_model(checkpoint)
         # A course name can be reused after editing an export or in another save.
         label = f"eval-{mode}-{uuid4().hex[:12]}"
-        with TemporaryDirectory(prefix="parkour-eval-") as scratch:
-            scratch_path = Path(scratch)
-            assessor = mp.Evaluator(
-                scratch_path,
+        slots = min(16, max(1, samples))
+        with closing(mp.batch_for(data, slots, resources, layout, record=True)) as batch:
+            greedy = None
+            first_finish = None
+
+            def observe(row, frames):
+                nonlocal greedy, first_finish
+                if row["mode"] == "greedy":
+                    greedy = row
+                if row["status"] == "success" and first_finish is None:
+                    first_finish = (row, list(frames))
+
+            rows, best, best_frames = mp.evaluate(model, batch, samples, 42, on_episode=observe)
+            if greedy is None or best is None:
+                raise RuntimeError("Evaluation produced no episodes.")
+            if first_finish is not None:
+                selected_role, (selected_row, selected_frames) = "first-finish", first_finish
+            else:
+                selected_role, selected_row, selected_frames = "best", best, list(best_frames)
+            replay = mp.replay_name(label, name, selected_role)
+            mp.publish_ghost(
                 replays_dir,
-                label,
-                [(course, data)],
-                resources,
-                layout,
-                min(16, max(1, samples)),
+                replay,
+                data,
+                definition,
+                selected_row,
+                selected_frames,
+                str(checkpoint),
+                batch,
+                trained_ticks=0,
             )
-            rows = assessor.run(model, checkpoint, samples, 42)
+            stages = batch.stage_count
         elapsed = perf_counter() - start
-        row = rows[0]
-        stages = row["stages"]
-        greedy_ok = "1/1" if row["greedy_finish"] else f"0/1 ({row['greedy_landings']}/{stages})"
-        replay = row.get("first_finish_ghost") or row["best_ghost"]
+        sampled = [row for row in rows if row["mode"] == "sampled"]
+        sampled_finishes = sum(row["status"] == "success" for row in sampled)
+        greedy_ok = "1/1" if greedy["status"] == "success" else f"0/1 ({greedy['landings']}/{stages})"
         if mode == "greedy":
             summary = f"Evaluation on {name} [greedy]: {greedy_ok} in {elapsed:.1f}s -> {replay}"
         else:
             summary = (
                 f"Evaluation on {name} [sample {samples}]: greedy {greedy_ok}, "
-                f"sampled {row['sampled_finishes']}/{samples} (deepest {row['deepest']}/{stages}) "
+                f"sampled {sampled_finishes}/{samples} (deepest {best['landings']}/{stages}) "
                 f"in {elapsed:.1f}s -> {replay}"
             )
         return {"replay": replay, "message": summary}
 
 
+def handle_eval_request(raw_line, *, cache, root, control):
+    """Parse and execute one JSON-line evaluation request for the warm eval server."""
+    try:
+        request = json.loads(raw_line)
+        if not isinstance(request, dict):
+            raise ChatError("Invalid evaluation request.")
+        world = request.get("world")
+        selection = request.get("selection")
+        name = request.get("name")
+        expected_hash = request.get("sha256")
+        mode = request.get("mode")
+        samples = request.get("samples")
+        if (
+            not isinstance(world, str)
+            or not isinstance(selection, str)
+            or not isinstance(name, str)
+            or not isinstance(expected_hash, str)
+            or not isinstance(mode, str)
+            or isinstance(samples, bool)
+            or not isinstance(samples, int)
+        ):
+            raise ChatError("Invalid evaluation request.")
+        controller = Controller(root, control, world)
+        result = controller.eval_frozen(selection, name, expected_hash, mode, samples, cache=cache)
+        response = {"ok": True, "replay": result["replay"], "message": result["message"]}
+    except (KeyError, OSError, OverflowError, RuntimeError, TypeError, ValueError) as error:
+        print(f"Training: {error}", file=sys.stderr, flush=True)
+        message = str(error) if isinstance(error, ChatError) else (
+            "Evaluation failed. See the Horizon log for details."
+        )
+        response = {"ok": False, "error": message}
+    payload = json.dumps(response, allow_nan=False)
+    if len(payload.encode()) > MAX_JSON_BYTES:
+        print("Training: Evaluation response exceeds 4 MiB.", file=sys.stderr, flush=True)
+        payload = json.dumps({"ok": False, "error": "Evaluation response exceeds 4 MiB."}, allow_nan=False)
+    return payload
+
+
+def run_eval_server(input_stream, output_stream, *, cache=None):
+    """Serve sequential JSON-line evaluation requests until stdin reaches EOF."""
+    eval_cache = cache if cache is not None else EvalCache()
+    root = Path(os.environ.get("PARKOUR_TRAIN_DIR", RUNS)).resolve()
+    control = Path(
+        os.environ.get("PARKOUR_TRAIN_CONTROL", LEGACY_CONTROL if LEGACY_CONTROL.is_dir() else CONTROL)
+    ).resolve()
+    for line in input_stream:
+        if not line.strip():
+            continue
+        payload = handle_eval_request(line, cache=eval_cache, root=root, control=control)
+        output_stream.write(payload + "\n")
+        output_stream.flush()
+
+
+def serve_eval():
+    """Isolate protocol stdout from diagnostic output and serve warm evaluation requests."""
+    try:
+        stdout_fd = sys.stdout.fileno()
+        stderr_fd = sys.stderr.fileno()
+    except (AttributeError, OSError):
+        protocol_out = sys.stdout
+        with redirect_stdout(sys.stderr):
+            run_eval_server(sys.stdin, protocol_out)
+        return 0
+    sys.stdout.flush()
+    sys.stderr.flush()
+    protocol_fd = os.dup(stdout_fd)
+    try:
+        os.dup2(stderr_fd, stdout_fd)
+    except OSError:
+        os.close(protocol_fd)
+        raise
+    with os.fdopen(protocol_fd, "w", encoding="utf-8", buffering=1) as protocol_out:
+        with redirect_stdout(sys.stderr):
+            run_eval_server(sys.stdin, protocol_out)
+    return 0
+
+
 def main(words):
+    if words == ["eval-server"]:
+        return serve_eval()
     scoped = words[:1] == ["--world"]
     try:
         world = None
