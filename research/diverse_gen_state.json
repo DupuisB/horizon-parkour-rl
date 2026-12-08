@@ -4,8 +4,8 @@
     "0_exploration": "118 of 161 Phase 0 specimens have replayed witnesses; 12 follow-up witnesses",
     "1_oracle": "course, route, constraint and coverage gates frozen",
     "2_generator": "commissioned on seed 70119 with 140 native courses under the expanded oracle",
-    "3_experiments": "140 certified and independently replayed; all 44 measured gap cells represented",
-    "human_preview": "44 digest-checked Course v1 previews in 19 folders; manual approval pending"
+    "3_experiments": "140 independently replayed, all 44 measured gaps represented, Windows verification passed",
+    "human_preview": "44 digest-checked Course v1 previews in 19 folders and 3 sprint-chain witnesses; manual approval pending"
   },
   "experiments": [
     {
