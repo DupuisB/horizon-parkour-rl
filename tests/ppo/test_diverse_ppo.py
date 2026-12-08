@@ -8,8 +8,10 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import sys
 import unittest
+from unittest.mock import patch
 
 import numpy as np
+import torch
 
 from horizon_parkour import Resources
 from horizon_parkour.research.route_policy import RUNWAY_LAYOUT
@@ -20,6 +22,9 @@ sys.path[:0] = [str(ROOT / "research/scripts"), str(ROOT / "scripts")]
 
 from diverse_parkour import course_bytes  # noqa: E402
 from diverse_parkour_v2 import OPEN_FOUR, recipes  # noqa: E402
+import diverse_ppo  # noqa: E402
+import diverse_ppo_aux as aux  # noqa: E402
+import diverse_splits as splits  # noqa: E402
 from diverse_ppo import DiverseVecEnv, full_route_batch, learning_potential  # noqa: E402
 from diverse_splits import digest  # noqa: E402
 from evaluate_diverse_ppo import aggregate, episode_key, sealed_v3, verify_results  # noqa: E402
@@ -61,6 +66,104 @@ class DiversePPOTests(unittest.TestCase):
                                                      progress_sum=2.5, gae_sum=1024))
         self.assertAlmostEqual(learning_potential(result["frontier"]), 3.28)
         self.assertAlmostEqual(learning_potential(result["solved"]), 0.2)
+        self.assertEqual(learning_potential(result["frontier"], "absolute_gae"), 4)
+        self.assertEqual(learning_potential(result["solved"], "absolute_gae"), 2)
+
+    def test_witness_loader_rejects_nontrain_manifests_and_fingerprint_substitution(self):
+        with TemporaryDirectory() as temp, patch.object(splits, "COUNTS", {"v1": 1}):
+            root = Path(temp)
+            frozen_path = root / "frozen.json"
+            frozen = json.loads(diverse_ppo.DEFAULT_FREEZE.read_bytes())
+            meta = frozen["splits"]["train"]
+            course = json.loads((ROOT / "fixtures/courses/two-platform-gap.json").read_bytes())
+            course["id"] = f"diverse-{meta['seed']:x}-000-example"
+            raw = json.dumps(course).encode()
+            row = {"split": "train", "seed": meta["seed"], "slot": 0, "generator": "v1", "receipt": {}}
+            row.update(splits.course_metadata(raw, row))
+            course_path = root / "train" / row["course"]
+            course_path.parent.mkdir(parents=True)
+            course_path.write_bytes(raw)
+            manifest = root / "train/manifest.jsonl"
+
+            def save_manifest():
+                manifest.write_bytes(json.dumps(row).encode())
+
+            def freeze_manifest():
+                meta.update(manifest_sha256=digest(manifest.read_bytes()), count=1)
+                frozen_path.write_bytes(json.dumps(frozen).encode())
+
+            save_manifest()
+            freeze_manifest()
+            with self.assertRaisesRegex(ValueError, "committed diverse split freeze"):
+                diverse_ppo.load_train_witnesses(root, frozen_path)
+            with patch.object(diverse_ppo, "DEFAULT_FREEZE", frozen_path):
+                self.assertEqual(diverse_ppo.load_train_witnesses(root, frozen_path)[0], [(row, raw)])
+                for split in ("dev", "held-out", "final"):
+                    row["split"] = split
+                    save_manifest()
+                    with self.assertRaisesRegex(ValueError, "manifest digest changed"):
+                        diverse_ppo.load_train_witnesses(root, frozen_path)
+                row.update(split="train", fingerprint="substituted-fingerprint")
+                save_manifest()
+                freeze_manifest()
+                with self.assertRaisesRegex(ValueError, "course metadata changed"):
+                    diverse_ppo.load_train_witnesses(root, frozen_path)
+
+    def test_initial_kl_uses_frozen_temperature_and_has_deterministic_gradients(self):
+        prior = torch.nn.Linear(2, 2, bias=False).double()
+        prior.temperature = 2.0
+        prior.weight.data.copy_(torch.tensor([[2., 0.], [0., 2.]]))
+        prior.requires_grad_(False)
+        states = torch.eye(2, dtype=torch.float64)
+        expected = (prior(states) / 2).softmax(-1)
+        logits = torch.zeros_like(expected, requires_grad=True)
+        first = aux.divergence_from_prior(logits, states, prior)
+        second = aux.divergence_from_prior(logits, states, prior)
+        self.assertEqual(first.item(), second.item())
+        self.assertAlmostEqual(first.item(), (expected * (expected * 2).log()).sum().item() / 2)
+        self.assertAlmostEqual(aux.divergence_from_prior(prior(states) / 2, states, prior).item(), 0.0)
+        first.backward()
+        torch.testing.assert_close(logits.grad, (0.5 - expected) / 2)
+        self.assertIsNone(prior.weight.grad)
+
+    def test_v3_rehearsal_excludes_all_28_sealed_geometries_and_diverse_eval(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            sealed = [{"id": f"sealed-{i}", "canonical_geometry_sha256": f"sealed-geometry-{i}"} for i in range(28)]
+            suite = root / "sealed/suite.json"
+            suite.parent.mkdir()
+            suite.write_bytes(json.dumps({"courses": sealed}).encode())
+            path = root / "train/manifest.jsonl"
+            path.parent.mkdir()
+            rows = [{"id": f"train-{family}-{i}", "canonical_geometry_sha256": f"train-geometry-{family}-{i}",
+                     "split": "train", "status": "success", "family": family}
+                    for family in aux.FAMILIES for i in range(3)]
+            frozen = {"splits": {}}
+            for split in ("dev", "held-out"):
+                manifest = root / split / "manifest.jsonl"
+                manifest.parent.mkdir()
+                data = json.dumps({"id": f"diverse-{split}", "occupancy_sha256": f"diverse-geometry-{split}"}).encode()
+                manifest.write_bytes(data)
+                frozen["splits"][split] = {"manifest_sha256": digest(data)}
+
+            def select():
+                with patch.object(aux, "V3_TRAIN_SHA256", digest(path.read_bytes())):
+                    return aux.v3_rehearsal_rows(path, root, frozen, [], seed=19, per_family=2)
+
+            def save(candidate_rows):
+                path.write_bytes(b"\n".join(json.dumps(row).encode() for row in candidate_rows))
+
+            with patch.dict(aux.BENCHMARKS, {"v3-sealed": (str(suite), digest(suite.read_bytes()))}):
+                save(rows)
+                selected = select()
+                self.assertEqual(selected, select())
+                self.assertEqual(len(selected), 14)
+                self.assertFalse(aux.identities(selected) & aux.identities(sealed))
+                for excluded in (*[row["canonical_geometry_sha256"] for row in sealed],
+                                 "diverse-geometry-dev", "diverse-geometry-held-out"):
+                    save([{**rows[0], "canonical_geometry_sha256": excluded}, *rows[1:]])
+                    with self.assertRaisesRegex(ValueError, "overlaps an exclusion"):
+                        select()
 
     def test_evaluation_verifies_attempt_seeds_even_with_recomputed_digest(self):
         row = {"id": "example", "fingerprint": "example-sha", "buckets": ["v1_general"],

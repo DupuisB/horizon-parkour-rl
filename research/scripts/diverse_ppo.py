@@ -12,6 +12,7 @@ import torch
 
 from campaign_ppo import extend_vocabulary
 from campaign_training import LAYOUTS, LAYOUT_WIDTHS, resources_for, runtime_provenance, save_actor
+from diverse_ppo_aux import ActorAuxiliary, V3_TRAIN_SHA256, v3_observations, v3_rehearsal_rows, witness_tensors
 from diverse_splits import ROOT, digest, read_frozen, read_manifest
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
 from horizon_parkour.research.joint_policy import JointPolicy
@@ -33,6 +34,16 @@ def checked_freeze(dataset, expected):
     if digest(expected.read_bytes()) != freeze_sha:
         raise ValueError("dataset differs from the expected split freeze")
     return receipt, freeze_sha
+
+
+def load_train_witnesses(dataset, expected=DEFAULT_FREEZE):
+    frozen, freeze_sha = checked_freeze(dataset, expected)
+    if freeze_sha != digest(DEFAULT_FREEZE.read_bytes()):
+        raise ValueError("training witnesses require the committed diverse split freeze")
+    train = read_manifest(dataset, "train", frozen["splits"]["train"])
+    if len({row["fingerprint"] for row, _ in train}) != frozen["splits"]["train"]["count"]:
+        raise ValueError("training witness fingerprints differ from the freeze")
+    return train, frozen, freeze_sha
 
 
 def full_route_batch(raw, slots, resources, layout, **kwargs):
@@ -130,8 +141,7 @@ def checkpoint(folder, source, model, sampler_state, window):
 
 def train(args):
     start = perf_counter()
-    frozen, freeze_sha = checked_freeze(args.dataset, args.freeze)
-    train_set = read_manifest(args.dataset, "train", frozen["splits"]["train"])
+    train_set, frozen, freeze_sha = load_train_witnesses(args.dataset, args.freeze)
     levels = [Level(row["fingerprint"], row["split"], "frontier" in row["buckets"]) for row, _ in train_set]
     frontier_weight = args.frontier_weight if args.prior_mode == "frontier" else 1.0
     sampler = LevelSampler(levels, mode=args.sampler, seed=args.seed, rho=args.rho, beta=args.beta,
@@ -144,7 +154,7 @@ def train(args):
     packets = torch.tensor(sorted({(*action, 0) for row, _ in train_set for action in row["actions"]}))
     expanded = extend_vocabulary(source, packets)
     settings = {key: value for key, value in vars(args).items()
-                if key not in ("out", "sampler", "dataset", "freeze", "checkpoint")}
+                if key not in ("out", "sampler", "dataset", "freeze", "checkpoint", "v3_train_manifest")}
     settings["frontier_weight"] = frontier_weight
     score_rule = "absolute_gae"
     args.out.mkdir(parents=True, exist_ok=False)
@@ -152,8 +162,27 @@ def train(args):
     window_ticks = args.groups * args.slots * args.rollout_steps
     windows = args.steps // window_ticks
     model = None
+    auxiliary = None
     with ExitStack() as context:
         resources, physics = resources_for(context)
+        witness = v3 = None
+        witness_ticks = v3_ticks = 0
+        v3_rows = []
+        if args.bc_weight:
+            witness, witness_ticks = witness_tensors(train_set, expanded, resources, args.layout,
+                                                     full_route_batch, args.bc_hard_weight)
+        if args.v3_kl_weight:
+            v3_rows = v3_rehearsal_rows(args.v3_train_manifest, args.dataset, frozen, train_set,
+                                        seed=args.seed, per_family=args.v3_courses_per_family)
+            v3, v3_ticks = v3_observations(args.v3_train_manifest, v3_rows, resources, args.layout)
+        preprocessing = {"witnesses": len(train_set) if witness is not None else 0,
+                         "witness_native_ticks": witness_ticks,
+                         "v3_train_manifest_sha256": V3_TRAIN_SHA256 if v3 is not None else None,
+                         "v3_courses": [row["id"] for row in v3_rows], "v3_native_ticks": v3_ticks,
+                         "tensor_sha256": {
+                             name: [digest(tensor.contiguous().numpy().tobytes()) for tensor in tensors]
+                             for name, tensors in (("witness", witness), ("v3_kl", v3)) if tensors is not None
+                         }}
         config = {
             "schema": 1, "sampler": args.sampler, "settings": settings, "physics": physics, "score_rule": score_rule,
             "runtime": runtime_provenance(), "freeze_sha256": freeze_sha,
@@ -168,6 +197,7 @@ def train(args):
             "stage_settings": {"hop_ticks": 80, "progress_weight": 0.15, "landing_reward": 1.0,
                                "fall_penalty": 0.0, "crouch_penalty": 0.0, "practice": False},
             "window_ticks": window_ticks, "windows": windows,
+            "auxiliary_preprocessing": preprocessing,
         }
         write_json(args.out / "config.json", config)
         initial_sampler = sampler.state_dict()
@@ -182,6 +212,8 @@ def train(args):
                 if model is None:
                     model = joint_ppo(expanded, env, args)
                     initial = checkpoint(args.out / "initial", expanded, model, initial_sampler, 0)
+                    if args.bc_weight or args.live_kl_weight or args.v3_kl_weight:
+                        auxiliary = ActorAuxiliary(model.policy, expanded, witness, v3, args)
                 else:
                     model.set_env(env, force_reset=True)
                 world_seed = args.seed + index * env.num_envs
@@ -191,6 +223,9 @@ def train(args):
                 counts = env.observations_by_level(drawn, feedback)
                 if sum(row["ticks"] for row in counts.values()) != window_ticks or metrics["timesteps"] != window_ticks:
                     raise RuntimeError("rollout and native tick budgets differ")
+                if auxiliary is not None:
+                    live = torch.from_numpy(model.rollout_buffer.observations).reshape(-1, expanded.observation_width)
+                    metrics["auxiliary"] = auxiliary.update(live)
             scores = {key: learning_potential(values, score_rule) for key, values in counts.items()}
             sampler.update(scores)
             for key, row in counts.items():
@@ -236,12 +271,23 @@ def main():
     parser.add_argument("--beta", type=float, default=1.0)
     parser.add_argument("--prior-mode", choices=("none", "frontier"), default="none")
     parser.add_argument("--frontier-weight", type=float, default=3.0, help="rank multiplier with --prior-mode frontier")
+    parser.add_argument("--bc-weight", type=float, default=0.0, help="cross-entropy weight on certified train witnesses")
+    parser.add_argument("--bc-hard-weight", type=float, default=4.0, help="relative BC mass for certified hard courses")
+    parser.add_argument("--live-kl-weight", type=float, default=0.0, help="initial actor KL weight on PPO observations")
+    parser.add_argument("--v3-kl-weight", type=float, default=0.0, help="initial actor KL weight on archived V3 train states")
+    parser.add_argument("--v3-train-manifest", type=Path, help="original sealed-audit V3 train manifest for KL rehearsal")
+    parser.add_argument("--v3-courses-per-family", type=positive, default=16)
+    parser.add_argument("--aux-batches", type=positive, default=4, help="256-example actor-only updates per PPO window")
     args = parser.parse_args()
     window_ticks = args.groups * args.slots * args.rollout_steps
     if (args.seed >= 2**32 or window_ticks < 256 or window_ticks % 256 or args.steps % window_ticks
             or not isfinite(args.lr) or args.lr <= 0 or not isfinite(args.entropy) or args.entropy < 0
             or not 0 <= args.gae_lambda <= 1):
         parser.error("use a 32-bit seed, valid PPO parameters, and full rollouts in multiples of 256 ticks")
+    if (any(not isfinite(weight) or weight < 0 for weight in (args.bc_weight, args.live_kl_weight, args.v3_kl_weight))
+            or not isfinite(args.bc_hard_weight) or args.bc_hard_weight <= 0
+            or bool(args.v3_kl_weight) != bool(args.v3_train_manifest)):
+        parser.error("use finite nonnegative auxiliary weights, a positive hard-course weight, and pair V3 KL with its manifest")
     configure_runtime()
     train(args)
 
