@@ -235,3 +235,15 @@ def rhythm_followup() -> list[Specimen]:
         cases.append(Specimen(f"tiered-diagonal-chain-x{x}-z{z}", "turn_rhythm", "diagonal-chain",
                               ((opening,), (middle,), (finish,)), ((), ()), heading(opening, middle)))
     return cases
+
+
+def publication_followup() -> list[Specimen]:
+    base = rhythm("fast-to-stop")
+    cases = [Specimen(f"fast-to-stop-rise-x{x}-z{z}", "turn_rhythm", "fast-to-stop",
+                      (*base.pads[:2], ((-x, 64, z),)), base.obstacles)
+             for x, z in ((1, 5), (2, 5), (2, 4), (3, 5), (2, 6))]
+    blind = walls("blind-landing")
+    screen = tuple((x, y, 1) for x in (-2, -1, 0) for y in range(62, 68))
+    cases.append(Specimen("blind-landing-screen", blind.axis, blind.bucket, blind.pads,
+                          ((Obstacle("blind-landing", screen),),)))
+    return cases

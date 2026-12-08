@@ -11,7 +11,9 @@ from pathlib import Path
 from generate_training_routes import DEFAULT_RESOURCES, ROOT
 from horizon_parkour import ACTION_VERSION, Resources, _native
 from parkour_native_search import Frame, WORLD_SEED, ordered_jumps, replay, roof_hit, search_stage
-from parkour_probe_cases import AXES, STONE, Action, Cell, Obstacle, Specimen, course_json, point, rhythm_followup, specimens, xyz
+from parkour_probe_cases import (
+    AXES, STONE, Action, Cell, Obstacle, Specimen, course_json, point, publication_followup, rhythm_followup, specimens, xyz,
+)
 
 
 PIN = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
@@ -186,7 +188,9 @@ def main() -> None:
     parser.add_argument("--resources", type=Path, default=DEFAULT_RESOURCES)
     parser.add_argument("--out", type=Path, default=TABLE)
     parser.add_argument("--case", action="append", help="case name substring, repeatable")
-    parser.add_argument("--rhythm-followup", action="store_true", help="measure tiered anti-shortcut rhythm replacements")
+    followups = parser.add_mutually_exclusive_group()
+    followups.add_argument("--rhythm-followup", action="store_true", help="measure tiered rhythm replacements")
+    followups.add_argument("--publication-followup", action="store_true", help="measure review-driven replacement layouts")
     parser.add_argument("--fast", action="store_true")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--replay", action="store_true", help="replay every recorded witness instead of searching")
@@ -195,7 +199,7 @@ def main() -> None:
         parser.error("workers must be positive")
     if ACTION_VERSION != 7:
         raise RuntimeError("feasibility table requires Action v7")
-    pool = rhythm_followup() if args.rhythm_followup else specimens()
+    pool = rhythm_followup() if args.rhythm_followup else publication_followup() if args.publication_followup else specimens()
     cases = {c.name: c for c in pool if not args.case or any(s in c.name for s in args.case)}
     if not cases:
         parser.error("no matching specimens")
@@ -219,7 +223,7 @@ def main() -> None:
     else:
         with ProcessPoolExecutor(args.workers, initializer=init_worker, initargs=(args.resources,)) as pool:
             rows = list(pool.map(probe_job, jobs))
-    if args.out.resolve() == TABLE.resolve() and (args.fast or args.case or args.rhythm_followup):
+    if args.out.resolve() == TABLE.resolve() and (args.fast or args.case or args.rhythm_followup or args.publication_followup):
         parser.error("set --out to an experiment path for a partial sweep")
     native_path = Path(_native.__file__)
     data = {"format_version": 1, "horizon_commit": PIN, "native_sha256": sha256(native_path.read_bytes()).hexdigest(),
