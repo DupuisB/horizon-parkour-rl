@@ -1,0 +1,16 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-002-2bc-tunnel-z2-dyp0",
+  "blocks": [
+    {"position": {"x": 5, "y": 55, "z": -6}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 8, "y": 60, "z": -11}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 8, "y": 60, "z": -10}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 8, "y": 60, "z": -8}, "id": "minecraft:stone"},
+    {"position": {"x": 8, "y": 63, "z": -10}, "id": "minecraft:stone"},
+    {"position": {"x": 8, "y": 63, "z": -9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 8, "y": 63, "z": -8}, "id": "minecraft:stone"},
+    {"position": {"x": 12, "y": 54, "z": -11}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [8.5, 61.0, -10.5], "yaw": 0.0, "pitch": 0.0},
+  "goal": {"min": {"x": 8, "y": 60, "z": -8}, "max": {"x": 8, "y": 60, "z": -8}}
+}

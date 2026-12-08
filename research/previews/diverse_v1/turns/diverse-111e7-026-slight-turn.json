@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-026-slight-turn",
+  "blocks": [
+    {"position": {"x": 5, "y": 59, "z": -6}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 7, "y": 60, "z": -3}, "id": "minecraft:stone"},
+    {"position": {"x": 9, "y": 64, "z": -3}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 9, "y": 64, "z": 0}, "id": "minecraft:stone"},
+    {"position": {"x": 9, "y": 64, "z": 1}, "id": "minecraft:stone"},
+    {"position": {"x": 9, "y": 64, "z": 2}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 9, "y": 64, "z": 3}, "id": "minecraft:stone"},
+    {"position": {"x": 11, "y": 64, "z": -6}, "id": "minecraft:stone"},
+    {"position": {"x": 13, "y": 58, "z": 1}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [9.5, 65.0, 3.5], "yaw": -180.0, "pitch": 0.0},
+  "goal": {"min": {"x": 11, "y": 64, "z": -6}, "max": {"x": 11, "y": 64, "z": -6}},
+  "route": {"version": 1, "targets": [{"x": 9, "y": 64, "z": -3}]}
+}

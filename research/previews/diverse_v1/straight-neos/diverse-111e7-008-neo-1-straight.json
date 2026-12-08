@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-008-neo-1-straight",
+  "blocks": [
+    {"position": {"x": 12, "y": 60, "z": -15}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 15, "y": 67, "z": -16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 16, "y": 67, "z": -16}, "id": "minecraft:stone"},
+    {"position": {"x": 17, "y": 66, "z": -16}, "id": "minecraft:stone"},
+    {"position": {"x": 17, "y": 67, "z": -16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 17, "y": 68, "z": -16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 17, "y": 69, "z": -16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 17, "y": 70, "z": -16}, "id": "minecraft:stone"},
+    {"position": {"x": 19, "y": 66, "z": -16}, "id": "minecraft:stone"},
+    {"position": {"x": 22, "y": 60, "z": -14}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [15.5, 68.0, -15.5], "yaw": -90.0, "pitch": 0.0},
+  "goal": {"min": {"x": 19, "y": 66, "z": -16}, "max": {"x": 19, "y": 66, "z": -16}}
+}

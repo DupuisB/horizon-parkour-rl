@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-030-straight-chain",
+  "blocks": [
+    {"position": {"x": -4, "y": 54, "z": 7}, "id": "minecraft:stone"},
+    {"position": {"x": -1, "y": 59, "z": 4}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -1, "y": 59, "z": 7}, "id": "minecraft:stone"},
+    {"position": {"x": -1, "y": 59, "z": 10}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [-0.5, 60.0, 10.5], "yaw": -180.0, "pitch": 0.0},
+  "goal": {"min": {"x": -1, "y": 59, "z": 4}, "max": {"x": -1, "y": 59, "z": 4}},
+  "route": {"version": 1, "targets": [{"x": -1, "y": 59, "z": 7}]}
+}

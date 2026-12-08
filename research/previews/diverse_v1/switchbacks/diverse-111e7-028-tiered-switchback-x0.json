@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-028-tiered-switchback-x0",
+  "blocks": [
+    {"position": {"x": 8, "y": 56, "z": -6}, "id": "minecraft:stone"},
+    {"position": {"x": 12, "y": 61, "z": -8}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 12, "y": 62, "z": -6}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 12, "y": 63, "z": -9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 15, "y": 56, "z": -4}, "id": "minecraft:stone"},
+    {"position": {"x": 16, "y": 55, "z": -10}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [12.5, 62.0, -7.5], "yaw": 0.0, "pitch": 0.0},
+  "goal": {"min": {"x": 12, "y": 63, "z": -9}, "max": {"x": 12, "y": 63, "z": -9}},
+  "route": {"version": 1, "targets": [{"x": 12, "y": 62, "z": -6}]}
+}

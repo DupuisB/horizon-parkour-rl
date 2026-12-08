@@ -1,11 +1,11 @@
 {
   "version": 1,
   "phases": {
-    "0_exploration": "118 Horizon witnesses replayed",
+    "0_exploration": "118 of 161 Phase 0 specimens have replayed witnesses; 12 follow-up witnesses",
     "1_oracle": "course, route, constraint and coverage gates frozen",
-    "2_generator": "pending",
-    "3_experiments": "pending",
-    "human_preview": "pending"
+    "2_generator": "commissioned on seed 70119 with 140 native courses under the expanded oracle",
+    "3_experiments": "140 certified and independently replayed; all 44 measured gap cells represented",
+    "human_preview": "44 digest-checked Course v1 previews in 19 folders; manual approval pending"
   },
   "experiments": [
     {
@@ -19,14 +19,57 @@
     {
       "hypothesis": "Independent replay and geometry checks reject invalid course metadata, decorative obstacles, and early switchback landings.",
       "base_commit": "f61ea5709178a290729773ed946d31921ce8529c",
+      "commit": "5805957deb37f95c217107aecb1661e6484d2cff",
       "metrics": {"oracle_tests": 7, "axes_with_required_buckets": 7},
       "decision": "keep"
+    },
+    {
+      "hypothesis": "Spacing nonconsecutive supports against the native reach envelope reduces direct skips.",
+      "commit": "ae687f54e90d1b4701b7ed95df09c0db042d34e6",
+      "metrics": {"seed": 70119, "smoke_before": "11/12", "smoke_after": "12/12", "shortcut_rejects_before": 4, "shortcut_rejects_after": 0},
+      "decision": "keep"
+    },
+    {
+      "hypothesis": "Two-rise smart turns and diagonal chains separate the last pad from the opening by more than a jump's vertical reach.",
+      "commit": "8b6e5861b5dd791749fa5fbc74ec6d3ea184925b",
+      "metrics": {"full_before": "137/140", "full_after": "140/140", "shortcut_rejects_before": 25, "shortcut_rejects_after": 0, "followup_witnesses": 6},
+      "decision": "keep"
+    },
+    {
+      "hypothesis": "Expanded native direct controls and all later support cells expose early edge landings missed by the fast screen.",
+      "commit": "5f9afeeceaccc00722831ad21a06064f52ed820f",
+      "metrics": {"reviewed_edge_contact_examples": 2, "full_published": 140, "shortcut_trials": 126, "regression_tests": 8, "verified_obstacles": 106},
+      "decision": "keep expanded oracle, rising stop, and larger blind screen"
+    },
+    {
+      "hypothesis": "Required interior placement windows give the curated long previews an obstacle after the opening.",
+      "commit": "b53d87ab1ad6c3ef5e8137fa13dcd7dee57086ef",
+      "metrics": {"smoke": "12/12", "inspected_preview_interiors_before": 0, "inspected_preview_interiors_after": 2},
+      "decision": "keep"
+    },
+    {
+      "hypothesis": "A quota per measured gap/elevation cell preserves uncommon gaps in a mixed batch.",
+      "base_commit": "b53d87ab1ad6c3ef5e8137fa13dcd7dee57086ef",
+      "metrics": {"published": "138/140", "measured_gap_cells": "42/44", "missing": ["0x0-dy-3", "1x0-dy-3"]},
+      "decision": "keep quota design and move the two exhausted steep-drop slots to drill scale"
+    },
+    {
+      "hypothesis": "Isolating the shortest three-block drops retains their native witnesses and fills the measured gap quotas.",
+      "commit": "68d628ee98b8cc37f29e987a0291276d0fc829c8",
+      "metrics": {"seed": 70119, "published": 140, "replayed": 140, "drills": 59, "long_courses": 81, "jumps": 793, "verified_obstacles": 81, "measured_gap_cells": "44/44", "required_taxonomy_buckets": "48/48", "unchanged_prior_digests": 138, "preview_files": 44},
+      "decision": "keep"
+    },
+    {
+      "hypothesis": "Identical Action v7 sequences can inflate controller-derived ease counts.",
+      "commit": "694c71ee70e92d95ae7262dd6bd3547a46d20567",
+      "metrics": {"changed_classifications": 1, "proven_easy": 107, "proven_tight": 11, "unproven": 43, "changed_witnesses": 0},
+      "decision": "keep deduplication; reverse single Neo is proven tight"
     }
   ],
   "open_failure_modes": [
     "Extreme gaps without a measured passing setup, including level 4x2, 3x2+1, and 4x3-1",
     "Tucked drop and selected 2bc or 3bc rises and roof placements",
     "Level triple wraps, S-curves, opposite-side Neo chains, and 2bc Neo stacks",
-    "Shortcut eligibility of the measured switchback specimens needs the independent oracle"
+    "Shortcut search is bounded to tested controls and arrivals; human Studio inspection is pending"
   ]
 }

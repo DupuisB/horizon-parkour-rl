@@ -1,0 +1,31 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-025-blind-landing-screen",
+  "blocks": [
+    {"position": {"x": -15, "y": 58, "z": 16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -15, "y": 65, "z": 16}, "id": "minecraft:stone"},
+    {"position": {"x": -14, "y": 65, "z": 16}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 64, "z": 14}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 64, "z": 15}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 64, "z": 16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 65, "z": 14}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 65, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 65, "z": 16}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 66, "z": 14}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 66, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 66, "z": 16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 67, "z": 14}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 67, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 67, "z": 16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 68, "z": 14}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 68, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 68, "z": 16}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 69, "z": 14}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 69, "z": 15}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 69, "z": 16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -11, "y": 58, "z": 19}, "id": "minecraft:stone"},
+    {"position": {"x": -11, "y": 64, "z": 17}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [-14.5, 66.0, 16.5], "yaw": -90.0, "pitch": 0.0},
+  "goal": {"min": {"x": -11, "y": 64, "z": 17}, "max": {"x": -11, "y": 64, "z": 17}}
+}

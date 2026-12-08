@@ -1,0 +1,16 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-009-neo-1-reverse",
+  "blocks": [
+    {"position": {"x": -6, "y": 59, "z": -9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -6, "y": 59, "z": -8}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -6, "y": 59, "z": -7}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -6, "y": 59, "z": -6}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -6, "y": 60, "z": -7}, "id": "minecraft:stone"},
+    {"position": {"x": -6, "y": 61, "z": -7}, "id": "minecraft:stone"},
+    {"position": {"x": -6, "y": 62, "z": -7}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -2, "y": 53, "z": -10}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [-5.5, 60.0, -8.5], "yaw": 0.0, "pitch": 0.0},
+  "goal": {"min": {"x": -6, "y": 59, "z": -6}, "max": {"x": -6, "y": 59, "z": -6}}
+}

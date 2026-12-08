@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-031-tiered-diagonal-chain-x2-z2",
+  "blocks": [
+    {"position": {"x": 7, "y": 61, "z": 15}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 11, "y": 67, "z": 16}, "id": "minecraft:stone"},
+    {"position": {"x": 13, "y": 68, "z": 14}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 15, "y": 69, "z": 12}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 18, "y": 63, "z": 15}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [11.5, 68.0, 16.5], "yaw": -135.0, "pitch": 0.0},
+  "goal": {"min": {"x": 15, "y": 69, "z": 12}, "max": {"x": 15, "y": 69, "z": 12}},
+  "route": {"version": 1, "targets": [{"x": 13, "y": 68, "z": 14}]}
+}

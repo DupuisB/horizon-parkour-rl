@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-040-momentum-hh",
+  "blocks": [
+    {"position": {"x": -9, "y": 59, "z": -15}, "id": "minecraft:stone"},
+    {"position": {"x": -6, "y": 63, "z": -13}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -6, "y": 64, "z": -11}, "id": "minecraft:stone"},
+    {"position": {"x": -6, "y": 67, "z": -11}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -2, "y": 58, "z": -9}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [-5.5, 65.0, -10.29], "yaw": -180.0, "pitch": 0.0},
+  "goal": {"min": {"x": -6, "y": 63, "z": -13}, "max": {"x": -6, "y": 63, "z": -13}}
+}

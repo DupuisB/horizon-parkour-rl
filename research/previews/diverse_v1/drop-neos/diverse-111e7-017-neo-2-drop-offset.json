@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-017-neo-2-drop-offset",
+  "blocks": [
+    {"position": {"x": 0, "y": 59, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 1, "y": 59, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 56, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 57, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 2, "y": 58, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 2, "y": 59, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 60, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 61, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 62, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 3, "y": 56, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 3, "y": 57, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 3, "y": 58, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 3, "y": 59, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": 3, "y": 60, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 3, "y": 61, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 3, "y": 62, "z": 9}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 4, "y": 56, "z": 10}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 7, "y": 50, "z": 8}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [0.5, 60.0, 9.5], "yaw": -90.0, "pitch": 0.0},
+  "goal": {"min": {"x": 4, "y": 56, "z": 10}, "max": {"x": 4, "y": 56, "z": 10}}
+}
