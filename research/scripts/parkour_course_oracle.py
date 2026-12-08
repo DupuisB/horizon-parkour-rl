@@ -48,7 +48,7 @@ def course_schema(course: dict, resources) -> None:
         raise Rejected("schema", str(error)) from error
 
 
-def layout(course: dict, plan: Specimen) -> None:
+def layout(course: dict, plan: Specimen, *, omitted: tuple[int, ...] = ()) -> None:
     pads = plan.pads
     if len(plan.obstacles) != len(pads) - 1 or any(not pad or len({p[1] for p in pad}) != 1 for pad in pads):
         raise Rejected("layout", "each stage needs a nonempty, level support pad")
@@ -56,7 +56,8 @@ def layout(course: dict, plan: Specimen) -> None:
     routes = tuple(xyz(p) for p in course.get("route", {}).get("targets", ()))
     goal = course["goal"]
     if (floor(spawn[0]), floor(spawn[1]) - 1, floor(spawn[2])) != pads[0][0] or (
-        routes != tuple(pad[0] for pad in pads[1:-1]) or xyz(goal["min"]) != pads[-1][0]
+        routes != tuple(pad[0] for i, pad in enumerate(pads[1:-1], 1) if i not in omitted)
+        or xyz(goal["min"]) != pads[-1][0]
         or xyz(goal["max"]) != pads[-1][0]
     ):
         raise Rejected("layout", "spawn, ordered targets, and single-block goal must agree with support geometry")
@@ -353,9 +354,9 @@ def measure_buckets(course: dict, plan: Specimen, frames: list[Frame], actions: 
     return result
 
 
-def assess(course: dict, plan: Specimen, actions: list[Action], resources) -> Receipt:
+def assess(course: dict, plan: Specimen, actions: list[Action], resources, *, omitted: tuple[int, ...] = ()) -> Receipt:
     course_schema(course, resources)
-    layout(course, plan)
+    layout(course, plan, omitted=omitted)
     frames = replay(course, actions, resources)
     jumps = native_jumps(frames, plan.pads, len(actions))
     constrained = 0
