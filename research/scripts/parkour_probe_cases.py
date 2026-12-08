@@ -1,6 +1,6 @@
 """Fixed experimental specimens for full-cube Horizon feasibility measurements."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import atan2, degrees
 
 from generate_training_routes import ALL_GAP_SPECS
@@ -218,6 +218,44 @@ def specimens() -> list[Specimen]:
     clutter = ((-3, 65, 1), (3, 62, 2), (1, 59, 2))
     cases.append(Specimen("mixed-with-clutter", "clutter_palette", "mixed-with-clutter", tight.pads, ((),),
                           mixed=True, clutter=clutter))
+    return cases
+
+
+def hard_followup() -> list[Specimen]:
+    """Deliberate sprint setups for the hard gaps and aligned wraps."""
+    cases = []
+    for major, minor, dy in ((4, 0, 0), (4, 1, 0), (3, 0, 1), (3, 2, 0), (4, 2, -1)):
+        base = gap_case(major, minor, dy)
+        x, _, z = base.pads[-1][0]
+        for runway in (2, 3, 4):
+            # Give diagonal approaches enough lateral space to build momentum toward the target.
+            cells = tuple((px, 63, pz) for pz in range(1 - runway, 1)
+                          for px in range(-round(x * (runway - 1) / z), 1))
+            cases.append(replace(base, name=f"hard-{base.bucket}-r{runway}", pads=(cells, base.pads[-1]),
+                                 yaw=heading(cells[0], base.pads[-1][0]), offset=(0.0, -0.26)))
+        if minor == 1:
+            pad = tuple((0, 63, z) for z in range(-3, 1))
+            for index, offset in enumerate((-0.38, -0.24, -0.12, 0.0)):
+                cases.append(replace(base, name=f"hard-{base.bucket}-corner{index}", pads=(pad, base.pads[-1]),
+                                     yaw=-13, offset=(offset, -0.19)))
+    for clearance in (2, 3):
+        for placement in ("takeoff", "beam", "tunnel"):
+            for dy in (0, -1, -2, -3) if clearance == 2 else (0,):
+                base = roof(clearance, placement, 4, dy)
+                cells = tuple((0, 63, z) for z in range(-3, 1))
+                cases.append(replace(base, name=f"hard-{base.name}", pads=(cells, base.pads[-1]), offset=(0, -0.26)))
+    for length, dy in ((1, 0), (2, 0), (3, 0), (3, -1), (3, -2)):
+        for runway in (2, 3, 4):
+            name = f"neo-{length}-aligned-dy{dy:+d}".replace("+", "p")
+            pad = tuple((0, 63, z) for z in range(1 - runway, 1))
+            wall = tuple((0, y, z) for z in range(1, length + 1) for y in range(63 + min(0, dy), 67))
+            for lateral in ((0.24, 0.45) if runway == 3 else (0.24,)):
+                suffix = "-edge" if lateral > 0.4 else ""
+                cases.append(Specimen(f"{name}-r{runway}{suffix}", "neo", name, (pad, ((0, 63 + dy, length + 1),)),
+                                      ((Obstacle(name, wall),),), offset=(lateral, -0.26)))
+            if length == 3 and runway == 3:
+                for index, offset in enumerate(((0.38, -0.10), (0.45, 0.07), (0.45, -0.41))):
+                    cases.append(replace(cases[-1], name=f"{name}-r{runway}-corner{index}", offset=offset))
     return cases
 
 

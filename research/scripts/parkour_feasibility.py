@@ -10,14 +10,16 @@ from pathlib import Path
 
 from generate_training_routes import DEFAULT_RESOURCES, ROOT
 from horizon_parkour import ACTION_VERSION, Resources, _native
-from parkour_native_search import Frame, WORLD_SEED, ordered_jumps, replay, roof_hit, search_stage
+from parkour_native_search import Frame, WORLD_SEED, aligned_wrap_arc, ordered_jumps, replay, roof_hit, search_stage
 from parkour_probe_cases import (
-    AXES, STONE, Action, Cell, Obstacle, Specimen, course_json, point, publication_followup, rhythm_followup, specimens, xyz,
+    AXES, STONE, Action, Cell, Obstacle, Specimen, course_json, hard_followup, point, publication_followup, rhythm_followup,
+    specimens, xyz,
 )
 
 
 PIN = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
 TABLE = ROOT / "research/data/parkour_feasibility_v1.json"
+HARD_TABLE = ROOT / "research/data/parkour_feasibility_v2.json"
 CLASSIFICATIONS = ("proven_easy", "proven_tight", "unproven")
 _resources = None
 
@@ -88,6 +90,7 @@ def demonstrate(case: Specimen, course: dict, actions: list[Action], resources) 
     if jumps is None or len(frames) != len(actions) + 1:
         return None
     events = []
+    aligned_arcs = []
     start = 0
     for (launch, end), source, target, obstacles in zip(jumps, case.pads, case.pads[1:], case.obstacles):
         for obstacle in obstacles:
@@ -118,9 +121,15 @@ def demonstrate(case: Specimen, course: dict, actions: list[Action], resources) 
             if event is None:
                 return None
             events.append({"kind": obstacle.kind, "tick": event + start})
+            if "-aligned-dy" in obstacle.kind:
+                arc = aligned_wrap_arc(obstacle, source[-1], target[0], frames, actions, start, launch, end)
+                if arc is None:
+                    return None
+                aligned_arcs.append(arc)
         start = end
     return {
         "actions": actions, "jumps": jumps, "obstacle_events": events,
+        **({"aligned_arcs": aligned_arcs} if aligned_arcs else {}),
         "launch_speed": [round(sum(v * v for v in (frames[t].velocity[0], frames[t].velocity[2])) ** 0.5, 5)
                          for t, _ in jumps],
         "landing_speed": [round(sum(v * v for v in (frames[t].velocity[0], frames[t].velocity[2])) ** 0.5, 5)
@@ -136,7 +145,8 @@ def probe(case: Specimen, resources, *, fast: bool) -> dict:
         next_prefixes = []
         for prefix in prefixes[:4 if fast else 8]:
             solutions = search_stage(course, source, target[0], prefix, resources,
-                                     fast=fast, obstacles=case.obstacles[index], walkoff=case.walkoff)
+                                     fast=fast, obstacles=case.obstacles[index], walkoff=case.walkoff,
+                                     hard=case.name.startswith("hard-"))
             next_prefixes.extend(prefix + actions for actions in solutions)
             if len(next_prefixes) >= 24:
                 break
@@ -191,20 +201,24 @@ def summarize(rows: list[dict]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resources", type=Path, default=DEFAULT_RESOURCES)
-    parser.add_argument("--out", type=Path, default=TABLE)
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--case", action="append", help="case name substring, repeatable")
     followups = parser.add_mutually_exclusive_group()
     followups.add_argument("--rhythm-followup", action="store_true", help="measure tiered rhythm replacements")
     followups.add_argument("--publication-followup", action="store_true", help="measure review-driven replacement layouts")
+    followups.add_argument("--hard-followup", action="store_true", help="measure hard jumps and aligned Neos")
     parser.add_argument("--fast", action="store_true")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--replay", action="store_true", help="replay every recorded witness instead of searching")
     args = parser.parse_args()
+    args.out = args.out or (HARD_TABLE if args.hard_followup else TABLE)
     if args.workers < 1:
         parser.error("workers must be positive")
     if ACTION_VERSION != 7:
         raise RuntimeError("feasibility table requires Action v7")
-    pool = rhythm_followup() if args.rhythm_followup else publication_followup() if args.publication_followup else specimens()
+    followup = (hard_followup if args.hard_followup else rhythm_followup if args.rhythm_followup else
+                publication_followup if args.publication_followup else specimens)
+    pool = followup()
     cases = {c.name: c for c in pool if not args.case or any(s in c.name for s in args.case)}
     if not cases:
         parser.error("no matching specimens")
@@ -228,7 +242,9 @@ def main() -> None:
     else:
         with ProcessPoolExecutor(args.workers, initializer=init_worker, initargs=(args.resources,)) as pool:
             rows = list(pool.map(probe_job, jobs))
-    if args.out.resolve() == TABLE.resolve() and (args.fast or args.case or args.rhythm_followup or args.publication_followup):
+    if ((args.out.resolve() == TABLE.resolve() and followup is not specimens)
+            or (args.out.resolve() in (TABLE.resolve(), HARD_TABLE.resolve()) and (args.fast or args.case))
+            or (args.out.resolve() == HARD_TABLE.resolve() and followup is not hard_followup)):
         parser.error("set --out to an experiment path for a partial sweep")
     native_path = Path(_native.__file__)
     data = {"format_version": 1, "horizon_commit": PIN, "native_sha256": sha256(native_path.read_bytes()).hexdigest(),

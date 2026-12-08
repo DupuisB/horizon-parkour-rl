@@ -51,3 +51,27 @@ Turn buckets describe the change between launch-to-landing vectors. For a one-bl
 - Switchback shortcuts, including dropping from the opening runway onto a later pad, landing on an exposed support from the wrong stage, and reaching the goal without an intermediate jump.
 - Unwitnessed ceiling and rise combinations. A roof below the needed body clearance after ascent or a bonk before the required gain in height can invalidate an otherwise feasible open jump.
 - Clutter inside the standing, swept-jump, or falling clearance envelope, or clutter that provides a reachable alternate support. Treat palette as independent of block role so a material does not reveal the obstacle.
+
+## V2 sprint and aligned-wrap trials
+
+The [V2 table](../research/data/parkour_feasibility_v2.json) adds back-edge starts, two- to four-block runways, late-edge timing, and diagonal approaches to the near landing corner. Aligned Neo trials sweep sprint launch timing and yaw out around a longitudinal wall, then steer inward with yaw and strafe. The search refines near landings through independent native trials. Each Neo receipt requires a blocked standing-height line, a body-height pass on the same side of every wall row, yaw in both directions, and a center-on-pad finish.
+
+```powershell
+.\.venv\Scripts\python.exe research/run.py parkour_feasibility --hard-followup --workers 6
+.\.venv\Scripts\python.exe research/run.py parkour_feasibility --hard-followup --replay
+```
+
+| Geometry | Representative fixture | Launch to contact ticks | Distinct witnesses, capped at four |
+| --- | --- | --- | ---: |
+| Level axial 4 (`4+0`) | `hard-4x0-dyp0-r4` | 19–30 | 4 |
+| Level `4×1` | `hard-4x1-dyp0-corner1` | 19–30 | 2 |
+| Axial `3+1` | `hard-3x0-dyp1-r2` | 11–19 | 4 |
+| Level `3×2` | `hard-3x2-dyp0-r2` | 13–24 | 4 |
+| `4×2−1` | `hard-4x2-dy-1-r4` | 22–35 | 4 |
+| Three-block gap, `2bc` tunnel | `hard-2bc-tunnel-z4-dy-2` | 19–27 | 4 |
+| Three-block gap, level `3bc` tunnel | `hard-3bc-tunnel-z4-dyp0` | 18–28 | 4 |
+| Flat aligned single Neo | `neo-1-aligned-dyp0-r2` | 11–22 | 4 |
+| Flat aligned double Neo | `neo-2-aligned-dyp0-r2` | 11–22 | 4 |
+| Aligned triple Neo, two blocks down | `neo-3-aligned-dy-2-r3-corner1` | 12–26 | 4 |
+
+The representative single, double and triple Neo traces pass the wall rows at ticks `[11]`, `[11, 15]` and `[12, 16, 19]`. Their outward and inward yaw totals are `36° / 47°`, `27° / 18°` and `23° / 43°`. Seven runway and spawn setups each for the aligned triple at `dy = 0` and `dy = −1` produced no qualifying center-on-pad contact. The level three-block `2bc` trials also remain unproven. These are bounded search results under Action v7.

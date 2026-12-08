@@ -66,6 +66,17 @@
       "decision": "keep deduplication; reverse single Neo is proven tight"
     }
   ],
+  "v2": {
+    "seed": 70119,
+    "feasibility": {
+      "table": "research/data/parkour_feasibility_v2.json",
+      "cells": 63,
+      "proven": 24,
+      "unproven": 39,
+      "limits": ["Aligned triple Neo at dy=0 and dy=-1", "Level three-block 2bc gap"]
+    },
+    "iterations": []
+  },
   "open_failure_modes": [
     "Extreme gaps without a measured passing setup, including level 4x2, 3x2+1, and 4x3-1",
     "Tucked drop and selected 2bc or 3bc rises and roof placements",
