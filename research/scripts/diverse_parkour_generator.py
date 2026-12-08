@@ -73,6 +73,10 @@ class Bank:
         self.open_steps = sorted({delta(a[-1], b[0]) for recipe in self.recipes.values()
                                   if recipe.plan.axis == "gap_elevation" for a, b in zip(recipe.plan.pads, recipe.plan.pads[1:])
                                   if 3.0 <= hypot(b[0][0] - a[-1][0], b[0][2] - a[-1][2]) <= 4.5})
+        self.gap_recipes: dict[str, str] = {}
+        for name, recipe in sorted(self.recipes.items()):
+            if recipe.plan.axis == "gap_elevation":
+                self.gap_recipes.setdefault(recipe.plan.bucket, name)
         self.interior = tuple(self.recipes[name] for name in ("3bc-beam-z2-dyp0", "2bc-beam-corridor",
                                                               "2bc-takeoff-z2-dy-1", "corridor"))
 
@@ -92,12 +96,19 @@ class Bank:
                 by_axis.setdefault(recipe.plan.axis, {}).setdefault(recipe.plan.bucket, []).append(name)
         rng = Random(seed)
         axes = sorted(by_axis)
+        gap_quota = tuple(self.gap_recipes[key] for key in sorted(self.gap_recipes))
+        first_gap_slot = len(planned)
         for index in range(len(planned), count):
             axis = axes[index % len(axes)]
             buckets = by_axis[axis]
             bucket = rng.choice(sorted(buckets))
             name = replacements.get(original := rng.choice(sorted(buckets[bucket])), original)
-            size = len(self.recipes[name].plan.pads) - 1 if index % 5 == 0 else 6 + index % 7
+            if index - first_gap_slot < len(gap_quota):
+                axis, name = "gap_elevation", gap_quota[index - first_gap_slot]
+            source = self.recipes[name].plan
+            # These short, deep drops leave too little separation for the next leg of the compound course.
+            standalone_drop = source.axis == "gap_elevation" and source.bucket in {"0x0-dy-3", "1x0-dy-3"}
+            size = len(source.pads) - 1 if index % 5 == 0 or standalone_drop else 6 + index % 7
             planned.append(Slot(axis.replace("_", "-"), name, size))
         return planned
 

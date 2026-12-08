@@ -43,6 +43,7 @@ class DiverseParkourTests(unittest.TestCase):
         self.assertGreaterEqual(sum(6 <= s.jumps <= 12 for s in slots), 35)
         self.assertGreaterEqual(sum(1 <= s.jumps <= 2 for s in slots), 35)
         self.assertTrue(all(s.recipe in self.bank.recipes for s in slots))
+        self.assertLessEqual(set(self.bank.gap_recipes.values()), {s.recipe for s in slots})
 
 
 if __name__ == "__main__":

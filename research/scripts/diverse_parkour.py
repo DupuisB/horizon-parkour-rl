@@ -76,8 +76,26 @@ def verify_row(row: dict, raw: bytes, resources) -> Receipt:
     return receipt
 
 
-def progress(receipts: list[Receipt], requested: int, failures: Counter) -> dict:
+def verify_job(job: tuple[Path, dict]) -> Receipt:
+    folder, row = job
+    if _resources is None:
+        raise RuntimeError("verification worker has not loaded Horizon resources")
+    return verify_row(row, (folder / row["course"]).read_bytes(), _resources)
+
+
+def gap_cells(plan: dict) -> set[str]:
+    found = set()
+    for source, target in zip(plan["pads"], plan["pads"][1:]):
+        ax, ay, az = source[-1]
+        bx, by, bz = target[0]
+        major, minor = sorted((max(0, abs(bx - ax) - 1), max(0, abs(bz - az) - 1)), reverse=True)
+        found.add(f"{major}x{minor}-dy{by - ay:+d}".replace("+", "p"))
+    return found
+
+
+def progress(receipts: list[Receipt], requested: int, failures: Counter, gaps: set[str]) -> dict:
     counts = coverage(receipts)
+    required_gaps = Bank().gap_recipes.keys()
     return {
         "requested": requested, "published": len(receipts), "rejected_candidates": dict(failures),
         "drills": sum(len(r.jumps) <= 2 for r in receipts),
@@ -85,6 +103,8 @@ def progress(receipts: list[Receipt], requested: int, failures: Counter) -> dict
         "jumps": sum(len(r.jumps) for r in receipts), "verified_obstacles": sum(r.constrained for r in receipts),
         "with_obstacles": sum(r.constrained > 0 for r in receipts),
         "shortcut_trials": sum(r.shortcut_trials for r in receipts),
+        "verified_gap_cells": sorted(gaps),
+        "missing_measured_gaps": sorted(required_gaps - gaps),
         "coverage": {axis: dict(sorted(buckets.items())) for axis, buckets in counts.items()},
         "missing_required": {axis: sorted(REQUIRED[axis] - buckets.keys()) for axis, buckets in counts.items()},
     }
@@ -100,11 +120,18 @@ def print_summary(summary: dict) -> None:
               f"{len(found):2} measured buckets" + (f"; missing {', '.join(missing)}" if missing else ""))
     if summary["rejected_candidates"]:
         print(f"Rejected candidates {summary['rejected_candidates']}")
+    print(f"Previously witnessed gap/elevation cells still missing: {len(summary['missing_measured_gaps'])}")
+
+
+def require_gap_coverage(summary: dict) -> None:
+    if summary["missing_measured_gaps"]:
+        raise Rejected("coverage", f"missing measured gap/elevation cells {summary['missing_measured_gaps']}")
 
 
 def record_batch(folder: Path, seed: int, slots: list[Slot], results, *, fast: bool) -> None:
     receipts = []
     failures = []
+    gaps = set()
     with (folder / "manifest.jsonl").open("x", encoding="utf-8", newline="\n") as manifest:
         for row, raw, rejected in results:
             failures.extend(rejected)
@@ -115,9 +142,10 @@ def record_batch(folder: Path, seed: int, slots: list[Slot], results, *, fast: b
             path.write_bytes(raw)
             manifest.write(json.dumps(row, separators=(",", ":")) + "\n")
             result = row["receipt"]
+            gaps.update(gap_cells(row["plan"]))
             receipts.append(Receipt(tuple((start, end) for start, end in result["jumps"]), result["constrained"], result["shortcut_trials"],
                                     {k: set(v) for k, v in result["buckets"].items()}))
-    stats = progress(receipts, len(slots), Counter(f["code"] for f in failures))
+    stats = progress(receipts, len(slots), Counter(f["code"] for f in failures), gaps)
     run = {"seed": seed, "fast": fast, "action_version": ACTION_VERSION, **stats,
            "diagnostic_samples": failures[:30]}
     write_json(folder / "summary.json", run)
@@ -126,6 +154,7 @@ def record_batch(folder: Path, seed: int, slots: list[Slot], results, *, fast: b
         raise ValueError("one or more quota slots were exhausted; see summary.json")
     if not fast:
         require_coverage(receipts)
+        require_gap_coverage(stats)
 
 
 def load_manifest(folder: Path) -> list[dict]:
@@ -175,13 +204,21 @@ def main() -> None:
     if args.command == "verify":
         rows = load_manifest(args.out)
         summary = json.loads((args.out / "summary.json").read_text(encoding="utf-8"))
-        resources = Resources(str(args.resources))
-        receipts = [verify_row(row, (args.out / row["course"]).read_bytes(), resources) for row in rows]
+        jobs = [(args.out, row) for row in rows]
+        if args.workers == 1:
+            initialise(args.resources)
+            receipts = [verify_job(job) for job in jobs]
+        else:
+            with ProcessPoolExecutor(args.workers, initializer=initialise, initargs=(args.resources,)) as workers:
+                receipts = list(workers.map(verify_job, jobs))
         if len(receipts) != summary["requested"]:
             raise ValueError("the manifest does not fill the requested quota")
+        stats = progress(receipts, summary["requested"], Counter(summary["rejected_candidates"]),
+                         set().union(*(gap_cells(row["plan"]) for row in rows)))
         if not summary["fast"]:
             require_coverage(receipts)
-        print_summary(progress(receipts, summary["requested"], Counter(summary["rejected_candidates"])))
+            require_gap_coverage(stats)
+        print_summary(stats)
         return
     if not args.fast and args.count < 100:
         parser.error("use --fast for a smoke batch or request at least 100 courses for quota verification")
