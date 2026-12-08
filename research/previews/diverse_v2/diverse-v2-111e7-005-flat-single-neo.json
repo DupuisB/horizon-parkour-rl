@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "id": "diverse-v2-111e7-005-flat-single-neo",
+  "blocks": [
+    {"position": {"x": -7, "y": 66, "z": -9}, "id": "minecraft:stone"},
+    {"position": {"x": -7, "y": 66, "z": -8}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -7, "y": 66, "z": -7}, "id": "minecraft:stone"},
+    {"position": {"x": -7, "y": 66, "z": -6}, "id": "minecraft:stone"},
+    {"position": {"x": -7, "y": 67, "z": -8}, "id": "minecraft:stone"},
+    {"position": {"x": -7, "y": 68, "z": -8}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -7, "y": 69, "z": -8}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [-6.26, 67.0, -5.24], "yaw": -180.0, "pitch": 0.0},
+  "goal": {"min": {"x": -7, "y": 66, "z": -9}, "max": {"x": -7, "y": 66, "z": -9}}
+}

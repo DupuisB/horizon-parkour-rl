@@ -75,7 +75,50 @@
       "unproven": 39,
       "limits": ["Aligned triple Neo at dy=0 and dy=-1", "Level three-block 2bc gap"]
     },
-    "iterations": []
+    "iterations": [
+      {
+        "variable": "baseline stage schedule",
+        "output": "artifacts/diverse-generator/v2-iteration-1",
+        "metrics": {"published": 12, "long_with_four_mechanics": 4, "verified_sparse_cuts": 3, "rejected": 0},
+        "decision": "keep the distributed schedule and the interior flat double Neo"
+      },
+      {
+        "variable": "prefer a three-gap 2bc tunnel in the dense course without a Neo",
+        "output": "artifacts/diverse-generator/v2-iteration-2",
+        "metrics": {"published": 12, "long_with_four_mechanics": 4, "verified_sparse_cuts": 3, "rejected": 1},
+        "failure": "dense-8 attempt 0 exhausted the departure layouts on jump 6 after the dropping tunnel",
+        "decision": "keep the tunnel and test a runout cell"
+      },
+      {
+        "variable": "one additional runway cell directly after a dropping 2bc tunnel",
+        "output": "artifacts/diverse-generator/v2-iteration-3",
+        "metrics": {"published": 12, "long_with_four_mechanics": 4, "verified_sparse_cuts": 3, "rejected": 0},
+        "decision": "keep the runout"
+      }
+    ],
+    "batch": {
+      "output": "artifacts/diverse-generator/batch-v2-reviewed",
+      "published": 48,
+      "independently_replayed": 48,
+      "native_jumps": 183,
+      "long_courses": 16,
+      "long_mechanic_segments": {"3": 1, "4": 13, "5": 2},
+      "sparse_courses": 8,
+      "verified_sparse_cuts": 12,
+      "rejected_candidates": {"search": 5, "aligned-neo": 2},
+      "preview_files": 12,
+      "preview_max_axis": 52,
+      "preview_max_volume": 2112,
+      "preview_max_blocks": 69,
+      "noncongruent_layouts": 33,
+      "studio_review": "pending",
+      "windows_verify_exit": 0,
+      "review": {
+        "initial_narrow_roof_bypasses": 8,
+        "initial_walkable_doorway_stages": 7,
+        "recorded_long_roof_bypasses_blocked_on_replay": 4
+      }
+    }
   },
   "open_failure_modes": [
     "Extreme gaps without a measured passing setup, including level 4x2, 3x2+1, and 4x3-1",

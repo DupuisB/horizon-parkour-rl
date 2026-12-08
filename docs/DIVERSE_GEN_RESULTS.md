@@ -81,3 +81,55 @@ Run from the repository root. Each `research/run.py` and `-m unittest` invocatio
 | `research/run.py diverse_parkour preview --out artifacts/diverse-generator/batch-v1-certified --preview-root research/previews/diverse_v1` | 0 |
 
 Two early feasibility reruns exited 1. One specimen put a block over its goal, and a later search sweep promoted key inputs to floats. Both defects were corrected before the committed feasibility replay. The final Windows run passed 168 Python PPO tests and 69 native Studio tests. Its `parkour_` filter excluded four native tests. The optional `-Graphics` run and release throughput benchmark were outside this acceptance run. Manual Studio inspection is the next gate before any adaptive PPO or prioritized level replay experiment.
+
+## V2 hard-parkour batch
+
+Seed `70119` produced 48/48 certified courses and 183 ordered native jumps. A separate process replayed the serialized courses and confirmed every manifest digest. The 16 long courses have at least one difficult segment in each third. One has three hard or obstacle segments, thirteen have four and two have five. Eight sparse courses omit 12 mandatory intermediate pads in total. Four omit one pad and four omit two. Every cut was checked against all exposed block tops. The V1 shortcut screen ran on every course. Every nonconsecutive pair was outside its tested one-jump envelope. The additional V2 checks screened walking surfaces and alternate `2bc` controls.
+
+| Mechanic | Certified courses |
+| --- | ---: |
+| `4+0` | 18 |
+| `3+1` | 20 |
+| Level `4×1` | 4 |
+| Three-gap `2bc` | 8 |
+| Three-gap `3bc` | 16 |
+| Flat aligned single Neo | 4 |
+| Flat aligned double Neo | 8 |
+| Aligned triple Neo, two blocks down | 4 |
+
+The three fixed-seed smoke runs each certified 12/12. The baseline distributed the hard mechanics through every long course. Preferring a three-gap `2bc` tunnel in the long course without a Neo caused one rejected departure immediately after the drop. Adding one runway cell after that landing restored first-attempt publication while retaining the tunnel.
+
+The independent review reproduced bonk-free finishes on all eight narrow `2bc` courses and walk-throughs on seven doorway stages. The revised pack widens the `2bc` roofs and extends them over the approach. All four recorded long-course bypass scripts hit the wider roof and fell when replayed on the original courses with that geometry change. The generator now uses gap-spanning corridors for late openings and rejects a continuous level walking surface. It also enforces Studio's 8,192 placed-block cap. Additional measured drill recipes raised the number of distinct geometry and spawn configurations from 24 to 33 after normalizing rotation, reflection and translation. Some hard drills still reuse their only measured setup. The final batch rejected seven attempts. Five exhausted the interior double-Neo search and two reached its landing without the required yaw arc. All slots published after retry.
+
+The 12 standalone showcase files include eight drills and four 8–12-jump courses. The longest axis is 52 blocks, the largest bounding box has 2,112 cells and the highest block count is 69. The flat aligned triple and the one-block-drop aligned triple remain unproven in Action v7. The triple showcase uses the measured aligned two-block drop. [V2 Studio files](../research/previews/diverse_v2) · [Exact feasibility receipts](PARKOUR_MECHANICS.md#v2-sprint-and-aligned-wrap-trials)
+
+### V2 acceptance commands
+
+Run from the repository root. The research and unittest commands use `.\.venv\Scripts\python.exe`.
+
+| Command | Exit code |
+| --- | ---: |
+| `powershell.exe -NoProfile -File .\scripts\setup-windows.ps1` | 0 |
+| `research/run.py parkour_feasibility --hard-followup --workers 6` | 0 |
+| `research/run.py parkour_feasibility --hard-followup --replay` | 0 |
+| `research/run.py parkour_feasibility --replay` | 0 |
+| `-m unittest discover -s tests/ppo -p test_parkour_course_oracle.py -v` | 0 |
+| `-m unittest discover -s tests/ppo -p test_diverse_parkour_generator.py -v` | 0 |
+| `research/run.py diverse_parkour generate --fast --count 12 --seed 70119 --workers 4 --out artifacts/diverse-generator/v1-after-v2` | 0 |
+| `research/run.py diverse_parkour verify --workers 6 --out artifacts/diverse-generator/batch-v1-certified` | 0 |
+| `research/run.py diverse_parkour_v2 generate --fast --seed 70119 --workers 6 --out artifacts/diverse-generator/v2-iteration-1` | 0 |
+| `research/run.py diverse_parkour_v2 generate --fast --seed 70119 --workers 6 --out artifacts/diverse-generator/v2-iteration-2` | 0 |
+| `research/run.py diverse_parkour_v2 generate --fast --seed 70119 --workers 6 --out artifacts/diverse-generator/v2-iteration-3` | 0 |
+| `research/run.py diverse_parkour_v2 generate --seed 70119 --count 48 --workers 8 --out artifacts/diverse-generator/batch-v2` | 0 |
+| `research/run.py diverse_parkour_v2 generate --fast --seed 70119 --workers 6 --out artifacts/diverse-generator/v2-review-smoke` | 0 |
+| `research/run.py diverse_parkour_v2 generate --seed 70119 --count 48 --workers 8 --out artifacts/diverse-generator/batch-v2-reviewed` | 0 |
+| `research/run.py diverse_parkour_v2 verify --workers 6 --out artifacts/diverse-generator/batch-v2-reviewed` | 0 |
+| `research/run.py diverse_parkour_v2 preview --out artifacts/diverse-generator/batch-v2-reviewed --preview-root research/previews/diverse_v2` | 0 |
+| `-m unittest discover -s tests/ppo -p 'test_diverse_parkour_v2*.py' -v` | 0 |
+| With `PYTHONPATH=research/scripts;scripts`, `artifacts/diverse-generator/v2-logs/recheck_review_controls.py` | 0 |
+| `artifacts/diverse-generator/v2-logs/count_reviewed_layouts.py artifacts/diverse-generator/batch-v2-reviewed` | 0 |
+| `powershell.exe -NoProfile -File .\scripts\verify-windows.ps1` | 1 |
+| With `PARKOUR_V2_BATCH=artifacts/diverse-generator/batch-v2`, `powershell.exe -NoProfile -File .\scripts\verify-windows.ps1` | 0 |
+| With `PARKOUR_V2_BATCH=artifacts/diverse-generator/batch-v2-reviewed`, `powershell.exe -NoProfile -File .\scripts\verify-windows.ps1` | 0 |
+
+The first Windows verification reached the final Studio build after the Python and Rust suites. Maturin then hit sharing violation 32 while replacing the loaded native Python extension. The final verification passed 178 Python PPO tests, including the generated-batch integration and the review regressions, and 69 native Studio tests. The native `parkour_` filter excluded four Studio tests. The optional graphics run and release throughput benchmark were outside this verification. Manual Studio re-check is the next gate.
