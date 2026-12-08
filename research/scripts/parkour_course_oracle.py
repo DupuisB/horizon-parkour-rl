@@ -72,6 +72,14 @@ def layout(course: dict, plan: Specimen) -> None:
     for pad in pads:
         if any((x, y + h, z) in occupied for x, y, z in pad for h in (1, 2)):
             raise Rejected("layout", "support pad has blocked standing space")
+        pending = set(pad[1:])
+        reachable = [pad[0]]
+        for x, y, z in reachable:
+            neighbors = pending & {(x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1)}
+            pending.difference_update(neighbors)
+            reachable.extend(sorted(neighbors))
+        if pending:
+            raise Rejected("layout", "a pad's runway cells must be edge-connected")
     if any(y > min(p[1] for pad in pads for p in pad) - 4 for _, y, _ in plan.clutter):
         raise Rejected("clutter", "distractor top can connect to the route's support levels")
 
@@ -247,8 +255,8 @@ def shortcut_screen(course: dict, plan: Specimen, actions: list[Action], jumps: 
     trials = 0
     for i, pad in enumerate(plan.pads[:-2]):
         prefix = actions[:jumps[i - 1][1]] if i else []
-        for later in plan.pads[i + 2:]:
-            target = later[0]
+        # Any exposed cell on a later runway can be used to skip ahead, including edge-only contact.
+        for target in (p for later in plan.pads[i + 2:] for p in later):
             dy = target[1] - pad[0][1]
             # Horizontal center distance is deliberately generous for drops and corner-to-corner contact.
             possible = [p for p in pad if hypot(target[0] - p[0], target[2] - p[2]) <= 6.15 + 0.65 * max(0, -dy)]
@@ -259,10 +267,14 @@ def shortcut_screen(course: dict, plan: Specimen, actions: list[Action], jumps: 
             trial = {k: v for k, v in course.items() if k != "route"}
             trial["goal"] = {"min": point(target), "max": point(target)}
             nearest = min(possible, key=lambda p: hypot(target[0] - p[0], target[2] - p[2]))
-            for approach in dict.fromkeys((pad, (nearest,), (pad[0],))):
+            for approach in dict.fromkeys((pad, (nearest,), (pad[0],), (pad[-1],))):
                 trials += 1
-                if search_direct(trial, approach, target, prefix, resources, fast=True, limit=1):
+                if search_direct(trial, approach, target, prefix, resources, fast=False, limit=1):
                     raise Rejected("shortcut", f"Horizon reached {target} directly from pad {i + 1}")
+                if dy < 0:
+                    trials += 1
+                    if search_direct(trial, approach, target, prefix, resources, fast=False, walkoff=True, limit=1):
+                        raise Rejected("shortcut", f"Horizon walked off pad {i + 1} onto {target}")
     return trials
 
 

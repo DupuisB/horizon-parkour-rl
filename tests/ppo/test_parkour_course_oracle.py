@@ -63,6 +63,11 @@ class ParkourOracleTests(unittest.TestCase):
             self.certify("switchback-180")
         self.assertIn("switchback", self.certify("tiered-switchback-x0").buckets["turn_rhythm"])
 
+    def test_full_control_screen_catches_edge_contact_on_fast_to_stop(self):
+        # The bounded fast controller missed this 26-tick, toe-first bypass in batch-v1 slot 33.
+        with self.assertRaisesRegex(Rejected, "shortcut.*Horizon reached"):
+            self.certify("fast-to-stop")
+
     def test_independent_evaluator_rejects_a_decorative_roof_and_post(self):
         for baseline, kind in (("3bc-beam-z2-dyp0", "3bc-beam"), ("neo-1-straight", "neo-1-straight")):
             case = self.cases[baseline]

@@ -68,7 +68,7 @@ def roof_hit(frame: Frame, cells: tuple[Cell, ...]) -> bool:
 
 def search_direct(course: dict, pad: tuple[Cell, ...], target: Cell, prefix: list[Action], resources,
                   *, fast: bool, obstacles: tuple[Obstacle, ...] = (), walkoff: bool = False,
-                  limit: int = 10) -> list[list[Action]]:
+                  tuck: bool = False, limit: int = 10) -> list[list[Action]]:
     """Sweep launch timing, braking and air control. Keep varied arrivals for the next hop."""
     braking = (0, 2, 5) if prefix else (0,)
     if any(o.kind == "back-walled-pad" for o in obstacles):
@@ -123,7 +123,7 @@ def search_direct(course: dict, pad: tuple[Cell, ...], target: Cell, prefix: lis
             previous_lip = overlap_lip
             target_now = on_lip | airborne | (len(navigation) == 1)
             aim = np.where(target_now[:, None], goal, waypoints[waypoint])
-            if walkoff:
+            if tuck:
                 aim[:, 2] = np.where(target_now, waypoints[-1, 2] + 3, aim[:, 2])
             if aperture is not None:
                 approaching = target_now & (position[:, 2] < aperture[2] - 0.35)
@@ -143,7 +143,7 @@ def search_direct(course: dict, pad: tuple[Cell, ...], target: Cell, prefix: lis
             near_edge = ~supports(predicted, pad)
             launch = on_lip & forward & ~airborne & info["jump_ready"] & ((ran >= run) | near_edge) & (not walkoff)
             ran += on_lip & forward & ~airborne
-            move = np.where(back | reverse | (airborne & walkoff), 2, forward & ~coast)
+            move = np.where(back | reverse | (airborne & tuck), 2, forward & ~coast)
             action = np.column_stack((move, np.zeros(size, dtype=int), launch, (move == 1) & (sprint == 1),
                                       braking_now & ~back, turn))
             actions.append(action)
@@ -174,7 +174,8 @@ def search_stage(course: dict, pad: tuple[Cell, ...], target: Cell, prefix: list
                  *, fast: bool, obstacles: tuple[Obstacle, ...] = (), walkoff: bool = False) -> list[list[Action]]:
     wrap = next((o for o in obstacles if o.kind.startswith("neo-") or o.kind == "blind-landing"), None)
     if wrap is None:
-        return search_direct(course, pad, target, prefix, resources, fast=fast, obstacles=obstacles, walkoff=walkoff)
+        return search_direct(course, pad, target, prefix, resources, fast=fast, obstacles=obstacles,
+                             walkoff=walkoff, tuck=walkoff)
     # The existing V2 controllers are independent candidate producers. Their output is replayed below.
     takeoff = pad[-1]
     if len(pad) > 1:
