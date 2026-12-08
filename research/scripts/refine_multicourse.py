@@ -119,7 +119,8 @@ def joint_ppo(source, env, args):
         policy_kwargs["voxel_encoder"] = source.voxel_encoder
         policy_kwargs["voxel_branches"] = source.voxel_branches
     model = TimedPPO(policy_type, env, device="cpu", seed=args.seed, n_steps=getattr(args, "rollout_steps", 64),
-                     batch_size=256, n_epochs=4, gamma=.995, gae_lambda=getattr(args, "gae_lambda", .95),
+                     batch_size=getattr(args, "batch_size", 256), n_epochs=4, gamma=.995,
+                     gae_lambda=getattr(args, "gae_lambda", .95),
                      learning_rate=args.lr, ent_coef=args.entropy, clip_range=.10, target_kl=.012,
                      policy_kwargs=policy_kwargs,
                      rollout_buffer_class=NativeTickBuffer)

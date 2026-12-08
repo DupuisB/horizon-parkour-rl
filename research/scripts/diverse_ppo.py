@@ -3,18 +3,24 @@
 import argparse
 from collections import Counter
 from contextlib import ExitStack, closing
+from dataclasses import asdict
+import json
 from math import isfinite
 from pathlib import Path
+import random
+from shutil import copytree
 from time import perf_counter
 
 import numpy as np
 import torch
 
 from campaign_ppo import extend_vocabulary
+from campaign_regressions import BENCHMARKS
 from campaign_training import LAYOUTS, LAYOUT_WIDTHS, resources_for, runtime_provenance, save_actor
-from diverse_ppo_aux import ActorAuxiliary, V3_TRAIN_SHA256, v3_observations, v3_rehearsal_rows, witness_tensors
+from diverse_ppo_aux import (ActorAuxiliary, V3_TRAIN_SHA256, checked_witnesses, v3_observations,
+                            v3_rehearsal_rows, witness_tensors)
 from diverse_splits import ROOT, digest, read_frozen, read_manifest
-from horizon_parkour.ppo import ParkourVecEnv, configure_runtime
+from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.research.joint_policy import JointPolicy
 from horizon_parkour.research.mixed_staged import MixedStagedBatch
 from horizon_parkour.research.plr import Level, LevelSampler
@@ -27,6 +33,7 @@ from train_report import write_json
 
 
 DEFAULT_FREEZE = ROOT / "research/data/diverse_v1_v2_split_v1.json"
+DEFAULT_V3_SUITE = ROOT / BENCHMARKS["v3-sealed"][0]
 
 
 def checked_freeze(dataset, expected):
@@ -52,6 +59,19 @@ def full_route_batch(raw, slots, resources, layout, **kwargs):
     return batch
 
 
+def benchmark_identities(dataset, frozen, v3_suite):
+    from evaluate_diverse_ppo import sealed_v3
+
+    splits = {name: read_manifest(dataset, name, frozen["splits"][name]) for name in ("dev", "held-out")}
+    splits["v3"], _ = sealed_v3(v3_suite)
+    return splits
+
+
+def exclusion_sets(splits):
+    return tuple({row[field] for cases in splits.values() for row, _ in cases}
+                 for field in ("fingerprint", "occupancy_sha256"))
+
+
 class RolloutFeedback(RecordDurations):
     def _on_rollout_end(self):
         # Capture before SB3 flattens and shuffles the rollout buffer for optimization.
@@ -71,7 +91,8 @@ class DiverseVecEnv(ParkourVecEnv):
                 passed = group.passed[done]
                 counts["episodes"] += len(passed)
                 counts["solves"] += int(np.count_nonzero(passed == group.stage_count))
-                counts["progress_sum"] += float(passed.sum()) / group.stage_count
+                start_stage = group.start_stage[done]
+                counts["progress_sum"] += float(((passed - start_stage) / (group.stage_count - start_stage)).sum())
         return obs, rewards, terminal, truncated, infos
 
     def observations_by_level(self, drawn, feedback):
@@ -84,8 +105,6 @@ class DiverseVecEnv(ParkourVecEnv):
             visits.update(draws=1, ticks=group.policy_ticks, gae_sum=(
                 float(feedback.abs_gae_by_slot[section].mean()) * group.policy_ticks
             ))
-            if group.native_ticks != group.policy_ticks:
-                raise RuntimeError("prefix restoration is outside the matched PPO budget")
         return counts
 
 
@@ -128,20 +147,134 @@ def policy_digest(policy):
                            for name, value in sorted(policy.state_dict().items())))
 
 
-def checkpoint(folder, source, model, sampler_state, window):
-    folder.mkdir()
-    save_actor(folder / "actor.pt", export_joint(source, model.policy))
-    model.save(folder / "ppo.zip")
-    write_json(folder / "sampler.json", sampler_state)
+def jsonl_prefix(path, windows):
+    if not windows:
+        return b""
+    lines = path.read_bytes().splitlines(keepends=True)
+    if len(lines) < windows or not lines[windows - 1].endswith(b"\n"):
+        raise ValueError("resume checkpoint has incomplete rollout receipts")
+    return b"".join(lines[:windows])
+
+
+def checkpoint(folder, source, model, sampler_state, window, auxiliary=None):
+    staging = folder.with_name(f".{folder.name}.pending")
+    staging.mkdir()
+    actor = export_joint(source, model.policy)
+    save_actor(staging / "actor.pt", actor)
+    model.save(staging / "ppo.zip")
+    write_json(staging / "sampler.json", sampler_state)
+    name, keys, position, has_gauss, spare = np.random.get_state()
+    torch.save({"torch_rng": torch.get_rng_state(), "python_rng": random.getstate(),
+                "numpy_rng": (name, keys.tolist(), position, has_gauss, spare),
+                "auxiliary": auxiliary.state_dict() if auxiliary else None}, staging / "resume.pt")
     result = {"window": window, "trained_ticks": model.num_timesteps, "policy_sha256": policy_digest(model.policy),
-              "sha256": {name: digest((folder / name).read_bytes()) for name in ("actor.pt", "ppo.zip", "sampler.json")}}
-    write_json(folder / "checkpoint.json", result)
+              "sha256": {name: digest((staging / name).read_bytes()) for name in ("actor.pt", "ppo.zip", "sampler.json")},
+              "resume_sha256": digest((staging / "resume.pt").read_bytes()),
+              "rollouts_sha256": digest(jsonl_prefix(folder.parent / "rollouts.jsonl", window))}
+    write_json(staging / "checkpoint.json", result)
+    staging.rename(folder)
     return result
+
+
+def restore_training(folder, env, expanded, witness, v3, args):
+    receipt = json.loads((folder / "checkpoint.json").read_bytes())
+    if digest((folder / "resume.pt").read_bytes()) != receipt["resume_sha256"]:
+        raise ValueError("resume state digest changed")
+    model = TimedPPO.load(folder / "ppo.zip", env=env, device="cpu")
+    if model.num_timesteps != receipt["trained_ticks"] or policy_digest(model.policy) != receipt["policy_sha256"]:
+        raise ValueError("resumed PPO state differs from its receipt")
+    state = torch.load(folder / "resume.pt", map_location="cpu", weights_only=True)
+    auxiliary = make_auxiliary(model, expanded, witness, v3, args)
+    if auxiliary is not None:
+        auxiliary.load_state_dict(state["auxiliary"])
+    name, keys, position, has_gauss, spare = state["numpy_rng"]
+    np.random.set_state((name, np.asarray(keys, dtype=np.uint32), position, has_gauss, spare))
+    random.setstate(state["python_rng"])
+    torch.set_rng_state(state["torch_rng"])
+    return model, auxiliary
+
+
+def make_auxiliary(model, expanded, witness, v3, args):
+    if args.bc_weight or args.live_kl_weight or args.v3_kl_weight:
+        return ActorAuxiliary(model.policy, expanded, witness, v3, args)
+    return None
+
+
+def carry_run(folder, out, config):
+    from evaluate_diverse_ppo import check_checkpoint
+
+    parent = folder.parent
+    previous = json.loads((parent / "config.json").read_bytes())
+    def comparable(data):
+        return {**data, "windows": None, "settings": {**data["settings"], "steps": None},
+                "runtime": {**data["runtime"], "git_head": None}}
+    if comparable(previous) != comparable(config):
+        raise ValueError("resume requires the original training recipe, data, and runtime")
+    index = json.loads((folder / "checkpoint.json").read_bytes())["window"]
+    if not 0 <= index <= previous["windows"] or index >= config["windows"]:
+        raise ValueError("resume requires a checkpoint earlier than the new target")
+    receipt = check_checkpoint(folder, index, index * config["window_ticks"])
+    initial = check_checkpoint(parent / "initial", 0, 0)
+    prefix = jsonl_prefix(parent / "rollouts.jsonl", index)
+    if digest(prefix) != receipt["rollouts_sha256"]:
+        raise ValueError("resume rollout prefix digest changed")
+    total = {}
+    for line in prefix.splitlines():
+        for key, row in json.loads(line)["levels"].items():
+            total.setdefault(key, Counter()).update({k: v for k, v in row.items()
+                                                      if k not in ("score", "draw_probability")})
+    copytree(parent / "initial", out / "initial")
+    for step in range(config["settings"]["checkpoint_every"], index + 1, config["settings"]["checkpoint_every"]):
+        name = f"window-{step:05}"
+        if (parent / name).is_dir():
+            copytree(parent / name, out / name)
+    if index and not (out / f"window-{index:05}").exists():
+        copytree(folder, out / f"window-{index:05}")
+    (out / "rollouts.jsonl").write_bytes(prefix)
+    curve = parent / "learning-curve.jsonl"
+    elapsed = 0.0
+    if curve.exists():
+        for line in curve.read_bytes().splitlines():
+            entry = json.loads(line)
+            if entry["window"] <= index:
+                log(out / curve.name, entry)
+                elapsed = entry["wall_seconds"]
+    return index, initial, total, elapsed
+
+
+def dev_curve(out, folder, receipt, dev, resources, layout, samples, buckets, seconds):
+    from evaluate_diverse_ppo import aggregate, episode_key
+    from evaluate_campaign import derived_seed
+    from staged_training import evaluate
+
+    start = perf_counter()
+    with torch.random.fork_rng(devices=[]):
+        actor = JointPolicy.load(folder / "actor.pt")
+    scores = {}
+    dest = folder / "dev-episodes.jsonl"
+    for row, raw in dev:
+        with closing(full_route_batch(raw, samples, resources, layout)) as batch:
+            attempts, _, _ = evaluate(actor, batch, samples, derived_seed(70123, row["fingerprint"], 0))
+            for attempt in attempts:
+                attempt["stages"] = batch.stage_count
+        scores[row["id"]] = attempts
+        log(dest, {**episode_key("dev", "plr", row), "attempts": attempts})
+    result = aggregate(dev, scores)
+    log(out / "learning-curve.jsonl", {
+        "window": receipt["window"], "trained_ticks": receipt["trained_ticks"], "seed": 70123, "samples": samples,
+        "actor_sha256": receipt["sha256"]["actor.pt"], "episodes_sha256": digest(dest.read_bytes()),
+        "dev": result, "sampling": buckets, "wall_seconds": seconds + perf_counter() - start,
+    })
+    return result["all"]["sampled"]["solve_rate"]
 
 
 def train(args):
     start = perf_counter()
     train_set, frozen, freeze_sha = load_train_witnesses(args.dataset, args.freeze)
+    benchmarks = benchmark_identities(args.dataset, frozen, args.v3_suite) if args.staged_start_prob else None
+    dev = (benchmarks["dev"] if benchmarks else read_manifest(args.dataset, "dev", frozen["splits"]["dev"])) \
+        if args.dev_samples else None
+    witness_set = checked_witnesses(train_set, *exclusion_sets(benchmarks)) if benchmarks else train_set
     levels = [Level(row["fingerprint"], row["split"], "frontier" in row["buckets"]) for row, _ in train_set]
     frontier_weight = args.frontier_weight if args.prior_mode == "frontier" else 1.0
     sampler = LevelSampler(levels, mode=args.sampler, seed=args.seed, rho=args.rho, beta=args.beta,
@@ -154,11 +287,12 @@ def train(args):
     packets = torch.tensor(sorted({(*action, 0) for row, _ in train_set for action in row["actions"]}))
     expanded = extend_vocabulary(source, packets)
     settings = {key: value for key, value in vars(args).items()
-                if key not in ("out", "sampler", "dataset", "freeze", "checkpoint", "v3_train_manifest")}
+                if key not in ("out", "sampler", "dataset", "freeze", "checkpoint", "v3_train_manifest", "resume", "v3_suite")}
     settings["frontier_weight"] = frontier_weight
     score_rule = "absolute_gae"
     args.out.mkdir(parents=True, exist_ok=False)
     total = {}
+    elapsed = 0.0
     window_ticks = args.groups * args.slots * args.rollout_steps
     windows = args.steps // window_ticks
     model = None
@@ -168,14 +302,21 @@ def train(args):
         witness = v3 = None
         witness_ticks = v3_ticks = 0
         v3_rows = []
-        if args.bc_weight:
-            witness, witness_ticks = witness_tensors(train_set, expanded, resources, args.layout,
-                                                     full_route_batch, args.bc_hard_weight)
+        archives = {}
+        if args.bc_weight or args.staged_start_prob:
+            tensors, witness_ticks = witness_tensors(witness_set, expanded, resources, args.layout, full_route_batch,
+                                                     args.bc_hard_weight, archives=archives if args.staged_start_prob else None)
+            witness = tensors if args.bc_weight else None
         if args.v3_kl_weight:
             v3_rows = v3_rehearsal_rows(args.v3_train_manifest, args.dataset, frozen, train_set,
                                         seed=args.seed, per_family=args.v3_courses_per_family)
             v3, v3_ticks = v3_observations(args.v3_train_manifest, v3_rows, resources, args.layout)
-        preprocessing = {"witnesses": len(train_set) if witness is not None else 0,
+        archive_receipt = {key: [{"stage": stage, "tick": len(entry.actions), "seed": entry.seed,
+                                  "sha256": digest(json.dumps(asdict(entry), sort_keys=True).encode())}
+                                 for stage, entry in starts] for key, starts in archives.items() if starts}
+        preprocessing = {"witnesses": len(witness_set) if witness is not None else 0,
+                         "witness_fingerprints": [row["fingerprint"] for row, _ in witness_set] if witness is not None else [],
+                         "staged_starts": archive_receipt,
                          "witness_native_ticks": witness_ticks,
                          "v3_train_manifest_sha256": V3_TRAIN_SHA256 if v3 is not None else None,
                          "v3_courses": [row["id"] for row in v3_rows], "v3_native_ticks": v3_ticks,
@@ -191,29 +332,37 @@ def train(args):
             "architecture": {"actor_hidden_width": expanded.hidden_width,
                              "actor_residual_blocks": expanded.residual_blocks,
                              "observation_width": expanded.observation_width,
-                             "ppo_batch_size": 256, "ppo_max_epochs": 4, "gamma": 0.995,
+                             "ppo_batch_size": args.batch_size, "ppo_max_epochs": 4, "gamma": 0.995,
                              "clip_range": 0.10, "target_kl": 0.012,
                              "vocabulary_added": len(expanded.actions) - len(source.actions)},
             "stage_settings": {"hop_ticks": 80, "progress_weight": 0.15, "landing_reward": 1.0,
-                               "fall_penalty": 0.0, "crouch_penalty": 0.0, "practice": False},
+                               "fall_penalty": 0.0, "crouch_penalty": 0.0, "practice": bool(args.staged_start_prob)},
             "window_ticks": window_ticks, "windows": windows,
             "auxiliary_preprocessing": preprocessing,
         }
-        write_json(args.out / "config.json", config)
         initial_sampler = sampler.state_dict()
-        for index in range(1, windows + 1):
+        previous = 0
+        if args.resume is not None:
+            previous, initial, total, elapsed = carry_run(args.resume, args.out, config)
+            sampler.load_state_dict(json.loads((args.resume / "sampler.json").read_bytes()))
+            write_json(args.out / "resumed-from.json", {"checkpoint": str(args.resume.resolve()), "window": previous})
+        write_json(args.out / "config.json", config)
+        for index in range(previous + 1, windows + 1):
             before = sampler.probabilities()
             drawn = sampler.sample(args.groups)
             with ExitStack() as segment:
                 groups = [segment.enter_context(closing(full_route_batch(
                     courses[key][1], args.slots, resources, args.layout, progress_weight=0.15,
+                    witness_starts=archives.get(key, ()), practice_probability=args.staged_start_prob,
                 ))) for key in drawn]
                 env = DiverseVecEnv(MixedStagedBatch(groups), expanded.actions.numpy())
                 if model is None:
-                    model = joint_ppo(expanded, env, args)
-                    initial = checkpoint(args.out / "initial", expanded, model, initial_sampler, 0)
-                    if args.bc_weight or args.live_kl_weight or args.v3_kl_weight:
-                        auxiliary = ActorAuxiliary(model.policy, expanded, witness, v3, args)
+                    if args.resume is not None:
+                        model, auxiliary = restore_training(args.resume, env, expanded, witness, v3, args)
+                    else:
+                        model = joint_ppo(expanded, env, args)
+                        auxiliary = make_auxiliary(model, expanded, witness, v3, args)
+                        initial = checkpoint(args.out / "initial", expanded, model, initial_sampler, 0, auxiliary)
                 else:
                     model.set_env(env, force_reset=True)
                 world_seed = args.seed + index * env.num_envs
@@ -221,11 +370,16 @@ def train(args):
                 feedback = RolloutFeedback()
                 metrics = model.learn_window(window_ticks, env, callback=feedback)
                 counts = env.observations_by_level(drawn, feedback)
-                if sum(row["ticks"] for row in counts.values()) != window_ticks or metrics["timesteps"] != window_ticks:
-                    raise RuntimeError("rollout and native tick budgets differ")
+                if (sum(row["ticks"] for row in counts.values()) != window_ticks or metrics["timesteps"] != window_ticks
+                        or env.batch.native_ticks != window_ticks + env.batch.prefix_ticks):
+                    raise RuntimeError("rollout and native policy tick budgets differ")
                 if auxiliary is not None:
-                    live = torch.from_numpy(model.rollout_buffer.observations).reshape(-1, expanded.observation_width)
+                    live = (torch.from_numpy(model.rollout_buffer.observations).reshape(-1, expanded.observation_width)
+                            if args.live_kl_weight else None)
                     metrics["auxiliary"] = auxiliary.update(live)
+                metrics["staged_starts"] = [{"fingerprint": key, "starts": group.practice_starts,
+                                             "prefix_ticks": group.prefix_ticks}
+                                            for key, group in zip(drawn, groups, strict=True) if group.practice_starts]
             scores = {key: learning_potential(values, score_rule) for key, values in counts.items()}
             sampler.update(scores)
             for key, row in counts.items():
@@ -239,14 +393,17 @@ def train(args):
             })
             if index == windows or index % args.checkpoint_every == 0:
                 folder = args.out / ("final" if index == windows else f"window-{index:05}")
-                final = checkpoint(folder, expanded, model, sampler.state_dict(), index)
+                final = checkpoint(folder, expanded, model, sampler.state_dict(), index, auxiliary)
+                sampled = dev_curve(args.out, folder, final, dev, resources, args.layout, args.dev_samples,
+                                    bucket_stats(courses, total, probabilities), elapsed + perf_counter() - start) if dev else None
+                label = f", dev sampled {sampled:.2%}" if sampled is not None else ""
                 print(f"{args.sampler:7} window {index:4}/{windows}, {model.num_timesteps:7} ticks, "
-                      f"{perf_counter() - start:.1f} s", flush=True)
+                      f"{elapsed + perf_counter() - start:.1f} s{label}", flush=True)
     if model.num_timesteps != args.steps:
         raise RuntimeError("PPO did not consume the exact requested tick budget")
     write_json(args.out / "summary.json", {
         "sampler": args.sampler, "initial": initial, "final": final, "distinct_levels": len(total),
-        "buckets": bucket_stats(courses, total, probabilities), "wall_seconds": perf_counter() - start,
+        "buckets": bucket_stats(courses, total, probabilities), "wall_seconds": elapsed + perf_counter() - start,
     })
 
 
@@ -256,6 +413,7 @@ def main():
     parser.add_argument("--freeze", type=Path, default=DEFAULT_FREEZE)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--resume", type=Path, help="resume from a checkpoint directory into a new output directory")
     parser.add_argument("--sampler", required=True, choices=("uniform", "plr"))
     parser.add_argument("--layout", default=RUNWAY_LAYOUT, choices=LAYOUTS)
     parser.add_argument("--seed", type=positive, required=True)
@@ -263,7 +421,9 @@ def main():
     parser.add_argument("--groups", type=positive, default=12)
     parser.add_argument("--slots", type=positive, default=2)
     parser.add_argument("--rollout-steps", type=positive, default=128)
+    parser.add_argument("--batch-size", type=positive, default=256)
     parser.add_argument("--checkpoint-every", type=positive, default=64)
+    parser.add_argument("--dev-samples", type=int, default=0, help="sampled dev attempts per course at each checkpoint")
     parser.add_argument("--lr", type=float, default=3.5e-5)
     parser.add_argument("--entropy", type=float, default=0.001)
     parser.add_argument("--gae-lambda", type=float, default=0.95)
@@ -274,16 +434,19 @@ def main():
     parser.add_argument("--bc-weight", type=float, default=0.0, help="cross-entropy weight on certified train witnesses")
     parser.add_argument("--bc-hard-weight", type=float, default=4.0, help="relative BC mass for certified hard courses")
     parser.add_argument("--live-kl-weight", type=float, default=0.0, help="initial actor KL weight on PPO observations")
+    parser.add_argument("--staged-start-prob", type=float, default=0.0, help="chance of a certified train-witness start")
     parser.add_argument("--v3-kl-weight", type=float, default=0.0, help="initial actor KL weight on archived V3 train states")
     parser.add_argument("--v3-train-manifest", type=Path, help="original sealed-audit V3 train manifest for KL rehearsal")
+    parser.add_argument("--v3-suite", type=Path, default=DEFAULT_V3_SUITE, help="pinned V3 exclusion suite")
     parser.add_argument("--v3-courses-per-family", type=positive, default=16)
     parser.add_argument("--aux-batches", type=positive, default=4, help="256-example actor-only updates per PPO window")
     args = parser.parse_args()
     window_ticks = args.groups * args.slots * args.rollout_steps
-    if (args.seed >= 2**32 or window_ticks < 256 or window_ticks % 256 or args.steps % window_ticks
+    if (args.seed >= 2**32 or args.batch_size < 2 or window_ticks < args.batch_size
+            or window_ticks % args.batch_size or args.steps % window_ticks
             or not isfinite(args.lr) or args.lr <= 0 or not isfinite(args.entropy) or args.entropy < 0
-            or not 0 <= args.gae_lambda <= 1):
-        parser.error("use a 32-bit seed, valid PPO parameters, and full rollouts in multiples of 256 ticks")
+            or not 0 <= args.gae_lambda <= 1 or not 0 <= args.staged_start_prob <= 1 or not 0 <= args.dev_samples <= 16):
+        parser.error("use a 32-bit seed, valid probabilities, 0–16 dev samples, and full rollouts split into equal minibatches")
     if (any(not isfinite(weight) or weight < 0 for weight in (args.bc_weight, args.live_kl_weight, args.v3_kl_weight))
             or not isfinite(args.bc_hard_weight) or args.bc_hard_weight <= 0
             or bool(args.v3_kl_weight) != bool(args.v3_train_manifest)):
