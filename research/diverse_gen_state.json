@@ -2,7 +2,7 @@
   "version": 1,
   "phases": {
     "0_exploration": "118 Horizon witnesses replayed",
-    "1_oracle": "pending",
+    "1_oracle": "course, route, constraint and coverage gates frozen",
     "2_generator": "pending",
     "3_experiments": "pending",
     "human_preview": "pending"
@@ -10,9 +10,16 @@
   "experiments": [
     {
       "hypothesis": "A bounded Action v7 search can qualify representatives of all seven axes using continuous native movement and obstacle evidence.",
-      "base_commit": "970ae95",
+      "base_commit": "970ae95f632af19a31303c952ed969a746e082a4",
+      "commit": "f61ea5709178a290729773ed946d31921ce8529c",
       "horizon_commit": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
       "metrics": {"cells": 161, "proven_easy": 108, "proven_tight": 10, "unproven": 43, "replayed": 118},
+      "decision": "keep"
+    },
+    {
+      "hypothesis": "Independent replay and geometry checks reject invalid course metadata, decorative obstacles, and early switchback landings.",
+      "base_commit": "f61ea5709178a290729773ed946d31921ce8529c",
+      "metrics": {"oracle_tests": 7, "axes_with_required_buckets": 7},
       "decision": "keep"
     }
   ],
