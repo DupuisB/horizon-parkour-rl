@@ -46,12 +46,12 @@ def write_json(path: Path, data: dict) -> None:
     path.write_bytes((json.dumps(data, indent=2, sort_keys=True) + "\n").encode())
 
 
-def generate_slot(job: tuple[int, int, Slot, bool]) -> tuple[dict | None, bytes | None, list[dict]]:
+def generate_slot(job: tuple[int, int, Slot, bool], *, start_attempt=0) -> tuple[dict | None, bytes | None, list[dict]]:
     if _bank is None or _resources is None:
         raise RuntimeError("generation worker has not loaded its recipe bank and Horizon resources")
     seed, ordinal, slot, fast = job
     failures = []
-    for attempt in range(3 if fast else 8):
+    for attempt in range(start_attempt, 3 if fast else 8):
         try:
             publication, course = candidate(slot, seed, ordinal, attempt, _bank, _resources, fast=fast)
         except Rejected as error:
