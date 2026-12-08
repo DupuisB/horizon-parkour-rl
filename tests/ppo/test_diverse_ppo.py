@@ -22,7 +22,7 @@ from diverse_parkour import course_bytes  # noqa: E402
 from diverse_parkour_v2 import OPEN_FOUR, recipes  # noqa: E402
 from diverse_ppo import DiverseVecEnv, full_route_batch, learning_potential  # noqa: E402
 from diverse_splits import digest  # noqa: E402
-from evaluate_diverse_ppo import aggregate, episode_key, verify_results  # noqa: E402
+from evaluate_diverse_ppo import aggregate, episode_key, sealed_v3, verify_results  # noqa: E402
 from evaluate_campaign import derived_seed  # noqa: E402
 from multicourse_policy import batch_for  # noqa: E402
 from parkour_probe_cases import course_json  # noqa: E402
@@ -95,3 +95,13 @@ class DiversePPOTests(unittest.TestCase):
             write()
             with self.assertRaisesRegex(ValueError, "invalid evaluation attempts"):
                 verify_results(root, {"dev": cases}, ["uniform"], {}, protocol)
+
+    def test_v3_suite_rejects_substitution_before_accepting_sidecars(self):
+        with TemporaryDirectory() as temp:
+            suite = Path(temp) / "suite.json"
+            suite.write_text('{"schema":1,"split":"final","courses":[]}', encoding="utf-8")
+            suite.with_name("verification.json").write_text(
+                json.dumps({"suite_sha256": digest(suite.read_bytes())}), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "committed benchmark digest"):
+                sealed_v3(suite)

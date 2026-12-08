@@ -8,10 +8,11 @@ from math import isclose
 from pathlib import Path
 from time import perf_counter
 
+from campaign_regressions import BENCHMARKS
 from campaign_training import resources_for
 from diverse_ppo import DEFAULT_FREEZE, bucket_stats, checked_freeze, full_route_batch, learning_potential, policy_digest
 from diverse_splits import digest, read_manifest
-from evaluate_campaign import derived_seed
+from evaluate_campaign import derived_seed, timestamp, verify_freeze
 from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.research.joint_policy import JointPolicy
 from horizon_parkour.research.plr import Level, LevelSampler
@@ -95,12 +96,32 @@ def audit_arm(root, config, courses):
 
 def sealed_v3(path):
     raw = path.read_bytes()
+    suite_sha = digest(raw)
+    if suite_sha != BENCHMARKS["v3-sealed"][1]:
+        raise ValueError("V3 suite differs from the committed benchmark digest")
     data = json.loads(raw)
     verification = read_json(path.with_name("verification.json"))
     freeze = read_json(path.with_name("course-freeze.json"))
-    if (data["schema"] != 1 or data["split"] != "final" or data["freeze_sha256"] != freeze["freeze_sha256"]
-            or digest(raw) != verification["suite_sha256"]):
+    manifest = path.with_name("manifest.jsonl").read_bytes()
+    audit = path.with_name("split-audit.json").read_bytes()
+    opened = timestamp(data["created_utc"])
+    freeze_sha = data["freeze_sha256"]
+    if (data["schema"] != 1 or data["split"] != "final"
+            or freeze_sha != freeze["freeze_sha256"] or freeze_sha != verification["freeze_sha256"]
+            or suite_sha != verification["suite_sha256"] or digest(manifest) != verification["manifest_sha256"]
+            or digest(audit) != verification["split_audit_sha256"]
+            or json.loads(audit)["partitions"] != verification["partitions"]
+            or not timestamp(freeze["frozen_utc"]) < opened <= timestamp(verification["verified_utc"])):
         raise ValueError("expected the verified sealed V3 suite")
+    selection_path = path.parent.parent / "frozen/selection.json"
+    selection = read_json(selection_path)
+    candidate = next(row for row in selection["checkpoints"] if row["role"] == "candidate")
+    verify_freeze(selection_path, freeze_sha, opened, (selection_path.parent / candidate["path"]).resolve(),
+                  candidate["layout"], candidate["sha256"])
+    witnesses = [json.loads(line) for line in manifest.splitlines()]
+    by_id = {row["id"]: row for row in witnesses}
+    if not len(by_id) == len(witnesses) == len(data["courses"]) == verification["count"]:
+        raise ValueError("sealed V3 witness and course counts differ")
     cases = []
     for spec in data["courses"]:
         if Path(spec["path"]).parts != (f"{spec['id']}.course.json",):
@@ -108,14 +129,18 @@ def sealed_v3(path):
         course = (path.parent / spec["path"]).read_bytes()
         definition = json.loads(course)
         occupancy = geometry(course)
+        witness = by_id[spec["id"]]
         if (digest(course) != spec["course_sha256"] or occupancy != spec["canonical_geometry_sha256"]
-                or definition["id"] != spec["id"] or len(definition["route"]["targets"]) + 1 != spec["jump_count"]):
+                or definition["id"] != spec["id"] or len(definition["route"]["targets"]) + 1 != spec["jump_count"]
+                or any(witness[key] != spec[key] for key in ("course_sha256", "canonical_geometry_sha256", "jump_count"))
+                or witness["status"] != "success"
+                or digest(path.with_name(f"{spec['id']}.json").read_bytes()) != witness["replay_sha256"]):
             raise ValueError(f"V3 sealed course changed: {spec['id']}")
         cases.append(({"id": spec["id"], "fingerprint": course_fingerprint(definition),
                        "buckets": [spec["family"]], "occupancy_sha256": occupancy}, course))
     if not cases or len({row["occupancy_sha256"] for row, _ in cases}) != len(cases):
         raise ValueError("V3 suite is empty or contains repeated geometry")
-    return cases, digest(raw)
+    return cases, suite_sha
 
 
 def aggregate(cases, scores):
