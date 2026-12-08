@@ -224,10 +224,14 @@ def candidate(slot: Slot, seed: int, ordinal: int, attempt: int, bank: Bank, res
     plan = transform(recipe.plan, turn, mirror, (rng.randint(-16, 16), rng.randint(-4, 4), rng.randint(-16, 16)))
     plan = replace(plan, name=f"diverse-{seed:x}-{ordinal:03d}-{slot.recipe}", mixed=False, clutter=())
     actions = rotate_actions(recipe.actions, mirror)
-    needs_interior = slot.jumps >= 6 and ordinal % 3 == 0
+    required_interior = slot.preview and slot.jumps >= 6 and slot.label in {"diagonal-neos", "corridors", "stacked"}
+    interior_placed = False
     for stage in range(len(plan.pads) - 1, slot.jumps):
+        interior_window = not interior_placed and (
+            (required_interior and 2 <= stage < slot.jumps) or (ordinal % 3 == 0 and stage == slot.jumps // 2)
+        )
         for trial in range(9):
-            interior = needs_interior and stage == slot.jumps // 2 and trial < 4
+            interior = interior_window and (trial < 4 or (required_interior and stage == slot.jumps - 1))
             expanded = layout_next(plan, bank, rng, interior=interior)
             if expanded is None:
                 continue
@@ -239,6 +243,7 @@ def candidate(slot: Slot, seed: int, ordinal: int, attempt: int, bank: Bank, res
                                      fast=False, obstacles=expanded.obstacles[-1])
             if found:
                 plan, actions = expanded, actions + found[0]
+                interior_placed |= bool(expanded.obstacles[-1])
                 break
         else:
             raise Rejected("search", f"no native continuation for jump {stage + 1}")
