@@ -145,3 +145,139 @@ The first freeze correctly rejected the duplicate candidate and produced no free
 The independent Sol 6.2 Medium review checked the diffs and raw split, rollout, checkpoint and evaluation artifacts. Its targeted diverse suite completed with 19 passes and one skip for the optional generated V2 replay, which needs `PARKOUR_V2_BATCH`. Its sampler suite passed all six tests. The reviewer independently validated the original V3 seal. The evaluator now enforces that same pinned benchmark and archived release evidence. The setup command completed after `uv` reported that a pre-existing Python 3.12 launcher was outside its management. The build used the pinned virtualenv Python.
 
 Full Windows verification passed 193 PPO tests, including the generated V2 batch replay, and 69 native Studio tests. The Studio filter excluded four tests, and the Rust Python-feature invocation filtered 16 tests according to its existing scope. The optional graphics run and ignored release throughput benchmark were outside this verification. The reference Horizon checkout was clean at the pinned commit afterward.
+
+## Upgraded matched A/B
+
+Both arms started from the same window-zero actor and critic as `68d9bbb`. They used training seed `70122`, 192 windows of 3,072 policy ticks, the same 188-course training pool and the same PPO settings. All 589,824 PPO rollout ticks per arm were native physics ticks from serialized spawns. The evaluation used the original split freeze, 404 courses, seed `70123`, 16 sampled attempts and one greedy attempt per course, with 16 native slots. The evaluator's single code change selects the logged feedback formula when it reconstructs training draws. The original and upgraded evaluation commands use the same episode protocol.
+
+The upgraded PLR arm ranks mean absolute rollout GAE per level with the existing 0.30 score EMA, `beta = 1`, and 30% staleness mixture. `--prior-mode none` assigns an equal prior to every level. Uniform uses the same feedback bookkeeping and draws equiprobably. The PLR probabilities depend on observed value error and time since the last draw.
+
+The auxiliary optimizer performs four actor updates after each PPO window at the PPO learning rate, with separate seeded draws for each term. It uses witness cross-entropy with weight 0.30, forward KL from the frozen initial actor on live states with weight 0.30, and the same KL on archived V3 training states with weight 3.0. The witness sampler gives equal total mass to each course before multiplying mass by four for hard gaps, ceilings, flat aligned Neos, dense courses and sparse routes. Both arms used the original candidate checkpoint with the same four vocabulary additions already present in the `68d9bbb` run.
+
+Auxiliary preparation replayed all 188 certified diverse train witnesses and 112 archived V3 train witnesses, 16 from each of the seven families. The V3 states supplied initial-actor KL targets. The archive's train manifest SHA-256 is `7d5285a3ed2e01e2d4638735476691013a37064746e8e9d8ecee12ef51a41b63`, listed in the original sealed split audit. Both arms generated identical auxiliary tensor digests. Fixed offline preparation used another 41,829 native ticks per arm, 21,152 for diverse observations and 20,677 for V3 observations. The total including this preparation was 631,653 native ticks per arm.
+
+The boundary audit found zero shared course fingerprints and raw course hashes between diverse train and each evaluation split. The frozen split retains the 16 shared dev and 17 shared held-out occupancies documented above. All 28 sealed V3 occupancies are absent from diverse train. The 112 archived V3 rehearsal courses have zero fingerprint, file hash or occupancy overlap with diverse dev, diverse held-out or sealed V3. V3 and diverse evaluation manifests supplied only exclusion metadata to the rehearsal loader. The arms and all coefficients were fixed before evaluating either held-out suite.
+
+### Sampled solve rates
+
+The mechanic rows use held-out courses.
+
+| Suite or bucket | Courses | Starting actor | Old Uniform | Old PLR | Upgraded Uniform | Upgraded PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dev | 188 | 52.56% | 53.82% | 56.62% | 55.15% | 55.82% |
+| Held-out | 188 | 55.19% | 59.47% | 58.38% | 58.64% | 59.34% |
+| Held-out unseen occupancy | 154 | 59.05% | 62.91% | 62.54% | 61.97% | 61.32% |
+| Sealed V3 | 28 | 66.07% | 35.94% | 48.66% | 63.17% | 62.05% |
+| `4+0` | 18 | 9.03% | 11.11% | 12.15% | 11.81% | 18.40% |
+| `3+1` | 20 | 20.62% | 20.00% | 20.62% | 20.62% | 26.56% |
+| `4×1` | 4 | 0.00% | 0.00% | 0.00% | 3.12% | 1.56% |
+| `2bc` gap three | 8 | 3.12% | 0.00% | 2.34% | 18.75% | 65.62% |
+| `3bc` gap three | 16 | 25.00% | 25.00% | 25.00% | 24.61% | 24.61% |
+| Flat aligned single Neo | 4 | 1.56% | 42.19% | 0.00% | 6.25% | 4.69% |
+| Flat aligned double Neo | 8 | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| Dense multi-obstacle | 8 | 1.56% | 0.00% | 2.34% | 1.56% | 16.41% |
+| Sparse route | 8 | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+
+Both upgraded arms cleared 60% on Sealed V3 and recovered much of the lost Wall wrap and Connected strange performance. The upgraded PLR actor solved 84 of 128 held-out `2bc` attempts and 21 of 128 dense attempts. The old PLR actor solved 3 of 128 in each bucket. The upgraded Uniform and PLR actors logged 2 and 1 solves, respectively, in 64 held-out `4×1` attempts. Both finished zero of 128 held-out flat double-Neo attempts and zero of 128 sparse-route attempts. Flat single-Neo performance fell from 27 of 64 for old Uniform to 4 for upgraded Uniform. Upgraded PLR finished 3 of 64, up from zero for old PLR.
+
+Upgraded PLR finished 1,785 of 3,008 held-out attempts, four fewer than old Uniform, and both upgraded arms trailed old Uniform on unseen occupancies. Held-out greedy solves were 113 of 188 for upgraded Uniform and 112 for upgraded PLR. Sealed V3 greedy solves were 16 of 28 and 15 of 28, compared with 20 for the starting actor. This single paired seed measures the sampler under the upgraded recipe. The comparison with `68d9bbb` measures the combined recipe and scoring changes.
+
+Dropping the prior reduced the logged PLR frontier-union share by 8.94 percentage points. Single-Neo exposure still fell from 8,192 old PLR ticks to 7,168 upgraded PLR ticks, compared with 12,288 for Uniform. Both upgraded arms visited all 188 levels. The matched PPO KL stopping rule yielded 1,628 Adam updates per parameter for Uniform and 1,704 for PLR. Each arm also completed 768 auxiliary actor steps.
+
+**Step 4 decision.** The upgraded PLR actor is suitable as a proposal source for a bounded, native-certified witness search on mechanics related to the stronger buckets. A broad Step 4 handoff across the remaining unproven mechanics should wait for evidence on flat double Neo and sparse routes and more than one or two `4×1` solves. This pass uses one training seed and leaves the original V3 candidate as the strongest Sealed V3 checkpoint among the five actors.
+
+### Dev bucket solve and mean progress
+
+| Suite or bucket | Courses | Starting actor | Old Uniform | Old PLR | Upgraded Uniform | Upgraded PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `4+0` | 18 | 9.03% / 23.34% | 11.11% / 38.93% | 12.15% / 39.34% | 13.54% / 38.89% | 23.61% / 46.88% |
+| `3+1` | 20 | 20.31% / 33.19% | 20.00% / 45.04% | 20.94% / 45.41% | 22.19% / 45.00% | 31.25% / 52.19% |
+| `4×1` | 4 | 0.00% / 0.00% | 0.00% / 0.00% | 0.00% / 0.00% | 9.38% / 9.38% | 3.12% / 3.12% |
+| `2bc` gap three | 8 | 3.12% / 12.54% | 0.00% / 24.43% | 2.34% / 25.67% | 28.91% / 49.61% | 78.12% / 92.30% |
+| `3bc` gap three | 16 | 25.00% / 36.39% | 25.00% / 44.08% | 24.61% / 43.53% | 24.61% / 42.77% | 24.61% / 43.69% |
+| Flat aligned single Neo | 4 | 3.12% / 3.12% | 50.00% / 50.00% | 0.00% / 0.00% | 3.12% / 3.12% | 0.00% / 0.00% |
+| Flat aligned double Neo | 8 | 0.00% / 15.52% | 0.00% / 24.31% | 0.00% / 24.22% | 0.00% / 22.68% | 0.00% / 24.31% |
+| Dense multi-obstacle | 8 | 0.78% / 25.72% | 0.00% / 48.74% | 2.34% / 49.89% | 5.47% / 48.85% | 28.12% / 66.61% |
+| Sparse route | 8 | 0.00% / 7.27% | 0.00% / 13.86% | 0.00% / 13.62% | 0.00% / 13.65% | 0.00% / 13.86% |
+
+### Held-out bucket solve and mean progress
+
+Each cell gives sampled solve rate and mean route progress.
+
+| Suite or bucket | Courses | Starting actor | Old Uniform | Old PLR | Upgraded Uniform | Upgraded PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `4+0` | 18 | 9.03% / 22.97% | 11.11% / 38.21% | 12.15% / 39.23% | 11.81% / 39.01% | 18.40% / 45.95% |
+| `3+1` | 20 | 20.62% / 33.17% | 20.00% / 44.39% | 20.62% / 45.00% | 20.62% / 45.11% | 26.56% / 51.36% |
+| `4×1` | 4 | 0.00% / 0.00% | 0.00% / 0.00% | 0.00% / 0.00% | 3.12% / 3.12% | 1.56% / 1.56% |
+| `2bc` gap three | 8 | 3.12% / 17.08% | 0.00% / 24.43% | 2.34% / 25.67% | 18.75% / 43.63% | 65.62% / 89.66% |
+| `3bc` gap three | 16 | 25.00% / 33.71% | 25.00% / 43.27% | 25.00% / 43.80% | 24.61% / 42.77% | 24.61% / 43.59% |
+| Flat aligned single Neo | 4 | 1.56% / 1.56% | 42.19% / 42.19% | 0.00% / 0.00% | 6.25% / 6.25% | 4.69% / 4.69% |
+| Flat aligned double Neo | 8 | 0.00% / 9.94% | 0.00% / 22.68% | 0.00% / 23.91% | 0.00% / 22.46% | 0.00% / 24.31% |
+| Dense multi-obstacle | 8 | 1.56% / 25.46% | 0.00% / 47.11% | 2.34% / 49.59% | 1.56% / 48.91% | 16.41% / 64.74% |
+| Sparse route | 8 | 0.00% / 7.47% | 0.00% / 13.86% | 0.00% / 13.68% | 0.00% / 13.86% | 0.00% / 13.65% |
+
+### Sealed V3 family solve and mean progress
+
+| Suite or bucket | Courses | Starting actor | Old Uniform | Old PLR | Upgraded Uniform | Upgraded PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Beam takeoff | 4 | 65.62% / 73.36% | 79.69% / 86.91% | 65.62% / 74.22% | 75.00% / 79.22% | 78.12% / 82.03% |
+| Connected strange | 4 | 71.88% / 83.78% | 10.94% / 33.95% | 32.81% / 49.19% | 65.62% / 75.30% | 73.44% / 81.46% |
+| Low ceiling | 4 | 100.00% / 100.00% | 50.00% / 65.31% | 64.06% / 78.32% | 78.12% / 85.56% | 76.56% / 83.35% |
+| Neo left | 4 | 6.25% / 31.03% | 4.69% / 30.11% | 18.75% / 41.34% | 28.12% / 51.76% | 12.50% / 36.10% |
+| Neo right | 4 | 28.12% / 53.29% | 15.62% / 39.52% | 12.50% / 38.98% | 25.00% / 48.02% | 20.31% / 44.64% |
+| Ordinary | 4 | 96.88% / 98.60% | 79.69% / 91.96% | 93.75% / 97.73% | 98.44% / 99.61% | 96.88% / 98.71% |
+| Wall wrap | 4 | 93.75% / 95.37% | 10.94% / 25.24% | 53.12% / 67.50% | 71.88% / 80.97% | 76.56% / 84.33% |
+
+### Training sampling share
+
+Each cell gives PPO rollout ticks and share. Buckets overlap.
+
+| Train bucket | Old Uniform | Old PLR | Upgraded Uniform | Upgraded PLR | PLR shift vs. old |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 589,824 / 100.00% | 589,824 / 100.00% | 589,824 / 100.00% | 589,824 / 100.00% | +0.00 pp |
+| V1 general | 444,160 / 75.30% | 399,872 / 67.80% | 444,160 / 75.30% | 450,304 / 76.35% | +8.55 pp |
+| Frontier union | 92,416 / 15.67% | 159,744 / 27.08% | 92,416 / 15.67% | 107,008 / 18.14% | -8.94 pp |
+| Hard gap union | 84,224 / 14.28% | 155,392 / 26.35% | 84,224 / 14.28% | 105,472 / 17.88% | -8.46 pp |
+| `4+0` | 56,064 / 9.51% | 134,400 / 22.79% | 56,064 / 9.51% | 85,760 / 14.54% | -8.25 pp |
+| `3+1` | 59,648 / 10.11% | 137,728 / 23.35% | 59,648 / 10.11% | 90,880 / 15.41% | -7.94 pp |
+| `4×1` | 11,520 / 1.95% | 9,984 / 1.69% | 11,520 / 1.95% | 8,192 / 1.39% | -0.30 pp |
+| `2bc` gap three | 24,832 / 4.21% | 46,848 / 7.94% | 24,832 / 4.21% | 39,424 / 6.68% | -1.26 pp |
+| `3bc` gap three | 49,920 / 8.46% | 93,696 / 15.89% | 49,920 / 8.46% | 57,856 / 9.81% | -6.08 pp |
+| Flat aligned single Neo | 12,288 / 2.08% | 8,192 / 1.39% | 12,288 / 2.08% | 7,168 / 1.22% | -0.17 pp |
+| Flat aligned double Neo | 24,576 / 4.17% | 35,072 / 5.95% | 24,576 / 4.17% | 21,504 / 3.65% | -2.30 pp |
+| Dense multi-obstacle | 24,576 / 4.17% | 66,816 / 11.33% | 24,576 / 4.17% | 48,128 / 8.16% | -3.17 pp |
+| Sparse route | 23,808 / 4.04% | 63,488 / 10.76% | 23,808 / 4.04% | 34,304 / 5.82% | -4.95 pp |
+
+### Checkpoints and raw evidence
+
+The upgraded `episodes.jsonl` SHA-256 is `66e008b3998ea71a21b9f7725528177570eea1b93a480135a169057b6d17ab1c`. The starting actor's raw attempts matched the original log exactly on all 404 courses. Verification reconstructed 192 windows per arm and checked all 20,604 attempts, with 16 sampled and one greedy attempt per course per actor.
+
+| Arm | Final actor SHA-256 | Rollout log SHA-256 |
+| --- | --- | --- |
+| Upgraded Uniform | `c90b8a6d6d1a2f10887a47d1c9e2a3cdb7233bd1a1061a92b85a379179f4bc8b` | `0f10fa802b5f169f7a6160da8d481eb1d54ea5b3c34d46a8b053a8f3a804adaa` |
+| Upgraded PLR | `68068bada4798bd087b22391e3db7ae21faa062a6cc09e0d1ac9b995f035b03a` | `bb9c589fa0131ea1fb3da06af0e82197eedebcc3328e5bb31e6505c77dfc3915` |
+
+### Command receipts
+
+Commands ran from the repository root. `python` denotes `.\.venv\Scripts\python.exe`. Wall times are external elapsed seconds, including process startup. Verbose output is under `artifacts/diverse-plr-v2/logs/`.
+
+| Command | Exit | Seconds |
+| --- | ---: | ---: |
+| `python -m unittest discover -s tests/ppo -p test_plr_sampler.py -v` | 0 | 0.72 |
+| `python -m unittest discover -s tests/ppo -p test_diverse_ppo.py -v` | 0 | 4.09 |
+| `python research/run.py diverse_ppo --dataset artifacts/diverse-plr/dataset --checkpoint artifacts/v3-campaign/frozen/candidate.pt --sampler uniform --seed 70122 --steps 3072 --prior-mode none --bc-weight 0.30 --live-kl-weight 0.30 --v3-kl-weight 3 --v3-train-manifest artifacts/v3-campaign/train/manifest.jsonl --out artifacts/diverse-plr-v2/smoke` | 0 | 26.35 |
+| `python research/run.py diverse_ppo --dataset artifacts/diverse-plr/dataset --checkpoint artifacts/v3-campaign/frozen/candidate.pt --sampler uniform --seed 70122 --steps 589824 --prior-mode none --bc-weight 0.30 --bc-hard-weight 4 --live-kl-weight 0.30 --v3-kl-weight 3 --v3-train-manifest artifacts/v3-campaign/train/manifest.jsonl --v3-courses-per-family 16 --aux-batches 4 --out artifacts/diverse-plr-v2/uniform` | 0 | 342.52 |
+| `python research/run.py diverse_ppo --dataset artifacts/diverse-plr/dataset --checkpoint artifacts/v3-campaign/frozen/candidate.pt --sampler plr --seed 70122 --steps 589824 --prior-mode none --bc-weight 0.30 --bc-hard-weight 4 --live-kl-weight 0.30 --v3-kl-weight 3 --v3-train-manifest artifacts/v3-campaign/train/manifest.jsonl --v3-courses-per-family 16 --aux-batches 4 --out artifacts/diverse-plr-v2/plr` | 0 | 340.18 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --uniform artifacts/diverse-plr/uniform --plr artifacts/diverse-plr/plr --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr/evaluation --seed 70123 --samples 16 --slots 16 --verify-only` | 0 | 4.18 |
+| `python artifacts/diverse-plr-v2/audit_boundary.py` | 0 | 4.16 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --uniform artifacts/diverse-plr-v2/uniform --plr artifacts/diverse-plr-v2/plr --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-v2/evaluation --seed 70123 --samples 16 --slots 16` | 0 | 292.52 |
+| Same upgraded evaluation command with `--verify-only` | 0 | 4.21 |
+| `python artifacts/diverse-plr-v2/summarize.py` | 0 | 0.29 |
+| Independent repeat of the upgraded evaluation command with `--verify-only` | 0 | 4.58 |
+| `python artifacts/diverse-plr-v2/logs/adversarial-review-raw.py` | 1, then 0 | 4.80, then 22.76 |
+| `powershell.exe -NoProfile -File .\scripts\setup-windows.ps1` | 0 | 6.99 |
+| `$env:PARKOUR_V2_BATCH='artifacts/diverse-generator/batch-v2-reviewed'; powershell.exe -NoProfile -File .\scripts\verify-windows.ps1` | 0 | 283.85 |
+
+The independent Sol 6.2 Medium reviewer found no blocking issues. It rebuilt both sampler states and all 384 draw windows, checked the actual checkpoint tensors and boundaries, regenerated all auxiliary tensors and replayed 153 evaluation attempts in native physics across the three suites and three actors. The first invocation of the independent script failed on a reviewer-side family-label spelling error. The corrected run passed. The standard `--verify-only` command verifies raw receipt consistency. The reviewer separately exercised native physics with the complete auxiliary replay and the evaluation spot check.
+
+Windows setup used the pinned virtualenv after `uv` warned about a pre-existing Python launcher outside its management. Full Windows verification passed 197 PPO tests, including the generated V2 batch replay, and 69 native Studio tests. The standard Studio and Rust Python-feature selections filtered four and 16 tests, respectively. Optional graphics and the ignored release throughput benchmark were outside this verification. The reference Horizon checkout was clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf` afterward.
