@@ -15,7 +15,7 @@ The feasibility table records headless Horizon trials at `41f822b659789780f58d32
 | Gap and elevation | 42 | 6 | 11 |
 | Pad and momentum | 20 | 3 | 0 |
 | Ceiling | 18 | 0 | 15 |
-| Neo | 10 | 0 | 16 |
+| Neo | 9 | 1 | 16 |
 | Walls and openings | 7 | 0 | 0 |
 | Turns and rhythm | 10 | 1 | 1 |
 | Clutter and palette | 1 | 0 | 0 |
@@ -24,7 +24,7 @@ The feasibility table records headless Horizon trials at `41f822b659789780f58d32
 
 Gap labels count empty rows along each axis. Elevation is measured between the support blocks. The probe sweeps every included `-1`, `0`, and `+1` row in the [Course v1 design table](COURSE_FORMAT.md#jump-sizes-for-course-design), plus selected `-2` and `-3` cells. A design-table cell specifies geometry. Its measured result also depends on launch timing and how much runway aligns with the displacement.
 
-The `pad-*` trials vary only takeoff shape for the same axial target: standstill `1×1`, one- and two-block runways, `2×2`, and an L-turn. Each start is at rest. The `momentum-*` labels denote the specific probe starts: `bm` starts near the back edge of the pad, `mm` starts centered, and `hh` runs under a two-block-high takeoff ceiling. These labels carry the exact spawn offsets and geometry from the specimen. They do not supply velocity at reset.
+The `pad-*` trials vary takeoff shape for the same axial target across standstill `1×1`, one- and two-block runways, `2×2`, and an L-turn. Each start is at rest. In the `momentum-*` trials, `bm` starts near the back edge of the pad, `mm` starts centered, and `hh` runs under a two-block-high takeoff ceiling. The specimens record each exact spawn offset and geometry.
 
 The measured bank includes the axial level `4`, `4×2−1`, and level `3×2`. The tested level `4×2`, `3×2+1`, and `4×3−1` remained unproven, including with the wider aligned runway. `4×3−3` passed in an ordinary runway trial. Treat these five cells individually when selecting drops or maximum-reach layouts.
 

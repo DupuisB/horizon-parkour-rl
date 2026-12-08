@@ -146,7 +146,12 @@ def probe(case: Specimen, resources, *, fast: bool) -> dict:
             break
     witnessed = []
     if prefixes and len(reach) == len(case.pads) - 1:
+        checked = set()
         for actions in prefixes:
+            key = tuple(tuple(action) for action in actions)
+            if key in checked:
+                continue
+            checked.add(key)
             proof = demonstrate(case, course, actions, resources)
             if proof is not None:
                 witnessed.append(proof)
