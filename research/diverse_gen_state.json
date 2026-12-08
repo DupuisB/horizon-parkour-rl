@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "phases": {
+    "0_exploration": "118 Horizon witnesses replayed",
+    "1_oracle": "pending",
+    "2_generator": "pending",
+    "3_experiments": "pending",
+    "human_preview": "pending"
+  },
+  "experiments": [
+    {
+      "hypothesis": "A bounded Action v7 search can qualify representatives of all seven axes using continuous native movement and obstacle evidence.",
+      "base_commit": "970ae95",
+      "horizon_commit": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
+      "metrics": {"cells": 161, "proven_easy": 108, "proven_tight": 10, "unproven": 43, "replayed": 118},
+      "decision": "keep"
+    }
+  ],
+  "open_failure_modes": [
+    "Extreme gaps without a measured passing setup, including level 4x2, 3x2+1, and 4x3-1",
+    "Tucked drop and selected 2bc or 3bc rises and roof placements",
+    "Level triple wraps, S-curves, opposite-side Neo chains, and 2bc Neo stacks",
+    "Shortcut eligibility of the measured switchback specimens needs the independent oracle"
+  ]
+}
