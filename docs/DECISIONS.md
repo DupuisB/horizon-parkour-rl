@@ -152,3 +152,28 @@ Resume binds the managed Python source files, reward parameter definitions and n
 - Freeze the selected development-audited candidate and matched actors before
   generating reserved final layouts. Bind each sealed suite and each replay
   audit to the exact freeze bytes and checkpoint digests.
+
+## Diverse splits and prioritized level replay
+
+- Freeze native Course v1 definitions, Action v7 witnesses and certification
+  metadata from complete V1 and V2 batches. Give each split its own generator
+  seed and resolve any Course v1 fingerprint collision with the next certified
+  attempt for the same seed and quota slot. Replay every exported witness and
+  commit the freeze receipt with hashes for all three manifests. The existing
+  Course v1 fingerprint includes the palette, so also audit canonical block
+  occupancy and report evaluation results on the subset with unseen occupancy.
+- Draw only from the hash-checked training manifest. Hold each draw for one
+  complete PPO rollout and restart at the serialized spawn. A group may finish
+  several episodes during a rollout. PPO bootstraps its final nonterminal
+  transition before the next window gets a fresh batch. Each draw consumes the
+  same number of native ticks, so the draw share is also the control budget share.
+  The diverse runner opts into goal-only drills as one-stage courses. The
+  campaign and Studio retain their authored-route requirement.
+- Rank levels by their smoothed mean absolute GAE, multiplied by
+  `1 - 0.9 * solve_rate` before smoothing. Give certified frontier levels a
+  fixed prior multiplier in the score distribution. Mix the normalized score
+  distribution with age-weighted rehearsal over the entire training pool.
+  Save sampler state beside the PPO weights and optimizer and log every draw and
+  its rollout feedback. The matched uniform arm uses the same budget, seed,
+  observations, Action v7 vocabulary and initialization. See
+  [diverse PLR results](DIVERSE_PLR_RESULTS.md) for the comparison.
