@@ -219,3 +219,19 @@ def specimens() -> list[Specimen]:
     cases.append(Specimen("mixed-with-clutter", "clutter_palette", "mixed-with-clutter", tight.pads, ((),),
                           mixed=True, clutter=clutter))
     return cases
+
+
+def rhythm_followup() -> list[Specimen]:
+    """Two consecutive rises prevent a one-jump shortcut by elevation."""
+    cases = []
+    opening = (0, 63, 0)
+    arrival = (0, 64, 2)
+    for x, z in ((2, 1), (2, 2), (2, 3)):
+        cases.append(Specimen(f"tiered-smart-turn-x{x}-z{z}", "turn_rhythm", "smart-turn",
+                              ((opening,), (arrival,), ((x, 65, z),)), ((), ())))
+    for x, z in ((1, 2), (2, 2), (2, 3)):
+        middle = x, 64, z
+        finish = 2 * x, 65, 2 * z
+        cases.append(Specimen(f"tiered-diagonal-chain-x{x}-z{z}", "turn_rhythm", "diagonal-chain",
+                              ((opening,), (middle,), (finish,)), ((), ()), heading(opening, middle)))
+    return cases
