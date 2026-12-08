@@ -65,7 +65,7 @@ def audit_arm(root, config, courses):
         for key, values in row["levels"].items():
             counts = Counter({field: values.get(field, 0) for field in
                               ("draws", "ticks", "episodes", "solves", "progress_sum", "gae_sum")})
-            score = learning_potential(counts)
+            score = learning_potential(counts, config.get("score_rule", "solve_discounted_gae"))
             if (counts["draws"] != level_counts[key] or counts["ticks"] != group_ticks * level_counts[key]
                     or not 0 <= counts["solves"] <= counts["progress_sum"] + 1e-9 <= counts["episodes"] + 1e-9
                     or not isclose(score, values["score"], abs_tol=1e-12)

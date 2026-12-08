@@ -51,6 +51,19 @@ class PLRSamplerTests(unittest.TestCase):
         self.assertGreater(samples.count("easy"), 100)
         self.assertGreater(samples.count("unseen"), 100)
 
+    def test_default_prior_does_not_starve_learnable_level_for_flat_zero_solve_levels(self):
+        levels = [Level("learnable", "train"), Level("flat", "train", frontier=True),
+                  Level("noisy_flat", "train", frontier=True)]
+        sampler = LevelSampler(levels, mode="plr", seed=12)
+        self.assertEqual(set(sampler.probabilities().values()), {1 / 3})
+        for _ in range(30):
+            # Zero-solve walls provide zero or low rollout value error. All levels have the same age.
+            sampler.update({"learnable": 0.35, "flat": 0.0, "noisy_flat": 0.015})
+        draws = sampler.sample(1000)
+        self.assertGreater(draws.count("learnable"), 450)
+        self.assertGreater(draws.count("flat"), 100)
+        self.assertGreater(draws.count("noisy_flat"), 100)
+
     def test_json_checkpoint_resumes_scores_ages_and_draws(self):
         source = LevelSampler(LEVELS, mode="plr", seed=77, rho=0.7, score_alpha=0.25)
         source.update({"frontier": 1})

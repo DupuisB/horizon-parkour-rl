@@ -16,7 +16,7 @@ class Level:
 class LevelSampler:
     """Mix rank-based learning potential with age since the last rollout update."""
 
-    def __init__(self, levels, *, mode, seed, rho=0.30, beta=1.0, score_alpha=0.30, frontier_weight=3.0):
+    def __init__(self, levels, *, mode, seed, rho=0.30, beta=1.0, score_alpha=0.30, frontier_weight=1.0):
         ordered = sorted(levels, key=lambda level: level.fingerprint)
         if not ordered or any(level.split != "train" or not level.fingerprint for level in ordered):
             raise ValueError("the replay population must contain train levels")

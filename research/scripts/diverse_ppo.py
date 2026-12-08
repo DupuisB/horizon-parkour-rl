@@ -84,10 +84,14 @@ def episode_stats(row):
             "mean_progress": row["progress_sum"] / n if n else None}
 
 
-def learning_potential(row):
-    stats = episode_stats(row)
-    # A solved level retains a tenth of its value signal plus its full age-based rehearsal.
-    return (row["gae_sum"] / row["ticks"]) * (1 - 0.9 * (stats["solve_rate"] or 0))
+def learning_potential(row, rule="solve_discounted_gae"):
+    magnitude = row["gae_sum"] / row["ticks"]
+    if rule == "absolute_gae":
+        return magnitude
+    if rule == "solve_discounted_gae":
+        # Retain the original score for reconstruction of archived runs.
+        return magnitude * (1 - 0.9 * (episode_stats(row)["solve_rate"] or 0))
+    raise ValueError(f"unknown PLR score rule: {rule}")
 
 
 def bucket_stats(courses, counts, probabilities):
@@ -129,8 +133,9 @@ def train(args):
     frozen, freeze_sha = checked_freeze(args.dataset, args.freeze)
     train_set = read_manifest(args.dataset, "train", frozen["splits"]["train"])
     levels = [Level(row["fingerprint"], row["split"], "frontier" in row["buckets"]) for row, _ in train_set]
+    frontier_weight = args.frontier_weight if args.prior_mode == "frontier" else 1.0
     sampler = LevelSampler(levels, mode=args.sampler, seed=args.seed, rho=args.rho, beta=args.beta,
-                           frontier_weight=args.frontier_weight)
+                           frontier_weight=frontier_weight)
     courses = {row["fingerprint"]: (row, raw) for row, raw in train_set}
     source = JointPolicy.load(args.checkpoint)
     if source.observation_width != LAYOUT_WIDTHS[args.layout]:
@@ -140,6 +145,8 @@ def train(args):
     expanded = extend_vocabulary(source, packets)
     settings = {key: value for key, value in vars(args).items()
                 if key not in ("out", "sampler", "dataset", "freeze", "checkpoint")}
+    settings["frontier_weight"] = frontier_weight
+    score_rule = "absolute_gae"
     args.out.mkdir(parents=True, exist_ok=False)
     total = {}
     window_ticks = args.groups * args.slots * args.rollout_steps
@@ -148,7 +155,7 @@ def train(args):
     with ExitStack() as context:
         resources, physics = resources_for(context)
         config = {
-            "schema": 1, "sampler": args.sampler, "settings": settings, "physics": physics,
+            "schema": 1, "sampler": args.sampler, "settings": settings, "physics": physics, "score_rule": score_rule,
             "runtime": runtime_provenance(), "freeze_sha256": freeze_sha,
             "train_manifest_sha256": frozen["splits"]["train"]["manifest_sha256"],
             "source_checkpoint_sha256": digest(args.checkpoint.read_bytes()),
@@ -184,7 +191,7 @@ def train(args):
                 counts = env.observations_by_level(drawn, feedback)
                 if sum(row["ticks"] for row in counts.values()) != window_ticks or metrics["timesteps"] != window_ticks:
                     raise RuntimeError("rollout and native tick budgets differ")
-            scores = {key: learning_potential(values) for key, values in counts.items()}
+            scores = {key: learning_potential(values, score_rule) for key, values in counts.items()}
             sampler.update(scores)
             for key, row in counts.items():
                 total.setdefault(key, Counter()).update(row)
@@ -227,7 +234,8 @@ def main():
     parser.add_argument("--gae-lambda", type=float, default=0.95)
     parser.add_argument("--rho", type=float, default=0.30)
     parser.add_argument("--beta", type=float, default=1.0)
-    parser.add_argument("--frontier-weight", type=float, default=3.0)
+    parser.add_argument("--prior-mode", choices=("none", "frontier"), default="none")
+    parser.add_argument("--frontier-weight", type=float, default=3.0, help="rank multiplier with --prior-mode frontier")
     args = parser.parse_args()
     window_ticks = args.groups * args.slots * args.rollout_steps
     if (args.seed >= 2**32 or window_ticks < 256 or window_ticks % 256 or args.steps % window_ticks
