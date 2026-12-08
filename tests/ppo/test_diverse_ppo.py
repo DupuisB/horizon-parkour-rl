@@ -2,7 +2,9 @@
 
 from collections import Counter
 from contextlib import closing
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import sys
 import unittest
@@ -19,6 +21,9 @@ sys.path[:0] = [str(ROOT / "research/scripts"), str(ROOT / "scripts")]
 from diverse_parkour import course_bytes  # noqa: E402
 from diverse_parkour_v2 import OPEN_FOUR, recipes  # noqa: E402
 from diverse_ppo import DiverseVecEnv, full_route_batch, learning_potential  # noqa: E402
+from diverse_splits import digest  # noqa: E402
+from evaluate_diverse_ppo import aggregate, episode_key, verify_results  # noqa: E402
+from evaluate_campaign import derived_seed  # noqa: E402
 from multicourse_policy import batch_for  # noqa: E402
 from parkour_probe_cases import course_json  # noqa: E402
 
@@ -56,3 +61,37 @@ class DiversePPOTests(unittest.TestCase):
                                                      progress_sum=2.5, gae_sum=1024))
         self.assertAlmostEqual(learning_potential(result["frontier"]), 3.28)
         self.assertAlmostEqual(learning_potential(result["solved"]), 0.2)
+
+    def test_evaluation_verifies_attempt_seeds_even_with_recomputed_digest(self):
+        row = {"id": "example", "fingerprint": "example-sha", "buckets": ["v1_general"],
+               "occupancy_sha256": "example-occupancy"}
+        raw = json.dumps({"route": {"targets": [{}]}}).encode()
+        cases = [(row, raw)]
+        seed = derived_seed(12, row["fingerprint"], 0)
+        attempts = [
+            {"mode": "greedy", "index": 0, "world_seed": seed, "stages": 2, "landings": 1,
+             "status": "fell", "ticks": 41},
+            {"mode": "sampled", "index": 0, "world_seed": seed, "stages": 2, "landings": 2,
+             "status": "success", "ticks": 64},
+        ]
+        protocol = {"samples": 1, "seed": 12}
+        aggregate_result = aggregate(cases, {"example": attempts})
+        self.assertEqual(aggregate_result["all"]["greedy"]["mean_progress"], 0.5)
+        self.assertEqual(aggregate_result["v1_general"]["sampled"]["solve_rate"], 1)
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "audit.json").write_text("{}", encoding="utf-8")
+
+            def write():
+                episodes = json.dumps({**episode_key("dev", "uniform", row), "attempts": attempts}).encode()
+                (root / "episodes.jsonl").write_bytes(episodes)
+                summary = {**protocol, "episodes_sha256": digest(episodes),
+                           "results": {"dev": {"uniform": aggregate_result}}}
+                (root / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+            write()
+            verify_results(root, {"dev": cases}, ["uniform"], {}, protocol)
+            attempts[1]["world_seed"] += 1
+            write()
+            with self.assertRaisesRegex(ValueError, "invalid evaluation attempts"):
+                verify_results(root, {"dev": cases}, ["uniform"], {}, protocol)
