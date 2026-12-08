@@ -11,13 +11,13 @@ from random import Random
 
 from diverse_parkour import course_bytes, load_manifest, receipt_data, write_json
 from diverse_parkour_generator import Bank, Recipe, delta, fits, palettes, restore_plan, rotate_actions, transform
-from diverse_v2_oracle import V2Receipt, certify, quota_counts, require_quotas, studio_bounds
+from diverse_v2_oracle import V2Receipt, certify, publication_shortcuts, quota_counts, require_quotas, studio_bounds
 from generate_training_routes import DEFAULT_RESOURCES, ROOT
 from horizon_parkour import ACTION_VERSION, Resources
 from parkour_course_oracle import Rejected, native_jumps
 from parkour_feasibility import HARD_TABLE, PIN
 from parkour_native_search import replay, search_stage
-from parkour_probe_cases import Action, Specimen, course_json, hard_followup
+from parkour_probe_cases import Action, Obstacle, Specimen, course_json, hard_followup
 
 
 DEFAULT_ROOT = ROOT / "artifacts/diverse-generator/batch-v2"
@@ -52,6 +52,13 @@ SHOWCASE = (
     Slot("sparse-two-10", OPEN_FOUR, 10, sparse=2),
 )
 
+DRILL_VARIANTS = {
+    0: ("hard-4x0-dyp0-r3", "hard-3x2-dyp0-r2", "hard-4x2-dy-1-r4"),
+    1: ("hard-3x0-dyp1-r3", "hard-3x0-dyp1-r4", RISE_THREE),
+    2: ("hard-4x1-dyp0-corner2", "hard-4x1-dyp0-corner1"),
+    5: ("neo-1-aligned-dyp0-r3", "neo-1-aligned-dyp0-r3-edge", "neo-1-aligned-dyp0-r4"),
+}
+
 
 def batch_slots(count: int) -> list[Slot]:
     slots = []
@@ -60,6 +67,9 @@ def batch_slots(count: int) -> list[Slot]:
         if i >= len(SHOWCASE) and slot.jumps > 1:
             jumps = 6 + (i // len(SHOWCASE) * 4 + i % len(SHOWCASE)) % 7
             slot = replace(slot, jumps=max(jumps, 8) if slot.sparse or slot.interior_neo else jumps)
+        elif i >= len(SHOWCASE) and (variants := DRILL_VARIANTS.get(i % len(SHOWCASE))):
+            name = variants[(i // len(SHOWCASE) - 1) % len(variants)]
+            slot = replace(slot, label=name, opening=name)
         slots.append(slot)
     return slots
 
@@ -70,8 +80,12 @@ def recipes() -> dict[str, Recipe]:
     table = json.loads(HARD_TABLE.read_text(encoding="utf-8"))
     if table["action_version"] != ACTION_VERSION or table["horizon_commit"] != PIN or table["search"] != "full":
         raise ValueError("the hard-jump table must use the full Action v7 search on pinned Horizon")
-    return {**bank, **{row["case"]: Recipe(plans[row["case"]], row["witness"]["actions"])
-                      for row in table["cells"] if "witness" in row}}
+    bank.update({row["case"]: Recipe(plans[row["case"]], row["witness"]["actions"])
+                 for row in table["cells"] if "witness" in row})
+    recipe = bank[TUNNEL_TWO]
+    roof = Obstacle("2bc-tunnel", tuple((x, 66, z) for z in range(-2, 5) for x in (-1, 0, 1)))
+    bank[TUNNEL_TWO] = replace(recipe, plan=replace(recipe.plan, obstacles=((roof,),)))
+    return bank
 
 
 def segment_options(slot: Slot, stage: int) -> tuple[str, ...]:
@@ -87,7 +101,7 @@ def segment_options(slot: Slot, stage: int) -> tuple[str, ...]:
     if stage == slot.jumps - 1:
         return (RISE_THREE, OPEN_FOUR)
     if not slot.sparse and stage == slot.jumps - 2:
-        return ("doorway-straight", "corridor", "open")
+        return ("corridor", "open")
     return ("open",)
 
 
@@ -160,7 +174,9 @@ def candidate(slot: Slot, seed: int, index: int, attempt: int, bank: dict[str, R
     omitted = tuple(range(2, 2 + slot.sparse))
     if omitted:
         course["route"]["targets"] = [target for i, target in enumerate(course["route"]["targets"], 1) if i not in omitted]
-    return plan, course, actions, omitted, certify(course, plan, actions, resources, omitted=omitted)
+    receipt = certify(course, plan, actions, resources, omitted=omitted)
+    publication_shortcuts(course, plan, actions, receipt, resources)
+    return plan, course, actions, omitted, receipt
 
 
 def serialise(receipt: V2Receipt) -> dict:
@@ -202,7 +218,9 @@ def verify_job(job: tuple[Path, dict]) -> V2Receipt:
     raw = (root / row["course"]).read_bytes()
     if sha256(raw).hexdigest() != row["sha256"]:
         raise ValueError(f"course digest changed: {row['course']}")
-    receipt = certify(json.loads(raw), restore_plan(row["plan"]), row["actions"], _resources, omitted=tuple(row["omitted"]))
+    course, plan = json.loads(raw), restore_plan(row["plan"])
+    receipt = certify(course, plan, row["actions"], _resources, omitted=tuple(row["omitted"]))
+    publication_shortcuts(course, plan, row["actions"], receipt, _resources)
     if serialise(receipt) != row["receipt"]:
         raise ValueError(f"native receipt changed: {row['course']}")
     return receipt

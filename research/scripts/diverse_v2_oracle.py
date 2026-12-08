@@ -6,8 +6,8 @@ from itertools import pairwise
 from math import ceil, prod
 
 from parkour_course_oracle import Receipt, Rejected, assess
-from parkour_native_search import aligned_wrap_arc, replay
-from parkour_probe_cases import Action, Specimen, xyz
+from parkour_native_search import aligned_wrap_arc, replay, roof_hit, search_direct
+from parkour_probe_cases import Action, Specimen, point, xyz
 
 
 HARD_QUOTAS = ("4+0", "3+1", "4x1", "2bc-gap3", "3bc-gap3")
@@ -32,6 +32,8 @@ class V2Receipt:
 
 
 def studio_bounds(course: dict) -> tuple[int, int, int]:
+    if len(course["blocks"]) > 8_192:
+        raise Rejected("studio-bounds", "course exceeds Studio's 8,192 placed-block limit")
     xs, ys, zs = zip(*(xyz(block["position"]) for block in course["blocks"]), strict=True)
     dimensions = (max(xs) - min(xs) + 1, max(ys) - min(ys) + 1, max(zs) - min(zs) + 1)
     if max(dimensions) > 64 or prod(dimensions) > 16_384:
@@ -107,6 +109,47 @@ def certify(course: dict, plan: Specimen, actions: list[Action], resources, *, o
                     raise Rejected("aligned-neo", f"jump {i + 1} lacks the aligned sprint arc for {obstacle.kind}")
             start = end
     return V2Receipt(native, stages, sparse_shortcut_cuts(course, plan, omitted), studio_bounds(course))
+
+
+def publication_shortcuts(course: dict, plan: Specimen, actions: list[Action], receipt: V2Receipt, resources) -> None:
+    """Screen easy approaches that still land on the intended next pad."""
+    occupied = {xyz(block["position"]) for block in course["blocks"]}
+    standing = {(x, y, z) for x, y, z in occupied if (x, y + 1, z) not in occupied and (x, y + 2, z) not in occupied}
+    for stage, ((source, landing), group) in enumerate(zip(pairwise(plan.pads), plan.obstacles, strict=True)):
+        lip, target = source[-1], landing[0]
+        visited = set(source)
+        if lip[1] == target[1]:
+            frontier = list(source)
+            for x, y, z in frontier:
+                adjacent = {(x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1)}
+                frontier.extend(sorted((adjacent & standing) - visited))
+                visited.update(adjacent & standing)
+            if visited.intersection(landing):
+                raise Rejected("walking-bridge", f"jump {stage + 1} has a continuous level walking surface")
+        if "2bc-gap3" not in receipt.mechanics[stage]:
+            continue
+        roof = {p for obstacle in group if obstacle.kind.startswith("2bc-") for p in obstacle.cells}
+        x, y, z = lip
+        dx, dz = (target[0] - x) // 4, (target[2] - z) // 4
+        # Cover the airborne side exits of the takeoff footprint and the last three runway rows.
+        approach = {(x + along * dx + across * dz, y + 3, z + along * dz - across * dx)
+                    for along in range(-2, 3) for across in (-1, 0, 1)}
+        if not approach <= roof:
+            raise Rejected("roof-bypass", f"jump {stage + 1} leaves the sides or back of a three-gap 2bc takeoff open")
+        cutoff = receipt.native.jumps[stage - 1][1] if stage else 0
+        trial = {key: value for key, value in course.items() if key != "route"}
+        trial["goal"] = {"min": point(target), "max": point(target)}
+        prefix = actions[:cutoff]
+        if search_direct(trial, source, target, prefix, resources, fast=False, walkoff=True, limit=1):
+            raise Rejected("roof-bypass", f"jump {stage + 1} can reach the 2bc landing by walking off")
+        open_roof = {**trial, "blocks": [block for block in trial["blocks"] if xyz(block["position"]) not in roof]}
+        controls = search_direct(trial, source, target, prefix, resources, fast=False, hard=True, limit=12)
+        for suffix in controls:
+            frames = replay(trial, prefix + suffix, resources)
+            if not any(roof_hit(frame, tuple(roof)) for frame in frames[cutoff:]) and frames == replay(
+                open_roof, prefix + suffix, resources
+            ):
+                raise Rejected("roof-bypass", f"jump {stage + 1} can land without interacting with its 2bc roof")
 
 
 def quota_counts(receipts: list[V2Receipt]) -> Counter:
