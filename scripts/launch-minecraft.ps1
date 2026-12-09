@@ -1,5 +1,5 @@
 param(
-    [string]$World = 'Parkour-Windows',
+    [string]$World = '',
     [string[]]$ClientArguments = @(),
     [switch]$Title,
     [string]$ArchiveRoot,
@@ -62,7 +62,7 @@ $imports = Join-Path $env:PARKOUR_EXPORT_DIR '_imports'
 $exports = Join-Path $env:PARKOUR_EXPORT_DIR '_exports'
 New-Item -ItemType Directory -Force $imports,$exports,$env:PARKOUR_REPLAY_DIR | Out-Null
 $arguments = @('--resources',$resources,'--game-dir',$game,'--render-distance','4')
-if (!$Title) { $arguments += @('--world',$World,'--seed','42','--creative') }
+if ($World -and !$Title) { $arguments += @('--world',$World,'--seed','42','--creative') }
 if ($null -eq $logHome) {
     $logHome = $game
     $arguments += @('--home',(Resolve-LaunchPath $logHome))
