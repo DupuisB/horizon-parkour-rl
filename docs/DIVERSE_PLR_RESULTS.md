@@ -281,3 +281,133 @@ Commands ran from the repository root. `python` denotes `.\.venv\Scripts\python.
 The independent Sol 6.2 Medium reviewer found no blocking issues. It rebuilt both sampler states and all 384 draw windows, checked the actual checkpoint tensors and boundaries, regenerated all auxiliary tensors and replayed 153 evaluation attempts in native physics across the three suites and three actors. The first invocation of the independent script failed on a reviewer-side family-label spelling error. The corrected run passed. The standard `--verify-only` command verifies raw receipt consistency. The reviewer separately exercised native physics with the complete auxiliary replay and the evaluation spot check.
 
 Windows setup used the pinned virtualenv after `uv` warned about a pre-existing Python launcher outside its management. Full Windows verification passed 197 PPO tests, including the generated V2 batch replay, and 69 native Studio tests. The standard Studio and Rust Python-feature selections filtered four and 16 tests, respectively. Optional graphics and the ignored release throughput benchmark were outside this verification. The reference Horizon checkout was clean at `41f822b659789780f58d32c63ddfb6887ea1b8bf` afterward.
+
+## Scaled diverse PLR
+
+The scale experiment uses the same frozen evaluation courses, Action v7, native
+Horizon tick and serialized evaluation spawn. Live-observation KL is zero.
+Actor-only auxiliary updates use certified diverse witness BC at weight `0.30`,
+with a `4×` relative hard-course weight, and archived V3 train KL at weight `3`.
+The V3 archive has 112 courses drawn from the pinned V3 train manifest, 16 per
+family. Witness prefixes restore native velocity, pose and ordered route state
+from the certified seed and inputs. The trainer counts prefix replay ticks
+separately from the one-tick PPO policy budget.
+
+### Stage A recipe gate
+
+Both Stage A runs start from `candidate.pt` with training seed `70122`, 188
+train courses and 589,824 policy ticks. The original 188-course population
+has evaluation occupancy matches recorded in the frozen receipt. The runner
+retained all 188 levels for PPO and used the 154 courses that clear both
+evaluation exclusions for diverse BC and staged starts. The initial gate
+evaluated dev and Sealed V3. The single adjustment was evaluated on dev.
+
+| Metric | `ea7bc57` PLR | Stage A at 0.30 | Dev-only adjustment at 0.35 |
+| --- | ---: | ---: | ---: |
+| Dev sampled solve | 55.82% | 60.07% | 60.37% |
+| Dev flat single Neo sampled solve | 0.00% | 14.06% | 29.69% |
+| Dev flat double Neo sampled solve | 0.00% | 0.00% | 0.78% |
+| Dev `4×1` sampled solve | 3.12% | 1.56% | 0.00% |
+| Dev dense sampled solve | 28.12% | 28.91% | 28.91% |
+| Dev sparse sampled solve | 0.00% | 0.00% | 0.00% |
+| Sealed V3 sampled solve | 62.05% | 63.62% | — |
+
+The initial run cleared the V3 retention threshold with 285/448 sampled solves.
+The two-bucket improvement criterion remained inconclusive. Single Neo improved
+clearly, while dense added one solve and lost 1.35 percentage points of mean
+progress. Raising the staged-start probability to `0.35` increased single Neo
+to 19/64 and produced one double Neo solve in 128 attempts. The one double Neo
+solve is early evidence. Stage B locked `0.35` on this dev evidence, before the
+Stage A held-out evaluation. The original Stage A actor later scored 61.67%
+sampled on held-out with 16 attempts per course.
+
+The first Stage A run used 3,664 witness starts and 179,357 prefix ticks across
+14,150 resets. The adjustment used 4,379 witness starts and 208,683 prefix ticks
+across 14,376 resets. Each run had 1,716 available exact prefixes. Reset totals
+include the initial vector reset in each rollout window and automatic terminal
+resets.
+
+### Certified scaled training pool
+
+The committed [scaled pool receipt](../research/data/diverse_plr_scale_train_v1.json)
+binds 1,090 accepted train definitions and Action v7 witnesses to manifest
+SHA-256 `b125ad414d4e8a750ac4064ec970d5d9da65dfa2d7ea2986cd98c10ce9bdb81b`.
+The pool has 955 V1 courses, 135 V2 courses and 1,078 distinct occupancies.
+Every accepted witness passed an independent native replay and its original
+generator's certification. The standard generator seed set was `70119` and
+`70124`–`70129`.
+
+| Seed | Accepted courses |
+| --- | ---: |
+| 70119 | 154 |
+| 70124 | 159 |
+| 70125 | 158 |
+| 70126 | 153 |
+| 70127 | 155 |
+| 70128 | 154 |
+| 70129 | 157 |
+
+| Evaluation suite | Shared Course v1 fingerprints | Shared block occupancies |
+| --- | ---: | ---: |
+| Dev | 0 | 0 |
+| Held-out | 0 | 0 |
+| Sealed V3 | 0 | 0 |
+
+The standard candidates contributed 248 rejections. The receipt lists 247
+evaluation occupancy collisions, including 25 concurrent evaluation fingerprint
+collisions, and one duplicate train fingerprint. The first five added seeds
+left 913 eligible courses and removed all standard flat single Neo and `4×1`
+drills through occupancy exclusion. The sixth seed and 24 widened runway
+variants supplied the larger pool. The variants retain the original jump lip
+and obstacle geometry, add contiguous support to the approach, and pass the
+full native V2 oracle and walking-shortcut checks. Variant construction uses the
+published recipe bank. The frozen course bytes are used to enforce exclusions.
+
+### Stage A and pool command receipts
+
+Commands ran from the repository root. `python` denotes `.\.venv\Scripts\python.exe`.
+Times are external elapsed seconds. Verbose logs and checkpoint files are under
+`artifacts/diverse-plr-scale/`.
+
+| Command | Exit | Seconds |
+| --- | ---: | ---: |
+| `python -m unittest discover -s tests/ppo -p test_diverse_ppo.py -v` | 0 | 9.35 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --uniform artifacts/diverse-plr-v2/uniform --plr artifacts/diverse-plr-v2/plr --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-v2/evaluation --seed 70123 --samples 16 --slots 16 --verify-only` | 0 | 5.88 |
+| `python research/run.py diverse_ppo --dataset artifacts/diverse-plr/dataset --checkpoint artifacts/v3-campaign/frozen/candidate.pt --sampler plr --seed 70122 --steps 589824 --prior-mode none --bc-weight 0.30 --bc-hard-weight 4 --live-kl-weight 0 --v3-kl-weight 3 --v3-train-manifest artifacts/v3-campaign/train/manifest.jsonl --v3-courses-per-family 16 --aux-batches 4 --staged-start-prob 0.30 --out artifacts/diverse-plr-scale/stage-a` | 0 | 413.79 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-a --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-a-gate --seed 70123 --samples 16 --slots 16 --suites dev v3` | 0 | 61.97 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-a --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-a-gate --seed 70123 --samples 16 --slots 16 --suites dev v3 --verify-only` | 0 | 3.82 |
+| `python research/run.py diverse_ppo --dataset artifacts/diverse-plr/dataset --checkpoint artifacts/v3-campaign/frozen/candidate.pt --sampler plr --seed 70122 --steps 589824 --prior-mode none --bc-weight 0.30 --bc-hard-weight 4 --live-kl-weight 0 --v3-kl-weight 3 --v3-train-manifest artifacts/v3-campaign/train/manifest.jsonl --v3-courses-per-family 16 --aux-batches 4 --staged-start-prob 0.35 --out artifacts/diverse-plr-scale/stage-a-adjustment` | 0 | 402.69 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-a-adjustment --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-a-adjustment-dev --seed 70123 --samples 16 --slots 16 --suites dev` | 0 | 68.04 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-a-adjustment --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-a-adjustment-dev --seed 70123 --samples 16 --slots 16 --suites dev --verify-only` | 0 | 3.51 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-a --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-a-held-out --seed 70123 --samples 16 --slots 16 --suites held-out` | 0 | 80.39 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-a --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-a-held-out --seed 70123 --samples 16 --slots 16 --suites held-out --verify-only` | 0 | 6.15 |
+| `python research/run.py diverse_train_pool --dataset artifacts/diverse-plr/dataset --batches artifacts/diverse-plr-scale/batches --out artifacts/diverse-plr-scale/train-pool --workers 10` | 1 | 3.78 |
+| `python research/run.py diverse_train_pool --dataset artifacts/diverse-plr/dataset --batches artifacts/diverse-plr-scale/batches --out artifacts/diverse-plr-scale/pool --workers 10` | 1 | 14.49 |
+| `python artifacts/diverse-plr-scale/preview-variants.py` | 0 | 7.98 |
+| `python research/run.py diverse_train_pool --dataset artifacts/diverse-plr/dataset --batches artifacts/diverse-plr-scale/batches --out artifacts/diverse-plr-scale/train-pool-v1 --workers 10` | 0 | 185.38 |
+| `python research/run.py diverse_train_pool --dataset artifacts/diverse-plr/dataset --out artifacts/diverse-plr-scale/train-pool-v1 --workers 10 --verify-only` | 0 | 178.89 |
+
+| Additional seed generation command | Exit | Seconds |
+| --- | ---: | ---: |
+| `python research/run.py diverse_parkour generate --seed 70124 --count 140 --workers 10 --out artifacts/diverse-plr-scale/batches/70124/v1` | 1 | ~38.36 |
+| `python research/run.py diverse_parkour_v2 generate --seed 70124 --count 48 --workers 10 --out artifacts/diverse-plr-scale/batches/70124/v2` | 0 | 100.23 |
+| `python research/run.py diverse_parkour generate --seed 70125 --count 140 --workers 10 --out artifacts/diverse-plr-scale/batches/70125/v1` | 0 | 72.55 |
+| `python research/run.py diverse_parkour_v2 generate --seed 70125 --count 48 --workers 10 --out artifacts/diverse-plr-scale/batches/70125/v2` | 0 | 71.87 |
+| `python research/run.py diverse_parkour generate --seed 70126 --count 140 --workers 10 --out artifacts/diverse-plr-scale/batches/70126/v1` | 1 | 34.53 |
+| `python research/run.py diverse_parkour_v2 generate --seed 70126 --count 48 --workers 10 --out artifacts/diverse-plr-scale/batches/70126/v2` | 0 | 157.81 |
+| `python research/run.py diverse_parkour generate --seed 70127 --count 140 --workers 10 --out artifacts/diverse-plr-scale/batches/70127/v1` | 0 | 68.43 |
+| `python research/run.py diverse_parkour_v2 generate --seed 70127 --count 48 --workers 10 --out artifacts/diverse-plr-scale/batches/70127/v2` | 0 | 92.99 |
+| `python research/run.py diverse_parkour generate --seed 70128 --count 140 --workers 10 --out artifacts/diverse-plr-scale/batches/70128/v1` | 0 | 38.33 |
+| `python research/run.py diverse_parkour_v2 generate --seed 70128 --count 48 --workers 10 --out artifacts/diverse-plr-scale/batches/70128/v2` | 0 | 155.12 |
+| `python research/run.py diverse_parkour generate --seed 70129 --count 140 --workers 10 --out artifacts/diverse-plr-scale/batches/70129/v1` | 0 | 57.22 |
+| `python research/run.py diverse_parkour_v2 generate --seed 70129 --count 48 --workers 10 --out artifacts/diverse-plr-scale/batches/70129/v2` | 0 | 166.88 |
+
+The first V1 generation time is estimated from the log timestamps because the
+PowerShell wrapper exited when the native command wrote the quota error. The
+V1 generators for `70124` and `70126` each exhausted at least one quota slot.
+The builder considered only their published rows and independently replayed
+all accepted witnesses. The first pool build encountered the V1 generator's
+nested source-directory layout. The next build found 913 courses after
+deduplication and the evaluation boundary filter. The final build used the
+sixth seed and the recertified runway variants. The repeat `--verify-only`
+replayed all 1,090 courses again.
