@@ -24,6 +24,8 @@ V1_TARGET = 6_700
 V1_SEEDS = range(81000, 81120)
 V2_SEEDS = range(82000, 82140)
 V1_SLOTS, V2_SLOTS = 140, 54
+# Preserve the original short hard-course seeds and broaden subsequent continuations.
+LONG_HARD_FROM_SEED = 82024
 OPENINGS = {
     "4+0": (v2.OPEN_FOUR, "hard-4x0-dyp0-r3"),
     "3+1": (v2.RISE_THREE, "hard-3x0-dyp1-r3", "hard-3x0-dyp1-r4"),
@@ -93,7 +95,8 @@ def v2_slot(seed, ordinal, quota):
         return v2.Slot("dense", v2.OPEN_FOUR, rng.randint(8, 12), interior_neo=bool(rng.randrange(2)))
     opening = rng.choice(OPENINGS[quota])
     exit_runway = rng.randint(1, 2) if quota == "neo-1-aligned-dyp0" else 0
-    return v2.Slot(opening, opening, rng.randint(6, 7), exit_runway=exit_runway)
+    jumps = rng.randint(8, 10) if seed >= LONG_HARD_FROM_SEED else rng.randint(6, 7)
+    return v2.Slot(opening, opening, jumps, exit_runway=exit_runway)
 
 
 def build(args, frozen, freeze_sha, v3_sha, benchmarks):
