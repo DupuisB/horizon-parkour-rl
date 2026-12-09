@@ -51,6 +51,7 @@ pub enum Page {
     Version(Component),
     Combinations(Version),
     TrainingConfig,
+    Evaluate,
     Replays,
     Run,
     Settings,
@@ -76,6 +77,7 @@ impl Page {
             Self::Version(component) => component.title(),
             Self::Combinations(_) => "Compatible combinations",
             Self::TrainingConfig => "Effective run configuration",
+            Self::Evaluate => "Evaluate AI",
             Self::Replays => "Replays",
             Self::Run => "Recorded attempts",
             Self::Settings => "Studio settings",
@@ -101,6 +103,9 @@ enum Action {
     Course(Entry),
     Copy(Entry, bool),
     TrainCourse,
+    EvaluateCourse,
+    CycleEvalMode,
+    EvaluateModel(String),
     WorldTraining,
     BackgroundTraining,
     ChooseTrainingCourse(Entry),
@@ -132,6 +137,8 @@ pub enum Request {
     Delete(Entry, String),
     Train(Vec<String>),
     Start(Entry, String, Profile, u64, RewardOverrides),
+    ListModels,
+    Evaluate(Entry, String, String, String, u32),
     Replay(&'static str, Vec<String>),
     Playback(&'static str),
 }
@@ -142,7 +149,12 @@ impl Request {
     pub fn requires_creative(&self) -> bool {
         !matches!(
             self,
-            Self::Library | Self::Inspect(_) | Self::Replay(..) | Self::Playback(_)
+            Self::Library
+                | Self::Inspect(_)
+                | Self::ListModels
+                | Self::Evaluate(..)
+                | Self::Replay(..)
+                | Self::Playback(_)
         )
     }
 
@@ -190,6 +202,8 @@ pub struct Studio {
     pub creative: bool,
     pub draft: Draft,
     pub entries: Vec<Entry>,
+    pub eval_models: Vec<crate::training::EvalModel>,
+    eval_mode: usize,
     pub runs: Vec<StudioRun>,
     pub world_name: Option<String>,
     pub training_view: Option<TrainingView>,
@@ -312,6 +326,8 @@ impl Studio {
                 Request::Inspect(_) => "Checking the course file…",
                 Request::ChoosePlacement(..) => "Checking space for the course…",
                 Request::Load(..) => "Checking the destination and placing blocks…",
+                Request::ListModels => "Scanning policy checkpoints…",
+                Request::Evaluate(..) => "Starting AI evaluation…",
                 _ => "Working…",
             }
             .into();
@@ -614,6 +630,30 @@ impl Studio {
                 self.go(Page::Training);
                 self.queue(Request::Train(vec!["status".into()]));
             }
+            Action::EvaluateCourse => {
+                self.go(Page::Evaluate);
+                self.queue(Request::ListModels);
+            }
+            Action::CycleEvalMode => self.eval_mode = (self.eval_mode + 1) % 3,
+            Action::EvaluateModel(model) if !self.busy() => {
+                if let Some(detail) = self.detail.as_ref() {
+                    let (mode, samples) = match self.eval_mode {
+                        0 => ("sample", 16),
+                        1 => ("sample", 64),
+                        _ => ("greedy", 0),
+                    };
+                    self.queue(Request::Evaluate(
+                        detail.entry.clone(),
+                        detail.digest.clone(),
+                        model,
+                        mode.into(),
+                        samples,
+                    ));
+                    self.return_from_world = true;
+                    self.close = true;
+                }
+            }
+            Action::EvaluateModel(_) => {}
             Action::WorldTraining => {
                 self.training_save_wide = true;
                 self.training_inspect_background = false;

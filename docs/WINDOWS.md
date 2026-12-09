@@ -24,13 +24,13 @@ Use `.\scripts\setup-windows.ps1 -SkipBuild` to provision toolchains without bui
 
 ## Parkour Studio (In-Game Creative Mod)
 
-Launch the modded Horizon Creative client:
+Launch the modded Horizon Creative client (opens at the title screen by default):
 
 ```powershell
 .\scripts\launch-minecraft.ps1
 ```
 
-Pass `-World NAME` to open a specific save or `-Title` to open the title screen. Build courses with stone and cobblestone, then use the Studio menu or chat commands:
+Pass `-World NAME` to jump straight into a specific save (e.g. `-World Parkour-Windows`), or `-Title` to force the title screen. Build courses with stone and cobblestone, then use the Studio menu or chat commands:
 
 ```text
 /parkour pos1 X Y Z
@@ -62,23 +62,29 @@ closest-approach shaping, `-0.02` crouch penalty, `0.0` fall/deadline). Passing
 
 Training runs in an independent detached worker process. New installations keep Studio control state in `.local/studio-training/`. Existing installations continue using their previous control directory to retain run associations and worker locks. Reopen the save at any time and run `/parkour best loop` to recover live ghost playback.
 
-## Evaluate a frozen research policy in Studio
+## Evaluate a research policy in Studio
 
-In a Creative save, export a course with intermediate route targets and keep its geometry loaded.
+In a Creative save, open any course with intermediate route targets in Parkour Studio (`J`) and click **Evaluate AI** to pick from every discovered policy checkpoint in `artifacts/` (no CLI environment variables required), or run chat commands directly:
 
 ```text
-/parkour eval clearance greedy COURSE
-/parkour eval runway sample COURSE 64
-/parkour eval voxel=artifacts/my-policy.pt greedy COURSE
+/parkour eval models
+/parkour eval diverse-voxel sample COURSE 16
+/parkour eval diverse-voxel-best greedy COURSE
+/parkour eval diverse-runway sample COURSE 16
+/parkour eval voxel sample COURSE 64
+/parkour eval artifacts/models/my-policy.pt sample COURSE 16
 ```
 
-Use `clearance`, `runway` or `voxel` for a frozen campaign model. For your own local checkpoint, pass its observation layout and a `.pt` path without spaces as `LAYOUT=PATH`. For paths with spaces, set the corresponding checkpoint variable before launching the client. Sample mode defaults to 64 attempts and accepts 1–256. Studio publishes and plays the first finish or the best attempt if none finish, reusing a warm `eval-server` helper process across evaluations to avoid repeating Python/PyTorch/`Resources` startup (reloading modified `.pt` files automatically).
+Named shortcuts (`diverse-voxel`, `diverse-voxel-best`, `diverse-runway`, `voxel`, `runway`, `clearance`) and bare `.pt` paths auto-detect their observation layout from the checkpoint. Explicit `LAYOUT=PATH.pt` overrides and environment overrides (`PARKOUR_EVAL_CHECKPOINT`, `PARKOUR_EVAL2_CHECKPOINT`, `PARKOUR_EVAL3_CHECKPOINT`) remain supported. Sample mode defaults to 64 attempts and accepts 1–256. Studio publishes and plays the first finish or the best attempt if none finish, reusing a warm `eval-server` helper process across evaluations to avoid repeating Python/PyTorch/`Resources` startup (reloading modified `.pt` files automatically).
 
 | Model | Default checkpoint path | Override |
 | --- | --- | --- |
-| `clearance` | `artifacts/night/frozen/policy.pt` | `PARKOUR_EVAL_CHECKPOINT` |
-| `runway` | `artifacts/v3-campaign/frozen/candidate.pt` | `PARKOUR_EVAL2_CHECKPOINT` |
+| `diverse-voxel` | `artifacts/diverse-voxel-10k/overnight/final/actor.pt` | `PARKOUR_EVAL_DIVERSE_VOXEL_CHECKPOINT` |
+| `diverse-voxel-best` | `artifacts/diverse-voxel-10k/overnight/best-dev/actor.pt` | `PARKOUR_EVAL_DIVERSE_VOXEL_BEST_CHECKPOINT` |
+| `diverse-runway` | `artifacts/diverse-plr-scale/stage-b/final/actor.pt` | `PARKOUR_EVAL_DIVERSE_RUNWAY_CHECKPOINT` |
 | `voxel` | `artifacts/v4-voxel/frozen/voxel.pt` | `PARKOUR_EVAL3_CHECKPOINT` |
+| `runway` | `artifacts/v3-campaign/frozen/candidate.pt` | `PARKOUR_EVAL2_CHECKPOINT` |
+| `clearance` | `artifacts/night/frozen/policy.pt` | `PARKOUR_EVAL_CHECKPOINT` |
 
 Existing `/parkour eval greedy COURSE`, `eval2` and `eval3` commands remain aliases.
 
