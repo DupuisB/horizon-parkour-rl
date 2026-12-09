@@ -88,9 +88,7 @@ class DiversePPOTests(unittest.TestCase):
         self.addCleanup(torch.set_num_threads, threads)
         with TemporaryDirectory() as temp, patch.object(
             diverse_ppo, "load_train_witnesses", return_value=([(row, raw)], frozen, "fixture-freeze")
-        ), patch.object(diverse_ppo, "benchmark_identities", return_value={"dev": dev}), patch.object(
-            resume_source, "check_resume_sources"
-        ):
+        ), patch.object(diverse_ppo, "benchmark_identities", return_value={"dev": dev}):
             root = Path(temp)
             source = root / "source.pt"
             vocabulary = torch.tensor(sorted({(*action, 0) for action in recipe.actions}))
