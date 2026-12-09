@@ -128,6 +128,7 @@ impl ParkourAi {
                 Some(
                     Request::Train(_)
                         | Request::Start(..)
+                        | Request::Evaluate(..)
                         | Request::Replay("runs" | "best" | "latest", _)
                 )
             );
@@ -324,6 +325,27 @@ impl ParkourAi {
                     &["start", &entry.name, profile.0, &seconds.to_string()],
                     Some((&verified, profile, &rewards)),
                 )
+            }
+            Request::ListModels => {
+                let models = self.training.lock().unwrap().list_models()?;
+                let count = models.len();
+                self.studio.lock().unwrap().eval_models = models;
+                Ok(format!("Found {count} checkpoints."))
+            }
+            Request::Evaluate(entry, digest, model, mode, samples) => {
+                let _ = parkour_library::prepare_training(&entry, authoring.world()?, &digest)?;
+                let count = samples.to_string();
+                let args: Vec<&str> = if mode == "sample" {
+                    vec![
+                        model.as_str(),
+                        "sample",
+                        entry.name.as_str(),
+                        count.as_str(),
+                    ]
+                } else {
+                    vec![model.as_str(), "greedy", entry.name.as_str()]
+                };
+                self.eval_command(host, player, "eval", &args)
             }
             Request::Replay(group, words) => {
                 let args = words.iter().map(String::as_str).collect::<Vec<_>>();

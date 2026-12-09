@@ -426,7 +426,7 @@ impl Placement {
         )?;
         geometry.check_loaded(loaded)?;
         let mut changes = Vec::new();
-        for cell in geometry.cells() {
+        for cell in geometry.course_cells() {
             let before = read(cell)
                 .ok_or_else(|| format!("Cannot read {cell:?}. Move closer and retry."))?;
             let after = geometry.expected(cell);

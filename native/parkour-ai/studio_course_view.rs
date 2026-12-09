@@ -17,6 +17,7 @@ impl Studio {
             Page::Version(component) => self.version_choices(component),
             Page::Combinations(version) => self.mode_rows(Some(version)),
             Page::TrainingConfig => self.archived_config_rows(),
+            Page::Evaluate => self.evaluate_rows(),
             Page::TrainingCourse if self.entries.is_empty() => {
                 vec![Row::label("No courses found.")]
             }
@@ -333,10 +334,24 @@ impl Studio {
             } else {
                 self.creative_control("Train AI", Action::TrainCourse)
             },
-            Control::new("Manage course", Action::Page(Page::CourseActions)),
+            if relocated || count == 0 {
+                Control::disabled("Evaluate AI")
+            } else {
+                Control::new("Evaluate AI", Action::EvaluateCourse)
+            },
+        ));
+        rows.push(Row::button(
+            "Manage course",
+            Action::Page(Page::CourseActions),
         ));
         if relocated {
-            rows.push(Row::label("Load the placed copy before training."));
+            rows.push(Row::label(
+                "Load the placed copy before training or evaluating.",
+            ));
+        } else if count == 0 {
+            rows.push(Row::label(
+                "Add intermediate route targets to evaluate a policy.",
+            ));
         } else if !self.creative {
             rows.push(Row::label("Creative mode required to edit or train."));
         }
@@ -345,6 +360,43 @@ impl Studio {
             "Start  ({sx:.1}, {sy:.1}, {sz:.1})   /   Finish  {}",
             cell_label(goal)
         )));
+        rows
+    }
+
+    fn evaluate_rows(&self) -> Vec<Row> {
+        let Some(detail) = &self.detail else {
+            return vec![Row::label("Select a course first.")];
+        };
+        let mode_label = match self.eval_mode {
+            0 => "Mode: Sample (16 attempts)",
+            1 => "Mode: Sample (64 attempts)",
+            2 => "Mode: Sample (256 attempts)",
+            3 => "Mode: Sample (512 attempts)",
+            _ => "Mode: Greedy (1 attempt)",
+        };
+        let mut rows = vec![
+            Row::heading(course_name(&detail.entry)),
+            Row::pair(
+                Control::new(mode_label, Action::CycleEvalMode),
+                Control::new("Refresh list", Action::Request(Request::ListModels)),
+            ),
+            Row::heading("Checkpoints"),
+        ];
+        if self.eval_models.is_empty() {
+            rows.push(Row::label(if self.busy() {
+                "Scanning artifacts/ for checkpoints…"
+            } else {
+                "No policy checkpoints found under artifacts/."
+            }));
+        } else {
+            for model in &self.eval_models {
+                rows.push(Row::entry(
+                    model.label.clone(),
+                    model.layout.clone(),
+                    Action::EvaluateModel(model.id.clone()),
+                ));
+            }
+        }
         rows
     }
 

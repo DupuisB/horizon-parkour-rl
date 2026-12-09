@@ -538,6 +538,39 @@ sys.exit(train_cli.main())
             proc.stdout.close()
             proc.stderr.close()
 
+    def test_evaluation_model_auto_detects_layout_and_lists_discovered_checkpoints(self):
+        import torch
+
+        models_dir = self.base / "artifacts" / "models"
+        models_dir.mkdir(parents=True)
+        voxel_pt = models_dir / "custom_voxel.pt"
+        runway_pt = self.base / "artifacts" / "exp1" / "final" / "actor.pt"
+        runway_pt.parent.mkdir(parents=True)
+        ignored_pt = runway_pt.parent / "resume.pt"
+        torch.save({"observation_width": 1575, "voxel_encoder": "deep", "state": {}}, voxel_pt)
+        torch.save({"observation_width": 197, "state": {}}, runway_pt)
+        torch.save({"resume": True}, ignored_pt)
+
+        self.assertEqual(training.evaluation_model(str(voxel_pt)), (voxel_pt.resolve(), "voxel"))
+        self.assertEqual(training.evaluation_model(str(runway_pt)), (runway_pt.resolve(), "clearance_3d_runway"))
+
+        discovered = training.discover_evaluation_models(self.base / "artifacts")
+        discovered_paths = {Path(item["path"]).resolve(): item for item in discovered}
+        self.assertIn(voxel_pt.resolve(), discovered_paths)
+        self.assertEqual(discovered_paths[voxel_pt.resolve()]["layout"], "voxel")
+        self.assertIn(runway_pt.resolve(), discovered_paths)
+        self.assertEqual(discovered_paths[runway_pt.resolve()]["layout"], "clearance_3d_runway")
+        self.assertNotIn(ignored_pt.resolve(), discovered_paths)
+
+        protocol_out = StringIO()
+        with patch.object(training, "discover_evaluation_models", return_value=[
+            {"id": "diverse-voxel", "label": "Diverse Voxel 10k (Final)", "path": "a.pt", "layout": "voxel"}
+        ]):
+            training.run_eval_server(StringIO(json.dumps({"action": "list-models"}) + "\n"), protocol_out)
+        response = json.loads(protocol_out.getvalue().strip())
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["models"][0]["id"], "diverse-voxel")
+
 
 if __name__ == "__main__":
     unittest.main()

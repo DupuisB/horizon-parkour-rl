@@ -93,10 +93,68 @@ def read_worker_state(run):
 
 
 EVALUATION_MODELS = {
-    "clearance": ("PARKOUR_EVAL", "artifacts/night/frozen/policy.pt", "clearance"),
-    "runway": ("PARKOUR_EVAL2", "artifacts/v3-campaign/frozen/candidate.pt", "clearance_3d_runway"),
+    "diverse-voxel": (
+        "PARKOUR_EVAL_DIVERSE_VOXEL",
+        "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+        "voxel",
+    ),
+    "diverse-voxel-best": (
+        "PARKOUR_EVAL_DIVERSE_VOXEL_BEST",
+        "artifacts/diverse-voxel-10k/overnight/best-dev/actor.pt",
+        "voxel",
+    ),
+    "diverse-runway": (
+        "PARKOUR_EVAL_DIVERSE_RUNWAY",
+        "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+        "clearance_3d_runway",
+    ),
     "voxel": ("PARKOUR_EVAL3", "artifacts/v4-voxel/frozen/voxel.pt", "voxel"),
+    "runway": ("PARKOUR_EVAL2", "artifacts/v3-campaign/frozen/candidate.pt", "clearance_3d_runway"),
+    "clearance": ("PARKOUR_EVAL", "artifacts/night/frozen/policy.pt", "clearance"),
 }
+
+EVALUATION_LABELS = {
+    "diverse-voxel": "Diverse Voxel 10k (Final)",
+    "diverse-voxel-best": "Diverse Voxel 10k (Best Dev)",
+    "diverse-runway": "Diverse Runway 5M",
+    "voxel": "V4 Voxel (Frozen)",
+    "runway": "V3 Runway (Frozen)",
+    "clearance": "Clearance (Frozen)",
+}
+
+CHECKPOINT_WIDTH_LAYOUTS = {
+    44: "clearance",
+    89: "clearance_3d",
+    103: "clearance_3d_route",
+    197: "clearance_3d_runway",
+    269: "clearance_3d_flanks",
+}
+
+_LAYOUT_CACHE = {}
+
+
+def infer_checkpoint_layout(checkpoint):
+    """Infer the observation layout of a saved JointPolicy checkpoint."""
+    resolved = Path(checkpoint).resolve()
+    stat = resolved.stat()
+    key = (resolved, stat.st_mtime_ns, stat.st_size)
+    if key in _LAYOUT_CACHE:
+        return _LAYOUT_CACHE[key]
+    import torch
+    from horizon_parkour.research.voxel_observation import VOXEL_LAYOUT, VOXEL_WIDTH
+
+    saved = torch.load(resolved, map_location="cpu", weights_only=True)
+    if not isinstance(saved, dict) or "observation_width" not in saved or "state" not in saved:
+        raise ChatError(f"Unsupported checkpoint format at {resolved}.")
+    width = saved["observation_width"]
+    if saved.get("voxel_encoder") or width == VOXEL_WIDTH:
+        layout = VOXEL_LAYOUT
+    elif width in CHECKPOINT_WIDTH_LAYOUTS:
+        layout = CHECKPOINT_WIDTH_LAYOUTS[width]
+    else:
+        raise ChatError(f"Unknown checkpoint observation width {width} in {resolved}.")
+    _LAYOUT_CACHE[key] = layout
+    return layout
 
 
 def evaluation_model(selection):
@@ -104,14 +162,103 @@ def evaluation_model(selection):
         env, default, layout = EVALUATION_MODELS[selection]
         path = os.environ.get(f"{env}_CHECKPOINT", default)
         layout = os.environ.get(f"{env}_LAYOUT", layout)
-    else:
+        checkpoint = (ROOT / path).resolve()
+        if not checkpoint.is_file():
+            raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
+        return checkpoint, layout
+    if "=" in selection:
         layout, _, path = selection.partition("=")
         if not path or Path(path).suffix.lower() != ".pt":
-            raise ChatError("Choose clearance, runway, voxel, or LAYOUT=PATH.pt for a local checkpoint.")
-    checkpoint = (ROOT / path).resolve()
-    if not checkpoint.is_file():
-        raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
-    return checkpoint, layout
+            raise ChatError(
+                "Choose clearance, runway, voxel, diverse-runway, diverse-voxel, "
+                "diverse-voxel-best, PATH.pt, or LAYOUT=PATH.pt."
+            )
+        checkpoint = (ROOT / path).resolve()
+        if not checkpoint.is_file():
+            raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
+        return checkpoint, layout
+    if Path(selection).suffix.lower() == ".pt":
+        checkpoint = (ROOT / selection).resolve()
+        if not checkpoint.is_file():
+            raise ChatError(f"Frozen checkpoint not found at {checkpoint}.")
+        return checkpoint, infer_checkpoint_layout(checkpoint)
+    raise ChatError(
+        "Choose clearance, runway, voxel, diverse-runway, diverse-voxel, "
+        "diverse-voxel-best, PATH.pt, or LAYOUT=PATH.pt."
+    )
+
+
+def _display_label(relative):
+    parts = [part for part in relative.with_suffix("").parts if part != "artifacts"]
+    if parts and parts[-1] == "actor":
+        parts = parts[:-1]
+    return " / ".join(parts) if parts else relative.stem
+
+
+def discover_evaluation_models(artifacts_root=None):
+    """List curated and discovered policy checkpoints available for in-game evaluation."""
+    root = Path(artifacts_root).resolve() if artifacts_root is not None else (ROOT / "artifacts").resolve()
+    models = []
+    seen = set()
+    for name, (env, default, default_layout) in EVALUATION_MODELS.items():
+        path = os.environ.get(f"{env}_CHECKPOINT", default)
+        layout = os.environ.get(f"{env}_LAYOUT", default_layout)
+        checkpoint = (ROOT / path).resolve()
+        if not checkpoint.is_file() or checkpoint in seen:
+            continue
+        seen.add(checkpoint)
+        try:
+            rel = checkpoint.relative_to(ROOT).as_posix()
+        except ValueError:
+            rel = str(checkpoint)
+        models.append({
+            "id": name,
+            "label": EVALUATION_LABELS.get(name, name),
+            "path": rel,
+            "layout": layout,
+        })
+    if not root.is_dir():
+        return models
+    skip_dirs = {"courses", "replays", "logs", "batches", "dataset", "sealed", "dev", "train", "previews"}
+    candidates = []
+    models_dir = root / "models"
+    if models_dir.is_dir():
+        candidates.extend(sorted(models_dir.glob("*.pt")))
+    for current, dirs, files in os.walk(root):
+        base = Path(current)
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in skip_dirs
+            and "smoke" not in d
+            and not d.startswith(("train-pool", "evaluation", "batches", "data-", "stage-a-gate", "stage-a-held", "baseline-"))
+            and not d.startswith(".")
+        )
+        if base.name in {"final", "best-dev", "frozen"}:
+            candidates.extend(sorted(base / f for f in files if f.endswith(".pt")))
+            dirs[:] = []
+    for checkpoint in candidates:
+        resolved = checkpoint.resolve()
+        if resolved in seen or resolved.name in {"resume.pt", "dataset.pt"}:
+            continue
+        try:
+            layout = infer_checkpoint_layout(resolved)
+        except (ChatError, OSError, RuntimeError, TypeError, ValueError):
+            continue
+        seen.add(resolved)
+        try:
+            rel_path = resolved.relative_to(ROOT)
+            rel = rel_path.as_posix()
+            label = _display_label(rel_path)
+        except ValueError:
+            rel = str(resolved)
+            label = resolved.stem
+        models.append({
+            "id": rel,
+            "label": label,
+            "path": rel,
+            "layout": layout,
+        })
+    return models
 
 
 class EvalCache:
@@ -384,8 +531,8 @@ class Controller:
             raise ChatError("Choose greedy or sample evaluation mode.")
         if mode == "greedy":
             samples = 0
-        elif not 1 <= samples <= 256:
-            raise ChatError("Choose between 1 and 256 sampled attempts.")
+        elif not 1 <= samples <= 4096:
+            raise ChatError("Choose between 1 and 4096 sampled attempts.")
         course = self.course_path(name, expected_hash)
         data = read_course_file(course)
         if sha256(data).hexdigest() != expected_hash:
@@ -464,6 +611,10 @@ def handle_eval_request(raw_line, *, cache, root, control):
         request = json.loads(raw_line)
         if not isinstance(request, dict):
             raise ChatError("Invalid evaluation request.")
+        if request.get("action") == "list-models":
+            response = {"ok": True, "models": discover_evaluation_models()}
+            payload = json.dumps(response, allow_nan=False)
+            return payload
         world = request.get("world")
         selection = request.get("selection")
         name = request.get("name")
@@ -538,6 +689,9 @@ def serve_eval():
 def main(words):
     if words == ["eval-server"]:
         return serve_eval()
+    if words == ["list-models"]:
+        print(json.dumps({"models": discover_evaluation_models()}, allow_nan=False))
+        return 0
     scoped = words[:1] == ["--world"]
     try:
         world = None

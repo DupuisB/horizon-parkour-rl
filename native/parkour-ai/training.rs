@@ -36,7 +36,19 @@ const USAGES: [&str; 7] = [
     "logs",
 ];
 
-const EVAL_USAGES: [&str; 3] = [
+const EVAL_MODEL_NAMES: [&str; 6] = [
+    "diverse-voxel",
+    "diverse-voxel-best",
+    "diverse-runway",
+    "voxel",
+    "runway",
+    "clearance",
+];
+
+const EVAL_MAX_SAMPLES: u32 = 4096;
+
+const EVAL_USAGES: [&str; 4] = [
+    "models",
     "<model:word> greedy <course:word>",
     "<model:word> sample <course:word>",
     "<model:word> sample <course:word> <samples:word>",
@@ -66,11 +78,11 @@ fn parse_evaluation<'a>(
         ["sample", course] => ("sample", *course, 64),
         ["sample", course, count] => {
             let samples = count.parse::<u32>().ok()
-                .filter(|value| (1..=256).contains(value))
-                .ok_or("Choose between 1 and 256 sampled attempts.")?;
+                .filter(|value| (1..=EVAL_MAX_SAMPLES).contains(value))
+                .ok_or("Choose between 1 and 4096 sampled attempts.")?;
             ("sample", *course, samples)
         }
-        _ => return Err("Use /parkour eval MODEL greedy COURSE or /parkour eval MODEL sample COURSE [SAMPLES]. Models: clearance, runway, voxel, or LAYOUT=PATH.".into()),
+        _ => return Err("Use /parkour eval models, /parkour eval MODEL greedy COURSE, or /parkour eval MODEL sample COURSE [SAMPLES]. Models: diverse-voxel, diverse-voxel-best, diverse-runway, voxel, runway, clearance, PATH.pt, or LAYOUT=PATH.pt.".into()),
     };
     Ok((model, mode, course, samples))
 }
@@ -110,11 +122,20 @@ struct EvalRequest<'a> {
     samples: u32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct EvalModel {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+    pub layout: String,
+}
+
 #[derive(Deserialize)]
 struct EvalServerResponse {
     ok: bool,
     replay: Option<String>,
     message: Option<String>,
+    models: Option<Vec<EvalModel>>,
     error: Option<String>,
 }
 
@@ -255,6 +276,55 @@ impl EvalWorker {
         }
         Err("Evaluation worker exited unexpectedly. See the Horizon log.".into())
     }
+
+    fn list_models(&mut self, python: &OsStr, helper: &OsStr) -> Result<Vec<EvalModel>, String> {
+        let payload = r#"{"action":"list-models"}"#;
+        for attempt in 0..2 {
+            if self.process.is_none() {
+                self.process = Some(EvalProcess::spawn(python, helper)?);
+            }
+            let response = match self.process.as_mut().unwrap().round_trip(payload) {
+                Ok(line) => line,
+                Err(error) => {
+                    log::warn!(
+                        "Parkour eval worker disconnected while listing models on attempt {}: {error}",
+                        attempt + 1
+                    );
+                    self.process = None;
+                    if attempt == 0 {
+                        continue;
+                    }
+                    return Err(
+                        "Evaluation worker exited unexpectedly. See the Horizon log.".into(),
+                    );
+                }
+            };
+            let parsed: EvalServerResponse = match serde_json::from_str(response.trim_end()) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    log::warn!("Invalid Parkour eval worker model list response: {error}");
+                    self.process = None;
+                    return Err("Invalid checkpoint list response. See the Horizon log.".into());
+                }
+            };
+            if !parsed.ok {
+                let message = clean_line(
+                    parsed
+                        .error
+                        .as_deref()
+                        .unwrap_or("Could not list checkpoints. See the Horizon log."),
+                    155,
+                );
+                return Err(if message.is_empty() {
+                    "Could not list checkpoints. See the Horizon log.".into()
+                } else {
+                    message
+                });
+            }
+            return Ok(parsed.models.unwrap_or_default());
+        }
+        Err("Evaluation worker exited unexpectedly. See the Horizon log.".into())
+    }
 }
 
 #[derive(Default)]
@@ -275,6 +345,14 @@ impl Training {
                 .iter()
                 .map(|usage| NativeCommand::op(&format!("parkour eval {usage}"), 2)),
         );
+        for model in EVAL_MODEL_NAMES {
+            for usage in LEGACY_EVAL_USAGES {
+                event.commands.push(NativeCommand::op(
+                    &format!("parkour eval {model} {usage}"),
+                    2,
+                ));
+            }
+        }
         for command in ["eval", "eval2", "eval3"] {
             event.commands.extend(
                 LEGACY_EVAL_USAGES
@@ -340,6 +418,16 @@ impl Training {
         Ok(digest)
     }
 
+    pub fn list_models(&mut self) -> Result<Vec<EvalModel>, String> {
+        let python = env::var_os("PARKOUR_TRAIN_PYTHON").ok_or(LAUNCH_GUIDANCE)?;
+        let helper_script = env::var_os("PARKOUR_TRAIN_HELPER").ok_or(LAUNCH_GUIDANCE)?;
+        let mut guard = self
+            .eval_worker
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.list_models(&python, &helper_script)
+    }
+
     pub fn eval_command(
         &mut self,
         host: &dyn Host,
@@ -349,6 +437,21 @@ impl Training {
         command: &str,
         args: &[&str],
     ) -> Result<String, String> {
+        if command == "eval" && args == ["models"] {
+            let models = self.list_models()?;
+            if models.is_empty() {
+                return Ok("No policy checkpoints found under artifacts/.".into());
+            }
+            let mut lines = vec![
+                "Available checkpoints (use /parkour eval MODEL greedy|sample COURSE):".into(),
+            ];
+            lines.extend(
+                models
+                    .iter()
+                    .map(|m| format!("{} ({}) | {}", m.id, m.layout, m.label)),
+            );
+            return Ok(lines.join("\n"));
+        }
         if self.pending.is_some() {
             return Err(
                 "A training or evaluation request is already running. Wait for its result.".into(),
@@ -783,7 +886,11 @@ mod parkour_tests {
             parse_evaluation("eval3", &["greedy", "course"]).unwrap(),
             ("voxel", "greedy", "course", 0)
         );
-        assert!(parse_evaluation("eval", &["runway", "sample", "course", "257"]).is_err());
+        assert_eq!(
+            parse_evaluation("eval", &["diverse-voxel", "sample", "course", "512"]).unwrap(),
+            ("diverse-voxel", "sample", "course", 512)
+        );
+        assert!(parse_evaluation("eval", &["runway", "sample", "course", "4097"]).is_err());
     }
 
     #[test]
