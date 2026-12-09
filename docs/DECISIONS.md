@@ -196,4 +196,5 @@ Resume binds the managed Python source files, reward parameter definitions and n
 - Checkpoint at PPO window boundaries. Bind the policy, optimizers, sampler,
   random-number generator states and rollout log prefix to that boundary. A
   continuation writes to a new run directory and retains the previous run's
-  receipts. Use a separate seeded, from-spawn dev log for learning curves.
+  receipts. Compare trajectory sources with the recorded training commit
+  before resuming. Use a separate seeded, from-spawn dev log for learning curves.

@@ -202,6 +202,7 @@ def make_auxiliary(model, expanded, witness, v3, args):
 
 
 def carry_run(folder, out, config):
+    from diverse_ppo_resume import check_resume_sources
     from evaluate_diverse_ppo import check_checkpoint
 
     parent = folder.parent
@@ -211,6 +212,7 @@ def carry_run(folder, out, config):
                 "runtime": {**data["runtime"], "git_head": None}}
     if comparable(previous) != comparable(config):
         raise ValueError("resume requires the original training recipe, data, and runtime")
+    check_resume_sources(ROOT, previous["runtime"]["git_head"], expanded_pool="train_pool_receipt_sha256" in previous)
     index = json.loads((folder / "checkpoint.json").read_bytes())["window"]
     if not 0 <= index <= previous["windows"] or index >= config["windows"]:
         raise ValueError("resume requires a checkpoint earlier than the new target")

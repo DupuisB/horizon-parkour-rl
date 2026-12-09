@@ -26,6 +26,7 @@ from diverse_parkour import course_bytes  # noqa: E402
 from diverse_parkour_v2 import OPEN_FOUR, recipes  # noqa: E402
 import diverse_ppo  # noqa: E402
 import diverse_ppo_aux as aux  # noqa: E402
+import diverse_ppo_resume as resume_source  # noqa: E402
 import diverse_splits as splits  # noqa: E402
 import diverse_train_pool as pool  # noqa: E402
 from diverse_ppo import DiverseVecEnv, full_route_batch, learning_potential  # noqa: E402
@@ -37,6 +38,18 @@ from parkour_probe_cases import course_json  # noqa: E402
 
 
 class DiversePPOTests(unittest.TestCase):
+    def test_resume_rejects_changes_to_plr_source_even_with_matching_settings(self):
+        source_path = "python/horizon_parkour/research/plr.py"
+
+        def recorded_source(command, **_):
+            path = command[-1].split(":", 1)[1]
+            text = (ROOT / path).read_text(encoding="utf-8")
+            return text.replace("reverse=True", "reverse=False") if path == source_path else text
+
+        with patch.object(resume_source, "check_output", side_effect=recorded_source):
+            with self.assertRaisesRegex(ValueError, "resume training source differs.*plr.py"):
+                resume_source.check_resume_sources(ROOT, "1" * 40, expanded_pool=True)
+
     def test_runway_variants_retain_hard_mechanics_and_exclude_seen_occupancy(self):
         resources = Resources(str(ROOT / "minecraft/resources/26.3"))
         bank = pool.v2.recipes()
