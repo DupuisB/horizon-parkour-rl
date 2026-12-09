@@ -97,14 +97,14 @@ class StagedBatch(ParkourBatch):
                  challenge_stages=(), challenge_reward=0.0,
                  wall_launch_axes=None, wall_launch_weight=0.0,
                  walkoff_stages=(), walkoff_weight=0.0,
-                 practice_lookback=1, reset_seed=42, record=False, resources=None):
+                 practice_lookback=1, reset_seed=42, record=False, resources=None, allow_goal_only=False):
         course = json.loads(definition)
         course_id = course.get("id")
         if not isinstance(course_id, str):
             raise ValueError("expected an course v1 ID")
         self.course_id = course_id
         self.targets = tuple(cell(p) for p in course.get("route", {}).get("targets", ()))
-        if not self.targets:
+        if not self.targets and not allow_goal_only:
             raise ValueError("staged training requires authored route.targets")
         if not 1 <= hop_ticks <= 1200 or not 0 <= practice_probability <= 1:
             raise ValueError("invalid hop deadline or practice probability")
@@ -213,7 +213,7 @@ class StagedBatch(ParkourBatch):
         self.practice_starts = 0
         self.policy_ticks = 0
         self.prefix_ticks = 0
-        targets = np.asarray(self.targets)
+        targets = np.asarray(self.targets).reshape(-1, 3)
         goal_low, goal_high = goal_bounds(course)
         self.lows = np.vstack((targets + [0, 1, 0], goal_low))
         self.highs = np.vstack((targets + 1, goal_high))

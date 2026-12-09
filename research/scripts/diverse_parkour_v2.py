@@ -194,12 +194,12 @@ def initialise(path: Path, load_recipes: bool) -> None:
     _resources = Resources(str(path))
 
 
-def generate_slot(job: tuple[Slot, int, int, bool]) -> tuple[dict | None, bytes | None, V2Receipt | None, list[dict]]:
+def generate_slot(job: tuple[Slot, int, int, bool], *, start_attempt=0) -> tuple[dict | None, bytes | None, V2Receipt | None, list[dict]]:
     slot, seed, index, fast = job
     if _bank is None or _resources is None:
         raise RuntimeError("generation worker is not initialised")
     failures = []
-    for attempt in range(3 if fast else 7):
+    for attempt in range(start_attempt, 3 if fast else 7):
         try:
             plan, course, actions, omitted, receipt = candidate(slot, seed, index, attempt, _bank, _resources, fast=fast)
         except Rejected as error:
@@ -213,17 +213,20 @@ def generate_slot(job: tuple[Slot, int, int, bool]) -> tuple[dict | None, bytes 
     return None, None, None, failures
 
 
-def verify_job(job: tuple[Path, dict]) -> V2Receipt:
-    root, row = job
-    raw = (root / row["course"]).read_bytes()
+def verify_row(row: dict, raw: bytes, resources) -> V2Receipt:
     if sha256(raw).hexdigest() != row["sha256"]:
         raise ValueError(f"course digest changed: {row['course']}")
     course, plan = json.loads(raw), restore_plan(row["plan"])
-    receipt = certify(course, plan, row["actions"], _resources, omitted=tuple(row["omitted"]))
-    publication_shortcuts(course, plan, row["actions"], receipt, _resources)
+    receipt = certify(course, plan, row["actions"], resources, omitted=tuple(row["omitted"]))
+    publication_shortcuts(course, plan, row["actions"], receipt, resources)
     if serialise(receipt) != row["receipt"]:
         raise ValueError(f"native receipt changed: {row['course']}")
     return receipt
+
+
+def verify_job(job: tuple[Path, dict]) -> V2Receipt:
+    root, row = job
+    return verify_row(row, (root / row["course"]).read_bytes(), _resources)
 
 
 def statistics(receipts: list[V2Receipt], requested: int) -> dict:

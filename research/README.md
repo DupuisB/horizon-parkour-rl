@@ -9,6 +9,7 @@ Run the tools from the repository root after Windows setup. The runner forwards 
 
 - [V2 courses and evaluation](../docs/V2_CAMPAIGN_COURSES.md)
 - [V3 courses and evaluation](../docs/V3_CAMPAIGN_COURSES.md)
+- [Certified diverse splits and uniform versus PLR results](../docs/DIVERSE_PLR_RESULTS.md)
 - [Observation layouts and policy experiments](../docs/RL_ENVIRONMENT.md#experimental-route-policy-layout-clearance_3d)
 - [Frozen policy evaluation in Studio](../docs/WINDOWS.md#evaluate-a-frozen-research-policy-in-studio)
 
