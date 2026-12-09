@@ -601,3 +601,35 @@ throughput benchmark was ignored and the optional graphics check was outside
 this run. The Horizon reference was clean at
 `41f822b659789780f58d32c63ddfb6887ea1b8bf`, and the frozen V1/V2 receipt and
 Sealed V3 suite retained their original SHA-256 digests.
+
+## Diverse Voxel 10k
+
+Old Voxel is the unmodified `artifacts/v4-voxel/frozen/voxel.pt`, SHA-256
+`ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894`.
+It ran the same 404 serialized spawns as the 5M Runway checkpoint, with seed
+`70123`, one greedy attempt and 16 sampled attempts per course. The historical
+held-out unseen occupancy subset keeps the original 154-course definition.
+
+| Suite | Old Voxel sampled solve / progress | 5M Runway sampled solve / progress |
+| --- | ---: | ---: |
+| Dev (188) | 38.93% / 47.53% | 78.86% / 82.78% |
+| Held-out (188) | 38.76% / 49.44% | 78.96% / 83.02% |
+| Held-out unseen occupancy (154) | 39.69% / 52.72% | 83.32% / 88.28% |
+| Sealed V3 (28) | 68.08% / 78.42% | 64.51% / 74.03% |
+
+Old Voxel finished 75 dev, 71 held-out and 16 Sealed V3 courses greedily.
+The paired 5M Runway counts were 150, 147 and 17. The Old Voxel rollout took
+297.47 seconds. The episode log SHA-256 is
+`e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f`.
+Old Voxel and the historical 5M Runway evaluation both passed `--verify-only`.
+
+```powershell
+$dataset = 'artifacts/diverse-plr/dataset'
+$sealed = 'artifacts/v3-campaign/sealed/suite.json'
+$out = 'artifacts/diverse-voxel-10k/baseline-voxel-eval'
+$common = @('--dataset', $dataset, '--v3-suite', $sealed, '--seed', '70123', '--samples', '16', '--slots', '16')
+$old = @('--checkpoint', 'artifacts/v4-voxel/frozen/voxel.pt', '--layout', 'voxel', '--out', $out)
+python research/run.py evaluate_diverse_ppo @common @old
+python research/run.py evaluate_diverse_ppo @common @old --verify-only
+python research/run.py evaluate_diverse_ppo @common --single-arm --plr artifacts/diverse-plr-scale/stage-b --train-pool artifacts/diverse-plr-scale/train-pool-v1 --out artifacts/diverse-plr-scale/stage-b-evaluation --verify-only
+```
