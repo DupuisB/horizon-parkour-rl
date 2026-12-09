@@ -13,6 +13,7 @@ from campaign_ppo import divergence_from_prior
 from campaign_regressions import BENCHMARKS
 from campaign_training import FAMILIES, bytes_at, dataset_rng
 from diverse_splits import digest
+from horizon_parkour.research.voxel_observation import PROPRIO_WIDTH, VOXEL_LAYOUT, VOXEL_WIDTH
 from horizon_parkour.staged import Arrival, ArrivalArchive
 from multicourse_policy import geometry, trace_data
 from parkour_campaign_audit import course_fingerprint
@@ -70,12 +71,14 @@ def checked_witnesses(courses, excluded_fingerprints, excluded_occupancies):
             and row["occupancy_sha256"] not in excluded_occupancies]
 
 
-def replay_witness(row, batch, archive=None):
-    actions = np.asarray([(*action, 0) for action in row["actions"]], dtype=np.int64)
+def replay_witness(row, batch, archive=None, *, collect=True):
+    packets = tuple(map(tuple, row["actions"]))
+    actions = np.asarray([(*action, 0) for action in packets], dtype=np.int64)
     obs, info = batch.reset(seed=WORLD_SEED)
     states = []
     for i, packet in enumerate(actions):
-        states.append(obs[0].copy())
+        if collect:
+            states.append(obs[0].copy())
         if archive is not None:
             stage = int(batch.passed[0])
             state = batch._state(info, 0)
@@ -84,30 +87,78 @@ def replay_witness(row, batch, archive=None):
             raise ValueError(f"certified witness ended at an unexpected tick: {row['id']}")
         if archive is not None:
             if i and info["jumped"][0]:
-                archive.add(stage, Arrival(WORLD_SEED, tuple(map(tuple, row["actions"][:i])), state))
+                archive.add(stage, Arrival(WORLD_SEED, packets[:i], state))
             if not terminal[0] and batch.passed[0] > stage:
-                archive.add(stage + 1, Arrival(WORLD_SEED, tuple(map(tuple, row["actions"][:i + 1])),
+                archive.add(stage + 1, Arrival(WORLD_SEED, packets[:i + 1],
                                                batch._state(info, 0)))
     if batch.passed[0] != batch.stage_count:
         raise ValueError(f"certified witness missed a marked landing: {row['id']}")
     return states, actions
 
 
-def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, *, archives=None):
+class PackedVoxelWitnesses:
+    """Store exact binary occupancy in bits and sample courses before sampling ticks."""
+
+    def __init__(self, lengths):
+        self.offsets = np.asarray([0, *np.cumsum(lengths)], dtype=np.int64)
+        ticks = int(self.offsets[-1])
+        self.proprio = np.empty((ticks, PROPRIO_WIDTH), dtype=np.float32)
+        self.cells = np.empty((ticks, (VOXEL_WIDTH - PROPRIO_WIDTH + 7) // 8), dtype=np.uint8)
+        self.labels = np.empty(ticks, dtype=np.int32)
+        self.weights = torch.empty(len(lengths), dtype=torch.float64)
+
+    def add(self, index, observations, labels, weight):
+        rows = slice(self.offsets[index], self.offsets[index + 1])
+        self.proprio[rows] = observations[:, :PROPRIO_WIDTH]
+        cells = observations[:, PROPRIO_WIDTH:]
+        if not np.all((cells == 0) | (cells == 1)):
+            raise ValueError("voxel witnesses must have binary occupancy")
+        self.cells[rows] = np.packbits(cells.astype(np.uint8), axis=1)
+        self.labels[rows] = labels.numpy()
+        self.weights[index] = weight
+
+    def sample(self, rng):
+        courses = torch.multinomial(self.weights, 256, replacement=True, generator=rng).numpy()
+        begin, end = self.offsets[courses], self.offsets[courses + 1]
+        rows = begin + (torch.rand(len(courses), dtype=torch.float64, generator=rng).numpy() * (end - begin)).astype(np.int64)
+        states = np.empty((len(rows), VOXEL_WIDTH), dtype=np.float32)
+        states[:, :PROPRIO_WIDTH] = self.proprio[rows]
+        states[:, PROPRIO_WIDTH:] = np.unpackbits(self.cells[rows], axis=1, count=VOXEL_WIDTH - PROPRIO_WIDTH)
+        return torch.from_numpy(states), torch.from_numpy(self.labels[rows].astype(np.int64))
+
+    def digests(self):
+        return [digest(memoryview(data)) for data in (self.offsets, self.proprio, self.cells, self.labels, self.weights.numpy())]
+
+
+def witness_starts(row, starts):
+    packets = tuple(map(tuple, row["actions"]))
+    return tuple((stage, Arrival(WORLD_SEED, packets[:tick], state)) for stage, tick, state in starts)
+
+
+def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, *, archives=None, collect=True):
     observations, packets, weights = [], [], []
+    packed = PackedVoxelWitnesses([len(row["actions"]) for row, _ in courses]) if collect and layout == VOXEL_LAYOUT else None
     ticks = 0
-    for row, raw in courses:
+    for index, (row, raw) in enumerate(courses):
         with closing(batch_for(raw, 1, resources, layout)) as batch:
             archive = ArrivalArchive() if archives is not None else None
-            states, actions = replay_witness(row, batch, archive)
+            states, actions = replay_witness(row, batch, archive, collect=collect)
             ticks += batch.native_ticks
         if archive is not None:
-            archives[row["fingerprint"]] = tuple((stage, entry) for stage in sorted(archive.stages)
-                                                for entry in archive.at(stage))
-        observations.extend(states)
-        packets.extend(actions)
-        weight = hard_weight if BC_HARD_BUCKETS.intersection(row["buckets"]) else 1.0
-        weights.extend([weight / len(actions)] * len(actions))
+            archives[row["fingerprint"]] = tuple((stage, len(entry.actions), entry.state)
+                                                for stage in sorted(archive.stages) for entry in archive.at(stage))
+        if collect:
+            weight = hard_weight if BC_HARD_BUCKETS.intersection(row["buckets"]) else 1.0
+            if packed is not None:
+                packed.add(index, np.asarray(states), joint_labels(actions, source.actions), weight)
+            else:
+                observations.extend(states)
+                packets.extend(actions)
+                weights.extend([weight / len(actions)] * len(actions))
+        if (index + 1) % 500 == 0:
+            print(f"prepared {index + 1}/{len(courses)} witnesses, {ticks} native ticks", flush=True)
+    if packed is not None or not collect:
+        return packed, ticks
     return (torch.from_numpy(np.asarray(observations)), joint_labels(np.asarray(packets), source.actions),
             torch.tensor(weights, dtype=torch.float64)), ticks
 
@@ -156,15 +207,22 @@ class ActorAuxiliary:
         features = self.policy.extract_features(states)
         return self.policy.action_net(self.policy.mlp_extractor.forward_actor(features))
 
-    def update(self, live):
+    def update(self, live, *, lr=None):
         totals = Counter()
+        if lr is not None:
+            for group in self.optimizer.param_groups:
+                group["lr"] = lr
         self.policy.train()
         for _ in range(self.args.aux_batches):
             terms = {}
             if self.witness is not None:
-                states, labels, weights = self.witness
-                ids = torch.multinomial(weights, 256, replacement=True, generator=self.bc_rng)
-                terms["witness_bc"] = F.cross_entropy(self.logits(states[ids]), labels[ids])
+                if isinstance(self.witness, PackedVoxelWitnesses):
+                    states, labels = self.witness.sample(self.bc_rng)
+                else:
+                    states, labels, weights = self.witness
+                    ids = torch.multinomial(weights, 256, replacement=True, generator=self.bc_rng)
+                    states, labels = states[ids], labels[ids]
+                terms["witness_bc"] = F.cross_entropy(self.logits(states), labels)
             if self.args.live_kl_weight:
                 ids = torch.randint(len(live), (256,), generator=self.live_rng)
                 states = live[ids]

@@ -9,14 +9,15 @@ from pathlib import Path
 from time import perf_counter
 
 from campaign_regressions import BENCHMARKS
-from campaign_training import resources_for
+from campaign_training import LAYOUTS, LAYOUT_WIDTHS, resources_for
 from diverse_ppo import (DEFAULT_FREEZE, benchmark_identities, bucket_stats, checked_freeze, exclusion_sets,
-                         full_route_batch, learning_potential, policy_digest)
+                         dev_score, full_route_batch, learning_potential, policy_digest, window_lr)
 from diverse_splits import digest, read_manifest
 from evaluate_campaign import derived_seed, timestamp, verify_freeze
 from horizon_parkour.ppo import configure_runtime
 from horizon_parkour.research.joint_policy import JointPolicy
 from horizon_parkour.research.plr import Level, LevelSampler
+from horizon_parkour.research.route_policy import RUNWAY_LAYOUT
 from multicourse_policy import geometry
 from parkour_campaign_audit import course_fingerprint
 from staged_training import evaluate, log, positive
@@ -69,6 +70,10 @@ def audit_arm(root, config, courses):
                 or row["world_seed"] != args["seed"] + window * args["groups"] * args["slots"]
                 or row["groups"] != drawn or row["levels"].keys() != level_counts.keys()):
             raise ValueError(f"rollout schedule differs from the matched protocol at window {window}")
+        if args.get("lr_schedule") == "cosine" and not isclose(
+            row["last_update"]["learning_rate"], window_lr(args["lr"], "cosine", (window - 1) * ticks, args["steps"])
+        ):
+            raise ValueError(f"learning rate differs from the cosine schedule at window {window}")
         feedback = {}
         visits = {}
         for key, values in row["levels"].items():
@@ -261,7 +266,7 @@ def evaluate_set(out, suites, actors, audits, protocol, config, verify_only, sta
     results = {}
     with ExitStack() as stack:
         resources, physics = resources_for(stack)
-        if physics != config["physics"]:
+        if "physics" in config and physics != config["physics"]:
             raise ValueError("evaluation physics differs from training")
         for split, cases in suites.items():
             result = {arm: {} for arm in actors}
@@ -324,6 +329,22 @@ def audit_curve(root, config, courses, dev):
     return digest(raw_curve)
 
 
+def audit_best_dev(root, steps, window_ticks):
+    path = root / "best-dev"
+    curve = [json.loads(line) for line in (root / "learning-curve.jsonl").read_bytes().splitlines()]
+    chosen = max(curve, key=dev_score)
+    window = chosen["window"]
+    source = root / ("final" if window * window_ticks == steps else f"window-{window:05}")
+    receipt = check_checkpoint(path, window, window * window_ticks)
+    expected = {"window": window, "sampled_solve_rate": dev_score(chosen), "actor_sha256": chosen["actor_sha256"]}
+    selection = read_json(path / "selection.json")
+    if (selection != expected or receipt != read_json(source / "checkpoint.json")
+            or receipt["sha256"]["actor.pt"] != chosen["actor_sha256"]
+            or digest((path / "dev-episodes.jsonl").read_bytes()) != chosen["episodes_sha256"]):
+        raise ValueError("best-dev differs from the checkpoint selected by the dev curve")
+    return selection
+
+
 def run_single(args):
     start = perf_counter()
     frozen, freeze_sha = checked_freeze(args.dataset, args.freeze)
@@ -334,9 +355,10 @@ def run_single(args):
     manifest_sha = frozen["splits"]["train"]["manifest_sha256"]
     pool_sha = None
     if args.train_pool is not None:
-        from diverse_train_pool import load_pool
+        from diverse_train_pool import DEFAULT_RECEIPT, load_pool
 
-        train, pool, pool_sha = load_pool(args.train_pool, freeze_sha, v3_sha, benchmarks)
+        train, pool, pool_sha = load_pool(args.train_pool, freeze_sha, v3_sha, benchmarks,
+                                         getattr(args, "train_pool_receipt", None) or DEFAULT_RECEIPT)
         manifest_sha = pool["manifest_sha256"]
     config = read_json(args.plr / "config.json")
     if (config["sampler"] != "plr" or config["freeze_sha256"] != freeze_sha
@@ -353,7 +375,13 @@ def run_single(args):
     audits = {"plr": audit_arm(args.plr, config, courses)}
     if config["settings"]["dev_samples"]:
         audits["plr"]["learning_curve_sha256"] = audit_curve(args.plr, config, courses, benchmarks["dev"])
-    actors = {"plr": JointPolicy.load(args.plr / "final/actor.pt")}
+    selected = getattr(args, "select", "final")
+    if selected == "best-dev" or (args.plr / "best-dev").exists():
+        best = audit_best_dev(args.plr, config["settings"]["steps"], config["window_ticks"])
+        audits["plr"]["best_dev"] = best
+    if selected == "best-dev":
+        audits["plr"]["evaluated_checkpoint"] = selected
+    actors = {"plr": JointPolicy.load(args.plr / selected / "actor.pt")}
     suites = {name: benchmarks[name] for name in args.suites}
     # Keep the historical unseen-occupancy subset fixed when comparing actors.
     base_occupancies = {row["occupancy_sha256"] for row, _ in base}
@@ -370,14 +398,42 @@ def run_single(args):
     evaluate_set(args.out, suites, actors, audits, protocol, config, args.verify_only, start)
 
 
+def run_checkpoint(args):
+    start = perf_counter()
+    frozen, freeze_sha = checked_freeze(args.dataset, args.freeze)
+    benchmarks = benchmark_identities(args.dataset, frozen, args.v3_suite)
+    base = read_manifest(args.dataset, "train", frozen["splits"]["train"])
+    occupancies = {row["occupancy_sha256"] for row, _ in base}
+    suites = {name: [({**row, "buckets": [*row["buckets"], "novel_occupancy"]}, raw)
+                     if row["occupancy_sha256"] not in occupancies else (row, raw)
+                     for row, raw in benchmarks[name]] for name in args.suites}
+    actor = JointPolicy.load(args.checkpoint)
+    if actor.observation_width != LAYOUT_WIDTHS[args.layout]:
+        raise ValueError("checkpoint and requested observation layout differ")
+    audits = {"checkpoint": {"actor_sha256": digest(args.checkpoint.read_bytes()), "layout": args.layout}}
+    protocol = {
+        "freeze_sha256": freeze_sha, "v3_suite_sha256": digest(args.v3_suite.read_bytes()),
+        "v3_status": "evaluated" if "v3" in suites else "reserved", "seed": args.seed, "samples": args.samples,
+        "slots": args.slots, "pose": "serialized spawn",
+        "novel_occupancy_reference_manifest_sha256": frozen["splits"]["train"]["manifest_sha256"],
+    }
+    evaluate_set(args.out, suites, {"checkpoint": actor}, audits, protocol, {"settings": {"layout": args.layout}},
+                 args.verify_only, start)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--freeze", type=Path, default=DEFAULT_FREEZE)
     parser.add_argument("--uniform", type=Path)
-    parser.add_argument("--plr", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--plr", type=Path)
+    source.add_argument("--checkpoint", type=Path, help="evaluate a standalone frozen actor")
+    parser.add_argument("--layout", choices=LAYOUTS, help="observation layout for a standalone actor")
     parser.add_argument("--single-arm", action="store_true", help="evaluate one PLR checkpoint with the same spawn protocol")
+    parser.add_argument("--select", choices=("final", "best-dev"), default="final", help="checkpoint for a single PLR run")
     parser.add_argument("--train-pool", type=Path, help="certified pool used by the single PLR run")
+    parser.add_argument("--train-pool-receipt", type=Path, help="expected receipt for a non-default training pool")
     parser.add_argument("--suites", nargs="+", choices=("dev", "held-out", "v3"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--v3-suite", type=Path)
@@ -386,6 +442,20 @@ def main():
     parser.add_argument("--slots", type=positive, default=16)
     parser.add_argument("--verify-only", action="store_true", help="verify the raw rollout and evaluation receipts")
     args = parser.parse_args()
+    if args.train_pool_receipt and not args.train_pool:
+        parser.error("--train-pool-receipt requires --train-pool")
+    if args.checkpoint is not None:
+        if args.uniform or args.single_arm or args.train_pool or not args.v3_suite or args.select != "final":
+            parser.error("standalone evaluation requires --checkpoint and --v3-suite")
+        args.layout = args.layout or RUNWAY_LAYOUT
+        args.suites = args.suites or ("dev", "held-out", "v3")
+        if len(set(args.suites)) != len(args.suites):
+            parser.error("evaluation suites must be distinct")
+        configure_runtime()
+        run_checkpoint(args)
+        return
+    if args.layout is not None:
+        parser.error("run evaluation uses the observation layout recorded during training")
     if args.single_arm:
         if args.uniform is not None or args.v3_suite is None:
             parser.error("single-arm evaluation requires --v3-suite and only a --plr run")
@@ -395,7 +465,7 @@ def main():
         configure_runtime()
         run_single(args)
         return
-    if args.uniform is None or args.train_pool is not None or args.suites is not None:
+    if args.uniform is None or args.train_pool is not None or args.suites is not None or args.select != "final":
         parser.error("matched evaluation requires both --uniform and --plr")
     args.arms = {"uniform": args.uniform, "plr": args.plr}
     configure_runtime()
