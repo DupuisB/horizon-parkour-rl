@@ -531,8 +531,8 @@ class Controller:
             raise ChatError("Choose greedy or sample evaluation mode.")
         if mode == "greedy":
             samples = 0
-        elif not 1 <= samples <= 256:
-            raise ChatError("Choose between 1 and 256 sampled attempts.")
+        elif not 1 <= samples <= 4096:
+            raise ChatError("Choose between 1 and 4096 sampled attempts.")
         course = self.course_path(name, expected_hash)
         data = read_course_file(course)
         if sha256(data).hexdigest() != expected_hash:

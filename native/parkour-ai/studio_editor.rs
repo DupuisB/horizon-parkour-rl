@@ -286,11 +286,11 @@ impl Draft {
             }
         }
         Region::new(
-            min.map(|v| v.saturating_sub(2)),
-            max.map(|v| v.saturating_add(2)),
+            min.map(|v| v.saturating_sub(3)),
+            max.map(|v| v.saturating_add(3)),
             height,
         )
-        .map_err(|error| format!("Automatic bounds need a two-block margin. {error}"))
+        .map_err(|error| format!("Automatic bounds need a three-block margin. {error}"))
     }
 
     pub fn undo(&mut self) -> Result<(), String> {
@@ -504,7 +504,7 @@ mod parkour_editor_tests {
     }
 
     #[test]
-    fn wand_starts_immediately_and_finishes_with_two_blocks_of_margin() {
+    fn wand_starts_immediately_and_finishes_with_three_blocks_of_margin() {
         let mut draft = Draft::default();
         let pick = |d: &mut Draft, click, target| d.pick(click, target, 270.0, HEIGHT, read);
         assert!(pick(&mut draft, Click::Left, None).is_err());
@@ -519,7 +519,7 @@ mod parkour_editor_tests {
         assert_eq!(draft.step(), Step::CourseComplete);
         assert_eq!(
             draft.region(HEIGHT).unwrap().bounds(),
-            ([-2, 61, -2], [7, 65, 2])
+            ([-3, 60, -3], [8, 66, 3])
         );
         assert!(pick(&mut draft, Click::Left, Some([3, 63, 0])).is_err());
         pick(&mut draft, Click::Restart, Some([3, 63, 0])).unwrap();

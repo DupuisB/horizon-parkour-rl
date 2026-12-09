@@ -370,6 +370,8 @@ impl Studio {
         let mode_label = match self.eval_mode {
             0 => "Mode: Sample (16 attempts)",
             1 => "Mode: Sample (64 attempts)",
+            2 => "Mode: Sample (256 attempts)",
+            3 => "Mode: Sample (512 attempts)",
             _ => "Mode: Greedy (1 attempt)",
         };
         let mut rows = vec![

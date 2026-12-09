@@ -36,6 +36,17 @@ const USAGES: [&str; 7] = [
     "logs",
 ];
 
+const EVAL_MODEL_NAMES: [&str; 6] = [
+    "diverse-voxel",
+    "diverse-voxel-best",
+    "diverse-runway",
+    "voxel",
+    "runway",
+    "clearance",
+];
+
+const EVAL_MAX_SAMPLES: u32 = 4096;
+
 const EVAL_USAGES: [&str; 4] = [
     "models",
     "<model:word> greedy <course:word>",
@@ -67,8 +78,8 @@ fn parse_evaluation<'a>(
         ["sample", course] => ("sample", *course, 64),
         ["sample", course, count] => {
             let samples = count.parse::<u32>().ok()
-                .filter(|value| (1..=256).contains(value))
-                .ok_or("Choose between 1 and 256 sampled attempts.")?;
+                .filter(|value| (1..=EVAL_MAX_SAMPLES).contains(value))
+                .ok_or("Choose between 1 and 4096 sampled attempts.")?;
             ("sample", *course, samples)
         }
         _ => return Err("Use /parkour eval models, /parkour eval MODEL greedy COURSE, or /parkour eval MODEL sample COURSE [SAMPLES]. Models: diverse-voxel, diverse-voxel-best, diverse-runway, voxel, runway, clearance, PATH.pt, or LAYOUT=PATH.pt.".into()),
@@ -334,6 +345,14 @@ impl Training {
                 .iter()
                 .map(|usage| NativeCommand::op(&format!("parkour eval {usage}"), 2)),
         );
+        for model in EVAL_MODEL_NAMES {
+            for usage in LEGACY_EVAL_USAGES {
+                event.commands.push(NativeCommand::op(
+                    &format!("parkour eval {model} {usage}"),
+                    2,
+                ));
+            }
+        }
         for command in ["eval", "eval2", "eval3"] {
             event.commands.extend(
                 LEGACY_EVAL_USAGES
@@ -867,7 +886,11 @@ mod parkour_tests {
             parse_evaluation("eval3", &["greedy", "course"]).unwrap(),
             ("voxel", "greedy", "course", 0)
         );
-        assert!(parse_evaluation("eval", &["runway", "sample", "course", "257"]).is_err());
+        assert_eq!(
+            parse_evaluation("eval", &["diverse-voxel", "sample", "course", "512"]).unwrap(),
+            ("diverse-voxel", "sample", "course", 512)
+        );
+        assert!(parse_evaluation("eval", &["runway", "sample", "course", "4097"]).is_err());
     }
 
     #[test]

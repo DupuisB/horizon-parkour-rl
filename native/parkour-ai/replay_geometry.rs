@@ -74,8 +74,26 @@ impl ReplayGeometry {
             let max = course.goal.max;
             include([min.x, min.y + 1, min.z], [max.x, max.y + 1, max.z]);
         }
-        Self::for_course(course, height, min, max)
-            .map_err(|error| format!("Replay volume: {error}"))
+        // Keep the replay volume bounded, while validating geometry only inside the course box.
+        let volume =
+            Region::new(min, max, height).map_err(|error| format!("Replay volume: {error}"))?;
+        let base =
+            Self::live_course(course, height).map_err(|error| format!("Replay volume: {error}"))?;
+        let extra: Vec<Cell> = volume
+            .cells()
+            .filter(|&cell| !base.course.region.contains(cell))
+            .collect();
+        let extra_chunks = extra
+            .iter()
+            .map(|&[x, _, z]| [x & !15, height.0, z & !15])
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        Ok(Self {
+            course: base.course,
+            extra,
+            extra_chunks,
+        })
     }
 
     pub fn for_course(
@@ -248,6 +266,10 @@ impl ReplayGeometry {
         self.course.region.cells().chain(self.extra.iter().copied())
     }
 
+    pub(crate) fn course_cells(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.course.region.cells()
+    }
+
     pub(crate) fn expected(&self, cell: Cell) -> &'static str {
         match self.course.blocks.get(&cell) {
             Some(BlockId::Stone) => "minecraft:stone",
@@ -262,7 +284,7 @@ impl ReplayGeometry {
         read: impl Fn(Cell) -> Option<String>,
     ) -> Result<(), String> {
         self.check_loaded(loaded)?;
-        for cell in self.cells() {
+        for cell in self.course_cells() {
             let actual =
                 read(cell).ok_or_else(|| format!("Replay block {cell:?} is unavailable."))?;
             let expected = self.expected(cell);
@@ -311,7 +333,7 @@ mod parkour_replay_tests {
         for (wrong_cell, state) in [
             ([-1, 63, 0], "minecraft:cobblestone"),
             ([1, 63, 2], "minecraft:air"),
-            ([0, 65, -1], "minecraft:water"),
+            ([0, 63, 1], "minecraft:water"),
         ] {
             let error = geometry
                 .validate(
@@ -327,6 +349,19 @@ mod parkour_replay_tests {
                 .unwrap_err();
             assert!(error.contains(&format!("{wrong_cell:?}")), "{error}");
         }
+        // Blocks outside the course boundary (e.g. adjacent world blocks) are ignored.
+        geometry
+            .validate(
+                |_| true,
+                |cell| {
+                    if cell == [0, 65, -1] {
+                        Some("minecraft:stone".into())
+                    } else {
+                        read(cell)
+                    }
+                },
+            )
+            .unwrap();
         let distant = TRACE.replace("1.5000000000000002", "1000");
         let distant = Replay::new(&course, serde_json::from_str(&distant).unwrap()).unwrap();
         assert!(

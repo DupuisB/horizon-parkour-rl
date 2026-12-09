@@ -634,12 +634,14 @@ impl Studio {
                 self.go(Page::Evaluate);
                 self.queue(Request::ListModels);
             }
-            Action::CycleEvalMode => self.eval_mode = (self.eval_mode + 1) % 3,
+            Action::CycleEvalMode => self.eval_mode = (self.eval_mode + 1) % 5,
             Action::EvaluateModel(model) if !self.busy() => {
                 if let Some(detail) = self.detail.as_ref() {
                     let (mode, samples) = match self.eval_mode {
                         0 => ("sample", 16),
                         1 => ("sample", 64),
+                        2 => ("sample", 256),
+                        3 => ("sample", 512),
                         _ => ("greedy", 0),
                     };
                     self.queue(Request::Evaluate(

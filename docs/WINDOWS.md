@@ -75,7 +75,7 @@ In a Creative save, open any course with intermediate route targets in Parkour S
 /parkour eval artifacts/models/my-policy.pt sample COURSE 16
 ```
 
-Named shortcuts (`diverse-voxel`, `diverse-voxel-best`, `diverse-runway`, `voxel`, `runway`, `clearance`) and bare `.pt` paths auto-detect their observation layout from the checkpoint. Explicit `LAYOUT=PATH.pt` overrides and environment overrides (`PARKOUR_EVAL_CHECKPOINT`, `PARKOUR_EVAL2_CHECKPOINT`, `PARKOUR_EVAL3_CHECKPOINT`) remain supported. Sample mode defaults to 64 attempts and accepts 1–256. Studio publishes and plays the first finish or the best attempt if none finish, reusing a warm `eval-server` helper process across evaluations to avoid repeating Python/PyTorch/`Resources` startup (reloading modified `.pt` files automatically).
+Named shortcuts (`diverse-voxel`, `diverse-voxel-best`, `diverse-runway`, `voxel`, `runway`, `clearance`) appear in Minecraft's `/parkour eval` tab-autocomplete and auto-detect their observation layout from the checkpoint, as do bare `.pt` paths. Explicit `LAYOUT=PATH.pt` overrides and environment overrides (`PARKOUR_EVAL_CHECKPOINT`, `PARKOUR_EVAL2_CHECKPOINT`, `PARKOUR_EVAL3_CHECKPOINT`) remain supported. Sample mode defaults to 64 attempts and accepts 1–4096. Studio publishes and plays the first finish or the best attempt if none finish, reusing a warm `eval-server` helper process across evaluations to avoid repeating Python/PyTorch/`Resources` startup (reloading modified `.pt` files automatically).
 
 | Model | Default checkpoint path | Override |
 | --- | --- | --- |
