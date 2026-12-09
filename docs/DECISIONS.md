@@ -177,3 +177,23 @@ Resume binds the managed Python source files, reward parameter definitions and n
   its rollout feedback. The matched uniform arm uses the same budget, seed,
   observations, Action v7 vocabulary and initialization. See
   [diverse PLR results](DIVERSE_PLR_RESULTS.md) for the comparison.
+
+### Scaled diverse PLR
+
+- Keep live-observation KL at zero in the scaled recipe. Rehearse the warm-start
+  actor on the certified archived V3 train states and imitate certified diverse
+  train witnesses. Preserve the older recipe flags for replaying prior runs.
+- Mix from-spawn resets with pre-takeoff and intermediate states replayed from
+  immutable train witnesses. Restore the exact native action prefix, including
+  player and world state. Count restoration separately from the PPO policy tick
+  budget. Evaluation always starts at the serialized spawn.
+- For scaling, filter the original and new generator candidates against all
+  evaluation fingerprints and palette-independent occupancies, then replay
+  every accepted witness. Add independently certified wider approaches where
+  the occupancy filter removes every standard template for a mechanic. Keep
+  the historical unseen-occupancy evaluation subset fixed to the original
+  train manifest so the actor comparisons use the same cases.
+- Checkpoint at PPO window boundaries. Bind the policy, optimizers, sampler,
+  random-number generator states and rollout log prefix to that boundary. A
+  continuation writes to a new run directory and retains the previous run's
+  receipts. Use a separate seeded, from-spawn dev log for learning curves.

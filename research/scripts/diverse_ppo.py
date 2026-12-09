@@ -156,7 +156,7 @@ def jsonl_prefix(path, windows):
     return b"".join(lines[:windows])
 
 
-def checkpoint(folder, source, model, sampler_state, window, auxiliary=None):
+def checkpoint(folder, source, model, sampler_state, window, auxiliary=None, *, wall_seconds=0.0):
     staging = folder.with_name(f".{folder.name}.pending")
     staging.mkdir()
     actor = export_joint(source, model.policy)
@@ -170,7 +170,8 @@ def checkpoint(folder, source, model, sampler_state, window, auxiliary=None):
     result = {"window": window, "trained_ticks": model.num_timesteps, "policy_sha256": policy_digest(model.policy),
               "sha256": {name: digest((staging / name).read_bytes()) for name in ("actor.pt", "ppo.zip", "sampler.json")},
               "resume_sha256": digest((staging / "resume.pt").read_bytes()),
-              "rollouts_sha256": digest(jsonl_prefix(folder.parent / "rollouts.jsonl", window))}
+              "rollouts_sha256": digest(jsonl_prefix(folder.parent / "rollouts.jsonl", window)),
+              "wall_seconds": wall_seconds}
     write_json(staging / "checkpoint.json", result)
     staging.rename(folder)
     return result
@@ -232,14 +233,16 @@ def carry_run(folder, out, config):
         copytree(folder, out / f"window-{index:05}")
     (out / "rollouts.jsonl").write_bytes(prefix)
     curve = parent / "learning-curve.jsonl"
-    elapsed = 0.0
+    elapsed = receipt.get("wall_seconds", 0.0)
+    dev_window = 0
     if curve.exists():
         for line in curve.read_bytes().splitlines():
             entry = json.loads(line)
             if entry["window"] <= index:
                 log(out / curve.name, entry)
-                elapsed = entry["wall_seconds"]
-    return index, initial, total, elapsed
+                elapsed = max(elapsed, entry["wall_seconds"])
+                dev_window = entry["window"]
+    return index, initial, total, elapsed, dev_window
 
 
 def dev_curve(out, folder, receipt, dev, resources, layout, samples, buckets, seconds):
@@ -271,10 +274,20 @@ def dev_curve(out, folder, receipt, dev, resources, layout, samples, buckets, se
 def train(args):
     start = perf_counter()
     train_set, frozen, freeze_sha = load_train_witnesses(args.dataset, args.freeze)
-    benchmarks = benchmark_identities(args.dataset, frozen, args.v3_suite) if args.staged_start_prob else None
-    dev = (benchmarks["dev"] if benchmarks else read_manifest(args.dataset, "dev", frozen["splits"]["dev"])) \
-        if args.dev_samples else None
-    witness_set = checked_witnesses(train_set, *exclusion_sets(benchmarks)) if benchmarks else train_set
+    benchmarks = (benchmark_identities(args.dataset, frozen, args.v3_suite)
+                  if args.staged_start_prob or args.train_pool else None)
+    exclusions = exclusion_sets(benchmarks) if benchmarks else (set(), set())
+    train_manifest_sha = frozen["splits"]["train"]["manifest_sha256"]
+    pool_receipt_sha = None
+    if args.train_pool is not None:
+        from diverse_train_pool import load_pool
+
+        train_set, pool, pool_receipt_sha = load_pool(args.train_pool, freeze_sha, digest(args.v3_suite.read_bytes()), benchmarks)
+        train_manifest_sha = pool["manifest_sha256"]
+    dev = None
+    if args.dev_samples:
+        dev = benchmarks["dev"] if benchmarks else read_manifest(args.dataset, "dev", frozen["splits"]["dev"])
+    witness_set = checked_witnesses(train_set, *exclusions)
     levels = [Level(row["fingerprint"], row["split"], "frontier" in row["buckets"]) for row, _ in train_set]
     frontier_weight = args.frontier_weight if args.prior_mode == "frontier" else 1.0
     sampler = LevelSampler(levels, mode=args.sampler, seed=args.seed, rho=args.rho, beta=args.beta,
@@ -287,7 +300,8 @@ def train(args):
     packets = torch.tensor(sorted({(*action, 0) for row, _ in train_set for action in row["actions"]}))
     expanded = extend_vocabulary(source, packets)
     settings = {key: value for key, value in vars(args).items()
-                if key not in ("out", "sampler", "dataset", "freeze", "checkpoint", "v3_train_manifest", "resume", "v3_suite")}
+                if key not in ("out", "sampler", "dataset", "freeze", "checkpoint", "v3_train_manifest", "resume", "v3_suite",
+                               "train_pool")}
     settings["frontier_weight"] = frontier_weight
     score_rule = "absolute_gae"
     args.out.mkdir(parents=True, exist_ok=False)
@@ -310,7 +324,7 @@ def train(args):
         if args.v3_kl_weight:
             v3_rows = v3_rehearsal_rows(args.v3_train_manifest, args.dataset, frozen, train_set,
                                         seed=args.seed, per_family=args.v3_courses_per_family)
-            v3, v3_ticks = v3_observations(args.v3_train_manifest, v3_rows, resources, args.layout)
+            v3, v3_ticks = v3_observations(args.v3_train_manifest, v3_rows, resources, args.layout, exclusions=exclusions)
         archive_receipt = {key: [{"stage": stage, "tick": len(entry.actions), "seed": entry.seed,
                                   "sha256": digest(json.dumps(asdict(entry), sort_keys=True).encode())}
                                  for stage, entry in starts] for key, starts in archives.items() if starts}
@@ -327,7 +341,7 @@ def train(args):
         config = {
             "schema": 1, "sampler": args.sampler, "settings": settings, "physics": physics, "score_rule": score_rule,
             "runtime": runtime_provenance(), "freeze_sha256": freeze_sha,
-            "train_manifest_sha256": frozen["splits"]["train"]["manifest_sha256"],
+            "train_manifest_sha256": train_manifest_sha,
             "source_checkpoint_sha256": digest(args.checkpoint.read_bytes()),
             "architecture": {"actor_hidden_width": expanded.hidden_width,
                              "actor_residual_blocks": expanded.residual_blocks,
@@ -340,12 +354,20 @@ def train(args):
             "window_ticks": window_ticks, "windows": windows,
             "auxiliary_preprocessing": preprocessing,
         }
+        if pool_receipt_sha is not None:
+            config["train_pool_receipt_sha256"] = pool_receipt_sha
         initial_sampler = sampler.state_dict()
         previous = 0
         if args.resume is not None:
-            previous, initial, total, elapsed = carry_run(args.resume, args.out, config)
+            previous, initial, total, elapsed, dev_window = carry_run(args.resume, args.out, config)
             sampler.load_state_dict(json.loads((args.resume / "sampler.json").read_bytes()))
             write_json(args.out / "resumed-from.json", {"checkpoint": str(args.resume.resolve()), "window": previous})
+            if dev and dev_window < previous:
+                folder = args.out / f"window-{previous:05}"
+                (folder / "dev-episodes.jsonl").unlink(missing_ok=True)
+                receipt = json.loads((folder / "checkpoint.json").read_bytes())
+                dev_curve(args.out, folder, receipt, dev, resources, args.layout, args.dev_samples,
+                          bucket_stats(courses, total, sampler.probabilities()), elapsed + perf_counter() - start)
         write_json(args.out / "config.json", config)
         for index in range(previous + 1, windows + 1):
             before = sampler.probabilities()
@@ -393,7 +415,8 @@ def train(args):
             })
             if index == windows or index % args.checkpoint_every == 0:
                 folder = args.out / ("final" if index == windows else f"window-{index:05}")
-                final = checkpoint(folder, expanded, model, sampler.state_dict(), index, auxiliary)
+                final = checkpoint(folder, expanded, model, sampler.state_dict(), index, auxiliary,
+                                   wall_seconds=elapsed + perf_counter() - start)
                 sampled = dev_curve(args.out, folder, final, dev, resources, args.layout, args.dev_samples,
                                     bucket_stats(courses, total, probabilities), elapsed + perf_counter() - start) if dev else None
                 label = f", dev sampled {sampled:.2%}" if sampled is not None else ""
@@ -410,6 +433,7 @@ def train(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True)
+    parser.add_argument("--train-pool", type=Path, help="certified expanded training pool; evaluation still uses --dataset")
     parser.add_argument("--freeze", type=Path, default=DEFAULT_FREEZE)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)

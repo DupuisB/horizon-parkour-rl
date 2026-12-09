@@ -15,6 +15,7 @@ from campaign_training import FAMILIES, bytes_at, dataset_rng
 from diverse_splits import digest
 from horizon_parkour.staged import Arrival, ArrivalArchive
 from multicourse_policy import geometry, trace_data
+from parkour_campaign_audit import course_fingerprint
 from parkour_native_search import WORLD_SEED
 from refine_multicourse import joint_labels
 
@@ -111,14 +112,17 @@ def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, 
             torch.tensor(weights, dtype=torch.float64)), ticks
 
 
-def v3_observations(path, rows, resources, layout):
+def v3_observations(path, rows, resources, layout, *, exclusions=(frozenset(), frozenset())):
     observations, weights = [], []
     ticks = 0
     for row in rows:
         identity = row["id"]
         course = bytes_at(path.parent / f"{identity}.course.json", row["course_sha256"])
-        if geometry(course) != row["canonical_geometry_sha256"]:
+        occupancy = geometry(course)
+        if occupancy != row["canonical_geometry_sha256"]:
             raise ValueError(f"V3 train occupancy changed: {identity}")
+        if occupancy in exclusions[1] or course_fingerprint(json.loads(course)) in exclusions[0]:
+            raise ValueError(f"V3 rehearsal overlaps the benchmark: {identity}")
         trace = json.loads(bytes_at(path.parent / f"{identity}.json", row["replay_sha256"]))
         (states, _), used = trace_data(course, trace, resources, layout)
         observations.append(states)
