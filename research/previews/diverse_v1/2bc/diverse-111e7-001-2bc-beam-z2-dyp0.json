@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-001-2bc-beam-z2-dyp0",
+  "blocks": [
+    {"position": {"x": 10, "y": 57, "z": 18}, "id": "minecraft:stone"},
+    {"position": {"x": 12, "y": 56, "z": 13}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 13, "y": 62, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": 14, "y": 62, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": 15, "y": 65, "z": 15}, "id": "minecraft:stone"},
+    {"position": {"x": 16, "y": 62, "z": 15}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [13.5, 63.0, 15.5], "yaw": -90.0, "pitch": 0.0},
+  "goal": {"min": {"x": 16, "y": 62, "z": 15}, "max": {"x": 16, "y": 62, "z": 15}}
+}

@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-027-tiered-smart-turn-x2-z1",
+  "blocks": [
+    {"position": {"x": -7, "y": 59, "z": 11}, "id": "minecraft:stone"},
+    {"position": {"x": -4, "y": 57, "z": 9}, "id": "minecraft:stone"},
+    {"position": {"x": -3, "y": 65, "z": 12}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -1, "y": 63, "z": 11}, "id": "minecraft:stone"},
+    {"position": {"x": -1, "y": 64, "z": 13}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 3, "y": 59, "z": 14}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [-0.5, 64.0, 11.5], "yaw": 0.0, "pitch": 0.0},
+  "goal": {"min": {"x": -3, "y": 65, "z": 12}, "max": {"x": -3, "y": 65, "z": 12}},
+  "route": {"version": 1, "targets": [{"x": -1, "y": 64, "z": 13}]}
+}

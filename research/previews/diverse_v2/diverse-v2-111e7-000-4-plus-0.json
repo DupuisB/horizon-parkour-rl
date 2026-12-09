@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "id": "diverse-v2-111e7-000-4-plus-0",
+  "blocks": [
+    {"position": {"x": 5, "y": 66, "z": 1}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 5, "y": 66, "z": 2}, "id": "minecraft:stone"},
+    {"position": {"x": 5, "y": 66, "z": 3}, "id": "minecraft:stone"},
+    {"position": {"x": 5, "y": 66, "z": 4}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 5, "y": 66, "z": 9}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [5.5, 67.0, 1.24], "yaw": 0.0, "pitch": 0.0},
+  "goal": {"min": {"x": 5, "y": 66, "z": 9}, "max": {"x": 5, "y": 66, "z": 9}}
+}

@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-007-3bc-landing-z2-dyp0",
+  "blocks": [
+    {"position": {"x": -2, "y": 56, "z": -9}, "id": "minecraft:stone"},
+    {"position": {"x": -2, "y": 62, "z": -10}, "id": "minecraft:stone"},
+    {"position": {"x": -1, "y": 62, "z": -10}, "id": "minecraft:stone"},
+    {"position": {"x": 1, "y": 62, "z": -10}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 1, "y": 66, "z": -10}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 58, "z": -11}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [-1.5, 63.0, -9.5], "yaw": -90.0, "pitch": 0.0},
+  "goal": {"min": {"x": 1, "y": 62, "z": -10}, "max": {"x": 1, "y": 62, "z": -10}}
+}

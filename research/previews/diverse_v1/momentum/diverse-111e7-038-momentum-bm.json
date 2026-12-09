@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-038-momentum-bm",
+  "blocks": [
+    {"position": {"x": -17, "y": 67, "z": -16}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -16, "y": 61, "z": -19}, "id": "minecraft:stone"},
+    {"position": {"x": -13, "y": 62, "z": -17}, "id": "minecraft:cobblestone"},
+    {"position": {"x": -13, "y": 67, "z": -16}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [-12.21, 68.0, -15.5], "yaw": 90.0, "pitch": 0.0},
+  "goal": {"min": {"x": -17, "y": 67, "z": -16}, "max": {"x": -17, "y": 67, "z": -16}}
+}

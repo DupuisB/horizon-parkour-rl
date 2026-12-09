@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "id": "diverse-111e7-041-pad-2x2-gap2",
+  "blocks": [
+    {"position": {"x": 9, "y": 59, "z": 1}, "id": "minecraft:stone"},
+    {"position": {"x": 12, "y": 65, "z": 0}, "id": "minecraft:stone"},
+    {"position": {"x": 12, "y": 65, "z": 1}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 13, "y": 65, "z": 0}, "id": "minecraft:stone"},
+    {"position": {"x": 13, "y": 65, "z": 1}, "id": "minecraft:stone"},
+    {"position": {"x": 16, "y": 65, "z": 1}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 19, "y": 60, "z": -2}, "id": "minecraft:stone"}
+  ],
+  "spawn": {"position": [12.5, 66.0, 1.5], "yaw": -90.0, "pitch": 0.0},
+  "goal": {"min": {"x": 16, "y": 65, "z": 1}, "max": {"x": 16, "y": 65, "z": 1}}
+}
