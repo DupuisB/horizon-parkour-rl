@@ -302,6 +302,13 @@ retained all 188 levels for PPO and used the 154 courses that clear both
 evaluation exclusions for diverse BC and staged starts. The initial gate
 evaluated dev and Sealed V3. The single adjustment was evaluated on dev.
 
+Both Stage A runs also used all 188 train manifest rows to extend the starting
+action vocabulary. The reviewer traced one added packet, `(1, 2, 1, 1, 0, 0, 0)`,
+only to `diverse-v2-111e7-029-neo-1-aligned-dyp0-r3-edge`, a train course whose
+occupancy matches two dev and two held-out courses. This is an action-label
+dependency on the historical train population. Stage B warm-started from the
+original candidate and built its vocabulary entirely from the disjoint pool.
+
 | Metric | `ea7bc57` PLR | Stage A at 0.30 | Dev-only adjustment at 0.35 |
 | --- | ---: | ---: | ---: |
 | Dev sampled solve | 55.82% | 60.07% | 60.37% |
@@ -411,3 +418,186 @@ nested source-directory layout. The next build found 913 courses after
 deduplication and the evaluation boundary filter. The final build used the
 sixth seed and the recertified runway variants. The repeat `--verify-only`
 replayed all 1,090 courses again.
+
+### Stage B at 5,000,000 policy ticks
+
+Stage B warm-started from the original `candidate.pt` and ran seed `70122`
+on the 1,090-course pool. Each of the 2,000 windows drew 10 levels with two
+slots per level and 125 one-tick decisions per slot. The 2,500-tick windows
+and 250-example minibatches allow an exact budget with ten equal minibatches
+per epoch. The 5M run used 42,072 staged resets across 120,084 resets, with
+1,813,837 native prefix ticks outside the PPO budget. It exercised all 1,090
+levels and used an archive of 11,950 available witness prefixes. Training took
+2,998.36 external seconds, including startup and the five dev checks.
+
+The final checkpoint was evaluated from the serialized spawn with seed
+`70123`, 16 sampled attempts and one greedy attempt per course. The 404
+courses consist of 188 dev, 188 held-out and 28 Sealed V3. The held-out unseen
+occupancy row uses the same 154 courses as the previous comparisons, defined
+against the original 188-course train manifest. All 188 held-out courses are
+occupancy-disjoint from the scaled pool. The Stage A progression column is
+the original 0.30 run. Each cell gives sampled solve rate and mean route
+progress.
+
+| Metric | Starting actor | 68d9bbb Uniform | 68d9bbb PLR | ea7bc57 Uniform | ea7bc57 PLR | Stage A PLR | Stage B PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dev | 52.56% / 57.44% | 53.82% / 61.04% | 56.62% / 62.77% | 55.15% / 61.82% | 55.82% / 62.09% | 60.07% / 66.29% | 78.86% / 82.78% |
+| Held-out | 55.19% / 60.91% | 59.47% / 68.12% | 58.38% / 65.17% | 58.64% / 64.83% | 59.34% / 66.01% | 61.67% / 68.54% | 78.96% / 83.02% |
+| Held-out unseen occupancy | 59.05% / 66.04% | 62.91% / 73.47% | 62.54% / 70.83% | 61.97% / 69.53% | 61.32% / 69.46% | 64.00% / 72.39% | 83.32% / 88.28% |
+| Sealed V3 | 66.07% / 76.49% | 35.94% / 53.29% | 48.66% / 63.90% | 63.17% / 74.35% | 62.05% / 72.95% | 63.62% / 73.75% | 64.51% / 74.03% |
+
+#### Dev hard buckets
+
+| Metric | Starting actor | 68d9bbb Uniform | 68d9bbb PLR | ea7bc57 Uniform | ea7bc57 PLR | Stage A PLR | Stage B PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4+0 | 9.03% / 23.34% | 11.11% / 38.93% | 12.15% / 39.34% | 13.54% / 38.89% | 23.61% / 46.88% | 23.61% / 45.82% | 54.17% / 69.91% |
+| 3+1 | 20.31% / 33.19% | 20.00% / 45.04% | 20.94% / 45.41% | 22.19% / 45.00% | 31.25% / 52.19% | 31.56% / 51.55% | 59.06% / 73.23% |
+| 4×1 | 0.00% / 0.00% | 0.00% / 0.00% | 0.00% / 0.00% | 9.38% / 9.38% | 3.12% / 3.12% | 1.56% / 1.56% | 29.69% / 29.69% |
+| 2bc | 3.12% / 12.54% | 0.00% / 24.43% | 2.34% / 25.67% | 28.91% / 49.61% | 78.12% / 92.30% | 78.91% / 91.60% | 92.97% / 97.46% |
+| 3bc | 25.00% / 36.39% | 25.00% / 44.08% | 24.61% / 43.53% | 24.61% / 42.77% | 24.61% / 43.69% | 25.00% / 43.64% | 52.34% / 67.81% |
+| Flat single Neo | 3.12% / 3.12% | 50.00% / 50.00% | 0.00% / 0.00% | 3.12% / 3.12% | 0.00% / 0.00% | 14.06% / 14.06% | 29.69% / 29.69% |
+| Flat double Neo | 0.00% / 15.52% | 0.00% / 24.31% | 0.00% / 24.22% | 0.00% / 22.68% | 0.00% / 24.31% | 0.00% / 23.65% | 2.34% / 25.79% |
+| Dense multi-obstacle | 0.78% / 25.72% | 0.00% / 48.74% | 2.34% / 49.89% | 5.47% / 48.85% | 28.12% / 66.61% | 28.91% / 65.26% | 45.31% / 73.25% |
+| Sparse route | 0.00% / 7.27% | 0.00% / 13.86% | 0.00% / 13.62% | 0.00% / 13.65% | 0.00% / 13.86% | 0.00% / 13.62% | 52.34% / 59.83% |
+
+#### Held-out hard buckets
+
+| Metric | Starting actor | 68d9bbb Uniform | 68d9bbb PLR | ea7bc57 Uniform | ea7bc57 PLR | Stage A PLR | Stage B PLR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4+0 | 9.03% / 22.97% | 11.11% / 38.21% | 12.15% / 39.23% | 11.81% / 39.01% | 18.40% / 45.95% | 18.40% / 44.24% | 40.97% / 58.60% |
+| 3+1 | 20.62% / 33.17% | 20.00% / 44.39% | 20.62% / 45.00% | 20.62% / 45.11% | 26.56% / 51.36% | 26.88% / 50.13% | 46.88% / 62.74% |
+| 4×1 | 0.00% / 0.00% | 0.00% / 0.00% | 0.00% / 0.00% | 3.12% / 3.12% | 1.56% / 1.56% | 0.00% / 0.00% | 50.00% / 50.00% |
+| 2bc | 3.12% / 17.08% | 0.00% / 24.43% | 2.34% / 25.67% | 18.75% / 43.63% | 65.62% / 89.66% | 67.19% / 87.65% | 92.97% / 98.41% |
+| 3bc | 25.00% / 33.71% | 25.00% / 43.27% | 25.00% / 43.80% | 24.61% / 42.77% | 24.61% / 43.59% | 25.00% / 43.83% | 37.11% / 54.22% |
+| Flat single Neo | 1.56% / 1.56% | 42.19% / 42.19% | 0.00% / 0.00% | 6.25% / 6.25% | 4.69% / 4.69% | 10.94% / 10.94% | 12.50% / 12.50% |
+| Flat double Neo | 0.00% / 9.94% | 0.00% / 22.68% | 0.00% / 23.91% | 0.00% / 22.46% | 0.00% / 24.31% | 0.00% / 24.05% | 3.91% / 26.79% |
+| Dense multi-obstacle | 1.56% / 25.46% | 0.00% / 47.11% | 2.34% / 49.59% | 1.56% / 48.91% | 16.41% / 64.74% | 17.19% / 61.70% | 46.88% / 75.20% |
+| Sparse route | 0.00% / 7.47% | 0.00% / 13.86% | 0.00% / 13.68% | 0.00% / 13.86% | 0.00% / 13.65% | 0.00% / 13.62% | 20.31% / 31.65% |
+
+#### Dev learning curve
+
+| Policy ticks | Sampled dev solve | Greedy dev solve | Mean sampled progress | Wall clock (min) |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000,000 | 66.76% | 65.96% | 71.92% | 12.24 |
+| 2,000,000 | 67.02% | 71.28% | 73.21% | 21.82 |
+| 3,000,000 | 73.14% | 77.66% | 78.35% | 31.22 |
+| 4,000,000 | 77.13% | 83.51% | 81.38% | 40.64 |
+| 5,000,000 | 77.79% | 79.79% | 82.21% | 49.91 |
+
+Dev cells give sampled solve rate and mean route progress.
+
+| Dev bucket | 1M | 2M | 3M | 4M | 5M |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4+0 | 30.56% / 49.60% | 37.50% / 57.40% | 56.94% / 72.03% | 48.61% / 66.30% | 48.61% / 64.68% |
+| 3+1 | 37.50% / 54.64% | 43.75% / 61.66% | 61.25% / 74.83% | 53.75% / 69.67% | 53.75% / 68.21% |
+| 4×1 | 0.00% / 0.00% | 6.25% / 6.25% | 62.50% / 62.50% | 50.00% / 50.00% | 37.50% / 37.50% |
+| 2bc | 93.75% / 98.44% | 78.12% / 88.92% | 93.75% / 98.05% | 90.62% / 97.66% | 93.75% / 97.27% |
+| 3bc | 25.00% / 44.08% | 39.06% / 56.06% | 54.69% / 69.51% | 46.88% / 63.26% | 45.31% / 61.64% |
+| Flat single Neo | 0.00% / 0.00% | 18.75% / 18.75% | 18.75% / 18.75% | 25.00% / 25.00% | 31.25% / 31.25% |
+| Flat double Neo | 0.00% / 24.31% | 0.00% / 23.00% | 0.00% / 23.87% | 0.00% / 24.96% | 0.00% / 24.31% |
+| Dense multi-obstacle | 43.75% / 72.74% | 31.25% / 65.05% | 43.75% / 71.92% | 40.62% / 72.61% | 43.75% / 71.57% |
+| Sparse route | 0.00% / 13.86% | 28.12% / 39.11% | 59.38% / 65.15% | 43.75% / 51.57% | 40.62% / 48.96% |
+
+Cumulative PLR policy tick shares. Buckets overlap.
+
+| Training bucket | 1M | 2M | 3M | 4M | 5M |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Frontier union | 12.70% | 12.15% | 12.83% | 13.47% | 14.74% |
+| V1 general | 86.83% | 87.33% | 86.68% | 86.03% | 84.78% |
+| 4+0 | 12.25% | 11.64% | 12.33% | 12.96% | 14.21% |
+| 3+1 | 12.25% | 11.64% | 12.33% | 12.96% | 14.21% |
+| 4×1 | 0.47% | 0.53% | 0.49% | 0.50% | 0.48% |
+| 2bc | 3.72% | 3.04% | 2.79% | 2.78% | 2.82% |
+| 3bc | 8.53% | 8.60% | 9.54% | 10.18% | 11.39% |
+| Flat single Neo | 0.45% | 0.51% | 0.49% | 0.51% | 0.52% |
+| Flat double Neo | 1.70% | 1.73% | 1.64% | 1.72% | 2.34% |
+| Dense multi-obstacle | 5.42% | 4.76% | 4.43% | 4.50% | 5.16% |
+| Sparse route | 6.83% | 6.88% | 7.90% | 8.46% | 9.05% |
+
+Stage B improved sampled held-out solve by 19.61 percentage points over
+`ea7bc57` PLR, and improved the historical unseen-occupancy subset by 22.00
+points. Sealed V3 reached 64.51%, 2.46 points above `ea7bc57` PLR and above
+the 62% retention target. Held-out `4×1` reached 32/64 solves, dense reached
+60/128 and sparse route reached 26/128. Flat double Neo reached 5/128 and
+flat single Neo reached 8/64, below the Old Uniform single Neo result of
+27/64. The Stage B run changes the training pool, rollout dimensions and
+tick budget together. One training seed provides a progression result without
+isolating the separate effects of those changes.
+
+The dev curve gained 11.04 points across 1M–5M, with 0.66 points in the last
+million. The curve uses four sampled attempts per course at each point, so
+the 77.79% at 5M and 78.86% in the final dev evaluation come from different
+sample counts. Sparse-route and `4×1` dev checks peaked at 3M. Prioritize
+policy-guided bootstrapping for flat Neos and sparse routes next. The double
+Neo solve rate remains low on both benchmark partitions, and the late dev
+curve provides limited evidence that a longer run alone will resolve it.
+
+#### Stage B evidence
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Final actor | `49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec` |
+| Final PPO checkpoint | `8bda5752e940568ebb445c9e40876390783265bb4cf543794ae3c578579faa62` |
+| Final auxiliary and RNG resume state | `0f79b8d2b51f766d9b3472e3dabb5a616fd9e1e0affdc09b02bc9b589919f052` |
+| Rollouts JSONL | `e5da616033c2fc0beb8141671738446c280307f4766337e89263eedc747403d2` |
+| Dev learning curve JSONL | `56360edf3d3772acef7f5d799a0ce891beeeca11ce3baeee47ec5efe9a0cb22a` |
+| Final evaluation attempts JSONL | `e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3` |
+
+The evaluator checked all 2,000 rollout windows, reconstructed the sampler,
+checked the five dev checkpoint receipts and counted 6,868 seed-checked final
+attempts. The evaluation reuses the frozen spawn protocol and adds a
+single-arm invocation for the expanded train pool.
+
+#### Stage B command receipts
+
+| Command | Exit | Seconds |
+| --- | ---: | ---: |
+| `python research/run.py diverse_ppo --dataset artifacts/diverse-plr/dataset --train-pool artifacts/diverse-plr-scale/train-pool-v1 --checkpoint artifacts/v3-campaign/frozen/candidate.pt --sampler plr --seed 70122 --steps 5000000 --groups 10 --slots 2 --rollout-steps 125 --batch-size 250 --checkpoint-every 400 --dev-samples 4 --prior-mode none --bc-weight 0.30 --bc-hard-weight 4 --live-kl-weight 0 --v3-kl-weight 3 --v3-train-manifest artifacts/v3-campaign/train/manifest.jsonl --v3-courses-per-family 16 --aux-batches 4 --staged-start-prob 0.35 --out artifacts/diverse-plr-scale/stage-b` | 0 | 2998.36 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-b --train-pool artifacts/diverse-plr-scale/train-pool-v1 --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-b-evaluation --seed 70123 --samples 16 --slots 16` | 0 | 111.78 |
+| `python research/run.py evaluate_diverse_ppo --dataset artifacts/diverse-plr/dataset --single-arm --plr artifacts/diverse-plr-scale/stage-b --train-pool artifacts/diverse-plr-scale/train-pool-v1 --v3-suite artifacts/v3-campaign/sealed/suite.json --out artifacts/diverse-plr-scale/stage-b-evaluation --seed 70123 --samples 16 --slots 16 --verify-only` | 0 | 14.41 |
+
+#### Independent audit and Windows verification
+
+A Sol 6.2 Medium reviewer independently recomputed both course identities from
+the raw course bytes. It found zero overlap with each of dev, held-out and
+Sealed V3 for the 1,090 Stage B levels and 112 archived V3 rehearsal courses.
+It traced all staged resets to eligible Stage B levels, regenerated all
+11,950 Stage B prefix hashes, and reproduced the full BC and V3 KL tensors in
+native physics. It verified all five dev checkpoints and final evaluation
+receipts and exactly replayed 228 attempts across the final and checkpoint
+actors. All seven baseline test bodies were unchanged.
+
+The reviewer found that continuation could accept changes to the Python
+trajectory implementation under a matching recipe. The resume guard now
+verifies the trajectory source files against the recorded Git commit and
+checks the package and native runtime digests. The saved 5M checkpoint passed
+the strengthened checks after Windows setup. The original evaluation receipts
+also passed the matched evaluator after the single-arm addition.
+
+| Command | Exit | Seconds |
+| --- | ---: | ---: |
+| `python artifacts/diverse-plr-scale/independent-audit.py` (reviewer's system Python) | 0 | 2.829 |
+| `python artifacts/diverse-plr-scale/independent-native-audit.py eval` | 0 | 4.906 |
+| `python artifacts/diverse-plr-scale/independent-native-audit.py preprocessing` | 0 | 67.424 |
+| `python artifacts/diverse-plr-scale/independent-vocabulary-audit.py` | 0 | 0.267 |
+| Independent repeat of the Stage B `--verify-only` command above | 0 | 14.755 |
+| Independent repeat of the original upgraded matched `--verify-only` command | 0 | 3.792 |
+| `python -m unittest discover -s tests/ppo -p test_diverse_ppo.py -v` after the resume fix | 0 | 11.53 |
+| Repeat of the Stage B `--verify-only` command after the resume fix | 0 | 15.17 |
+| `powershell.exe -NoProfile -File .\scripts\setup-windows.ps1` | 0 | 7.46 |
+| `python artifacts/diverse-plr-scale/check-resume-source.py` after Windows setup | 0 | 4.25 |
+| `$env:PARKOUR_V2_BATCH='artifacts/diverse-generator/batch-v2-reviewed'; powershell.exe -NoProfile -File .\scripts\verify-windows.ps1` | 0 | 545.58 |
+
+The reviewer's first evaluator invocation used system Python and exited `1`
+in 0.331 seconds because NumPy was absent. The initial native audit invocations
+each exited `1` in 3.23 seconds because the review script omitted `scripts/`
+from its import path. The reviewer corrected the environment and script before
+the passing checks above.
+
+Windows verification passed 202 PPO tests, including the reviewed V2 batch
+replay, and 69 native Studio tests. The standard Python-feature Rust and
+Studio selections filtered 16 and four tests, respectively. The release
+throughput benchmark was ignored and the optional graphics check was outside
+this run. The Horizon reference was clean at
+`41f822b659789780f58d32c63ddfb6887ea1b8bf`, and the frozen V1/V2 receipt and
+Sealed V3 suite retained their original SHA-256 digests.
