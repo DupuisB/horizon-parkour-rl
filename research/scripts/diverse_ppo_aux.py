@@ -13,7 +13,9 @@ from campaign_ppo import divergence_from_prior
 from campaign_regressions import BENCHMARKS
 from campaign_training import FAMILIES, bytes_at, dataset_rng
 from diverse_splits import digest
+from horizon_parkour.staged import Arrival, ArrivalArchive
 from multicourse_policy import geometry, trace_data
+from parkour_campaign_audit import course_fingerprint
 from parkour_native_search import WORLD_SEED
 from refine_multicourse import joint_labels
 
@@ -60,22 +62,48 @@ def v3_rehearsal_rows(path, dataset, frozen, diverse_train, *, seed, per_family)
             for row in rng.sample(sorted(families[family], key=lambda row: row["id"]), per_family)]
 
 
-def witness_tensors(courses, source, resources, layout, batch_for, hard_weight):
+def checked_witnesses(courses, excluded_fingerprints, excluded_occupancies):
+    for row, raw in courses:
+        if row["split"] != "train" or digest(raw) != row["sha256"]:
+            raise ValueError(f"expected a certified train witness: {row['id']}")
+    return [(row, raw) for row, raw in courses if row["fingerprint"] not in excluded_fingerprints
+            and row["occupancy_sha256"] not in excluded_occupancies]
+
+
+def replay_witness(row, batch, archive=None):
+    actions = np.asarray([(*action, 0) for action in row["actions"]], dtype=np.int64)
+    obs, info = batch.reset(seed=WORLD_SEED)
+    states = []
+    for i, packet in enumerate(actions):
+        states.append(obs[0].copy())
+        if archive is not None:
+            stage = int(batch.passed[0])
+            state = batch._state(info, 0)
+        obs, _, terminal, truncated, info = batch.step(packet[None, :])
+        if truncated[0] or bool(terminal[0]) != (i + 1 == len(actions)):
+            raise ValueError(f"certified witness ended at an unexpected tick: {row['id']}")
+        if archive is not None:
+            if i and info["jumped"][0]:
+                archive.add(stage, Arrival(WORLD_SEED, tuple(map(tuple, row["actions"][:i])), state))
+            if not terminal[0] and batch.passed[0] > stage:
+                archive.add(stage + 1, Arrival(WORLD_SEED, tuple(map(tuple, row["actions"][:i + 1])),
+                                               batch._state(info, 0)))
+    if batch.passed[0] != batch.stage_count:
+        raise ValueError(f"certified witness missed a marked landing: {row['id']}")
+    return states, actions
+
+
+def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, *, archives=None):
     observations, packets, weights = [], [], []
     ticks = 0
     for row, raw in courses:
-        actions = np.asarray([(*action, 0) for action in row["actions"]], dtype=np.int64)
         with closing(batch_for(raw, 1, resources, layout)) as batch:
-            obs, _ = batch.reset(seed=WORLD_SEED)
-            states = []
-            for i, packet in enumerate(actions, 1):
-                states.append(obs[0].copy())
-                obs, _, terminal, truncated, _ = batch.step(packet[None, :])
-                if truncated[0] or bool(terminal[0]) != (i == len(actions)):
-                    raise ValueError(f"certified witness ended at an unexpected tick: {row['id']}")
-            if batch.passed[0] != batch.stage_count:
-                raise ValueError(f"certified witness missed a marked landing: {row['id']}")
+            archive = ArrivalArchive() if archives is not None else None
+            states, actions = replay_witness(row, batch, archive)
             ticks += batch.native_ticks
+        if archive is not None:
+            archives[row["fingerprint"]] = tuple((stage, entry) for stage in sorted(archive.stages)
+                                                for entry in archive.at(stage))
         observations.extend(states)
         packets.extend(actions)
         weight = hard_weight if BC_HARD_BUCKETS.intersection(row["buckets"]) else 1.0
@@ -84,14 +112,17 @@ def witness_tensors(courses, source, resources, layout, batch_for, hard_weight):
             torch.tensor(weights, dtype=torch.float64)), ticks
 
 
-def v3_observations(path, rows, resources, layout):
+def v3_observations(path, rows, resources, layout, *, exclusions=(frozenset(), frozenset())):
     observations, weights = [], []
     ticks = 0
     for row in rows:
         identity = row["id"]
         course = bytes_at(path.parent / f"{identity}.course.json", row["course_sha256"])
-        if geometry(course) != row["canonical_geometry_sha256"]:
+        occupancy = geometry(course)
+        if occupancy != row["canonical_geometry_sha256"]:
             raise ValueError(f"V3 train occupancy changed: {identity}")
+        if occupancy in exclusions[1] or course_fingerprint(json.loads(course)) in exclusions[0]:
+            raise ValueError(f"V3 rehearsal overlaps the benchmark: {identity}")
         trace = json.loads(bytes_at(path.parent / f"{identity}.json", row["replay_sha256"]))
         (states, _), used = trace_data(course, trace, resources, layout)
         observations.append(states)
@@ -111,6 +142,15 @@ class ActorAuxiliary:
         self.bc_rng = dataset_rng(args.seed ^ 0x2491)
         self.live_rng = dataset_rng(args.seed ^ 0x411B)
         self.v3_rng = dataset_rng(args.seed ^ 0x7967)
+
+    def state_dict(self):
+        return {"optimizer": self.optimizer.state_dict(), "bc_rng": self.bc_rng.get_state(),
+                "live_rng": self.live_rng.get_state(), "v3_rng": self.v3_rng.get_state()}
+
+    def load_state_dict(self, state):
+        self.optimizer.load_state_dict(state["optimizer"])
+        for name in ("bc_rng", "live_rng", "v3_rng"):
+            getattr(self, name).set_state(state[name])
 
     def logits(self, states):
         features = self.policy.extract_features(states)

@@ -89,7 +89,7 @@ class StagedBatch(ParkourBatch):
     termination_version = SCORED_DEADLINE
 
     def __init__(self, definition, slots, *, variable_holds, hop_ticks, fall_below_y,
-                 fixed_opening_yaw=False, archive=None, practice_probability=0.5,
+                 fixed_opening_yaw=False, archive=None, witness_starts=(), practice_probability=0.5,
                  progress_weight=0.0, crouch_penalty=0.0, landing_reward=1.0,
                  center_weight=0.0, launch_weight=0.0, fall_penalty=0.0, landing_weight=0.0,
                  flank_guides=None, flank_weight=0.0, arrival_disturbance=0.0, arrival_stages=None,
@@ -186,6 +186,11 @@ class StagedBatch(ParkourBatch):
         self.holds = HOLDS if variable_holds else (1,)
         self.fixed_opening_yaw = fixed_opening_yaw
         self.archive = archive
+        self.witness_starts = tuple(witness_starts)
+        if self.witness_starts and (archive is not None or any(
+            not 0 <= stage < self.stage_count or not arrival.actions for stage, arrival in self.witness_starts
+        )):
+            raise ValueError("witness starts require nonempty prefixes at valid stages and no online archive")
         self.practice_probability = practice_probability
         self.practice_lookback = practice_lookback
         self.progress_weight = float(progress_weight)
@@ -197,12 +202,14 @@ class StagedBatch(ParkourBatch):
         self.landing_reward = float(landing_reward)
         self.rng = np.random.default_rng(reset_seed)
         self.seeds = [reset_seed + i for i in range(slots)]
+        self.spawn_seeds = self.seeds.copy()
         self.record = record
         self.actions_taken = [[] for _ in range(slots)]
         self.frames = [[] for _ in range(slots)]
         self.passed = np.zeros(slots, dtype=np.intp)
         self.hop_start = np.zeros(slots, dtype=np.int64)
         self.start_stage = np.zeros(slots, dtype=np.intp)
+        self.started_from_witness = np.zeros(slots, dtype=bool)
         self.status = np.full(slots, "needs_reset", dtype="<U24")
         self.closest = np.full(slots, np.inf)
         self.best_launch = np.zeros(slots)
@@ -390,6 +397,9 @@ class StagedBatch(ParkourBatch):
         chosen = {}
         practice_stage = max(0, self.depth - self.practice_lookback)
         entries = self.archive.at(practice_stage) if self.archive is not None and seed is None else ()
+        witness_starts = tuple(pair for pair in self.witness_starts if pair[0] < self.depth)
+        if witness_starts and seed is not None:
+            self.rng = np.random.default_rng(seed)
         for slot in slots:
             self.status[slot] = "running"
             self.passed[slot] = self.hop_start[slot] = self.start_stage[slot] = 0
@@ -397,11 +407,20 @@ class StagedBatch(ParkourBatch):
             self.episode_rewards[slot] = 0.0
             self.best_launch[slot] = 0.
             self.landed_ticks[slot] = [None] * self.platform_count
-            if seed is not None:
+            self.started_from_witness[slot] = False
+            if witness_starts:
+                if seed is not None:
+                    self.spawn_seeds[slot] = seed + int(slot)
+                self.seeds[slot] = self.spawn_seeds[slot]
+                if self.rng.random() < self.practice_probability:
+                    chosen[slot] = witness_starts[self.rng.integers(len(witness_starts))]
+                    self.seeds[slot] = chosen[slot][1].seed
+                    self.started_from_witness[slot] = True
+            elif seed is not None:
                 self.seeds[slot] = seed + int(slot)
             elif entries and self.rng.random() < self.practice_probability:
                 entry = entries[self.rng.integers(len(entries))]
-                chosen[slot] = entry
+                chosen[slot] = (practice_stage, entry)
                 self.seeds[slot] = entry.seed
         obs, info = super().reset(seeds=self.seeds, mask=mask)
         self.closest[mask] = self._distances(info["position"])[mask]
@@ -409,17 +428,17 @@ class StagedBatch(ParkourBatch):
             for slot in slots:
                 self.frames[slot] = [replay_frame(slot, obs, info)]
         actions = np.tile(self.neutral_action[:-1], (self.num_envs, 1))
-        for tick in range(max((len(entry.actions) for entry in chosen.values()), default=0)):
+        for tick in range(max((len(entry.actions) for _, entry in chosen.values()), default=0)):
             active = np.zeros(self.num_envs, dtype=bool)
-            for slot, entry in chosen.items():
+            for slot, (_, entry) in chosen.items():
                 if tick < len(entry.actions):
                     active[slot] = True
                     actions[slot] = entry.actions[tick]
             obs, info, _ = self._advance(actions, active, restoring=True)
             if np.any(self.status[active] != "running"):
                 raise RuntimeError("archived prefix ended before practice could start")
-        for slot, entry in chosen.items():
-            if self.passed[slot] != practice_stage or self._state(info, slot) != entry.state:
+        for slot, (stage, entry) in chosen.items():
+            if self.passed[slot] != stage or self._state(info, slot) != entry.state:
                 raise RuntimeError("archived landing did not reproduce")
             self.start_stage[slot] = self.passed[slot]
         if self.flank_weight:
@@ -533,7 +552,7 @@ class StagedBatch(ParkourBatch):
                 "first_landed_ticks": self.landed_ticks[slot].copy(),
                 "highest_reached": None,
                 "highest_landed": landed,
-                "from_spawn": bool(self.start_stage[slot] == 0),
+                "from_spawn": bool(self.start_stage[slot] == 0 and not self.started_from_witness[slot]),
             }, self.frames[slot])
         return self._observe(obs, info), rewards, terminated, truncated, {
             **info, "passed": self.passed.copy(), "start_stage": self.start_stage.copy(),

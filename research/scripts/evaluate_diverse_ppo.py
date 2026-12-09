@@ -10,7 +10,8 @@ from time import perf_counter
 
 from campaign_regressions import BENCHMARKS
 from campaign_training import resources_for
-from diverse_ppo import DEFAULT_FREEZE, bucket_stats, checked_freeze, full_route_batch, learning_potential, policy_digest
+from diverse_ppo import (DEFAULT_FREEZE, benchmark_identities, bucket_stats, checked_freeze, exclusion_sets,
+                         full_route_batch, learning_potential, policy_digest)
 from diverse_splits import digest, read_manifest
 from evaluate_campaign import derived_seed, timestamp, verify_freeze
 from horizon_parkour.ppo import configure_runtime
@@ -35,6 +36,13 @@ def check_checkpoint(root, window, ticks):
     return receipt
 
 
+def arm_sampler(config, courses):
+    args = config["settings"]
+    return LevelSampler([Level(key, row["split"], "frontier" in row["buckets"]) for key, (row, _) in courses.items()],
+                        mode=config["sampler"], seed=args["seed"], rho=args["rho"], beta=args["beta"],
+                        frontier_weight=args["frontier_weight"])
+
+
 def audit_arm(root, config, courses):
     args = config["settings"]
     windows, ticks = config["windows"], config["window_ticks"]
@@ -43,12 +51,13 @@ def audit_arm(root, config, courses):
         raise ValueError("inconsistent rollout settings")
     initial = check_checkpoint(root / "initial", 0, 0)
     final = check_checkpoint(root / "final", windows, args["steps"])
-    sampler = LevelSampler([Level(key, row["split"], "frontier" in row["buckets"])
-                            for key, (row, _) in courses.items()], mode=config["sampler"], seed=args["seed"],
-                           rho=args["rho"], beta=args["beta"], frontier_weight=args["frontier_weight"])
+    sampler = arm_sampler(config, courses)
     if json.loads(json.dumps(sampler.state_dict())) != read_json(root / "initial/sampler.json"):
         raise ValueError("initial sampler does not match the train manifest and seed")
-    rolls = [json.loads(line) for line in (root / "rollouts.jsonl").read_bytes().splitlines()]
+    raw_rolls = (root / "rollouts.jsonl").read_bytes()
+    if "rollouts_sha256" in final and digest(raw_rolls) != final["rollouts_sha256"]:
+        raise ValueError("rollout log differs from the final checkpoint receipt")
+    rolls = [json.loads(line) for line in raw_rolls.splitlines()]
     if len(rolls) != windows:
         raise ValueError("wrong number of rollouts")
     total = defaultdict(Counter)
@@ -90,7 +99,7 @@ def audit_arm(root, config, courses):
         "initial_policy_sha256": initial["policy_sha256"], "initial_actor_sha256": initial["sha256"]["actor.pt"],
         "final_actor_sha256": final["sha256"]["actor.pt"], "ticks": final["trained_ticks"],
         "windows": windows, "wall_seconds": summary["wall_seconds"], "distinct_levels": len(total),
-        "buckets": buckets, "rollouts_sha256": digest((root / "rollouts.jsonl").read_bytes()),
+        "buckets": buckets, "rollouts_sha256": digest(raw_rolls),
     }
 
 
@@ -169,6 +178,13 @@ def verify_results(out, suites, arms, audits, protocol):
             or any(summary[key] != value for key, value in protocol.items())
             or summary["episodes_sha256"] != digest(episode_file.read_bytes())):
         raise ValueError("evaluation receipts differ from the matched protocol")
+    if verify_episode_log(episode_file, suites, arms, protocol) != summary["results"]:
+        raise ValueError("evaluation aggregates differ from the episode log")
+    match = " matched" if len(arms) > 1 else ""
+    print(f"Verified{match} PPO rollouts and {sum(map(len, suites.values()))} courses for {len(arms)} actors.")
+
+
+def verify_episode_log(episode_file, suites, arms, protocol):
     results = {}
     with episode_file.open(encoding="utf-8") as log_file:
         for split, cases in suites.items():
@@ -190,9 +206,9 @@ def verify_results(out, suites, arms, audits, protocol):
                         raise ValueError(f"invalid evaluation attempts for {split}/{arm}/{row['id']}")
                     scores[arm][row["id"]] = attempts
             results[split] = {arm: aggregate(cases, rows) for arm, rows in scores.items()}
-        if next(log_file, None) is not None or results != summary["results"]:
-            raise ValueError("evaluation aggregates differ from the episode log")
-    print(f"Verified matched PPO rollouts and {sum(map(len, suites.values()))} courses for {len(arms)} actors.")
+        if next(log_file, None) is not None:
+            raise ValueError("extra attempts in the episode log")
+    return results
 
 
 def run(args):
@@ -233,44 +249,136 @@ def run(args):
         "freeze_sha256": freeze_sha, "v3_suite_sha256": v3_sha, "v3_status": "evaluated" if v3_sha else "not supplied",
         "seed": args.seed, "samples": args.samples, "slots": args.slots, "pose": "serialized spawn",
     }
-    if args.verify_only:
-        verify_results(args.out, suites, actors, audits, protocol)
+    evaluate_set(args.out, suites, actors, audits, protocol, common[0], args.verify_only, start)
+
+
+def evaluate_set(out, suites, actors, audits, protocol, config, verify_only, start):
+    if verify_only:
+        verify_results(out, suites, actors, audits, protocol)
         return
-    args.out.mkdir(parents=True, exist_ok=False)
-    write_json(args.out / "audit.json", audits)
+    out.mkdir(parents=True, exist_ok=False)
+    write_json(out / "audit.json", audits)
     results = {}
     with ExitStack() as stack:
         resources, physics = resources_for(stack)
-        if physics != common[0]["physics"]:
+        if physics != config["physics"]:
             raise ValueError("evaluation physics differs from training")
         for split, cases in suites.items():
             result = {arm: {} for arm in actors}
             for row, raw in cases:
-                case_seed = derived_seed(args.seed, row["fingerprint"], 0)
-                with closing(full_route_batch(raw, args.slots, resources, common[0]["settings"]["layout"])) as batch:
+                case_seed = derived_seed(protocol["seed"], row["fingerprint"], 0)
+                with closing(full_route_batch(raw, protocol["slots"], resources, config["settings"]["layout"])) as batch:
                     for arm, model in actors.items():
-                        attempts, _, _ = evaluate(model, batch, args.samples, case_seed)
+                        attempts, _, _ = evaluate(model, batch, protocol["samples"], case_seed)
                         for attempt in attempts:
                             attempt["stages"] = batch.stage_count
                         result[arm][row["id"]] = attempts
-                        log(args.out / "episodes.jsonl", {**episode_key(split, arm, row), "attempts": attempts})
+                        log(out / "episodes.jsonl", {**episode_key(split, arm, row), "attempts": attempts})
             results[split] = {arm: aggregate(cases, scores) for arm, scores in result.items()}
             for arm, summary in results[split].items():
                 greedy, sampled = (summary["all"][mode] for mode in ("greedy", "sampled"))
                 print(f"{split:8} {arm:7} {len(cases):3} courses, greedy {greedy['solve_rate']:7.2%}, "
                       f"sampled {sampled['solve_rate']:7.2%}, sampled progress {sampled['mean_progress']:7.2%}", flush=True)
-    write_json(args.out / "summary.json", {
-        **protocol, "episodes_sha256": digest((args.out / "episodes.jsonl").read_bytes()),
+    write_json(out / "summary.json", {
+        **protocol, "episodes_sha256": digest((out / "episodes.jsonl").read_bytes()),
         "results": results, "wall_seconds": perf_counter() - start,
     })
+
+
+def audit_curve(root, config, courses, dev):
+    settings = config["settings"]
+    samples = settings["dev_samples"]
+    path = root / "learning-curve.jsonl"
+    raw_curve = path.read_bytes()
+    rows = {row["window"]: row for row in map(json.loads, raw_curve.splitlines())}
+    windows, every = config["windows"], settings["checkpoint_every"]
+    expected = {*range(every, windows, every), windows}
+    if not expected.issubset(rows) or len(rows) != len(raw_curve.splitlines()):
+        raise ValueError("learning curve is missing a checkpoint or contains duplicates")
+    total = defaultdict(Counter)
+    last_time = 0.0
+    sampler = arm_sampler(config, courses)
+    with (root / "rollouts.jsonl").open(encoding="utf-8") as stream:
+        for line in stream:
+            roll = json.loads(line)
+            for key, values in roll["levels"].items():
+                total[key].update({name: value for name, value in values.items() if name not in ("score", "draw_probability")})
+            window = roll["window"]
+            if window not in rows:
+                continue
+            row = rows.pop(window)
+            folder = root / ("final" if window == windows else f"window-{window:05}")
+            receipt = check_checkpoint(folder, window, window * config["window_ticks"])
+            episodes = folder / "dev-episodes.jsonl"
+            sampler.load_state_dict(read_json(folder / "sampler.json"))
+            buckets = bucket_stats(courses, total, sampler.probabilities())
+            if (row["trained_ticks"] != receipt["trained_ticks"] or row["actor_sha256"] != receipt["sha256"]["actor.pt"]
+                    or row["episodes_sha256"] != digest(episodes.read_bytes()) or row["samples"] != samples
+                    or row["seed"] != 70123 or not row["wall_seconds"] >= last_time
+                    or row["sampling"] != buckets
+                    or verify_episode_log(episodes, {"dev": dev}, ["plr"], row)["dev"]["plr"] != row["dev"]):
+                raise ValueError(f"dev learning-curve receipt changed at window {window}")
+            last_time = row["wall_seconds"]
+    if rows:
+        raise ValueError("learning curve has receipts beyond the completed rollouts")
+    return digest(raw_curve)
+
+
+def run_single(args):
+    start = perf_counter()
+    frozen, freeze_sha = checked_freeze(args.dataset, args.freeze)
+    benchmarks = benchmark_identities(args.dataset, frozen, args.v3_suite)
+    v3_sha = digest(args.v3_suite.read_bytes())
+    base = read_manifest(args.dataset, "train", frozen["splits"]["train"])
+    train = base
+    manifest_sha = frozen["splits"]["train"]["manifest_sha256"]
+    pool_sha = None
+    if args.train_pool is not None:
+        from diverse_train_pool import load_pool
+
+        train, pool, pool_sha = load_pool(args.train_pool, freeze_sha, v3_sha, benchmarks)
+        manifest_sha = pool["manifest_sha256"]
+    config = read_json(args.plr / "config.json")
+    if (config["sampler"] != "plr" or config["freeze_sha256"] != freeze_sha
+            or config["train_manifest_sha256"] != manifest_sha or config.get("train_pool_receipt_sha256") != pool_sha):
+        raise ValueError("PLR run and its training dataset differ")
+    courses = {row["fingerprint"]: (row, raw) for row, raw in train}
+    exact, occupancy = exclusion_sets(benchmarks)
+    auxiliary = config["auxiliary_preprocessing"]
+    witness = set(auxiliary["witness_fingerprints"]) | auxiliary["staged_starts"].keys()
+    if len(courses) != len(train) or set(courses) & exact or witness - courses.keys() or any(
+        courses[key][0]["occupancy_sha256"] in occupancy for key in witness
+    ):
+        raise ValueError("training or witness identities violate the benchmark boundary")
+    audits = {"plr": audit_arm(args.plr, config, courses)}
+    if config["settings"]["dev_samples"]:
+        audits["plr"]["learning_curve_sha256"] = audit_curve(args.plr, config, courses, benchmarks["dev"])
+    actors = {"plr": JointPolicy.load(args.plr / "final/actor.pt")}
+    suites = {name: benchmarks[name] for name in args.suites}
+    # Keep the historical unseen-occupancy subset fixed when comparing actors.
+    base_occupancies = {row["occupancy_sha256"] for row, _ in base}
+    for cases in suites.values():
+        for row, _ in cases:
+            if row["occupancy_sha256"] not in base_occupancies:
+                row["buckets"].append("novel_occupancy")
+    protocol = {
+        "freeze_sha256": freeze_sha, "v3_suite_sha256": v3_sha, "v3_status": "evaluated" if "v3" in suites else "reserved",
+        "seed": args.seed, "samples": args.samples, "slots": args.slots, "pose": "serialized spawn",
+        "novel_occupancy_reference_manifest_sha256": frozen["splits"]["train"]["manifest_sha256"],
+        "train_pool_receipt_sha256": pool_sha,
+    }
+    evaluate_set(args.out, suites, actors, audits, protocol, config, args.verify_only, start)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--freeze", type=Path, default=DEFAULT_FREEZE)
-    parser.add_argument("--uniform", type=Path, required=True)
+    parser.add_argument("--uniform", type=Path)
     parser.add_argument("--plr", type=Path, required=True)
+    parser.add_argument("--single-arm", action="store_true", help="evaluate one PLR checkpoint with the same spawn protocol")
+    parser.add_argument("--train-pool", type=Path, help="certified pool used by the single PLR run")
+    parser.add_argument("--suites", nargs="+", choices=("dev", "held-out", "v3"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--v3-suite", type=Path)
     parser.add_argument("--seed", type=positive, required=True)
@@ -278,6 +386,17 @@ def main():
     parser.add_argument("--slots", type=positive, default=16)
     parser.add_argument("--verify-only", action="store_true", help="verify the raw rollout and evaluation receipts")
     args = parser.parse_args()
+    if args.single_arm:
+        if args.uniform is not None or args.v3_suite is None:
+            parser.error("single-arm evaluation requires --v3-suite and only a --plr run")
+        args.suites = args.suites or ("dev", "held-out", "v3")
+        if len(set(args.suites)) != len(args.suites):
+            parser.error("evaluation suites must be distinct")
+        configure_runtime()
+        run_single(args)
+        return
+    if args.uniform is None or args.train_pool is not None or args.suites is not None:
+        parser.error("matched evaluation requires both --uniform and --plr")
     args.arms = {"uniform": args.uniform, "plr": args.plr}
     configure_runtime()
     run(args)

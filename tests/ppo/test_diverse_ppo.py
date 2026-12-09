@@ -14,7 +14,9 @@ import numpy as np
 import torch
 
 from horizon_parkour import Resources
+from horizon_parkour.research.joint_policy import JointPolicy
 from horizon_parkour.research.route_policy import RUNWAY_LAYOUT
+from horizon_parkour.staged import ArrivalArchive
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,16 +26,134 @@ from diverse_parkour import course_bytes  # noqa: E402
 from diverse_parkour_v2 import OPEN_FOUR, recipes  # noqa: E402
 import diverse_ppo  # noqa: E402
 import diverse_ppo_aux as aux  # noqa: E402
+import diverse_ppo_resume as resume_source  # noqa: E402
 import diverse_splits as splits  # noqa: E402
+import diverse_train_pool as pool  # noqa: E402
 from diverse_ppo import DiverseVecEnv, full_route_batch, learning_potential  # noqa: E402
 from diverse_splits import digest  # noqa: E402
-from evaluate_diverse_ppo import aggregate, episode_key, sealed_v3, verify_results  # noqa: E402
+from evaluate_diverse_ppo import aggregate, audit_curve, episode_key, sealed_v3, verify_results  # noqa: E402
 from evaluate_campaign import derived_seed  # noqa: E402
 from multicourse_policy import batch_for  # noqa: E402
 from parkour_probe_cases import course_json  # noqa: E402
 
 
 class DiversePPOTests(unittest.TestCase):
+    def test_resume_rejects_changes_to_plr_source_even_with_matching_settings(self):
+        source_path = "python/horizon_parkour/research/plr.py"
+
+        def recorded_source(command, **_):
+            path = command[-1].split(":", 1)[1]
+            text = (ROOT / path).read_text(encoding="utf-8")
+            return text.replace("reverse=True", "reverse=False") if path == source_path else text
+
+        with patch.object(resume_source, "check_output", side_effect=recorded_source):
+            with self.assertRaisesRegex(ValueError, "resume training source differs.*plr.py"):
+                resume_source.check_resume_sources(ROOT, "1" * 40, expanded_pool=True)
+
+    def test_runway_variants_retain_hard_mechanics_and_exclude_seen_occupancy(self):
+        resources = Resources(str(ROOT / "minecraft/resources/26.3"))
+        bank = pool.v2.recipes()
+        for slot, mechanic in ((48, "4x1"), (50, "neo-1-aligned-dyp0")):
+            first, first_raw = pool.runway_variant(70129, slot, mechanic, bank, resources, set(), set())
+            second, second_raw = pool.runway_variant(70129, slot, mechanic, bank, resources, set(),
+                                                     {first["occupancy_sha256"]})
+            self.assertNotEqual(first["occupancy_sha256"], second["occupancy_sha256"])
+            for row, raw in ((first, first_raw), (second, second_raw)):
+                self.assertIn(mechanic, row["buckets"])
+                self.assertEqual(row["split"], "train")
+                pool.v2.verify_row(row, raw, resources)
+
+    def test_resume_reproduces_policy_optimizer_auxiliary_and_plr(self):
+        recipe = recipes()[OPEN_FOUR]
+        raw = course_bytes(course_json(recipe.plan))
+        row = {"id": json.loads(raw)["id"], "split": "train", "fingerprint": "fixture", "sha256": digest(raw),
+               "occupancy_sha256": "shape", "actions": recipe.actions, "buckets": ["frontier"]}
+        dev_raw = (ROOT / "fixtures/courses/two-platform-gap.json").read_bytes()
+        dev = [({"id": "dev-fixture", "fingerprint": "dev-fixture", "occupancy_sha256": "dev-shape", "buckets": []}, dev_raw)]
+        frozen = {"splits": {"train": {"manifest_sha256": "fixture-manifest"}}}
+        threads = torch.get_num_threads()
+        torch.set_num_threads(1)
+        self.addCleanup(torch.set_num_threads, threads)
+        with TemporaryDirectory() as temp, patch.object(
+            diverse_ppo, "load_train_witnesses", return_value=([(row, raw)], frozen, "fixture-freeze")
+        ), patch.object(diverse_ppo, "benchmark_identities", return_value={"dev": dev}):
+            root = Path(temp)
+            source = root / "source.pt"
+            vocabulary = torch.tensor(sorted({(*action, 0) for action in recipe.actions}))
+            JointPolicy(diverse_ppo.LAYOUT_WIDTHS[RUNWAY_LAYOUT], vocabulary, hidden_width=16).save(source)
+            options = dict(dataset=root, freeze=root / "frozen.json", v3_suite=None, checkpoint=source, train_pool=None,
+                           sampler="plr", layout=RUNWAY_LAYOUT, seed=70122, groups=2, slots=2, rollout_steps=16,
+                           batch_size=16, checkpoint_every=1, dev_samples=2, lr=0.000035, entropy=0.001,
+                           gae_lambda=0.95, rho=0.3, beta=1.0, prior_mode="none", frontier_weight=3.0,
+                           bc_weight=0.3, bc_hard_weight=4.0, live_kl_weight=0.0, v3_kl_weight=0.0,
+                           v3_train_manifest=None, v3_courses_per_family=16, aux_batches=2, staged_start_prob=0.5)
+            for name, steps, resume in (("continuous", 128, None), ("first", 64, None),
+                                        ("resumed", 128, root / "first/final")):
+                diverse_ppo.train(SimpleNamespace(**options, out=root / name, steps=steps, resume=resume))
+            continuous, resumed = (root / name / "final" for name in ("continuous", "resumed"))
+            receipt = lambda folder: json.loads((folder / "checkpoint.json").read_bytes())
+            self.assertEqual(receipt(continuous)["policy_sha256"], receipt(resumed)["policy_sha256"])
+            self.assertEqual((continuous / "sampler.json").read_bytes(), (resumed / "sampler.json").read_bytes())
+            runs = [[json.loads(line) for line in (folder.parent / "rollouts.jsonl").read_bytes().splitlines()]
+                    for folder in (continuous, resumed)]
+            for rolls in runs:
+                for roll in rolls:
+                    for key in ("seconds", "training_ticks_per_second", "environment_ticks_per_second",
+                                "environment_step_seconds", "environment_reset_seconds", "policy_forward_seconds",
+                                "optimization_seconds"):
+                        del roll[key]
+            self.assertEqual(*runs)
+            states = [torch.load(folder / "resume.pt", weights_only=True) for folder in (continuous, resumed)]
+            torch.testing.assert_close(states[0]["auxiliary"], states[1]["auxiliary"], rtol=0, atol=0)
+            for folder in (continuous, resumed):
+                config = json.loads((folder.parent / "config.json").read_bytes())
+                audit_curve(folder.parent, config, {row["fingerprint"]: (row, raw)}, dev)
+            self.assertEqual((continuous / "dev-episodes.jsonl").read_bytes(), (resumed / "dev-episodes.jsonl").read_bytes())
+
+    def test_zero_live_kl_never_reads_live_observations(self):
+        policy = torch.nn.Linear(2, 2)
+        prior = torch.nn.Linear(2, 2)
+        prior.temperature = 1.0
+        args = SimpleNamespace(seed=70122, lr=0.001, aux_batches=2, bc_weight=0.0,
+                               live_kl_weight=0.0, v3_kl_weight=3.0)
+        updater = aux.ActorAuxiliary(policy, prior, None, (torch.eye(2), torch.ones(2)), args)
+        updater.logits = policy
+        before = updater.live_rng.get_state().clone()
+        self.assertEqual(set(updater.update(None)), {"v3_kl"})
+        torch.testing.assert_close(updater.live_rng.get_state(), before)
+
+    def test_frozen_witness_starts_are_train_only_and_restore_native_state(self):
+        resources = Resources(str(ROOT / "minecraft/resources/26.3"))
+        recipe = recipes()[OPEN_FOUR]
+        raw = course_bytes(course_json(recipe.plan))
+        row = {"id": json.loads(raw)["id"], "split": "train", "fingerprint": "train-course",
+               "sha256": digest(raw), "occupancy_sha256": "train-shape", "actions": recipe.actions, "buckets": []}
+        for foreign in ("dev", "held-out", "final"):
+            with self.assertRaisesRegex(ValueError, "train witness"):
+                aux.checked_witnesses([({**row, "split": foreign}, raw)], set(), set())
+        self.assertEqual(aux.checked_witnesses([(row, raw)], {"train-course"}, set()), [])
+        self.assertEqual(aux.checked_witnesses([(row, raw)], set(), {"train-shape"}), [])
+        archive = ArrivalArchive()
+        with closing(full_route_batch(raw, 1, resources, RUNWAY_LAYOUT)) as batch:
+            aux.replay_witness(row, batch, archive)
+        self.assertTrue(archive.at(0), "a goal-only drill needs a pre-takeoff checkpoint")
+        starts = tuple((stage, arrival) for stage in archive.stages for arrival in archive.at(stage))
+        with closing(full_route_batch(raw, 2, resources, RUNWAY_LAYOUT, witness_starts=starts,
+                                      practice_probability=1.0)) as batch:
+            obs, info = batch.reset(seed=71)
+            self.assertTrue(np.all(info["tick"] > 0))
+            self.assertEqual(batch.practice_starts, 2)
+            self.assertEqual(batch.prefix_ticks, int(info["tick"].sum()))
+            self.assertEqual(batch.policy_ticks, 0)
+            replayed, _ = batch.reset(seed=71)
+            np.testing.assert_array_equal(obs, replayed)
+            self.assertEqual(archive.at(0), tuple(entry for _, entry in starts))
+        with closing(full_route_batch(raw, 1, resources, RUNWAY_LAYOUT, witness_starts=starts,
+                                      practice_probability=0.0)) as batch:
+            _, info = batch.reset(seed=71)
+            self.assertEqual(int(info["tick"][0]), 0)
+            self.assertEqual(batch.practice_starts, 0)
+
     def test_certified_goal_only_drill_uses_original_spawn_and_goal(self):
         resources = Resources(str(ROOT / "minecraft/resources/26.3"))
         recipe = recipes()[OPEN_FOUR]
