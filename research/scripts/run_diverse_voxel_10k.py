@@ -20,6 +20,7 @@ WINDOW_TICKS = 12 * 2 * 128
 GATE_WINDOWS = 192
 SEALED_RETENTION = .03
 FULL_HOURS = 5
+MIN_FULL_HOURS = 4
 
 
 def read(path):
@@ -91,12 +92,16 @@ def full(args, report):
         raise ValueError("full run requires a passing retention gate on these weights and this pool")
     every = ceil(1_250_000 / WINDOW_TICKS)
     available = FULL_HOURS * 3600 - report["preprocessing_seconds"]
-    ticks = min(20_000_000, available * report["policy_ticks_per_second"])
+    minimum = MIN_FULL_HOURS * 3600 - report["preprocessing_seconds"]
+    rate = report["policy_ticks_per_second"]
+    # Prefer the target tick range when it fits the requested wall-time range.
+    ticks = max(minimum * rate, min(20_000_000, available * rate))
     windows = floor(ticks / WINDOW_TICKS)
     if windows < 1:
         raise ValueError("measured gate throughput leaves no full-run budget")
     run = args.out / "overnight"
-    plan = {"policy_ticks": windows * WINDOW_TICKS, "window_ticks": WINDOW_TICKS, "training_hours": FULL_HOURS,
+    plan = {"policy_ticks": windows * WINDOW_TICKS, "window_ticks": WINDOW_TICKS,
+            "estimated_hours": (windows * WINDOW_TICKS / rate + report["preprocessing_seconds"]) / 3600,
             "checkpoint_every_windows": every, "gate_policy_ticks_per_second": report["policy_ticks_per_second"]}
     if args.resume:
         if read(args.out / "overnight-budget.json") != plan:
