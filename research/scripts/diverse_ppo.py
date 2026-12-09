@@ -3,12 +3,14 @@
 import argparse
 from collections import Counter
 from contextlib import ExitStack, closing
+import ctypes
 from dataclasses import asdict
 import json
 from math import cos, isfinite, pi
 from pathlib import Path
 import random
 from shutil import copytree, rmtree
+import sys
 from time import perf_counter
 
 import numpy as np
@@ -130,10 +132,14 @@ def bucket_stats(courses, counts, probabilities):
     mass = Counter()
     totals = Counter()
     for key, (row, _) in courses.items():
-        values = counts.get(key, Counter())
-        totals.update(values)
+        values = counts.get(key)
+        if values:
+            totals.update(values)
         for bucket in ("all", *row["buckets"]):
-            seen.setdefault(bucket, Counter()).update(values)
+            if bucket not in seen:
+                seen[bucket] = Counter()
+            if values:
+                seen[bucket].update(values)
             mass[bucket] += probabilities[key]
     return {
         bucket: {**episode_stats(values), "draws": values["draws"], "ticks": values["ticks"],
@@ -159,6 +165,24 @@ def jsonl_prefix(path, windows):
 
 def window_lr(base, schedule, ticks, total):
     return base * (1 + cos(pi * ticks / total)) / 2 if schedule == "cosine" else base
+
+
+def peak_working_set():
+    if sys.platform != "win32":
+        return None
+
+    class ProcessMemoryCounters(ctypes.Structure):
+        # PROCESS_MEMORY_COUNTERS consists of two DWORDs and eight SIZE_T values.
+        _fields_ = [("size", ctypes.c_ulong), ("faults", ctypes.c_ulong), ("bytes", ctypes.c_size_t * 8)]
+
+    counters = ProcessMemoryCounters(size=ctypes.sizeof(ProcessMemoryCounters))
+    process = ctypes.windll.kernel32.GetCurrentProcess
+    process.restype = ctypes.c_void_p
+    read_memory = ctypes.windll.psapi.GetProcessMemoryInfo
+    read_memory.argtypes = (ctypes.c_void_p, ctypes.POINTER(ProcessMemoryCounters), ctypes.c_ulong)
+    if not read_memory(process(), ctypes.byref(counters), counters.size):
+        return None
+    return counters.bytes[0]
 
 
 def dev_score(entry):
@@ -415,6 +439,7 @@ def train(args):
                     publish_best_dev(folder, entry)
                     best = entry
         write_json(args.out / "config.json", config)
+        prepare_seconds = perf_counter() - start
         for index in range(previous + 1, windows + 1):
             lr = window_lr(args.lr, schedule, (index - 1) * window_ticks, args.steps)
             before = sampler.probabilities()
@@ -483,6 +508,7 @@ def train(args):
     write_json(args.out / "summary.json", {
         "sampler": args.sampler, "initial": initial, "final": final, "distinct_levels": len(total),
         "buckets": bucket_stats(courses, total, probabilities), "wall_seconds": elapsed + perf_counter() - start,
+        "prepare_seconds": prepare_seconds, "peak_working_set_bytes": peak_working_set(),
     })
 
 
