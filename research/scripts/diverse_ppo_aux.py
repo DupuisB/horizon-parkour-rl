@@ -135,7 +135,8 @@ def witness_starts(row, starts):
     return tuple((stage, Arrival(WORLD_SEED, packets[:tick], state)) for stage, tick, state in starts)
 
 
-def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, *, archives=None, collect=True):
+def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, *, archives=None, collect=True,
+                    compact_starts=False):
     observations, packets, weights = [], [], []
     packed = PackedVoxelWitnesses([len(row["actions"]) for row, _ in courses]) if collect and layout == VOXEL_LAYOUT else None
     ticks = 0
@@ -145,8 +146,9 @@ def witness_tensors(courses, source, resources, layout, batch_for, hard_weight, 
             states, actions = replay_witness(row, batch, archive, collect=collect)
             ticks += batch.native_ticks
         if archive is not None:
-            archives[row["fingerprint"]] = tuple((stage, len(entry.actions), entry.state)
-                                                for stage in sorted(archive.stages) for entry in archive.at(stage))
+            arrivals = ((stage, entry) for stage in sorted(archive.stages) for entry in archive.at(stage))
+            archives[row["fingerprint"]] = (tuple((stage, len(entry.actions), entry.state) for stage, entry in arrivals)
+                                                if compact_starts else tuple(arrivals))
         if collect:
             weight = hard_weight if BC_HARD_BUCKETS.intersection(row["buckets"]) else 1.0
             if packed is not None:

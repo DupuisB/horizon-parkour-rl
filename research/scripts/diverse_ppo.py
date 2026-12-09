@@ -384,7 +384,7 @@ def train(args):
         if args.bc_weight or args.staged_start_prob:
             witness, witness_ticks = witness_tensors(witness_set, expanded, resources, args.layout, full_route_batch,
                                                      args.bc_hard_weight, archives=archives if args.staged_start_prob else None,
-                                                     collect=bool(args.bc_weight))
+                                                     collect=bool(args.bc_weight), compact_starts=True)
         if args.v3_kl_weight:
             v3_rows = v3_rehearsal_rows(args.v3_train_manifest, args.dataset, frozen, train_set,
                                         seed=args.seed, per_family=args.v3_courses_per_family)
