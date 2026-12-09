@@ -71,6 +71,15 @@ def load_pool(pool, freeze_sha, v3_sha, benchmarks, expected=DEFAULT_RECEIPT):
             or receipt["replay_world_seed"] != WORLD_SEED or receipt["freeze_sha256"] != freeze_sha
             or receipt["v3_suite_sha256"] != v3_sha or receipt["manifest_sha256"] != digest(manifest)):
         raise ValueError("training pool provenance differs from the frozen benchmark")
+    profile = receipt.get("profile")
+    if profile is None:
+        validate_slot = slot_valid
+    elif profile == "diverse-voxel-10k":
+        from diverse_voxel_pool import pool_10k_statistics, slot_10k_valid
+
+        validate_slot = slot_10k_valid
+    else:
+        raise ValueError(f"unknown training pool profile: {profile}")
     courses = []
     slots = set()
     for line in manifest.splitlines():
@@ -78,7 +87,7 @@ def load_pool(pool, freeze_sha, v3_sha, benchmarks, expected=DEFAULT_RECEIPT):
         identity, seed, version, ordinal = (row[key] for key in ("id", "seed", "generator", "slot"))
         slot = (seed, version, ordinal)
         path = Path(row["course"])
-        if (row["split"] != "train" or str(seed) not in receipt["sources"] or not slot_valid(row) or slot in slots
+        if (row["split"] != "train" or str(seed) not in receipt["sources"] or not validate_slot(row) or slot in slots
                 or path.parts != ("courses", version, f"{identity}.json")):
             raise ValueError(f"invalid training pool row: {identity}")
         raw = (pool / path).read_bytes()
@@ -86,8 +95,8 @@ def load_pool(pool, freeze_sha, v3_sha, benchmarks, expected=DEFAULT_RECEIPT):
             raise ValueError(f"training pool course changed: {identity}")
         slots.add(slot)
         courses.append((row, raw))
-    stats = statistics(courses, benchmarks)
-    if (stats != receipt["pool"] or not 940 <= len(courses) <= 1128
+    stats = pool_10k_statistics(courses, benchmarks) if profile else statistics(courses, benchmarks)
+    if (stats != receipt["pool"] or (profile is None and not 940 <= len(courses) <= 1128)
             or receipt["replayed"] != len(courses) or stats["unique_fingerprints"] != len(courses)
             or any(any(counts.values()) for counts in stats["intersections"].values())):
         raise ValueError("training pool is incomplete, duplicated, or overlaps evaluation")

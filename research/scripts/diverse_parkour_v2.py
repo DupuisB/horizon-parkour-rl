@@ -35,6 +35,7 @@ class Slot:
     jumps: int = 1
     sparse: int = 0
     interior_neo: bool = False
+    exit_runway: int = 0
 
 
 SHOWCASE = (
@@ -105,7 +106,8 @@ def segment_options(slot: Slot, stage: int) -> tuple[str, ...]:
     return ("open",)
 
 
-def extend_layout(plan: Specimen, name: str, bank: dict[str, Recipe], rng: Random, trial: int) -> Specimen | None:
+def extend_layout(plan: Specimen, name: str, bank: dict[str, Recipe], rng: Random, trial: int,
+                  *, exit_runway: int = 0) -> Specimen | None:
     origin = plan.pads[-1][0]
     if name in ("rise", "open"):
         if name == "rise":
@@ -114,7 +116,8 @@ def extend_layout(plan: Specimen, name: str, bank: dict[str, Recipe], rng: Rando
             dx, dz = rng.choice(((0, 3), (1, 3), (-1, 3), (1, 4), (-1, 4), (2, 3), (-2, 3)))
         # The dropping tunnel can deliver a fast, deep landing. Give that exit room to recover.
         tunnel_exit = name == "open" and any(o.kind == "2bc-tunnel" for o in plan.obstacles[-1])
-        pad = (origin, (origin[0], origin[1], origin[2] + 1)) if tunnel_exit else (origin,)
+        runway = max(int(tunnel_exit), exit_runway)
+        pad = tuple((origin[0], origin[1], origin[2] + length) for length in range(runway + 1))
         target = (pad[-1][0] + dx, pad[-1][1] + int(name == "rise"), pad[-1][2] + dz)
         obstacles = ()
     else:
@@ -138,7 +141,7 @@ def extend_witness(plan: Specimen, prefix: list[Action], bank: dict[str, Recipe]
     attempted = set()
     for name in segment_options(slot, stage):
         for trial in range(6):
-            expanded = extend_layout(plan, name, bank, rng, trial)
+            expanded = extend_layout(plan, name, bank, rng, trial, exit_runway=slot.exit_runway if stage == 1 else 0)
             if expanded is None or expanded in attempted:
                 continue
             attempted.add(expanded)

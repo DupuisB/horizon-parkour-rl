@@ -16,6 +16,7 @@ import torch
 from horizon_parkour import Resources
 from horizon_parkour.research.joint_policy import JointPolicy
 from horizon_parkour.research.route_policy import RUNWAY_LAYOUT
+from horizon_parkour.research.voxel_observation import VOXEL_LAYOUT
 from horizon_parkour.staged import ArrivalArchive
 
 
@@ -31,7 +32,7 @@ import diverse_splits as splits  # noqa: E402
 import diverse_train_pool as pool  # noqa: E402
 from diverse_ppo import DiverseVecEnv, full_route_batch, learning_potential  # noqa: E402
 from diverse_splits import digest  # noqa: E402
-from evaluate_diverse_ppo import aggregate, audit_curve, episode_key, sealed_v3, verify_results  # noqa: E402
+from evaluate_diverse_ppo import aggregate, audit_best_dev, audit_curve, episode_key, run_checkpoint, sealed_v3, verify_results  # noqa: E402
 from evaluate_campaign import derived_seed  # noqa: E402
 from multicourse_policy import batch_for  # noqa: E402
 from parkour_probe_cases import course_json  # noqa: E402
@@ -64,6 +65,17 @@ class DiversePPOTests(unittest.TestCase):
                 pool.v2.verify_row(row, raw, resources)
 
     def test_resume_reproduces_policy_optimizer_auxiliary_and_plr(self):
+        self.check_resume(RUNWAY_LAYOUT)
+
+    def test_voxel_cosine_resume_evaluation_and_best_dev(self):
+        self.check_resume(VOXEL_LAYOUT, "cosine")
+
+    def test_cosine_schedule_uses_global_training_progress(self):
+        self.assertEqual(diverse_ppo.window_lr(0.004, "constant", 8, 8), 0.004)
+        for ticks, expected in ((0, 0.004), (2, 0.003414213562373095), (4, 0.002), (8, 0.0)):
+            self.assertAlmostEqual(diverse_ppo.window_lr(0.004, "cosine", ticks, 8), expected)
+
+    def check_resume(self, layout, schedule=None):
         recipe = recipes()[OPEN_FOUR]
         raw = course_bytes(course_json(recipe.plan))
         row = {"id": json.loads(raw)["id"], "split": "train", "fingerprint": "fixture", "sha256": digest(raw),
@@ -80,15 +92,19 @@ class DiversePPOTests(unittest.TestCase):
             root = Path(temp)
             source = root / "source.pt"
             vocabulary = torch.tensor(sorted({(*action, 0) for action in recipe.actions}))
-            JointPolicy(diverse_ppo.LAYOUT_WIDTHS[RUNWAY_LAYOUT], vocabulary, hidden_width=16).save(source)
+            JointPolicy(diverse_ppo.LAYOUT_WIDTHS[layout], vocabulary, hidden_width=16,
+                        voxel_encoder="compact" if layout == VOXEL_LAYOUT else None).save(source)
             options = dict(dataset=root, freeze=root / "frozen.json", v3_suite=None, checkpoint=source, train_pool=None,
-                           sampler="plr", layout=RUNWAY_LAYOUT, seed=70122, groups=2, slots=2, rollout_steps=16,
+                           sampler="plr", layout=layout, seed=70122, groups=2, slots=2, rollout_steps=16,
                            batch_size=16, checkpoint_every=1, dev_samples=2, lr=0.000035, entropy=0.001,
                            gae_lambda=0.95, rho=0.3, beta=1.0, prior_mode="none", frontier_weight=3.0,
                            bc_weight=0.3, bc_hard_weight=4.0, live_kl_weight=0.0, v3_kl_weight=0.0,
                            v3_train_manifest=None, v3_courses_per_family=16, aux_batches=2, staged_start_prob=0.5)
-            for name, steps, resume in (("continuous", 128, None), ("first", 64, None),
-                                        ("resumed", 128, root / "first/final")):
+            runs = (("continuous", 128, None), ("first", 64, None), ("resumed", 128, root / "first/final"))
+            if schedule:
+                options["lr_schedule"] = schedule
+                runs = (("continuous", 128, None), ("resumed", 128, root / "continuous/window-00001"))
+            for name, steps, resume in runs:
                 diverse_ppo.train(SimpleNamespace(**options, out=root / name, steps=steps, resume=resume))
             continuous, resumed = (root / name / "final" for name in ("continuous", "resumed"))
             receipt = lambda folder: json.loads((folder / "checkpoint.json").read_bytes())
@@ -109,6 +125,22 @@ class DiversePPOTests(unittest.TestCase):
                 config = json.loads((folder.parent / "config.json").read_bytes())
                 audit_curve(folder.parent, config, {row["fingerprint"]: (row, raw)}, dev)
             self.assertEqual((continuous / "dev-episodes.jsonl").read_bytes(), (resumed / "dev-episodes.jsonl").read_bytes())
+            if schedule:
+                expected_lr = [options["lr"], options["lr"] / 2]
+                self.assertEqual([roll["last_update"]["learning_rate"] for roll in runs[0]], expected_lr)
+                best = [audit_best_dev(folder.parent, 128, 64) for folder in (continuous, resumed)]
+                self.assertEqual(best[0], best[1])
+                curve = [json.loads(line) for line in (continuous.parent / "learning-curve.jsonl").read_bytes().splitlines()]
+                self.assertEqual(best[0]["window"], max(curve, key=lambda entry: entry["dev"]["all"]["sampled"]["solve_rate"])["window"])
+                with patch("evaluate_diverse_ppo.checked_freeze", return_value=(frozen, "fixture-freeze")), \
+                        patch("evaluate_diverse_ppo.benchmark_identities", return_value={"dev": dev}), \
+                        patch("evaluate_diverse_ppo.read_manifest", return_value=[(row, raw)]):
+                    args = SimpleNamespace(dataset=root, freeze=None, v3_suite=source, checkpoint=source,
+                                           layout=VOXEL_LAYOUT, suites=("dev",), slots=2, samples=2, seed=70123,
+                                           out=root / "evaluation", verify_only=False)
+                    run_checkpoint(args)
+                    args.verify_only = True
+                    run_checkpoint(args)
 
     def test_zero_live_kl_never_reads_live_observations(self):
         policy = torch.nn.Linear(2, 2)

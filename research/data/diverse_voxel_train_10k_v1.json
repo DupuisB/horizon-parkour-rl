@@ -1,0 +1,1912 @@
+{
+  "schema": 1,
+  "profile": "diverse-voxel-10k",
+  "horizon_commit": "41f822b659789780f58d32c63ddfb6887ea1b8bf",
+  "action_version": 7,
+  "replay_world_seed": 42,
+  "freeze_sha256": "4cce3724fb6c5b1e461a50f927d5b2939ec3a57f396a4be7e36e66c47bd048ee",
+  "v3_suite_sha256": "8ab2ec578bac7ce6b8c1b41fd433047cb1babf17f62baa4d5eda73b73ffa0797",
+  "manifest_sha256": "31d65daa2ab447d24c3527cb28491ddea11722d4cde16bec04efe4266a6245e6",
+  "sources": {
+    "81000": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 81,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 32,
+        "replay": 6
+      }
+    },
+    "81001": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 20,
+        "replay": 5,
+        "shortcut": 1
+      }
+    },
+    "81002": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 13,
+        "replay": 5,
+        "shortcut": 3
+      }
+    },
+    "81003": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 56,
+        "accepted": 83,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 24,
+        "replay": 4,
+        "shortcut": 1
+      }
+    },
+    "81004": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 57,
+        "accepted": 83
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 1
+      }
+    },
+    "81005": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 57,
+        "accepted": 83
+      },
+      "failure_codes": {
+        "search": 24,
+        "replay": 4,
+        "shortcut": 1
+      }
+    },
+    "81006": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 81,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 26,
+        "replay": 3
+      }
+    },
+    "81007": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 28,
+        "replay": 5
+      }
+    },
+    "81008": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 23,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81009": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 57,
+        "accepted": 82,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 29,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81010": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 13,
+        "replay": 4
+      }
+    },
+    "81011": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 26,
+        "replay": 6,
+        "shortcut": 1
+      }
+    },
+    "81012": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 20,
+        "replay": 2
+      }
+    },
+    "81013": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 57,
+        "accepted": 83
+      },
+      "failure_codes": {
+        "search": 17,
+        "replay": 7
+      }
+    },
+    "81014": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 20,
+        "replay": 4,
+        "shortcut": 1
+      }
+    },
+    "81015": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 30,
+        "replay": 3,
+        "shortcut": 2
+      }
+    },
+    "81016": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 22,
+        "replay": 5,
+        "shortcut": 1
+      }
+    },
+    "81017": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 13,
+        "replay": 4
+      }
+    },
+    "81018": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 57,
+        "accepted": 83
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 2,
+        "shortcut": 1
+      }
+    },
+    "81019": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 57,
+        "accepted": 83
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 4
+      }
+    },
+    "81020": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 56,
+        "accepted": 83,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "replay": 8,
+        "search": 23
+      }
+    },
+    "81021": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 11,
+        "shortcut": 4
+      }
+    },
+    "81022": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 26,
+        "replay": 5
+      }
+    },
+    "81023": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 20,
+        "replay": 5
+      }
+    },
+    "81024": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 12,
+        "replay": 6,
+        "shortcut": 2
+      }
+    },
+    "81025": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 13,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81026": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 18,
+        "replay": 6,
+        "shortcut": 2
+      }
+    },
+    "81027": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 29,
+        "replay": 2
+      }
+    },
+    "81028": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 16,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81029": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 80,
+        "exhausted": 2
+      },
+      "failure_codes": {
+        "search": 45,
+        "shortcut": 3,
+        "replay": 7
+      }
+    },
+    "81030": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 12,
+        "replay": 4,
+        "shortcut": 1
+      }
+    },
+    "81031": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 22,
+        "replay": 2
+      }
+    },
+    "81032": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 12,
+        "replay": 4
+      }
+    },
+    "81033": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 19,
+        "replay": 8,
+        "shortcut": 1
+      }
+    },
+    "81034": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 81,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 29,
+        "shortcut": 1
+      }
+    },
+    "81035": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 81,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 38,
+        "replay": 7,
+        "shortcut": 1
+      }
+    },
+    "81036": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 40,
+        "replay": 7
+      }
+    },
+    "81037": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 21,
+        "replay": 6,
+        "shortcut": 1
+      }
+    },
+    "81038": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 12,
+        "replay": 3
+      }
+    },
+    "81039": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 79,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 16,
+        "replay": 3
+      }
+    },
+    "81040": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 24,
+        "replay": 2
+      }
+    },
+    "81041": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 22,
+        "replay": 1,
+        "shortcut": 1
+      }
+    },
+    "81042": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 14,
+        "replay": 7
+      }
+    },
+    "81043": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 18,
+        "replay": 1,
+        "shortcut": 1
+      }
+    },
+    "81044": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 12,
+        "replay": 5
+      }
+    },
+    "81045": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 61,
+        "accepted": 79
+      },
+      "failure_codes": {
+        "replay": 9,
+        "search": 23,
+        "shortcut": 1
+      }
+    },
+    "81046": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 22,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81047": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 25,
+        "replay": 7
+      }
+    },
+    "81048": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 22,
+        "shortcut": 2,
+        "replay": 3
+      }
+    },
+    "81049": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 11,
+        "replay": 4,
+        "shortcut": 1
+      }
+    },
+    "81050": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 20,
+        "replay": 4
+      }
+    },
+    "81051": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 14,
+        "replay": 10,
+        "shortcut": 5
+      }
+    },
+    "81052": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 22,
+        "shortcut": 1,
+        "replay": 1
+      }
+    },
+    "81053": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 20,
+        "shortcut": 1,
+        "replay": 8
+      }
+    },
+    "81054": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 22,
+        "replay": 4
+      }
+    },
+    "81055": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "replay": 3,
+        "search": 24
+      }
+    },
+    "81056": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 26,
+        "replay": 7
+      }
+    },
+    "81057": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 26,
+        "replay": 5
+      }
+    },
+    "81058": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 11,
+        "replay": 4,
+        "shortcut": 1
+      }
+    },
+    "81059": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 17,
+        "replay": 6
+      }
+    },
+    "81060": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "shortcut": 1,
+        "search": 15,
+        "replay": 1
+      }
+    },
+    "81061": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 79,
+        "exhausted": 2
+      },
+      "failure_codes": {
+        "search": 30,
+        "replay": 11
+      }
+    },
+    "81062": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 11,
+        "replay": 3
+      }
+    },
+    "81063": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 19,
+        "replay": 7
+      }
+    },
+    "81064": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 58,
+        "accepted": 82
+      },
+      "failure_codes": {
+        "search": 19,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81065": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 11,
+        "replay": 5
+      }
+    },
+    "81066": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 14,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81067": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 3,
+        "shortcut": 1
+      }
+    },
+    "81068": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 7,
+        "replay": 3
+      }
+    },
+    "81069": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 79,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 31,
+        "replay": 3
+      }
+    },
+    "81070": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 14,
+        "replay": 5,
+        "shortcut": 1
+      }
+    },
+    "81071": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 6
+      }
+    },
+    "81072": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 19,
+        "replay": 4
+      }
+    },
+    "81073": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 25,
+        "replay": 2,
+        "shortcut": 2
+      }
+    },
+    "81074": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 15,
+        "replay": 6,
+        "shortcut": 1
+      }
+    },
+    "81075": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "shortcut": 2,
+        "search": 18,
+        "replay": 5
+      }
+    },
+    "81076": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 17,
+        "replay": 5
+      }
+    },
+    "81077": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 60,
+        "accepted": 80
+      },
+      "failure_codes": {
+        "search": 14,
+        "shortcut": 3,
+        "replay": 4
+      }
+    },
+    "81078": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 80,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "replay": 9,
+        "search": 23
+      }
+    },
+    "81079": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 14,
+        "replay": 2
+      }
+    },
+    "81080": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "search": 25,
+        "replay": 6,
+        "shortcut": 2
+      }
+    },
+    "81081": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 81
+      },
+      "failure_codes": {
+        "replay": 6,
+        "search": 17
+      }
+    },
+    "81082": {
+      "generator": "v1",
+      "outcomes": {
+        "duplicate_geometry": 59,
+        "accepted": 61,
+        "exhausted": 1,
+        "quota_full": 19
+      },
+      "failure_codes": {
+        "search": 24,
+        "replay": 7
+      }
+    },
+    "82000": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {}
+    },
+    "82001": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "duplicate_geometry": 2
+      },
+      "failure_codes": {
+        "search": 6
+      }
+    },
+    "82002": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 46,
+        "duplicate_geometry": 8
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82003": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 8,
+        "accepted": 46
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82004": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 45,
+        "duplicate_geometry": 9
+      },
+      "failure_codes": {
+        "search": 3,
+        "aligned-neo": 1
+      }
+    },
+    "82005": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 47,
+        "duplicate_geometry": 7
+      },
+      "failure_codes": {
+        "replay": 1,
+        "search": 1
+      }
+    },
+    "82006": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 42,
+        "duplicate_geometry": 12
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82007": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 34,
+        "duplicate_geometry": 20
+      },
+      "failure_codes": {
+        "search": 4,
+        "aligned-neo": 1
+      }
+    },
+    "82008": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 41,
+        "duplicate_geometry": 13
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82009": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 23,
+        "accepted": 31
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82010": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 41,
+        "duplicate_geometry": 13
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82011": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 22,
+        "accepted": 32
+      },
+      "failure_codes": {
+        "aligned-neo": 2,
+        "search": 2
+      }
+    },
+    "82012": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 41,
+        "duplicate_geometry": 13
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82013": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 39,
+        "duplicate_geometry": 15
+      },
+      "failure_codes": {
+        "aligned-neo": 3,
+        "search": 4
+      }
+    },
+    "82014": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 17,
+        "accepted": 37
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82015": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 37,
+        "duplicate_geometry": 17
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82016": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 37,
+        "duplicate_geometry": 17
+      },
+      "failure_codes": {
+        "search": 2,
+        "aligned-neo": 1
+      }
+    },
+    "82017": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 34,
+        "duplicate_geometry": 20
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82018": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 32,
+        "duplicate_geometry": 22
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82019": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 38,
+        "duplicate_geometry": 16
+      },
+      "failure_codes": {
+        "search": 4,
+        "replay": 1
+      }
+    },
+    "82020": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 23,
+        "accepted": 31
+      },
+      "failure_codes": {
+        "search": 3
+      }
+    },
+    "82021": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 31,
+        "duplicate_geometry": 23
+      },
+      "failure_codes": {
+        "search": 3,
+        "aligned-neo": 1
+      }
+    },
+    "82022": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 27,
+        "accepted": 27
+      },
+      "failure_codes": {
+        "aligned-neo": 1,
+        "search": 2
+      }
+    },
+    "82023": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 25,
+        "accepted": 29
+      },
+      "failure_codes": {
+        "search": 1,
+        "aligned-neo": 1
+      }
+    },
+    "82024": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "duplicate_geometry": 2
+      },
+      "failure_codes": {
+        "search": 3
+      }
+    },
+    "82025": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {}
+    },
+    "82026": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82027": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "aligned-neo": 2,
+        "search": 3
+      }
+    },
+    "82028": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {}
+    },
+    "82029": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "aligned-neo": 1
+      }
+    },
+    "82030": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 4,
+        "aligned-neo": 1
+      }
+    },
+    "82031": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 7
+      }
+    },
+    "82032": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 3,
+        "aligned-neo": 1
+      }
+    },
+    "82033": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {}
+    },
+    "82034": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82035": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "duplicate_geometry": 2
+      },
+      "failure_codes": {
+        "search": 4,
+        "aligned-neo": 1
+      }
+    },
+    "82036": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "aligned-neo": 2,
+        "search": 3
+      }
+    },
+    "82037": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82038": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {}
+    },
+    "82039": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "search": 11,
+        "aligned-neo": 1
+      }
+    },
+    "82040": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "exhausted": 1
+      },
+      "failure_codes": {
+        "aligned-neo": 5,
+        "search": 7,
+        "replay": 1
+      }
+    },
+    "82041": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 5,
+        "aligned-neo": 1
+      }
+    },
+    "82042": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82043": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 9,
+        "aligned-neo": 1
+      }
+    },
+    "82044": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82045": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {}
+    },
+    "82046": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "aligned-neo": 2,
+        "search": 4
+      }
+    },
+    "82047": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 2,
+        "aligned-neo": 1,
+        "replay": 1
+      }
+    },
+    "82048": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 3
+      }
+    },
+    "82049": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 5,
+        "aligned-neo": 2
+      }
+    },
+    "82050": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 49,
+        "duplicate_geometry": 5
+      },
+      "failure_codes": {
+        "aligned-neo": 1,
+        "search": 2
+      }
+    },
+    "82051": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82052": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "aligned-neo": 1,
+        "search": 1
+      }
+    },
+    "82053": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 3,
+        "aligned-neo": 1
+      }
+    },
+    "82054": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 3,
+        "replay": 1,
+        "aligned-neo": 2
+      }
+    },
+    "82055": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "duplicate_geometry": 2
+      },
+      "failure_codes": {
+        "search": 3,
+        "aligned-neo": 1
+      }
+    },
+    "82056": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82057": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {}
+    },
+    "82058": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 51,
+        "duplicate_geometry": 3
+      },
+      "failure_codes": {
+        "search": 5,
+        "aligned-neo": 1
+      }
+    },
+    "82059": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "duplicate_geometry": 2
+      },
+      "failure_codes": {
+        "search": 4,
+        "aligned-neo": 1
+      }
+    },
+    "82060": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 53,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 3,
+        "aligned-neo": 1
+      }
+    },
+    "82061": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 54
+      },
+      "failure_codes": {
+        "search": 2
+      }
+    },
+    "82062": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "duplicate_geometry": 2
+      },
+      "failure_codes": {
+        "search": 4,
+        "replay": 1
+      }
+    },
+    "82063": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 51,
+        "quota_full": 2,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "search": 1
+      }
+    },
+    "82064": {
+      "generator": "v2",
+      "outcomes": {
+        "duplicate_geometry": 3,
+        "accepted": 48,
+        "quota_full": 3
+      },
+      "failure_codes": {
+        "replay": 1,
+        "aligned-neo": 1
+      }
+    },
+    "82065": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 52,
+        "exhausted": 1,
+        "duplicate_geometry": 1
+      },
+      "failure_codes": {
+        "replay": 1,
+        "search": 11,
+        "aligned-neo": 3
+      }
+    },
+    "82066": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 43,
+        "quota_full": 8,
+        "duplicate_geometry": 3
+      },
+      "failure_codes": {
+        "aligned-neo": 1,
+        "search": 2
+      }
+    },
+    "82067": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 51,
+        "duplicate_geometry": 3
+      },
+      "failure_codes": {
+        "search": 8,
+        "aligned-neo": 1
+      }
+    },
+    "82068": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 35,
+        "duplicate_geometry": 3,
+        "quota_full": 16
+      },
+      "failure_codes": {
+        "aligned-neo": 2,
+        "search": 2
+      }
+    },
+    "82069": {
+      "generator": "v2",
+      "outcomes": {
+        "accepted": 24,
+        "quota_full": 26,
+        "duplicate_geometry": 4
+      },
+      "failure_codes": {
+        "aligned-neo": 8,
+        "search": 9
+      }
+    }
+  },
+  "pool": {
+    "count": 10000,
+    "unique_fingerprints": 10000,
+    "unique_occupancies": 10000,
+    "by_seed": {
+      "81000": 81,
+      "81001": 82,
+      "81002": 82,
+      "81003": 83,
+      "81004": 83,
+      "81005": 83,
+      "81006": 81,
+      "81007": 82,
+      "81008": 81,
+      "81009": 82,
+      "81010": 80,
+      "81011": 82,
+      "81012": 82,
+      "81013": 83,
+      "81014": 80,
+      "81015": 82,
+      "81016": 82,
+      "81017": 80,
+      "81018": 83,
+      "81019": 83,
+      "81020": 83,
+      "81021": 81,
+      "81022": 80,
+      "81023": 81,
+      "81024": 82,
+      "81025": 80,
+      "81026": 82,
+      "81027": 80,
+      "81028": 80,
+      "81029": 80,
+      "81030": 80,
+      "81031": 80,
+      "81032": 81,
+      "81033": 81,
+      "81034": 81,
+      "81035": 81,
+      "81036": 80,
+      "81037": 82,
+      "81038": 81,
+      "81039": 79,
+      "81040": 81,
+      "81041": 81,
+      "81042": 81,
+      "81043": 81,
+      "81044": 81,
+      "81045": 79,
+      "81046": 80,
+      "81047": 80,
+      "81048": 82,
+      "81049": 81,
+      "81050": 81,
+      "81051": 80,
+      "81052": 80,
+      "81053": 82,
+      "81054": 81,
+      "81055": 81,
+      "81056": 82,
+      "81057": 80,
+      "81058": 81,
+      "81059": 81,
+      "81060": 81,
+      "81061": 79,
+      "81062": 80,
+      "81063": 81,
+      "81064": 82,
+      "81065": 80,
+      "81066": 81,
+      "81067": 81,
+      "81068": 81,
+      "81069": 79,
+      "81070": 80,
+      "81071": 81,
+      "81072": 80,
+      "81073": 80,
+      "81074": 81,
+      "81075": 80,
+      "81076": 81,
+      "81077": 80,
+      "81078": 80,
+      "81079": 81,
+      "81080": 81,
+      "81081": 81,
+      "81082": 61,
+      "82000": 53,
+      "82001": 52,
+      "82002": 46,
+      "82003": 46,
+      "82004": 45,
+      "82005": 47,
+      "82006": 42,
+      "82007": 34,
+      "82008": 41,
+      "82009": 31,
+      "82010": 41,
+      "82011": 32,
+      "82012": 41,
+      "82013": 39,
+      "82014": 37,
+      "82015": 37,
+      "82016": 37,
+      "82017": 34,
+      "82018": 32,
+      "82019": 38,
+      "82020": 31,
+      "82021": 31,
+      "82022": 27,
+      "82023": 29,
+      "82024": 52,
+      "82025": 54,
+      "82026": 54,
+      "82027": 54,
+      "82028": 54,
+      "82029": 54,
+      "82030": 53,
+      "82031": 53,
+      "82032": 54,
+      "82033": 53,
+      "82034": 53,
+      "82035": 52,
+      "82036": 53,
+      "82037": 54,
+      "82038": 54,
+      "82039": 53,
+      "82040": 53,
+      "82041": 54,
+      "82042": 53,
+      "82043": 54,
+      "82044": 53,
+      "82045": 54,
+      "82046": 54,
+      "82047": 54,
+      "82048": 53,
+      "82049": 53,
+      "82050": 49,
+      "82051": 54,
+      "82052": 53,
+      "82053": 54,
+      "82054": 54,
+      "82055": 52,
+      "82056": 53,
+      "82057": 53,
+      "82058": 51,
+      "82059": 52,
+      "82060": 53,
+      "82061": 54,
+      "82062": 52,
+      "82063": 51,
+      "82064": 48,
+      "82065": 52,
+      "82066": 43,
+      "82067": 51,
+      "82068": 35,
+      "82069": 24
+    },
+    "by_generator": {
+      "v1": 6700,
+      "v2": 3300
+    },
+    "buckets": {
+      "2bc-gap3": 2683,
+      "3+1": 3300,
+      "3bc-gap3": 967,
+      "4+0": 1200,
+      "4x1": 350,
+      "ceilings": 3300,
+      "dense_multi_obstacle": 2239,
+      "flat_aligned_neos": 892,
+      "frontier": 3300,
+      "hard_gaps": 3300,
+      "neo-1-aligned-dyp0": 350,
+      "neo-2-aligned-dyp0": 542,
+      "sparse_route": 425,
+      "v1_general": 6700,
+      "v2": 3300
+    },
+    "intersections": {
+      "dev": {
+        "course_fingerprints": 0,
+        "occupancy_fingerprints": 0
+      },
+      "held-out": {
+        "course_fingerprints": 0,
+        "occupancy_fingerprints": 0
+      },
+      "v3": {
+        "course_fingerprints": 0,
+        "occupancy_fingerprints": 0
+      }
+    },
+    "quotas": {
+      "2bc-gap3": 350,
+      "3+1": 350,
+      "3bc-gap3": 350,
+      "4+0": 350,
+      "4x1": 350,
+      "dense_multi_obstacle": 425,
+      "neo-1-aligned-dyp0": 350,
+      "neo-2-aligned-dyp0": 350,
+      "sparse_route": 425,
+      "v1": 6700
+    },
+    "unique_core_occupancies": 10000,
+    "eval_core_occupancy_intersections": 0
+  },
+  "replayed": 10000
+}

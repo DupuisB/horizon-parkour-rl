@@ -601,3 +601,186 @@ throughput benchmark was ignored and the optional graphics check was outside
 this run. The Horizon reference was clean at
 `41f822b659789780f58d32c63ddfb6887ea1b8bf`, and the frozen V1/V2 receipt and
 Sealed V3 suite retained their original SHA-256 digests.
+
+## Diverse Voxel 10k
+
+Old Voxel is the unmodified `artifacts/v4-voxel/frozen/voxel.pt`, SHA-256
+`ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894`.
+It ran the same 404 serialized spawns as the 5M Runway checkpoint, with seed
+`70123`, one greedy attempt and 16 sampled attempts per course. The historical
+held-out unseen occupancy subset keeps the original 154-course definition.
+
+| Suite | Old Voxel sampled solve / progress | 5M Runway sampled solve / progress |
+| --- | ---: | ---: |
+| Dev (188) | 38.93% / 47.53% | 78.86% / 82.78% |
+| Held-out (188) | 38.76% / 49.44% | 78.96% / 83.02% |
+| Held-out unseen occupancy (154) | 39.69% / 52.72% | 83.32% / 88.28% |
+| Sealed V3 (28) | 68.08% / 78.42% | 64.51% / 74.03% |
+
+Old Voxel finished 75 dev, 71 held-out and 16 Sealed V3 courses greedily.
+The paired 5M Runway counts were 150, 147 and 17. The Old Voxel rollout took
+297.47 seconds. The episode log SHA-256 is
+`e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f`.
+Old Voxel and the historical 5M Runway evaluation both passed `--verify-only`.
+
+```powershell
+$dataset = 'artifacts/diverse-plr/dataset'
+$sealed = 'artifacts/v3-campaign/sealed/suite.json'
+$out = 'artifacts/diverse-voxel-10k/baseline-voxel-eval'
+$common = @('--dataset', $dataset, '--v3-suite', $sealed, '--seed', '70123', '--samples', '16', '--slots', '16')
+$old = @('--checkpoint', 'artifacts/v4-voxel/frozen/voxel.pt', '--layout', 'voxel', '--out', $out)
+python research/run.py evaluate_diverse_ppo @common @old
+python research/run.py evaluate_diverse_ppo @common @old --verify-only
+python research/run.py evaluate_diverse_ppo @common --single-arm --plr artifacts/diverse-plr-scale/stage-b --train-pool artifacts/diverse-plr-scale/train-pool-v1 --out artifacts/diverse-plr-scale/stage-b-evaluation --verify-only
+```
+
+### 10k training, gate and final checkpoints
+
+The train-only receipt binds 10,000 independently replayed courses to manifest SHA-256
+31d65daa2ab447d24c3527cb28491ddea11722d4cde16bec04efe4266a6245e6. The population is 6,700 V1 and 3,300 V2. All
+course fingerprints and block occupancies are unique. Dev, held-out and
+Sealed V3 share zero fingerprints and zero block occupancies with the pool.
+The independent audit checked all 2,400 V3 archive sidecars and witnesses
+and found zero evaluation overlaps. Training used 112 V3 archive courses
+for KL rehearsal, 16 per family.
+
+| Dedicated V2 quota | Courses |
+| --- | ---: |
+| 2bc-gap3 | 350 |
+| 3+1 | 350 |
+| 3bc-gap3 | 350 |
+| 4+0 | 350 |
+| 4x1 | 350 |
+| dense_multi_obstacle | 425 |
+| neo-1-aligned-dyp0 | 350 |
+| neo-2-aligned-dyp0 | 350 |
+| sparse_route | 425 |
+
+The 589,824-tick gate reached 50.47% dev sampled solve and
+71.21% Sealed V3 sampled solve. The specified retention floor was
+65.08%, three percentage points below Old Voxel. The gate measured
+1,912 policy ticks per second and 4.3 minutes of preparation.
+The peak resident memory measurement was 1.64 GiB. The full run used the
+gate recipe with zero adjustments. The initial 19,998,720-tick launch was
+stopped during witness preparation because the gate's measured throughput
+placed it below the 4-hour window. The full run restarted from Old Voxel at
+27,033,600 ticks, the closest forecast to four hours. The earlier V2
+generation restart preserved completed seed shards and used 8–10 jump hard
+continuations beginning at V2 seed 82024.
+
+The full run consumed 27,033,600 policy ticks and took 3.27 hours,
+including preparation and dev evaluation. PLR visited 10,000 of
+10,000 available levels. Dev sampled solve selected window
+6,512 at 77.93%. Ties select the first evaluated
+checkpoint. Selection used four sampled attempts per dev course. The final
+evaluation used one greedy and 16 sampled attempts from each of the frozen
+404 spawns. Higher sustained throughput than the gate forecast shortened the run.
+
+Sampled solve rate and mean route progress
+
+| Suite | Old Voxel | 5M Runway | Diverse Voxel best-dev | Diverse Voxel final |
+| --- | ---: | ---: | ---: | ---: |
+| Dev (188) | 38.93% / 47.53% | 78.86% / 82.78% | 77.49% / 81.10% | 77.56% / 81.00% |
+| Held-out (188) | 38.76% / 49.44% | 78.96% / 83.02% | 78.79% / 82.38% | 79.12% / 82.68% |
+| Held-out unseen occupancy (154) | 39.69% / 52.72% | 83.32% / 88.28% | 81.37% / 85.76% | 81.74% / 86.09% |
+| Sealed V3 (28) | 68.08% / 78.42% | 64.51% / 74.03% | 70.54% / 78.52% | 70.98% / 78.92% |
+
+Greedy solve rate
+
+| Suite | Old Voxel | 5M Runway | Diverse Voxel best-dev | Diverse Voxel final |
+| --- | ---: | ---: | ---: | ---: |
+| Dev (188) | 39.89% | 79.79% | 81.91% | 82.98% |
+| Held-out (188) | 37.77% | 78.19% | 83.51% | 86.17% |
+| Held-out unseen occupancy (154) | 37.66% | 82.47% | 87.01% | 90.26% |
+| Sealed V3 (28) | 57.14% | 60.71% | 57.14% | 57.14% |
+
+Diverse Voxel best-dev changed held-out sampled solve by +40.03 points
+against Old Voxel and -0.17 points against 5M Runway. Its Sealed V3
+score was 70.54%. The final checkpoint scored 70.98% against the 65.08%
+retention floor. Final changed held-out sampled solve by +40.36 points
+against Old Voxel and +0.17 points against 5M Runway.
+These results use one PPO training seed.
+
+#### Held-out mechanic buckets
+
+Each cell gives a sampled solve rate. Mechanic buckets may overlap.
+
+| Held-out bucket | Attempts per actor | Old Voxel | 5M Runway | Diverse Voxel best-dev | Diverse Voxel final |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4+0 | 288 | 7.64% | 40.97% | 42.36% | 43.06% |
+| 3+1 | 320 | 15.31% | 46.88% | 47.81% | 48.44% |
+| 4x1 | 64 | 0.00% | 50.00% | 50.00% | 60.94% |
+| 2bc-gap3 | 128 | 0.00% | 92.97% | 87.50% | 90.62% |
+| 3bc-gap3 | 256 | 24.61% | 37.11% | 41.41% | 40.62% |
+| neo-1-aligned-dyp0 | 64 | 10.94% | 12.50% | 73.44% | 60.94% |
+| neo-2-aligned-dyp0 | 128 | 0.00% | 3.91% | 38.28% | 37.50% |
+| dense_multi_obstacle | 128 | 0.00% | 46.88% | 70.31% | 71.88% |
+| sparse_route | 128 | 0.00% | 20.31% | 0.00% | 0.00% |
+
+Both voxel checkpoints finished zero of the 128 sampled held-out sparse
+attempts. The 5M Runway checkpoint finished 26 on those courses.
+
+#### Dev learning curve and cumulative PLR shares
+
+[Learning curve and benchmark chart](../artifacts/diverse-voxel-10k/learning-curve.png)
+
+| Policy ticks | Dev sampled solve | Dev progress | V1 | V2 | Hard gaps | Flat aligned Neos | Dense | Sparse |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,250,304 | 55.32% | 62.40% | 67.40% | 32.60% | 32.60% | 6.49% | 21.66% | 3.17% |
+| 2,500,608 | 59.18% | 65.47% | 67.81% | 32.19% | 32.19% | 6.82% | 22.32% | 2.95% |
+| 3,750,912 | 61.70% | 67.45% | 68.47% | 31.53% | 31.53% | 8.09% | 22.04% | 2.97% |
+| 5,001,216 | 65.56% | 71.28% | 68.64% | 31.36% | 31.36% | 9.07% | 22.10% | 2.93% |
+| 6,251,520 | 69.02% | 73.15% | 69.61% | 30.39% | 30.39% | 8.82% | 21.61% | 2.83% |
+| 7,501,824 | 68.35% | 73.34% | 70.42% | 29.58% | 29.58% | 8.80% | 20.97% | 2.74% |
+| 8,752,128 | 70.48% | 75.33% | 70.58% | 29.42% | 29.42% | 8.61% | 20.74% | 2.68% |
+| 10,002,432 | 71.94% | 76.12% | 70.62% | 29.38% | 29.38% | 8.44% | 20.60% | 2.65% |
+| 11,252,736 | 71.68% | 76.16% | 70.82% | 29.18% | 29.18% | 8.20% | 20.41% | 2.59% |
+| 12,503,040 | 72.47% | 76.95% | 71.20% | 28.80% | 28.80% | 8.02% | 20.20% | 2.56% |
+| 13,753,344 | 76.06% | 79.34% | 71.67% | 28.33% | 28.33% | 7.88% | 19.76% | 2.54% |
+| 15,003,648 | 76.33% | 79.84% | 72.15% | 27.85% | 27.85% | 7.78% | 19.45% | 2.47% |
+| 16,253,952 | 76.33% | 79.81% | 72.84% | 27.16% | 27.16% | 7.60% | 18.96% | 2.43% |
+| 17,504,256 | 76.06% | 80.02% | 73.30% | 26.70% | 26.70% | 7.48% | 18.61% | 2.38% |
+| 18,754,560 | 77.53% | 80.89% | 73.69% | 26.31% | 26.31% | 7.37% | 18.33% | 2.35% |
+| 20,004,864 | 77.93% | 81.21% | 74.12% | 25.88% | 25.88% | 7.24% | 18.01% | 2.33% |
+| 21,255,168 | 75.27% | 78.71% | 74.53% | 25.47% | 25.47% | 7.13% | 17.74% | 2.29% |
+| 22,505,472 | 77.39% | 81.00% | 74.91% | 25.09% | 25.09% | 7.01% | 17.48% | 2.26% |
+| 23,755,776 | 77.26% | 80.50% | 75.28% | 24.72% | 24.72% | 6.86% | 17.23% | 2.25% |
+| 25,006,080 | 77.53% | 81.06% | 75.65% | 24.35% | 24.35% | 6.73% | 16.93% | 2.24% |
+| 26,256,384 | 76.73% | 80.68% | 75.94% | 24.06% | 24.06% | 6.65% | 16.73% | 2.22% |
+| 27,033,600 | 76.46% | 80.58% | 76.09% | 23.91% | 23.91% | 6.61% | 16.62% | 2.23% |
+
+#### Commands and verification
+
+Run these commands from the repository root with the project virtual environment active.
+
+~~~powershell
+$dataset = 'artifacts/diverse-plr/dataset'
+$root = 'artifacts/diverse-voxel-10k'
+$pool = "$root/train-pool-10k"
+$receipt = 'research/data/diverse_voxel_train_10k_v1.json'
+python research/run.py diverse_voxel_pool --dataset $dataset --out $pool --workers 10
+python research/run.py diverse_voxel_pool --dataset $dataset --out $pool --workers 10 --expect $receipt --verify-only
+python research/run.py run_diverse_voxel_10k
+python artifacts/diverse-voxel-10k/independent-audit.py
+.\scripts\setup-windows.ps1
+$env:PARKOUR_V2_BATCH = 'artifacts/diverse-generator/batch-v2-reviewed'
+.\scripts\verify-windows.ps1
+~~~
+
+The campaign runner records the exact PPO and evaluation arguments in
+logs/commands.jsonl. The full run used the verified gate decision via
+python research/run.py run_diverse_voxel_10k --phase full after rescheduling.
+The baseline, gate, best-dev and final benchmark receipts
+passed --verify-only. Native Windows setup and verification passed. The optional
+graphics run was outside the command. An initial PPO test invocation lacked
+HORIZON_RESOURCES. The configured suite passed 204 tests. Windows setup was
+repeated with a direct process wait after a telemetry descendant held the
+launcher open. One retry loaded the native Python module in the launcher
+and hit a file lock. The final run used a standard-library-only launcher.
+
+Open the best-dev actor in Parkour Studio with the voxel checkpoint override.
+
+~~~powershell
+$env:PARKOUR_EVAL3_CHECKPOINT = (Resolve-Path 'artifacts/diverse-voxel-10k/overnight/best-dev/actor.pt').Path
+.\scripts\launch-minecraft.ps1
+~~~

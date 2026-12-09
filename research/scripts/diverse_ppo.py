@@ -3,12 +3,14 @@
 import argparse
 from collections import Counter
 from contextlib import ExitStack, closing
+import ctypes
 from dataclasses import asdict
 import json
-from math import isfinite
+from math import cos, isfinite, pi
 from pathlib import Path
 import random
-from shutil import copytree
+from shutil import copytree, rmtree
+import sys
 from time import perf_counter
 
 import numpy as np
@@ -17,8 +19,8 @@ import torch
 from campaign_ppo import extend_vocabulary
 from campaign_regressions import BENCHMARKS
 from campaign_training import LAYOUTS, LAYOUT_WIDTHS, resources_for, runtime_provenance, save_actor
-from diverse_ppo_aux import (ActorAuxiliary, V3_TRAIN_SHA256, checked_witnesses, v3_observations,
-                            v3_rehearsal_rows, witness_tensors)
+from diverse_ppo_aux import (ActorAuxiliary, PackedVoxelWitnesses, V3_TRAIN_SHA256, checked_witnesses,
+                            v3_observations, v3_rehearsal_rows, witness_starts, witness_tensors)
 from diverse_splits import ROOT, digest, read_frozen, read_manifest
 from horizon_parkour.ppo import ParkourVecEnv, TimedPPO, configure_runtime
 from horizon_parkour.research.joint_policy import JointPolicy
@@ -28,6 +30,7 @@ from horizon_parkour.research.route_policy import RUNWAY_LAYOUT
 from horizon_parkour.staged_ppo import RecordDurations
 from multicourse_policy import batch_for
 from refine_multicourse import export_joint, joint_ppo
+from stable_baselines3.common.utils import FloatSchedule
 from staged_training import log, positive
 from train_report import write_json
 
@@ -129,10 +132,14 @@ def bucket_stats(courses, counts, probabilities):
     mass = Counter()
     totals = Counter()
     for key, (row, _) in courses.items():
-        values = counts.get(key, Counter())
-        totals.update(values)
+        values = counts.get(key)
+        if values:
+            totals.update(values)
         for bucket in ("all", *row["buckets"]):
-            seen.setdefault(bucket, Counter()).update(values)
+            if bucket not in seen:
+                seen[bucket] = Counter()
+            if values:
+                seen[bucket].update(values)
             mass[bucket] += probabilities[key]
     return {
         bucket: {**episode_stats(values), "draws": values["draws"], "ticks": values["ticks"],
@@ -154,6 +161,51 @@ def jsonl_prefix(path, windows):
     if len(lines) < windows or not lines[windows - 1].endswith(b"\n"):
         raise ValueError("resume checkpoint has incomplete rollout receipts")
     return b"".join(lines[:windows])
+
+
+def window_lr(base, schedule, ticks, total):
+    return base * (1 + cos(pi * ticks / total)) / 2 if schedule == "cosine" else base
+
+
+def peak_working_set():
+    if sys.platform != "win32":
+        return None
+
+    class ProcessMemoryCounters(ctypes.Structure):
+        # PROCESS_MEMORY_COUNTERS consists of two DWORDs and eight SIZE_T values.
+        _fields_ = [("size", ctypes.c_ulong), ("faults", ctypes.c_ulong), ("bytes", ctypes.c_size_t * 8)]
+
+    counters = ProcessMemoryCounters(size=ctypes.sizeof(ProcessMemoryCounters))
+    process = ctypes.windll.kernel32.GetCurrentProcess
+    process.restype = ctypes.c_void_p
+    read_memory = ctypes.windll.psapi.GetProcessMemoryInfo
+    read_memory.argtypes = (ctypes.c_void_p, ctypes.POINTER(ProcessMemoryCounters), ctypes.c_ulong)
+    if not read_memory(process(), ctypes.byref(counters), counters.size):
+        return None
+    return counters.bytes[0]
+
+
+def dev_score(entry):
+    return entry["dev"]["all"]["sampled"]["solve_rate"]
+
+
+def publish_best_dev(folder, entry):
+    dest = folder.parent / "best-dev"
+    staging = dest.with_name(".best-dev.pending")
+    backup = dest.with_name(".best-dev.previous")
+    copytree(folder, staging)
+    write_json(staging / "selection.json", {"window": entry["window"], "sampled_solve_rate": dev_score(entry),
+                                             "actor_sha256": entry["actor_sha256"]})
+    if dest.exists():
+        dest.rename(backup)
+    try:
+        staging.rename(dest)
+    except OSError:
+        if backup.exists():
+            backup.rename(dest)
+        raise
+    if backup.exists():
+        rmtree(backup)
 
 
 def checkpoint(folder, source, model, sampler_state, window, auxiliary=None, *, wall_seconds=0.0):
@@ -212,6 +264,8 @@ def carry_run(folder, out, config):
                 "runtime": {**data["runtime"], "git_head": None}}
     if comparable(previous) != comparable(config):
         raise ValueError("resume requires the original training recipe, data, and runtime")
+    if config["settings"].get("lr_schedule") == "cosine" and previous["windows"] != config["windows"]:
+        raise ValueError("cosine resume requires the original tick budget")
     check_resume_sources(ROOT, previous["runtime"]["git_head"], expanded_pool="train_pool_receipt_sha256" in previous)
     index = json.loads((folder / "checkpoint.json").read_bytes())["window"]
     if not 0 <= index <= previous["windows"] or index >= config["windows"]:
@@ -237,6 +291,7 @@ def carry_run(folder, out, config):
     curve = parent / "learning-curve.jsonl"
     elapsed = receipt.get("wall_seconds", 0.0)
     dev_window = 0
+    best = None
     if curve.exists():
         for line in curve.read_bytes().splitlines():
             entry = json.loads(line)
@@ -244,7 +299,11 @@ def carry_run(folder, out, config):
                 log(out / curve.name, entry)
                 elapsed = max(elapsed, entry["wall_seconds"])
                 dev_window = entry["window"]
-    return index, initial, total, elapsed, dev_window
+                if best is None or dev_score(entry) > dev_score(best):
+                    best = entry
+    if best is not None:
+        publish_best_dev(out / f"window-{best['window']:05}", best)
+    return index, initial, total, elapsed, dev_window, best
 
 
 def dev_curve(out, folder, receipt, dev, resources, layout, samples, buckets, seconds):
@@ -265,26 +324,28 @@ def dev_curve(out, folder, receipt, dev, resources, layout, samples, buckets, se
         scores[row["id"]] = attempts
         log(dest, {**episode_key("dev", "plr", row), "attempts": attempts})
     result = aggregate(dev, scores)
-    log(out / "learning-curve.jsonl", {
+    entry = {
         "window": receipt["window"], "trained_ticks": receipt["trained_ticks"], "seed": 70123, "samples": samples,
         "actor_sha256": receipt["sha256"]["actor.pt"], "episodes_sha256": digest(dest.read_bytes()),
         "dev": result, "sampling": buckets, "wall_seconds": seconds + perf_counter() - start,
-    })
-    return result["all"]["sampled"]["solve_rate"]
+    }
+    log(out / "learning-curve.jsonl", entry)
+    return entry
 
 
 def train(args):
     start = perf_counter()
     train_set, frozen, freeze_sha = load_train_witnesses(args.dataset, args.freeze)
     benchmarks = (benchmark_identities(args.dataset, frozen, args.v3_suite)
-                  if args.staged_start_prob or args.train_pool else None)
+                  if args.staged_start_prob or args.train_pool or args.v3_kl_weight else None)
     exclusions = exclusion_sets(benchmarks) if benchmarks else (set(), set())
     train_manifest_sha = frozen["splits"]["train"]["manifest_sha256"]
     pool_receipt_sha = None
     if args.train_pool is not None:
-        from diverse_train_pool import load_pool
+        from diverse_train_pool import DEFAULT_RECEIPT, load_pool
 
-        train_set, pool, pool_receipt_sha = load_pool(args.train_pool, freeze_sha, digest(args.v3_suite.read_bytes()), benchmarks)
+        train_set, pool, pool_receipt_sha = load_pool(args.train_pool, freeze_sha, digest(args.v3_suite.read_bytes()),
+                                                     benchmarks, getattr(args, "train_pool_receipt", None) or DEFAULT_RECEIPT)
         train_manifest_sha = pool["manifest_sha256"]
     dev = None
     if args.dev_samples:
@@ -303,8 +364,9 @@ def train(args):
     expanded = extend_vocabulary(source, packets)
     settings = {key: value for key, value in vars(args).items()
                 if key not in ("out", "sampler", "dataset", "freeze", "checkpoint", "v3_train_manifest", "resume", "v3_suite",
-                               "train_pool")}
+                               "train_pool", "train_pool_receipt")}
     settings["frontier_weight"] = frontier_weight
+    schedule = getattr(args, "lr_schedule", "constant")
     score_rule = "absolute_gae"
     args.out.mkdir(parents=True, exist_ok=False)
     total = {}
@@ -320,16 +382,17 @@ def train(args):
         v3_rows = []
         archives = {}
         if args.bc_weight or args.staged_start_prob:
-            tensors, witness_ticks = witness_tensors(witness_set, expanded, resources, args.layout, full_route_batch,
-                                                     args.bc_hard_weight, archives=archives if args.staged_start_prob else None)
-            witness = tensors if args.bc_weight else None
+            witness, witness_ticks = witness_tensors(witness_set, expanded, resources, args.layout, full_route_batch,
+                                                     args.bc_hard_weight, archives=archives if args.staged_start_prob else None,
+                                                     collect=bool(args.bc_weight), compact_starts=True)
         if args.v3_kl_weight:
             v3_rows = v3_rehearsal_rows(args.v3_train_manifest, args.dataset, frozen, train_set,
                                         seed=args.seed, per_family=args.v3_courses_per_family)
             v3, v3_ticks = v3_observations(args.v3_train_manifest, v3_rows, resources, args.layout, exclusions=exclusions)
         archive_receipt = {key: [{"stage": stage, "tick": len(entry.actions), "seed": entry.seed,
                                   "sha256": digest(json.dumps(asdict(entry), sort_keys=True).encode())}
-                                 for stage, entry in starts] for key, starts in archives.items() if starts}
+                                 for stage, entry in witness_starts(courses[key][0], starts)]
+                           for key, starts in archives.items() if starts}
         preprocessing = {"witnesses": len(witness_set) if witness is not None else 0,
                          "witness_fingerprints": [row["fingerprint"] for row, _ in witness_set] if witness is not None else [],
                          "staged_starts": archive_receipt,
@@ -337,7 +400,8 @@ def train(args):
                          "v3_train_manifest_sha256": V3_TRAIN_SHA256 if v3 is not None else None,
                          "v3_courses": [row["id"] for row in v3_rows], "v3_native_ticks": v3_ticks,
                          "tensor_sha256": {
-                             name: [digest(tensor.contiguous().numpy().tobytes()) for tensor in tensors]
+                             name: tensors.digests() if isinstance(tensors, PackedVoxelWitnesses) else
+                             [digest(memoryview(tensor.contiguous().numpy())) for tensor in tensors]
                              for name, tensors in (("witness", witness), ("v3_kl", v3)) if tensors is not None
                          }}
         config = {
@@ -360,24 +424,31 @@ def train(args):
             config["train_pool_receipt_sha256"] = pool_receipt_sha
         initial_sampler = sampler.state_dict()
         previous = 0
+        best = None
         if args.resume is not None:
-            previous, initial, total, elapsed, dev_window = carry_run(args.resume, args.out, config)
+            previous, initial, total, elapsed, dev_window, best = carry_run(args.resume, args.out, config)
             sampler.load_state_dict(json.loads((args.resume / "sampler.json").read_bytes()))
             write_json(args.out / "resumed-from.json", {"checkpoint": str(args.resume.resolve()), "window": previous})
             if dev and dev_window < previous:
                 folder = args.out / f"window-{previous:05}"
                 (folder / "dev-episodes.jsonl").unlink(missing_ok=True)
                 receipt = json.loads((folder / "checkpoint.json").read_bytes())
-                dev_curve(args.out, folder, receipt, dev, resources, args.layout, args.dev_samples,
-                          bucket_stats(courses, total, sampler.probabilities()), elapsed + perf_counter() - start)
+                entry = dev_curve(args.out, folder, receipt, dev, resources, args.layout, args.dev_samples,
+                                  bucket_stats(courses, total, sampler.probabilities()), elapsed + perf_counter() - start)
+                if best is None or dev_score(entry) > dev_score(best):
+                    publish_best_dev(folder, entry)
+                    best = entry
         write_json(args.out / "config.json", config)
+        prepare_seconds = perf_counter() - start
         for index in range(previous + 1, windows + 1):
+            lr = window_lr(args.lr, schedule, (index - 1) * window_ticks, args.steps)
             before = sampler.probabilities()
             drawn = sampler.sample(args.groups)
             with ExitStack() as segment:
                 groups = [segment.enter_context(closing(full_route_batch(
                     courses[key][1], args.slots, resources, args.layout, progress_weight=0.15,
-                    witness_starts=archives.get(key, ()), practice_probability=args.staged_start_prob,
+                    witness_starts=witness_starts(courses[key][0], archives[key]) if archives.get(key) else (),
+                    practice_probability=args.staged_start_prob,
                 ))) for key in drawn]
                 env = DiverseVecEnv(MixedStagedBatch(groups), expanded.actions.numpy())
                 if model is None:
@@ -392,6 +463,8 @@ def train(args):
                 world_seed = args.seed + index * env.num_envs
                 env.seed(world_seed)
                 feedback = RolloutFeedback()
+                if schedule == "cosine":
+                    model.lr_schedule = FloatSchedule(lr)
                 metrics = model.learn_window(window_ticks, env, callback=feedback)
                 counts = env.observations_by_level(drawn, feedback)
                 if (sum(row["ticks"] for row in counts.values()) != window_ticks or metrics["timesteps"] != window_ticks
@@ -400,7 +473,7 @@ def train(args):
                 if auxiliary is not None:
                     live = (torch.from_numpy(model.rollout_buffer.observations).reshape(-1, expanded.observation_width)
                             if args.live_kl_weight else None)
-                    metrics["auxiliary"] = auxiliary.update(live)
+                    metrics["auxiliary"] = auxiliary.update(live, lr=lr)
                 metrics["staged_starts"] = [{"fingerprint": key, "starts": group.practice_starts,
                                              "prefix_ticks": group.prefix_ticks}
                                             for key, group in zip(drawn, groups, strict=True) if group.practice_starts]
@@ -419,8 +492,14 @@ def train(args):
                 folder = args.out / ("final" if index == windows else f"window-{index:05}")
                 final = checkpoint(folder, expanded, model, sampler.state_dict(), index, auxiliary,
                                    wall_seconds=elapsed + perf_counter() - start)
-                sampled = dev_curve(args.out, folder, final, dev, resources, args.layout, args.dev_samples,
-                                    bucket_stats(courses, total, probabilities), elapsed + perf_counter() - start) if dev else None
+                sampled = None
+                if dev:
+                    entry = dev_curve(args.out, folder, final, dev, resources, args.layout, args.dev_samples,
+                                      bucket_stats(courses, total, probabilities), elapsed + perf_counter() - start)
+                    sampled = dev_score(entry)
+                    if best is None or sampled > dev_score(best):
+                        publish_best_dev(folder, entry)
+                        best = entry
                 label = f", dev sampled {sampled:.2%}" if sampled is not None else ""
                 print(f"{args.sampler:7} window {index:4}/{windows}, {model.num_timesteps:7} ticks, "
                       f"{elapsed + perf_counter() - start:.1f} s{label}", flush=True)
@@ -429,6 +508,7 @@ def train(args):
     write_json(args.out / "summary.json", {
         "sampler": args.sampler, "initial": initial, "final": final, "distinct_levels": len(total),
         "buckets": bucket_stats(courses, total, probabilities), "wall_seconds": elapsed + perf_counter() - start,
+        "prepare_seconds": prepare_seconds, "peak_working_set_bytes": peak_working_set(),
     })
 
 
@@ -436,6 +516,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--train-pool", type=Path, help="certified expanded training pool; evaluation still uses --dataset")
+    parser.add_argument("--train-pool-receipt", type=Path, help="expected receipt for a non-default training pool")
     parser.add_argument("--freeze", type=Path, default=DEFAULT_FREEZE)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -451,6 +532,7 @@ def main():
     parser.add_argument("--checkpoint-every", type=positive, default=64)
     parser.add_argument("--dev-samples", type=int, default=0, help="sampled dev attempts per course at each checkpoint")
     parser.add_argument("--lr", type=float, default=3.5e-5)
+    parser.add_argument("--lr-schedule", choices=("constant", "cosine"), default="constant")
     parser.add_argument("--entropy", type=float, default=0.001)
     parser.add_argument("--gae-lambda", type=float, default=0.95)
     parser.add_argument("--rho", type=float, default=0.30)
@@ -467,6 +549,8 @@ def main():
     parser.add_argument("--v3-courses-per-family", type=positive, default=16)
     parser.add_argument("--aux-batches", type=positive, default=4, help="256-example actor-only updates per PPO window")
     args = parser.parse_args()
+    if args.train_pool_receipt and not args.train_pool:
+        parser.error("--train-pool-receipt requires --train-pool")
     window_ticks = args.groups * args.slots * args.rollout_steps
     if (args.seed >= 2**32 or args.batch_size < 2 or window_ticks < args.batch_size
             or window_ticks % args.batch_size or args.steps % window_ticks
