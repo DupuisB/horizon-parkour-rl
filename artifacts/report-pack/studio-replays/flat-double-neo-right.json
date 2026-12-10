@@ -1,0 +1,1201 @@
+{
+  "course": "diverse-v2-111e9-042-flat-double-neo",
+  "action_version": 7,
+  "frames": [
+    {
+      "tick": 0,
+      "status": "running",
+      "position": [
+        3.76,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw": 90.0,
+      "grounded": false,
+      "jumped": false,
+      "action": null,
+      "heading": null,
+      "crouch": null,
+      "landed_on": null,
+      "reward_components": null
+    },
+    {
+      "tick": 1,
+      "status": "running",
+      "position": [
+        3.7345200008037684,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        -0.023186799936810092,
+        -0.0784000015258789,
+        2.839564156413645e-18
+      ],
+      "yaw": 90.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 2,
+      "status": "running",
+      "position": [
+        3.685853201670727,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        -0.044286788487405304,
+        -0.0784000015258789,
+        5.423567613220596e-18
+      ],
+      "yaw": 90.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 3,
+      "status": "running",
+      "position": [
+        3.5141664007736346,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        -0.09374100417807647,
+        -0.0784000015258789,
+        1.1479962572485442e-17
+      ],
+      "yaw": 90.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 4,
+      "status": "running",
+      "position": [
+        3.2930253841858708,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        -0.12074300908153675,
+        -0.0784000015258789,
+        1.4786754604336633e-17
+      ],
+      "yaw": 90.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 5,
+      "status": "running",
+      "position": [
+        3.0448823626946466,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        -0.13548610547127543,
+        -0.0784000015258789,
+        1.6592263263441956e-17
+      ],
+      "yaw": 90.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 6,
+      "status": "running",
+      "position": [
+        2.781996244813684,
+        63.0,
+        -4.26
+      ],
+      "velocity": [
+        -0.14353583703507025,
+        -0.0784000015258789,
+        1.7578071105817633e-17
+      ],
+      "yaw": 90.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 7,
+      "status": "running",
+      "position": [
+        2.5433851830931515,
+        63.0,
+        -4.171339403702994
+      ],
+      "velocity": [
+        -0.13028165483196724,
+        -0.0784000015258789,
+        0.04840869120096171
+      ],
+      "yaw": 92.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "heading": 4,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 8,
+      "status": "running",
+      "position": [
+        2.314992741736413,
+        63.0,
+        -4.037641370941353
+      ],
+      "velocity": [
+        -0.12470228746527766,
+        -0.0784000015258789,
+        0.07299913436689724
+      ],
+      "yaw": 94.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "heading": 4,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 9,
+      "status": "running",
+      "position": [
+        2.300000011920929,
+        63.0,
+        -3.8793528950137763
+      ],
+      "velocity": [
+        0.0,
+        -0.0784000015258789,
+        0.08642551789500777
+      ],
+      "yaw": 94.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 10,
+      "status": "running",
+      "position": [
+        2.300000011920929,
+        63.0,
+        -3.7273201954389594
+      ],
+      "velocity": [
+        0.0,
+        -0.0784000015258789,
+        0.08300986360966378
+      ],
+      "yaw": 94.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 11,
+      "status": "running",
+      "position": [
+        2.224530180890516,
+        63.0,
+        -3.5787031501494866
+      ],
+      "velocity": [
+        -0.041206532528852514,
+        -0.0784000015258789,
+        0.0811449161532474
+      ],
+      "yaw": 94.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 12,
+      "status": "running",
+      "position": [
+        1.8608951461096495,
+        63.41999998688698,
+        -3.554396911566154
+      ],
+      "velocity": [
+        -0.19854475205184774,
+        0.33319999363422365,
+        0.013271207807985281
+      ],
+      "yaw": 100.0,
+      "grounded": false,
+      "jumped": true,
+      "action": [
+        1,
+        0,
+        1,
+        1
+      ],
+      "heading": 5,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 13,
+      "status": "running",
+      "position": [
+        1.637257304055279,
+        63.7531999805212,
+        -3.5455491900254326
+      ],
+      "velocity": [
+        -0.20351044213461308,
+        0.24813599859094576,
+        0.008051426834097195
+      ],
+      "yaw": 100.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 14,
+      "status": "running",
+      "position": [
+        1.4088233908650667,
+        64.00133597911214,
+        -3.542794078549437
+      ],
+      "velocity": [
+        -0.20787486699401098,
+        0.16477328182606651,
+        0.0025071515154118113
+      ],
+      "yaw": 102.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 4,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 15,
+      "status": "running",
+      "position": [
+        1.1760250528154566,
+        64.16610926093821,
+        -3.5455832423921265
+      ],
+      "velocity": [
+        -0.21184649373052464,
+        0.08307781780646721,
+        -0.0025381391699962944
+      ],
+      "yaw": 102.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 16,
+      "status": "running",
+      "position": [
+        0.9392550880293327,
+        64.24918707874468,
+        -3.5534176969202242
+      ],
+      "velocity": [
+        -0.21546067416491213,
+        0.0030162615090425808,
+        -0.007129353826035684
+      ],
+      "yaw": 102.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 17,
+      "status": "running",
+      "position": [
+        0.7088805208041752,
+        64.25220334025373,
+        -3.5818443657616057
+      ],
+      "velocity": [
+        -0.2096408622167068,
+        -0.07544406518948656,
+        -0.025868269391176098
+      ],
+      "yaw": 100.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        2,
+        0,
+        1
+      ],
+      "heading": 2,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 18,
+      "status": "running",
+      "position": [
+        0.484325765527223,
+        64.17675927506424,
+        -3.6290099501681277
+      ],
+      "velocity": [
+        -0.2043448331912093,
+        -0.15233518685055708,
+        -0.04292068304690149
+      ],
+      "yaw": 100.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        2,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 19,
+      "status": "running",
+      "position": [
+        0.26506703927576836,
+        64.02442408821369,
+        -3.693227948230375
+      ],
+      "velocity": [
+        -0.1995254466391127,
+        -0.22768848754498797,
+        -0.05843837992082894
+      ],
+      "yaw": 100.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        2,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 20,
+      "status": "running",
+      "position": [
+        0.05062769957641028,
+        63.796735600668704,
+        -3.699999988079071
+      ],
+      "velocity": [
+        -0.19513980475031134,
+        -0.30153472366278034,
+        0.0
+      ],
+      "yaw": 100.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        2,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 21,
+      "status": "running",
+      "position": [
+        -0.16227582594491594,
+        63.49520087700592,
+        -3.699999988079071
+      ],
+      "velocity": [
+        -0.19374221380802403,
+        -0.3739040364667221,
+        0.0
+      ],
+      "yaw": 115.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 22,
+      "status": "running",
+      "position": [
+        -0.37378176052395484,
+        63.1212968405392,
+        -3.7082831168889117
+      ],
+      "velocity": [
+        -0.1924704060138893,
+        -0.4448259643949201,
+        -0.007537647434188811
+      ],
+      "yaw": 115.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 23,
+      "status": "running",
+      "position": [
+        -0.5893450028784133,
+        63.0,
+        -3.726588831467323
+      ],
+      "velocity": [
+        -0.1961625561959282,
+        -0.0784000015258789,
+        -0.01665820074644069
+      ],
+      "yaw": 115.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": [
+        -1,
+        62,
+        -5
+      ],
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 24,
+      "status": "running",
+      "position": [
+        -0.7855075590743414,
+        63.0,
+        -3.743247032213764
+      ],
+      "velocity": [
+        -0.10710476812347705,
+        -0.0784000015258789,
+        -0.009095378664008747
+      ],
+      "yaw": 130.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 25,
+      "status": "running",
+      "position": [
+        -0.8926123271978185,
+        63.0,
+        -3.7523424108777728
+      ],
+      "velocity": [
+        -0.058479210187932396,
+        -0.0784000015258789,
+        -0.004966077327371706
+      ],
+      "yaw": 145.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 26,
+      "status": "running",
+      "position": [
+        -0.9510915373857509,
+        63.0,
+        -3.7573084882051444
+      ],
+      "velocity": [
+        -0.03192965247132412,
+        -0.0784000015258789,
+        -0.0027114785356903083
+      ],
+      "yaw": 160.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 27,
+      "status": "running",
+      "position": [
+        -0.9830211898570751,
+        63.0,
+        -3.7600199667408347
+      ],
+      "velocity": [
+        -0.01743359227430052,
+        -0.0784000015258789,
+        -0.001480467452447093
+      ],
+      "yaw": 175.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 28,
+      "status": "running",
+      "position": [
+        -1.0004547821313756,
+        63.0,
+        -3.7615004341932816
+      ],
+      "velocity": [
+        -0.009518742487395036,
+        -0.0784000015258789,
+        -0.0008083353229263846
+      ],
+      "yaw": -170.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 29,
+      "status": "running",
+      "position": [
+        -0.9895938898361295,
+        63.41999998688698,
+        -3.8581663230736525
+      ],
+      "velocity": [
+        0.005930047881995001,
+        0.33319999363422365,
+        -0.0527795814591695
+      ],
+      "yaw": -168.0,
+      "grounded": false,
+      "jumped": true,
+      "action": [
+        1,
+        0,
+        1,
+        0
+      ],
+      "heading": 4,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 30,
+      "status": "running",
+      "position": [
+        -0.977606751236198,
+        63.7531999805212,
+        -3.929586495838108
+      ],
+      "velocity": [
+        0.010908296440312926,
+        0.24813599859094576,
+        -0.0649923590887229
+      ],
+      "yaw": -162.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "heading": 5,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 31,
+      "status": "running",
+      "position": [
+        -0.9606413640779485,
+        64.00133597911214,
+        -4.0132194462321165
+      ],
+      "velocity": [
+        0.015438502758942003,
+        0.16477328182606651,
+        -0.07610598705190932
+      ],
+      "yaw": -162.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 32,
+      "status": "running",
+      "position": [
+        -0.93914577060107,
+        64.16610926093821,
+        -4.107966024589311
+      ],
+      "velocity": [
+        0.01956099062770385,
+        0.08307781780646721,
+        -0.08621938878987548
+      ],
+      "yaw": -162.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 33,
+      "status": "running",
+      "position": [
+        -0.9302605453138465,
+        64.24918707874468,
+        -4.177748016185082
+      ],
+      "velocity": [
+        0.008085555244397708,
+        0.0030162615090425808,
+        -0.06350161418225692
+      ],
+      "yaw": -147.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        2,
+        0,
+        0,
+        0
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 34,
+      "status": "running",
+      "position": [
+        -0.9098399215692801,
+        64.25220334025373,
+        -4.256481376138612
+      ],
+      "velocity": [
+        0.01858276814310762,
+        -0.07544406518948656,
+        -0.07164735962257636
+      ],
+      "yaw": -141.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "heading": 5,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 35,
+      "status": "running",
+      "position": [
+        -0.8783981441974225,
+        64.17675927506424,
+        -4.342920824274743
+      ],
+      "velocity": [
+        0.02861201823298383,
+        -0.15233518685055708,
+        -0.07865990007084457
+      ],
+      "yaw": -139.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "heading": 4,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 36,
+      "status": "running",
+      "position": [
+        -0.8354504263999127,
+        64.02442408821369,
+        -4.434946640034589
+      ],
+      "velocity": [
+        0.039082424322082594,
+        -0.22768848754498797,
+        -0.08374349475493273
+      ],
+      "yaw": -133.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "heading": 5,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 37,
+      "status": "running",
+      "position": [
+        -0.7738702178892435,
+        63.796735600668704,
+        -4.530651742355965
+      ],
+      "velocity": [
+        0.056037991359714254,
+        -0.30153472366278034,
+        -0.08709164562241846
+      ],
+      "yaw": -118.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 38,
+      "status": "running",
+      "position": [
+        -0.6942066878265375,
+        63.49520087700592,
+        -4.6272861490210735
+      ],
+      "velocity": [
+        0.07249381444632165,
+        -0.3739040364667221,
+        -0.08793731259958723
+      ],
+      "yaw": -112.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 5,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 39,
+      "status": "running",
+      "position": [
+        -0.5964227058592477,
+        63.1212968405392,
+        -4.71832793808219
+      ],
+      "velocity": [
+        0.08898342615472063,
+        -0.4448259643949201,
+        -0.08284803043328189
+      ],
+      "yaw": -97.0,
+      "grounded": false,
+      "jumped": false,
+      "action": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "heading": 6,
+      "crouch": false,
+      "landed_on": null,
+      "reward_components": {
+        "landing": 0.0
+      }
+    },
+    {
+      "tick": 40,
+      "status": "success",
+      "position": [
+        -0.49143147287058697,
+        63.0,
+        -4.821663767375221
+      ],
+      "velocity": [
+        0.09554202477318595,
+        -0.0784000015258789,
+        -0.09403560736674814
+      ],
+      "yaw": -97.0,
+      "grounded": true,
+      "jumped": false,
+      "action": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "heading": 3,
+      "crouch": false,
+      "landed_on": [
+        -1,
+        62,
+        -5
+      ],
+      "reward_components": {
+        "landing": 1.0
+      }
+    }
+  ],
+  "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+  "trained_ticks": 0,
+  "env_ticks": 767,
+  "world_seed": 337882813141216301,
+  "mode": "sampled"
+}

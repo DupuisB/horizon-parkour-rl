@@ -1,0 +1,5 @@
+# Preserve the exact bytes named by the native replay and evaluation receipts.
+receipts/matched/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
+studio-replays/*.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
+# Matplotlib wraps SVG path data with trailing spaces inside attribute values.
+*.svg whitespace=-blank-at-eol,blank-at-eof,space-before-tab

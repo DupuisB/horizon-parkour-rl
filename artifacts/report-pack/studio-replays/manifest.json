@@ -1,0 +1,2015 @@
+{
+  "source_head": "89b4bddc256cbe0c85ed57d136b182c077c98035",
+  "physics": {
+    "schema": 1,
+    "loader": "horizon-headless-projected-v1",
+    "sha256": {
+      "attributes.json": "d1e488e4f432888beb9f643904c8bca242d1e2093f53e23e07da305d70cf7106",
+      "block-behaviours.json": "17570b61495727544a37a5b6c20111754295af98078830f4aa4fdd7ecab75fe0",
+      "block-tags.json": "54213f0039ba8ece55d3c76b6f7a287c50ce52ff8cef2b72122a5fb2a1b22763",
+      "cached-collision.nbt": "4a274cd720a1bda585b02f50f16e90246576679e1e173c214548c5cbf607ab2d",
+      "damage-catalog.json": "1c40ea4dc7430aa7ad737258a320ef35e72df977370d1a228bc2876d69289598",
+      "damage-tags.json": "724c58fcba818f6c255c5596039883099a79bb15d19138e891c752d5a890cddc",
+      "data/minecraft/damage_type/arrow.json": "d97aab513e9d5a8fe533bf9418da1ec6cdbcb21492d5012131764166def780f3",
+      "data/minecraft/damage_type/bad_respawn_point.json": "b4825dd03e39c3f9cab95cc78a756726a86ff5de725682dcb6e1283601a492ca",
+      "data/minecraft/damage_type/cactus.json": "23395143a3bf8fd22ac1bb9c5a5b3b76cf5b080112e75f155d8be0198818d1cc",
+      "data/minecraft/damage_type/campfire.json": "cb5995efd085071ec887be2193cb5a136f2701ec13ff526b511b8e5e6fb8d018",
+      "data/minecraft/damage_type/cramming.json": "a43691e957c96dc328b5514824b3d0a690504c1ad86c96e194fca766ed8653c8",
+      "data/minecraft/damage_type/dragon_breath.json": "2551366c9c68774f5e13e87f82751d4efd8569fdc3d3381fb368f576bed7ffcc",
+      "data/minecraft/damage_type/drown.json": "901215b6a6c0b213c9d7099406c7138db63ee87bb8204ed2cce9b307b8d4bf38",
+      "data/minecraft/damage_type/dry_out.json": "243f45ca681d753b2bc3eaf036e13420cfa9acc685bce020bd0b9fe05d694daf",
+      "data/minecraft/damage_type/ender_pearl.json": "740aef4949d6ba443a53995add78db5d03cea3d697e01b6d30add7949c94e3e0",
+      "data/minecraft/damage_type/explosion.json": "0b7f5ab6fc006687905ca0d0164ad5b423d7b145db86c615d20bb3ea8227d20a",
+      "data/minecraft/damage_type/fall.json": "740aef4949d6ba443a53995add78db5d03cea3d697e01b6d30add7949c94e3e0",
+      "data/minecraft/damage_type/falling_anvil.json": "8391ab7247c3d0cb5cd62b785e254d809bdb5cc796fcc132fc71604b8e36ba2b",
+      "data/minecraft/damage_type/falling_block.json": "95be2765b754d93f72b849b91a0da9e7b632059686807e583e688182cd94ee98",
+      "data/minecraft/damage_type/falling_stalactite.json": "dd2a0b505c8a939d883adb3e165d03f8f0e2ffdab1116fd17857058692c7d108",
+      "data/minecraft/damage_type/fireball.json": "c9a16269637df530cb583472f29a33e46ec8e06a2b90a3d56a15bfbbe5c74f55",
+      "data/minecraft/damage_type/fireworks.json": "a13e3a736a8a93bf33cb03b08243295e4c969f8993adff2581c8f6dfa8a35158",
+      "data/minecraft/damage_type/fly_into_wall.json": "d380c594fa59efb1e0119aedc225a35c56cbdd9c2fff2ce13f34ff587eaa285c",
+      "data/minecraft/damage_type/freeze.json": "d4b4b1ef006040a7fb040fd82a701922152e1e40776661b47ac863cf76276bb9",
+      "data/minecraft/damage_type/generic.json": "ad8caf43928fa75ab828c0a19f119bf0ca0aed86d4226545137063fad39e504c",
+      "data/minecraft/damage_type/generic_kill.json": "6ffba9689a5eff3fa4f7bb354300f65f6bc335f5d00a96aed152fc5bcf929153",
+      "data/minecraft/damage_type/hot_floor.json": "cbee8df8e1976eafba2590b2db79c5006e7e31dc0b07e369ed6ab2b75700ff36",
+      "data/minecraft/damage_type/in_fire.json": "cb5995efd085071ec887be2193cb5a136f2701ec13ff526b511b8e5e6fb8d018",
+      "data/minecraft/damage_type/in_wall.json": "78e4dfc7ac94279e042a19481aeb3073f5132d850cc5ad355fb1de0ac5994c24",
+      "data/minecraft/damage_type/indirect_magic.json": "b470dd28d249318aeed1cf951f40fbd82f75b3bf6d7c764f1be6f6af10d27402",
+      "data/minecraft/damage_type/lava.json": "ac196ac9a3d36aa8b14ccf5a8bec24117cffc56c9ac3c3218af975b426f7e9d7",
+      "data/minecraft/damage_type/lightning_bolt.json": "4c3395bdbb7ca9c8c45ce735202b9595a23b388d4b50710b314ae40e11f7e4cf",
+      "data/minecraft/damage_type/mace_smash.json": "ba94c178186ace0a514bd171bfd6b7f66c916aa656215ecee60a83016aa448ae",
+      "data/minecraft/damage_type/magic.json": "fc1930c0dc626d299d90e3236ea7485e70bd8b8050fea46f616086f53b8e6e91",
+      "data/minecraft/damage_type/mob_attack.json": "716aba9d27df19def024a5490489c8668b7b0482e55486882a58b3f22cd3252a",
+      "data/minecraft/damage_type/mob_attack_no_aggro.json": "716aba9d27df19def024a5490489c8668b7b0482e55486882a58b3f22cd3252a",
+      "data/minecraft/damage_type/mob_projectile.json": "716aba9d27df19def024a5490489c8668b7b0482e55486882a58b3f22cd3252a",
+      "data/minecraft/damage_type/on_fire.json": "a377d2559b90807d21d2cf5f0eb32fcedaa3ecffca3854ff1fd12e466f988c30",
+      "data/minecraft/damage_type/out_of_world.json": "925c82f0c230a5f77dbd7c7ca8bc4e5eef67a32cc653cfc39753612603cc7046",
+      "data/minecraft/damage_type/outside_border.json": "a463947a4c9730a5fab39a41354a3a650c7023360430d5bf2741eb0004618f61",
+      "data/minecraft/damage_type/player_attack.json": "f8e2cbe2852251a0dd514f41a653a21f7590ba94df3a6eb967134121fabd268e",
+      "data/minecraft/damage_type/player_explosion.json": "bd1d40fe5b82e4e1f03ae613a1c654a91c1cd68f690e18b3a253fc0af371a422",
+      "data/minecraft/damage_type/sonic_boom.json": "72e6124ed89a4d418056f2eee0c204db1f27b6f9242676b418b5c73899958add",
+      "data/minecraft/damage_type/spear.json": "839c2a89f538f2bb59d4fc9a4f255fed2a2a687d96638b259c6c156917f6c259",
+      "data/minecraft/damage_type/spit.json": "716aba9d27df19def024a5490489c8668b7b0482e55486882a58b3f22cd3252a",
+      "data/minecraft/damage_type/stalagmite.json": "72ee7634f6f558317a2b2a8eafd34c0da2e221b10a337d86a43439f319a2d5ea",
+      "data/minecraft/damage_type/starve.json": "bcf6ff715889db11c28d69d91b27aafed8aedf3c16a3499e16e87457e3d4117b",
+      "data/minecraft/damage_type/sting.json": "af8c0f9304dcf613e3f02af2a414f1dfedd6bbe3677e93d67272a06a207cb271",
+      "data/minecraft/damage_type/sulfur_cube_hot.json": "bbcf6f4d9960ee2fa2f01e899023b8ce0903a2d22fa0d8956a34ca55355afefb",
+      "data/minecraft/damage_type/sweet_berry_bush.json": "d1d89b7d76abaaffaa559ccaef2c48de4e02822ac6e7917c6eaf8d784942096f",
+      "data/minecraft/damage_type/thorns.json": "b19a543283cd4b01b0bb854e3f7a75ba37e8a371d9dc3a309f70e0971cee8c92",
+      "data/minecraft/damage_type/thrown.json": "5840841c1e8a07208d30620238d501431c1d9954b7fade97ac34f353d57bc001",
+      "data/minecraft/damage_type/trident.json": "34aa5a45e764ba7c02cb74993f3da4f6e4d5c565edd656a8b740c053f53e8870",
+      "data/minecraft/damage_type/unattributed_fireball.json": "4a064fbc338cfbad6cace181702dbc52797a2485f3ded1cc34cac47dd2329d7f",
+      "data/minecraft/damage_type/wind_charge.json": "716aba9d27df19def024a5490489c8668b7b0482e55486882a58b3f22cd3252a",
+      "data/minecraft/damage_type/wither.json": "f051c9d3cc96070e6c6bfcdaed939eaaea9fbbd031c41d928b3608c82a211462",
+      "data/minecraft/damage_type/wither_skull.json": "e026356953d4faee802da3940ed7a4d7f8f4a269dee5ec045293e6a5aea96f2d",
+      "data/minecraft/tags/damage_type/always_hurts_ender_dragons.json": "322f9e72cccb11fb88c47b4579b2c3dcbbc6520604156a93bc1714df7776d423",
+      "data/minecraft/tags/damage_type/always_kills_armor_stands.json": "ead8a1c92c9f9f331591407e1706a6ab22b3ee5541851339667c3e71112f7266",
+      "data/minecraft/tags/damage_type/always_most_significant_fall.json": "d9ed2bd89db7dab782c5e08f4bff7edec021de263eb05f2a378d5ed93257e77a",
+      "data/minecraft/tags/damage_type/always_triggers_silverfish.json": "f71acedad3a47120f7d5dd80e6c7367ff45dcdb925e7f7fe97624f98e8e7caff",
+      "data/minecraft/tags/damage_type/avoids_guardian_thorns.json": "e4df1e4c81f95b4506b226ff871e2fa6577c050c3600a26ebf0cef8884c9f900",
+      "data/minecraft/tags/damage_type/burn_from_stepping.json": "026657c8f38c82da6b16a060d3ce74edcdab4cc6902b3ed29b0c3780a000433b",
+      "data/minecraft/tags/damage_type/burns_armor_stands.json": "c3c4dcbf9a082b42e81ea6785e3db6c173520bccdae2f4ac820fc3cfda4cddcf",
+      "data/minecraft/tags/damage_type/bypasses_armor.json": "df5d75a28cd7bc451ab5ebd85d0f3630f5141aab16b1e6e75d563d5997a02e05",
+      "data/minecraft/tags/damage_type/bypasses_cooldown.json": "b83114c23eeec820ce7eca52011f13013fb6c64002254be7aebe1e4b36244d48",
+      "data/minecraft/tags/damage_type/bypasses_effects.json": "aa7f7a28e9270171ff5939f92735b62470a044df97a1cdbf59267df27adba9fa",
+      "data/minecraft/tags/damage_type/bypasses_enchantments.json": "8556d17ef9ce85cf3932403d0df5da2bc125b45fdb2c41e299f105277d99a5ea",
+      "data/minecraft/tags/damage_type/bypasses_invulnerability.json": "e78cd5e04998bfe22c960a1dbbca24ae3ed9aed51cdbe3e1c457ece00a1c4034",
+      "data/minecraft/tags/damage_type/bypasses_resistance.json": "e78cd5e04998bfe22c960a1dbbca24ae3ed9aed51cdbe3e1c457ece00a1c4034",
+      "data/minecraft/tags/damage_type/bypasses_shield.json": "2145a8b36ad93098038060a82ee69ca6e346cade44d7cff97170d1c857326622",
+      "data/minecraft/tags/damage_type/bypasses_wolf_armor.json": "3826786a88dc28d231af62f86bcf3ce6250da1a3d85f772425379bb0c79c068f",
+      "data/minecraft/tags/damage_type/can_break_armor_stand.json": "984a71b4d1c9c9d0338fd530e92fed6480d831fbc87fdb9991b5d4e68af34fc7",
+      "data/minecraft/tags/damage_type/damages_helmet.json": "60c0e6eb78fdea7d10cf4df8ec6f0cb1ec9ebd9208feb4420993b7d195c104cd",
+      "data/minecraft/tags/damage_type/ignites_armor_stands.json": "bccde45fdcd74b8fb8de96fdf3b613832a39eec876c4db43bebcfdb6d2792ffd",
+      "data/minecraft/tags/damage_type/is_drowning.json": "8dac96f8dabf4ec7cd02bb8717adff1113a66f8a39a244fb730ba816e296a168",
+      "data/minecraft/tags/damage_type/is_explosion.json": "7aadfb7c6e63bf3d74c0cd9fa2906971bcd2ba386d2e81f0a9f16fa5cec9fbcc",
+      "data/minecraft/tags/damage_type/is_fall.json": "264167fa02f20e5225f3644005cf3bf39ebb4d4d6a1efd31580aea5d1000d618",
+      "data/minecraft/tags/damage_type/is_fire.json": "4fc54e4b4808aa697686649f2f9f3d74c1ef3b3082ad89ee49a330e369e8d3b0",
+      "data/minecraft/tags/damage_type/is_freezing.json": "278fd620f4f04c17181f8aeb4a5fe6f27fd71e147db756c79d82a57cb30373f2",
+      "data/minecraft/tags/damage_type/is_lightning.json": "ad22ce7dca46c79c2a2174cfa2f968d5af98209eb995b233710314bb77d34dac",
+      "data/minecraft/tags/damage_type/is_player_attack.json": "c4c68194e66a8404fda482d1684aaf5785dc2111c4f1b6f660164dcd13d62a4b",
+      "data/minecraft/tags/damage_type/is_projectile.json": "a76cfe58ccd00ceef56d4f947f6bb9f39fd4869ce5555b8729e6392a77ee72d6",
+      "data/minecraft/tags/damage_type/mace_smash.json": "fe5a3e21b3af11b292f125ecb75d8e455ecb47ca9a8bf14266bbf505b248a718",
+      "data/minecraft/tags/damage_type/no_anger.json": "f7cf57fd9501eef7fea3b91f922fc6a0aae42e532be8224125f52f53f6b03005",
+      "data/minecraft/tags/damage_type/no_impact.json": "8dac96f8dabf4ec7cd02bb8717adff1113a66f8a39a244fb730ba816e296a168",
+      "data/minecraft/tags/damage_type/no_knockback.json": "c1cbb65f5e20814947218b67319f134a73d84ca5e6084a563e71601472e7186b",
+      "data/minecraft/tags/damage_type/no_wolf_retaliation.json": "1fbcf967be5064056e2f449ebe5bae368c76e30b83d7292ca1532fe1c6a52802",
+      "data/minecraft/tags/damage_type/panic_causes.json": "5302df0750973407abbab6bff1e5e8e7933df86b3638575e716be7c06776c1d3",
+      "data/minecraft/tags/damage_type/panic_environmental_causes.json": "caabb5de5212e3e87911a70e8f7a59f2dd80a732c52afa9ba69d3ad758c69f3b",
+      "data/minecraft/tags/damage_type/sulfur_cube_with_block_immune_to.json": "77927b1e21dca5dd49f8925f401eedb99e4e80b8b2b00935916be48d37f50e9f",
+      "data/minecraft/tags/damage_type/witch_resistant_to.json": "b6a1736dbe490a6d6799365562d1e962b897acd5ef0ed6078064ebbfbe92cefd",
+      "data/minecraft/tags/damage_type/wither_immune_to.json": "8dac96f8dabf4ec7cd02bb8717adff1113a66f8a39a244fb730ba816e296a168",
+      "facts.json": "1d24883ee807b0b71473f0bbf8ed548ddaf712148caeb3fcc7aa13ab973a97b0",
+      "gameplay-facts.json": "dc5b038007a46acbed8d93dbb8578a67d67a9bad56376af997d5d315076285cd",
+      "horizon-resources.json": "029a07033256f9213d8481e6b5d7a9d674a3dcbd181bf215991bd34db039ca3e",
+      "landing-definitions.json": "03f7a3aaa6e52c0fabb845fb7a43054538771d14e47e5d8f9a88bb907b7780a9",
+      "movement-properties.nbt": "4b5646cbb675025efc9ac6e24b024ac2edddfa6725eb8e158357beda622a3888",
+      "player-float-ids.json": "f7d6037166d966e2714b01cff5626f0cc0a02ce883885ec791c93e977afde0e6"
+    }
+  },
+  "protocol": {
+    "seed": 70123,
+    "samples": 16,
+    "slots": 16,
+    "freeze_sha256": "4cce3724fb6c5b1e461a50f927d5b2939ec3a57f396a4be7e36e66c47bd048ee",
+    "v3_suite_sha256": "8ab2ec578bac7ce6b8c1b41fd433047cb1babf17f62baa4d5eda73b73ffa0797",
+    "pose": "serialized spawn"
+  },
+  "selection": "Curated by outcome for illustration, with matched serialized spawns and attempt indices.",
+  "pairs": [
+    {
+      "id": "ordinary",
+      "title": "An ordinary eight-jump route",
+      "takeaway": "Both actors finish. Compare the direction changes and time spent on each landing.",
+      "course": "v3-sealed-ordinary-02-j8",
+      "split": "v3",
+      "bucket": "ordinary",
+      "stages": 8,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-ordinary-02-j8.course.json",
+      "course_sha256": "8f3dde67737b90d882a32158c931037bb25333ecdc62b97944c559192776d2c1",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "success",
+          "world_seed": 567665307272699847,
+          "ticks": 138,
+          "landings": 8,
+          "trace": "studio-replays/ordinary-left.json",
+          "trace_sha256": "2e66ed7f7e51beb848e72b9a4fdec571f3e353883c3b824f135b494809fb1301",
+          "course_file": "studio-replays/ordinary-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              59,
+              0
+            ],
+            [
+              23,
+              65,
+              4
+            ]
+          ],
+          "studio_volume_blocks": [
+            24,
+            7,
+            5
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 567665307272699847,
+          "ticks": 135,
+          "landings": 8,
+          "trace": "studio-replays/ordinary-right.json",
+          "trace_sha256": "8d3c2c0dbc8449f82a73755f738e9902ad3c332f3d29e9cc1ec970fab77ad3db",
+          "course_file": "studio-replays/ordinary-right.course.json",
+          "studio_bounds": [
+            [
+              0,
+              59,
+              0
+            ],
+            [
+              22,
+              65,
+              3
+            ]
+          ],
+          "studio_volume_blocks": [
+            23,
+            7,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "id": "early-ordinary",
+      "title": "Clearance and V2 on ordinary jumps",
+      "takeaway": "A retrospective comparison of the two early frozen actors on the same eleven-stage route.",
+      "course": "v3-sealed-ordinary-03-j11",
+      "split": "v3",
+      "bucket": "ordinary",
+      "stages": 11,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-ordinary-03-j11.course.json",
+      "course_sha256": "d1fb7d48efaf239c7f224b8632a9b1d8fd9c38f5dff46f20bd40dde8624f5614",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Clearance",
+          "layout": "clearance",
+          "checkpoint": "artifacts/night/frozen/policy.pt",
+          "checkpoint_sha256": "7d124ea8d0568b82eeb01916f7b633319cf96bfe77d66910b66bb9db94852aca",
+          "episode_log": "artifacts/report-pack/receipts/matched/clearance/episodes.jsonl",
+          "episode_log_sha256": "13fa02544e5c5ed93003f38d840fad29eb1c3616da36e502beec0e5f4f54e294",
+          "status": "fell",
+          "world_seed": 591314097583994170,
+          "ticks": 112,
+          "landings": 5,
+          "trace": "studio-replays/early-ordinary-left.json",
+          "trace_sha256": "51f6491bec01531c27755340fc4a2a0bd5f108ad632639b826fba4eb660a748a",
+          "course_file": "studio-replays/early-ordinary-left.course.json",
+          "studio_bounds": [
+            [
+              -31,
+              67,
+              0
+            ],
+            [
+              0,
+              79,
+              6
+            ]
+          ],
+          "studio_volume_blocks": [
+            32,
+            13,
+            7
+          ]
+        },
+        {
+          "name": "V2 Route",
+          "layout": "clearance_3d_route",
+          "checkpoint": "artifacts/v2-campaign/frozen/candidate.pt",
+          "checkpoint_sha256": "02230382023b06c4381205f215f112b68a94a69ad397732b95ed34803da66add",
+          "episode_log": "artifacts/report-pack/receipts/matched/v2/episodes.jsonl",
+          "episode_log_sha256": "8ccc0d0ea5dff36f64409231acc6eb65fa999fded1a770e841d2c94c5bee3f99",
+          "status": "success",
+          "world_seed": 591314097583994170,
+          "ticks": 202,
+          "landings": 11,
+          "trace": "studio-replays/early-ordinary-right.json",
+          "trace_sha256": "ad51ba580f415beb815b66cb20d0f65eb87eca566cdf79dd997eb08b7ac18002",
+          "course_file": "studio-replays/early-ordinary-right.course.json",
+          "studio_bounds": [
+            [
+              -31,
+              73,
+              0
+            ],
+            [
+              0,
+              79,
+              7
+            ]
+          ],
+          "studio_volume_blocks": [
+            32,
+            7,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v2-to-v3",
+      "title": "V2 and V3 on a connected course",
+      "takeaway": "The two earlier generations move through multiple annotated obstacles on the same serialized course.",
+      "course": "v3-sealed-connected-strange-02-j8",
+      "split": "v3",
+      "bucket": "connected_strange",
+      "stages": 8,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-connected-strange-02-j8.course.json",
+      "course_sha256": "59352d7ef54c09fda83a3f7028b87624cbdd34059116e2e7e95beb8840f33db2",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "V2 Route",
+          "layout": "clearance_3d_route",
+          "checkpoint": "artifacts/v2-campaign/frozen/candidate.pt",
+          "checkpoint_sha256": "02230382023b06c4381205f215f112b68a94a69ad397732b95ed34803da66add",
+          "episode_log": "artifacts/report-pack/receipts/matched/v2/episodes.jsonl",
+          "episode_log_sha256": "8ccc0d0ea5dff36f64409231acc6eb65fa999fded1a770e841d2c94c5bee3f99",
+          "status": "fell",
+          "world_seed": 370135728725205349,
+          "ticks": 65,
+          "landings": 2,
+          "trace": "studio-replays/v2-to-v3-left.json",
+          "trace_sha256": "63a9e4a11db7870a4707139e73756a65bb3b4350d7a0af15c7ab74c2755004e6",
+          "course_file": "studio-replays/v2-to-v3-left.course.json",
+          "studio_bounds": [
+            [
+              -25,
+              63,
+              0
+            ],
+            [
+              0,
+              74,
+              3
+            ]
+          ],
+          "studio_volume_blocks": [
+            26,
+            12,
+            4
+          ]
+        },
+        {
+          "name": "V3 Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/v3-campaign/frozen/candidate.pt",
+          "checkpoint_sha256": "752489aa242a033d22614c1ac1844a5af4ce98540c2249e0b09c9a5da7e87cab",
+          "episode_log": "artifacts/report-pack/receipts/matched/v3-runway/episodes.jsonl",
+          "episode_log_sha256": "a673323142ac3778e76b3335c1e082e6ff6f9e062e4cf985f212ea8dc1373363",
+          "status": "success",
+          "world_seed": 370135728725205349,
+          "ticks": 171,
+          "landings": 8,
+          "trace": "studio-replays/v2-to-v3-right.json",
+          "trace_sha256": "ad3983491224d166bf971fbf897afa30f6b25c830a8a970e369c742f2daedb71",
+          "course_file": "studio-replays/v2-to-v3-right.course.json",
+          "studio_bounds": [
+            [
+              -25,
+              69,
+              0
+            ],
+            [
+              0,
+              75,
+              4
+            ]
+          ],
+          "studio_volume_blocks": [
+            26,
+            7,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "runway-regression",
+      "title": "Runway to Runway on Sealed V3",
+      "takeaway": "A selected case where the earlier Runway actor finishes and the continued actor does not.",
+      "course": "v3-sealed-low-ceiling-04-j10",
+      "split": "v3",
+      "bucket": "low_ceiling",
+      "stages": 10,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-low-ceiling-04-j10.course.json",
+      "course_sha256": "50941063d981add910805026bb74b4db162599f7ef2a3ae3f69989ca9ca73e54",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 9,
+      "actors": [
+        {
+          "name": "V3 Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/v3-campaign/frozen/candidate.pt",
+          "checkpoint_sha256": "752489aa242a033d22614c1ac1844a5af4ce98540c2249e0b09c9a5da7e87cab",
+          "episode_log": "artifacts/report-pack/receipts/matched/v3-runway/episodes.jsonl",
+          "episode_log_sha256": "a673323142ac3778e76b3335c1e082e6ff6f9e062e4cf985f212ea8dc1373363",
+          "status": "success",
+          "world_seed": 75794093367040090,
+          "ticks": 183,
+          "landings": 10,
+          "trace": "studio-replays/runway-regression-left.json",
+          "trace_sha256": "e3ddc10fed96b36edf19f39d3c8aef5d8ca6e5b568839a1c6b0d32fefac30273",
+          "course_file": "studio-replays/runway-regression-left.course.json",
+          "studio_bounds": [
+            [
+              -4,
+              56,
+              -26
+            ],
+            [
+              1,
+              65,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            6,
+            10,
+            28
+          ]
+        },
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "fell",
+          "world_seed": 75794093367040090,
+          "ticks": 110,
+          "landings": 5,
+          "trace": "studio-replays/runway-regression-right.json",
+          "trace_sha256": "bae37ec3c387c3a1e3f7651cadf553a8f41b85509437d6df2cb124aa42a0d246",
+          "course_file": "studio-replays/runway-regression-right.course.json",
+          "studio_bounds": [
+            [
+              -4,
+              50,
+              -26
+            ],
+            [
+              1,
+              65,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            6,
+            16,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v3-to-v4",
+      "title": "V3 Runway and V4 Voxel around a wall",
+      "takeaway": "The original Voxel actor and the preceding Runway actor approach the same wall course.",
+      "course": "v3-sealed-wall-wrap-03-j9",
+      "split": "v3",
+      "bucket": "wall_wrap",
+      "stages": 9,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-wall-wrap-03-j9.course.json",
+      "course_sha256": "db3ff6442a3c25cb0c443f9078cca7825b953074eb268843edc1b97fb9a6f0a7",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 10,
+      "actors": [
+        {
+          "name": "V3 Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/v3-campaign/frozen/candidate.pt",
+          "checkpoint_sha256": "752489aa242a033d22614c1ac1844a5af4ce98540c2249e0b09c9a5da7e87cab",
+          "episode_log": "artifacts/report-pack/receipts/matched/v3-runway/episodes.jsonl",
+          "episode_log_sha256": "a673323142ac3778e76b3335c1e082e6ff6f9e062e4cf985f212ea8dc1373363",
+          "status": "fell",
+          "world_seed": 295788937636076639,
+          "ticks": 90,
+          "landings": 4,
+          "trace": "studio-replays/v3-to-v4-left.json",
+          "trace_sha256": "433989e28b12969a0dc76e01d0e37a6374f59110de7fe1e51128474786887335",
+          "course_file": "studio-replays/v3-to-v4-left.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              65,
+              -4
+            ],
+            [
+              26,
+              77,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            28,
+            13,
+            6
+          ]
+        },
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "success",
+          "world_seed": 295788937636076639,
+          "ticks": 151,
+          "landings": 9,
+          "trace": "studio-replays/v3-to-v4-right.json",
+          "trace_sha256": "1a603449f5cdd0789698ab060f4d89ddd2756ac1ec5f49ae7155c6c401af8c35",
+          "course_file": "studio-replays/v3-to-v4-right.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              71,
+              -4
+            ],
+            [
+              27,
+              78,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            29,
+            8,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4-plus-0",
+      "title": "A four-block level gap",
+      "takeaway": "A level sprint jump leaves little margin at takeoff.",
+      "course": "diverse-v2-111e9-000-4-plus-0",
+      "split": "held-out",
+      "bucket": "4+0",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-000-4-plus-0.json",
+      "course_sha256": "c5b41dec33c93da3cc42eaf1c539188d0047729422703c2eee10bb40e9884a8f",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 1,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 567551886744247795,
+          "ticks": 37,
+          "landings": 0,
+          "trace": "studio-replays/4-plus-0-left.json",
+          "trace_sha256": "7512dbe181b692c15ea1e984b4410000c5c438d0b78f983a077b1206cd57839b",
+          "course_file": "studio-replays/4-plus-0-left.course.json",
+          "studio_bounds": [
+            [
+              -15,
+              55,
+              3
+            ],
+            [
+              -6,
+              65,
+              3
+            ]
+          ],
+          "studio_volume_blocks": [
+            10,
+            11,
+            1
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 567551886744247795,
+          "ticks": 30,
+          "landings": 1,
+          "trace": "studio-replays/4-plus-0-right.json",
+          "trace_sha256": "5b199016c8438ba9a0381a1ac59fef1e29c2d2360c34d4931a98c9d397bc3cf9",
+          "course_file": "studio-replays/4-plus-0-right.course.json",
+          "studio_bounds": [
+            [
+              -15,
+              61,
+              3
+            ],
+            [
+              -6,
+              65,
+              3
+            ]
+          ],
+          "studio_volume_blocks": [
+            10,
+            5,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3-plus-1",
+      "title": "A three-block gap with a one-block rise",
+      "takeaway": "The landing is one block higher, so a shorter gap can still be demanding.",
+      "course": "diverse-v2-111e9-025-hard-3x0-dyp1-r4",
+      "split": "held-out",
+      "bucket": "3+1",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-025-hard-3x0-dyp1-r4.json",
+      "course_sha256": "cf4047f7d53e08e1cb5a3e7e4562859f82af994b834fad7f7063e387cff43b3d",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 674054418251501889,
+          "ticks": 30,
+          "landings": 0,
+          "trace": "studio-replays/3-plus-1-left.json",
+          "trace_sha256": "4e527aaae88513943355ceb1b4bacaad03079fc9a85599822f4525d9e3b1e14a",
+          "course_file": "studio-replays/3-plus-1-left.course.json",
+          "studio_bounds": [
+            [
+              -7,
+              59,
+              -8
+            ],
+            [
+              -7,
+              67,
+              0
+            ]
+          ],
+          "studio_volume_blocks": [
+            1,
+            9,
+            9
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 674054418251501889,
+          "ticks": 26,
+          "landings": 1,
+          "trace": "studio-replays/3-plus-1-right.json",
+          "trace_sha256": "5abff13239264b9eb3cb60c2b341c2201e1374e68807f73ae49e6c7dc0cf58c4",
+          "course_file": "studio-replays/3-plus-1-right.course.json",
+          "studio_bounds": [
+            [
+              -7,
+              65,
+              -8
+            ],
+            [
+              -7,
+              69,
+              0
+            ]
+          ],
+          "studio_volume_blocks": [
+            1,
+            5,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4-by-1",
+      "title": "A four-by-one diagonal gap",
+      "takeaway": "The sideways offset makes the top-down approach and landing alignment visible.",
+      "course": "diverse-v2-111e9-026-hard-4x1-dyp0-corner1",
+      "split": "held-out",
+      "bucket": "4x1",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-026-hard-4x1-dyp0-corner1.json",
+      "course_sha256": "dde90877b2720b5a6c976f59372e7990d3113c51224f957c8a8333bff76b438e",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 433576787926695796,
+          "ticks": 37,
+          "landings": 0,
+          "trace": "studio-replays/4-by-1-left.json",
+          "trace_sha256": "286f0730bb0993d611912e58ad56e82eaed8ac9c3138e906623ba15587c5829c",
+          "course_file": "studio-replays/4-by-1-left.course.json",
+          "studio_bounds": [
+            [
+              6,
+              58,
+              1
+            ],
+            [
+              9,
+              68,
+              10
+            ]
+          ],
+          "studio_volume_blocks": [
+            4,
+            11,
+            10
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 433576787926695796,
+          "ticks": 58,
+          "landings": 1,
+          "trace": "studio-replays/4-by-1-right.json",
+          "trace_sha256": "38e3ecc5f11516f9ae92e1c9adf5b97c89f5d4710b4b9b5d8d4a15372559a695",
+          "course_file": "studio-replays/4-by-1-right.course.json",
+          "studio_bounds": [
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              9,
+              68,
+              9
+            ]
+          ],
+          "studio_volume_blocks": [
+            5,
+            5,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2bc",
+      "title": "A three-block gap under a two-block ceiling",
+      "takeaway": "Watch the low headroom during the approach and the first few airborne ticks.",
+      "course": "diverse-v2-111e9-003-2bc-gap-three",
+      "split": "held-out",
+      "bucket": "2bc-gap3",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-003-2bc-gap-three.json",
+      "course_sha256": "4bde7601e1b7d9105aa49c78f67808a191668dcc233bb99d3b16e4db18a30018",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 641135967073732007,
+          "ticks": 32,
+          "landings": 0,
+          "trace": "studio-replays/2bc-left.json",
+          "trace_sha256": "f61bb491142926b7d989dcf9a314686ff842a09babd85dc6b33d81bb3802bf42",
+          "course_file": "studio-replays/2bc-left.course.json",
+          "studio_bounds": [
+            [
+              -14,
+              58,
+              -1
+            ],
+            [
+              -6,
+              69,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            9,
+            12,
+            3
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 641135967073732007,
+          "ticks": 27,
+          "landings": 1,
+          "trace": "studio-replays/2bc-right.json",
+          "trace_sha256": "495c314842cb0c924fc098b44d1472da5506668e113884b5abe3777d828cd79d",
+          "course_file": "studio-replays/2bc-right.course.json",
+          "studio_bounds": [
+            [
+              -14,
+              64,
+              -1
+            ],
+            [
+              -6,
+              69,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            9,
+            6,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3bc",
+      "title": "A three-block gap under a three-block ceiling",
+      "takeaway": "An extra block of headroom changes when the policy can start the jump.",
+      "course": "diverse-v2-111e9-004-3bc-gap-three",
+      "split": "held-out",
+      "bucket": "3bc-gap3",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-004-3bc-gap-three.json",
+      "course_sha256": "b2fc0e152c2db79fa2940a91611af0c25e25d583a1993eca19028070c9cafa5c",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 2,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 445044503413518607,
+          "ticks": 18,
+          "landings": 0,
+          "trace": "studio-replays/3bc-left.json",
+          "trace_sha256": "3c4650d77bee6f364ee7136505750003db4d3e814a52fd95ffe85fecf46e75e3",
+          "course_file": "studio-replays/3bc-left.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              60,
+              -9
+            ],
+            [
+              -3,
+              70,
+              -1
+            ]
+          ],
+          "studio_volume_blocks": [
+            1,
+            11,
+            9
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 445044503413518607,
+          "ticks": 28,
+          "landings": 1,
+          "trace": "studio-replays/3bc-right.json",
+          "trace_sha256": "e6d78f07a3620e9bb444bf8801b9c449685c9615fa4fb0bc8cb52b0c451ad894",
+          "course_file": "studio-replays/3bc-right.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              66,
+              -9
+            ],
+            [
+              -3,
+              70,
+              -1
+            ]
+          ],
+          "studio_volume_blocks": [
+            1,
+            5,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flat-single-neo",
+      "title": "A flat single Neo",
+      "takeaway": "The trace shows the lateral detour around the wall and the return to the landing line.",
+      "course": "diverse-v2-111e9-005-flat-single-neo",
+      "split": "held-out",
+      "bucket": "neo-1-aligned-dyp0",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-005-flat-single-neo.json",
+      "course_sha256": "2c77a616ab7a766190a4ae65882567970966346caecaa6f6ff778e3daa5efc46",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "fell",
+          "world_seed": 1093471734792481706,
+          "ticks": 60,
+          "landings": 0,
+          "trace": "studio-replays/flat-single-neo-left.json",
+          "trace_sha256": "cae1f1826cd75b66c52b716c329e767b8f8c2b41964e7e5f44601de770dce477",
+          "course_file": "studio-replays/flat-single-neo-left.course.json",
+          "studio_bounds": [
+            [
+              3,
+              55,
+              -6
+            ],
+            [
+              6,
+              65,
+              -1
+            ]
+          ],
+          "studio_volume_blocks": [
+            4,
+            11,
+            6
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 1093471734792481706,
+          "ticks": 22,
+          "landings": 1,
+          "trace": "studio-replays/flat-single-neo-right.json",
+          "trace_sha256": "19ff28a5a4360d4ced0afdde6d05a0753f73c7ae71b8e24986417ff09fb5c265",
+          "course_file": "studio-replays/flat-single-neo-right.course.json",
+          "studio_bounds": [
+            [
+              3,
+              61,
+              -6
+            ],
+            [
+              4,
+              65,
+              -1
+            ]
+          ],
+          "studio_volume_blocks": [
+            2,
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flat-double-neo",
+      "title": "A flat double Neo",
+      "takeaway": "The longer wall makes the return path and sideways momentum easier to see.",
+      "course": "diverse-v2-111e9-042-flat-double-neo",
+      "split": "held-out",
+      "bucket": "neo-2-aligned-dyp0",
+      "stages": 1,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-042-flat-double-neo.json",
+      "course_sha256": "ab646e27ffffed87b67f2679dc6cb511abbff54261e3ba96b5640d3f9b853f5a",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "fell",
+          "world_seed": 337882813141216301,
+          "ticks": 39,
+          "landings": 0,
+          "trace": "studio-replays/flat-double-neo-left.json",
+          "trace_sha256": "339dea55c5c5484e8c625333e8fdcc8c3d718567bfee8c72711cea36de8a5904",
+          "course_file": "studio-replays/flat-double-neo-left.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              56,
+              -5
+            ],
+            [
+              4,
+              66,
+              -4
+            ]
+          ],
+          "studio_volume_blocks": [
+            8,
+            11,
+            2
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 337882813141216301,
+          "ticks": 40,
+          "landings": 1,
+          "trace": "studio-replays/flat-double-neo-right.json",
+          "trace_sha256": "cf4768b5d5ab595fc9cc36b4f29443826d442f483c21d6275e220eb3872881cd",
+          "course_file": "studio-replays/flat-double-neo-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              62,
+              -6
+            ],
+            [
+              4,
+              66,
+              -4
+            ]
+          ],
+          "studio_volume_blocks": [
+            7,
+            5,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v3-wall-wrap",
+      "title": "Sealed V3 wall wrap",
+      "takeaway": "A wall approach can determine the next landing long before the jump begins.",
+      "course": "v3-sealed-wall-wrap-02-j8",
+      "split": "v3",
+      "bucket": "wall_wrap",
+      "stages": 8,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-wall-wrap-02-j8.course.json",
+      "course_sha256": "d9a3425c98360dd0e3808517008c37821b9a201035b08ca87029f40a83b569c6",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "fell",
+          "world_seed": 281100232946460006,
+          "ticks": 30,
+          "landings": 0,
+          "trace": "studio-replays/v3-wall-wrap-left.json",
+          "trace_sha256": "9ffcf87fa1914ba914f99858455375b98dfd1ec6502dd3425e7b5a6c9693a6fd",
+          "course_file": "studio-replays/v3-wall-wrap-left.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              52,
+              -25
+            ],
+            [
+              2,
+              63,
+              0
+            ]
+          ],
+          "studio_volume_blocks": [
+            5,
+            12,
+            26
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 281100232946460006,
+          "ticks": 148,
+          "landings": 8,
+          "trace": "studio-replays/v3-wall-wrap-right.json",
+          "trace_sha256": "c7c08bee3719eb7f7eaa64bd9e7233814fdbd0050b5530c16f289307208dd8e3",
+          "course_file": "studio-replays/v3-wall-wrap-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              58,
+              -25
+            ],
+            [
+              2,
+              63,
+              0
+            ]
+          ],
+          "studio_volume_blocks": [
+            5,
+            6,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v3-beam-takeoff",
+      "title": "Sealed V3 beam takeoff",
+      "takeaway": "On this selected run the newer actor fails, giving a counterexample to uniform improvement.",
+      "course": "v3-sealed-beam-takeoff-04-j12",
+      "split": "v3",
+      "bucket": "beam_takeoff",
+      "stages": 12,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-beam-takeoff-04-j12.course.json",
+      "course_sha256": "1603ced06200c30b174d645d8f27c740e46f7286c109ffcacf2ddb622c047fec",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "success",
+          "world_seed": 522825999098580514,
+          "ticks": 230,
+          "landings": 12,
+          "trace": "studio-replays/v3-beam-takeoff-left.json",
+          "trace_sha256": "aa6c2f730b75048d30b3daa41dd229a2a2f33b63689ea59b8ea0377dca0ea68f",
+          "course_file": "studio-replays/v3-beam-takeoff-left.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              60,
+              0
+            ],
+            [
+              2,
+              68,
+              41
+            ]
+          ],
+          "studio_volume_blocks": [
+            6,
+            9,
+            42
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "truncated",
+          "world_seed": 522825999098580514,
+          "ticks": 209,
+          "landings": 7,
+          "trace": "studio-replays/v3-beam-takeoff-right.json",
+          "trace_sha256": "b6ac09bebc535f05cbeb877af214daa5c331274da08e35b768a6ebbf623d3b16",
+          "course_file": "studio-replays/v3-beam-takeoff-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              60,
+              0
+            ],
+            [
+              1,
+              67,
+              40
+            ]
+          ],
+          "studio_volume_blocks": [
+            4,
+            8,
+            41
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v3-beam-rhythm",
+      "title": "Two finishes on a Sealed V3 beam route",
+      "takeaway": "Both policies clear the narrow takeoff. The speed and heading traces show how they get there.",
+      "course": "v3-sealed-beam-takeoff-03-j10",
+      "split": "v3",
+      "bucket": "beam_takeoff",
+      "stages": 10,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-beam-takeoff-03-j10.course.json",
+      "course_sha256": "99a71628150fe114dffbb3dbb0498466164a922c7e69b378f7e5545801bfe39f",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "success",
+          "world_seed": 472236722093044568,
+          "ticks": 189,
+          "landings": 10,
+          "trace": "studio-replays/v3-beam-rhythm-left.json",
+          "trace_sha256": "006ee2648990a12ddbd2b03e980ac7d3d9bfee4ad12af7240fdcc9713a090a2d",
+          "course_file": "studio-replays/v3-beam-rhythm-left.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              67,
+              0
+            ],
+            [
+              2,
+              73,
+              35
+            ]
+          ],
+          "studio_volume_blocks": [
+            5,
+            7,
+            36
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 472236722093044568,
+          "ticks": 186,
+          "landings": 10,
+          "trace": "studio-replays/v3-beam-rhythm-right.json",
+          "trace_sha256": "4dc96118802c19326eeaa7e0a672b147aed08596b3a6e6a2496ecbc08ba0fb31",
+          "course_file": "studio-replays/v3-beam-rhythm-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              67,
+              0
+            ],
+            [
+              2,
+              73,
+              34
+            ]
+          ],
+          "studio_volume_blocks": [
+            5,
+            7,
+            35
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v3-connected-strange",
+      "title": "Sealed V3 connected strange route",
+      "takeaway": "A contrasting outcome on one compound course illustrates how local errors accumulate.",
+      "course": "v3-sealed-connected-strange-04-j12",
+      "split": "v3",
+      "bucket": "connected_strange",
+      "stages": 12,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-connected-strange-04-j12.course.json",
+      "course_sha256": "f54051c631ffa6cbc2fd22603a8de3d3b846396eedcc78d8ced262f888c9b902",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 14,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "fell",
+          "world_seed": 980251865877036246,
+          "ticks": 120,
+          "landings": 4,
+          "trace": "studio-replays/v3-connected-strange-left.json",
+          "trace_sha256": "99caea11c90affa2dc9229710dfd62edf522a72347c0dc4de706528cc4ae8b13",
+          "course_file": "studio-replays/v3-connected-strange-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              65,
+              -4
+            ],
+            [
+              38,
+              79,
+              2
+            ]
+          ],
+          "studio_volume_blocks": [
+            39,
+            15,
+            7
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 980251865877036246,
+          "ticks": 239,
+          "landings": 12,
+          "trace": "studio-replays/v3-connected-strange-right.json",
+          "trace_sha256": "d1f4e3e46583ed0dfdd01e584a65678d9a26c51c37d50ac78037c24fd633ae64",
+          "course_file": "studio-replays/v3-connected-strange-right.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              71,
+              -4
+            ],
+            [
+              39,
+              79,
+              2
+            ]
+          ],
+          "studio_volume_blocks": [
+            41,
+            9,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dense-8",
+      "title": "Dense course with eight required landings",
+      "takeaway": "The route chains different obstacles, so a finish requires repeatable entries and landings.",
+      "course": "diverse-v2-111e9-008-dense-8",
+      "split": "held-out",
+      "bucket": "dense_multi_obstacle",
+      "stages": 8,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-008-dense-8.json",
+      "course_sha256": "714135962f382c1ced80596fb288fa31ea57e4853cdce1b85a9798f1ab227206",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 377932250233145682,
+          "ticks": 110,
+          "landings": 4,
+          "trace": "studio-replays/dense-8-left.json",
+          "trace_sha256": "c00b049580619e1bba460d4e9762876a110e3566e2e2aece5c661022ef7937f0",
+          "course_file": "studio-replays/dense-8-left.course.json",
+          "studio_bounds": [
+            [
+              10,
+              55,
+              -27
+            ],
+            [
+              15,
+              67,
+              13
+            ]
+          ],
+          "studio_volume_blocks": [
+            6,
+            13,
+            41
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 377932250233145682,
+          "ticks": 160,
+          "landings": 8,
+          "trace": "studio-replays/dense-8-right.json",
+          "trace_sha256": "90e076a1497a10fab962e3aa12bc090e0a458691edd3e9e382e67397827fbdbc",
+          "course_file": "studio-replays/dense-8-right.course.json",
+          "studio_bounds": [
+            [
+              11,
+              61,
+              -27
+            ],
+            [
+              15,
+              67,
+              13
+            ]
+          ],
+          "studio_volume_blocks": [
+            5,
+            7,
+            41
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dense-9",
+      "title": "Dense course with nine required landings",
+      "takeaway": "Each successful landing sets up the approach to the next mechanic.",
+      "course": "diverse-v2-111e9-033-dense-12-neo",
+      "split": "held-out",
+      "bucket": "dense_multi_obstacle",
+      "stages": 9,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-033-dense-12-neo.json",
+      "course_sha256": "e5c5f4bc0abf418e0673fd635f702826ee69982c2063b2cd58e8faf8d738adc2",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 776254539010268327,
+          "ticks": 103,
+          "landings": 4,
+          "trace": "studio-replays/dense-9-left.json",
+          "trace_sha256": "b9bf564d4f23ce916f5f55174889d85b2002dd6e03acf18f9e9544163b5fd14f",
+          "course_file": "studio-replays/dense-9-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              56,
+              11
+            ],
+            [
+              41,
+              66,
+              17
+            ]
+          ],
+          "studio_volume_blocks": [
+            42,
+            11,
+            7
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 776254539010268327,
+          "ticks": 184,
+          "landings": 9,
+          "trace": "studio-replays/dense-9-right.json",
+          "trace_sha256": "960c07250ab31c07ee419f27c0beffc63522c328926c5dac159c4433502b3eed",
+          "course_file": "studio-replays/dense-9-right.course.json",
+          "studio_bounds": [
+            [
+              0,
+              62,
+              11
+            ],
+            [
+              41,
+              66,
+              16
+            ]
+          ],
+          "studio_volume_blocks": [
+            42,
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dense-11",
+      "title": "Dense course with eleven required landings",
+      "takeaway": "A near-end comparison makes accumulated differences in heading and pace visible.",
+      "course": "diverse-v2-111e9-020-dense-8",
+      "split": "held-out",
+      "bucket": "dense_multi_obstacle",
+      "stages": 11,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-020-dense-8.json",
+      "course_sha256": "4acae2fe4e3c82cdb586281d1146e84350bbc57777ed05f6cbb3862ed67a29e8",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 1196906021927849,
+          "ticks": 133,
+          "landings": 5,
+          "trace": "studio-replays/dense-11-left.json",
+          "trace_sha256": "3fb8c1de40def5c6650e4a2700a5a1d989a1a835c6d4ed43e2bca579730a3b02",
+          "course_file": "studio-replays/dense-11-left.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              53,
+              -5
+            ],
+            [
+              50,
+              65,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            52,
+            13,
+            7
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 1196906021927849,
+          "ticks": 208,
+          "landings": 11,
+          "trace": "studio-replays/dense-11-right.json",
+          "trace_sha256": "ef3eca22e333ee6824b71db2e83361c1b79e9426dc43eef8b110f6859041ce4b",
+          "course_file": "studio-replays/dense-11-right.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              59,
+              -4
+            ],
+            [
+              50,
+              65,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            52,
+            7,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dense-12",
+      "title": "Dense course with twelve required landings",
+      "takeaway": "A longer chain exposes whether a policy can reuse a jump after a different preceding landing.",
+      "course": "diverse-v2-111e9-009-dense-12-neo",
+      "split": "held-out",
+      "bucket": "dense_multi_obstacle",
+      "stages": 12,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-009-dense-12-neo.json",
+      "course_sha256": "50a933c32fb00b1bd9285fc61946b8bd5aa1c03d42e97482ac09d2e3e1059809",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "Old Voxel",
+          "layout": "voxel",
+          "checkpoint": "artifacts/v4-voxel/frozen/voxel.pt",
+          "checkpoint_sha256": "ef1ea5b140fec5eeec879c8da47c7309c29ac94a5d45690a83290a06eaf52894",
+          "episode_log": "artifacts/diverse-voxel-10k/baseline-voxel-eval/episodes.jsonl",
+          "episode_log_sha256": "e2bf977fcd4d4e9bb1355b8113ee60fbcbd930518ec7f961f6b1f70bf996b12f",
+          "status": "fell",
+          "world_seed": 363960227664578945,
+          "ticks": 139,
+          "landings": 6,
+          "trace": "studio-replays/dense-12-left.json",
+          "trace_sha256": "0de990661fdeddb9bf17580b0c6b9c0e0ca8fa66bcb998a6c73d4496281f6daf",
+          "course_file": "studio-replays/dense-12-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              55,
+              -4
+            ],
+            [
+              8,
+              65,
+              49
+            ]
+          ],
+          "studio_volume_blocks": [
+            9,
+            11,
+            54
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 363960227664578945,
+          "ticks": 236,
+          "landings": 12,
+          "trace": "studio-replays/dense-12-right.json",
+          "trace_sha256": "b734d947366c057c78feb03223b91eea700fb6130718853f92879266aa7868a1",
+          "course_file": "studio-replays/dense-12-right.course.json",
+          "studio_bounds": [
+            [
+              1,
+              61,
+              -4
+            ],
+            [
+              7,
+              65,
+              49
+            ]
+          ],
+          "studio_volume_blocks": [
+            7,
+            5,
+            54
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sparse-route",
+      "title": "Sparse route with eight required landings",
+      "takeaway": "The gray walkable geometry includes pads omitted from the ordered target list.",
+      "course": "diverse-v2-111e9-011-sparse-two-10",
+      "split": "held-out",
+      "bucket": "sparse_route",
+      "stages": 8,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-011-sparse-two-10.json",
+      "course_sha256": "5ab5545151865935c00728906d591baad862c4a79177ffc0c6c09e92e72a968e",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "success",
+          "world_seed": 111582347344006699,
+          "ticks": 191,
+          "landings": 8,
+          "trace": "studio-replays/sparse-route-left.json",
+          "trace_sha256": "e0548a336107bd355f1e22dc0653214686c9d8f83f04de7e6f2df577e5928322",
+          "course_file": "studio-replays/sparse-route-left.course.json",
+          "studio_bounds": [
+            [
+              -10,
+              64,
+              -7
+            ],
+            [
+              -7,
+              71,
+              39
+            ]
+          ],
+          "studio_volume_blocks": [
+            4,
+            8,
+            47
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "fell",
+          "world_seed": 111582347344006699,
+          "ticks": 46,
+          "landings": 1,
+          "trace": "studio-replays/sparse-route-right.json",
+          "trace_sha256": "0ce0c77f68efe86ae5f1e81c06edd0e8ce750c0422593f284ffec449bb27732a",
+          "course_file": "studio-replays/sparse-route-right.course.json",
+          "studio_bounds": [
+            [
+              -10,
+              58,
+              -7
+            ],
+            [
+              -7,
+              71,
+              39
+            ]
+          ],
+          "studio_volume_blocks": [
+            4,
+            14,
+            47
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sparse-route-2",
+      "title": "Sparse route with nine required landings",
+      "takeaway": "A second matched course illustrates the sparse-route tradeoff.",
+      "course": "diverse-v2-111e9-034-sparse-one-8",
+      "split": "held-out",
+      "bucket": "sparse_route",
+      "stages": 9,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-034-sparse-one-8.json",
+      "course_sha256": "206a728819be38eef870e384124c0fb8774baabed860ddc5356e1e3791d73b6f",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "5M Runway",
+          "layout": "clearance_3d_runway",
+          "checkpoint": "artifacts/diverse-plr-scale/stage-b/final/actor.pt",
+          "checkpoint_sha256": "49d17c53d8947846a78b94034772692f8859fe65422435f71dabfd429e68c8ec",
+          "episode_log": "artifacts/diverse-plr-scale/stage-b-evaluation/episodes.jsonl",
+          "episode_log_sha256": "e85aef96882e0b97401e80a0d988363f0540feb5de09f9a483fbab3705e440c3",
+          "status": "success",
+          "world_seed": 867250710562606823,
+          "ticks": 182,
+          "landings": 9,
+          "trace": "studio-replays/sparse-route-2-left.json",
+          "trace_sha256": "350a2970595ec2f179bb1d4baddf0f85598f1395488dff933da2f264bfda9972",
+          "course_file": "studio-replays/sparse-route-2-left.course.json",
+          "studio_bounds": [
+            [
+              1,
+              62,
+              -1
+            ],
+            [
+              45,
+              68,
+              5
+            ]
+          ],
+          "studio_volume_blocks": [
+            45,
+            7,
+            7
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "fell",
+          "world_seed": 867250710562606823,
+          "ticks": 46,
+          "landings": 1,
+          "trace": "studio-replays/sparse-route-2-right.json",
+          "trace_sha256": "4d7a8965dd31efccf1ed28409d2c946e17b6989ee20e6a46b3d56b7c9cedbb80",
+          "course_file": "studio-replays/sparse-route-2-right.course.json",
+          "studio_bounds": [
+            [
+              1,
+              56,
+              -1
+            ],
+            [
+              45,
+              68,
+              5
+            ]
+          ],
+          "studio_volume_blocks": [
+            45,
+            13,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-recovery",
+      "title": "A dev-selected checkpoint and a later recovery",
+      "takeaway": "A later checkpoint completes this particular approach after the selected checkpoint falls.",
+      "course": "v3-sealed-neo-right-03-j9",
+      "split": "v3",
+      "bucket": "neo_right",
+      "stages": 9,
+      "course_source": "artifacts/v3-campaign/sealed/v3-sealed-neo-right-03-j9.course.json",
+      "course_sha256": "3617065090f3ac0426e0b9d4e667c20f932f333fc37dbd23bac16089e92535c3",
+      "attempt_mode": "sampled",
+      "attempt_index_zero_based": 7,
+      "actors": [
+        {
+          "name": "27M Voxel · best-dev",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/best-dev/actor.pt",
+          "checkpoint_sha256": "bc8a0031aadedd659db61215a4d1fc3f16230eba3797dd9b16f349806def02a3",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-best-dev-eval/episodes.jsonl",
+          "episode_log_sha256": "951c3fd27986b1d91b2b0b47984762b6ea69eb7ef14160c869d5dfe339525550",
+          "status": "fell",
+          "world_seed": 1044492247541198306,
+          "ticks": 94,
+          "landings": 3,
+          "trace": "studio-replays/checkpoint-recovery-left.json",
+          "trace_sha256": "d1fe09853bdadf350529e66dc850bbe39ad7a112f7c9f5dec84fe37befce9e95",
+          "course_file": "studio-replays/checkpoint-recovery-left.course.json",
+          "studio_bounds": [
+            [
+              -30,
+              59,
+              -2
+            ],
+            [
+              0,
+              70,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            31,
+            12,
+            4
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "success",
+          "world_seed": 1044492247541198306,
+          "ticks": 151,
+          "landings": 9,
+          "trace": "studio-replays/checkpoint-recovery-right.json",
+          "trace_sha256": "fb52349418d23163cc99bffd2ffa9f091623a493709e1b3e10912dc0d3c49b12",
+          "course_file": "studio-replays/checkpoint-recovery-right.course.json",
+          "studio_bounds": [
+            [
+              -30,
+              65,
+              -2
+            ],
+            [
+              0,
+              71,
+              1
+            ]
+          ],
+          "studio_volume_blocks": [
+            31,
+            7,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "id": "remaining-failure",
+      "title": "A remaining failure on a sparse route",
+      "takeaway": "Both Voxel checkpoints fail this example. Their stop points help locate the next problem.",
+      "course": "diverse-v2-111e9-010-sparse-one-8",
+      "split": "held-out",
+      "bucket": "sparse_route",
+      "stages": 7,
+      "course_source": "artifacts/diverse-plr/dataset/held-out/courses/v2/diverse-v2-111e9-010-sparse-one-8.json",
+      "course_sha256": "3fec60a4398b10b6dccd70e215b1f36751c720b7ba6fa3e889e9ec2353288d40",
+      "attempt_mode": "greedy",
+      "attempt_index_zero_based": 0,
+      "actors": [
+        {
+          "name": "27M Voxel · best-dev",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/best-dev/actor.pt",
+          "checkpoint_sha256": "bc8a0031aadedd659db61215a4d1fc3f16230eba3797dd9b16f349806def02a3",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-best-dev-eval/episodes.jsonl",
+          "episode_log_sha256": "951c3fd27986b1d91b2b0b47984762b6ea69eb7ef14160c869d5dfe339525550",
+          "status": "fell",
+          "world_seed": 615784263059864835,
+          "ticks": 46,
+          "landings": 1,
+          "trace": "studio-replays/remaining-failure-left.json",
+          "trace_sha256": "44810225ae241d3fa8ce53e52072f9f311e9d0cbb0bda47506981d4f274b3fab",
+          "course_file": "studio-replays/remaining-failure-left.course.json",
+          "studio_bounds": [
+            [
+              -35,
+              60,
+              3
+            ],
+            [
+              4,
+              72,
+              6
+            ]
+          ],
+          "studio_volume_blocks": [
+            40,
+            13,
+            4
+          ]
+        },
+        {
+          "name": "27M Voxel · final",
+          "layout": "voxel",
+          "checkpoint": "artifacts/diverse-voxel-10k/overnight/final/actor.pt",
+          "checkpoint_sha256": "f816389f711f9b7ab34f53f81de873d12dcbd2c5910fa456a14dc11760e7c9d4",
+          "episode_log": "artifacts/diverse-voxel-10k/overnight-final-eval/episodes.jsonl",
+          "episode_log_sha256": "0f7bec5a5235ac9e12ce646dc66629714219c955c2f0272300d838fab33cbcd0",
+          "status": "fell",
+          "world_seed": 615784263059864835,
+          "ticks": 46,
+          "landings": 1,
+          "trace": "studio-replays/remaining-failure-right.json",
+          "trace_sha256": "c9f0645189638af1e90f3ab03cc6d0f3f0d70ad6b11a887d3ad5ec186ad54360",
+          "course_file": "studio-replays/remaining-failure-right.course.json",
+          "studio_bounds": [
+            [
+              -35,
+              60,
+              3
+            ],
+            [
+              4,
+              72,
+              6
+            ]
+          ],
+          "studio_volume_blocks": [
+            40,
+            13,
+            4
+          ]
+        }
+      ]
+    }
+  ]
+}

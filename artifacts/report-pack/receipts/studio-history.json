@@ -1,0 +1,22 @@
+[
+  {
+    "label": "Original course screen",
+    "source": "d1cedcf:docs/ux/evidence/before/1280x720-course.png",
+    "sha256": "4244c6853142054f0605cb1ff72409214fbf1e7ba9d7bebefb7889368f4bd422"
+  },
+  {
+    "label": "Course-centered redesign",
+    "source": "019a161:docs/ux/evidence/after/1280x720-course.png",
+    "sha256": "a71dab4e55eceb1fe4a89c40455d46a012d936dbfcc91758b742d69c97b2001c"
+  },
+  {
+    "label": "Helix Spire · finished",
+    "source": "artifacts/night/studio-final/helix-spire/playback.png",
+    "sha256": "1d9f5a19c682b7040ec12c254a3952c91928d8d97d79a8466975023225d3a3be"
+  },
+  {
+    "label": "Razor Cutback · fell",
+    "source": "artifacts/night/studio-final/razor-cutback-miss-04/playback.png",
+    "sha256": "ad5842f802b37bc0707f83b4f173867b258cc96998916d357776841114a2da66"
+  }
+]

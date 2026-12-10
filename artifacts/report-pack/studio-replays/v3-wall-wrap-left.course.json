@@ -1,0 +1,291 @@
+{
+  "format_version": 1,
+  "id": "v3-sealed-wall-wrap-02-j8",
+  "spawn": {
+    "position": [
+      0.5,
+      60.0,
+      0.5
+    ],
+    "yaw": -156.0,
+    "pitch": 0.0
+  },
+  "blocks": [
+    {
+      "position": {
+        "x": -2,
+        "y": 58,
+        "z": -10
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 58,
+        "z": -9
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 58,
+        "z": -6
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 58,
+        "z": -18
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 58,
+        "z": -6
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 58,
+        "z": -5
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 59,
+        "z": -20
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 58,
+        "z": -12
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 59,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 59,
+        "z": -1
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 59,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 60,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 61,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 62,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 58,
+        "z": -16
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 58,
+        "z": -15
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 59,
+        "z": -22
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 59,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 59,
+        "z": -2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 60,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 60,
+        "z": -2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 61,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 61,
+        "z": -2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 61,
+        "z": -1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 62,
+        "z": -3
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 62,
+        "z": -2
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 62,
+        "z": -1
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 2,
+        "y": 60,
+        "z": -25
+      },
+      "id": "minecraft:stone"
+    }
+  ],
+  "goal": {
+    "min": {
+      "x": 2,
+      "y": 60,
+      "z": -25
+    },
+    "max": {
+      "x": 2,
+      "y": 60,
+      "z": -25
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": -1,
+        "y": 58,
+        "z": -5
+      },
+      {
+        "x": -2,
+        "y": 58,
+        "z": -9
+      },
+      {
+        "x": 0,
+        "y": 58,
+        "z": -12
+      },
+      {
+        "x": 1,
+        "y": 58,
+        "z": -15
+      },
+      {
+        "x": -1,
+        "y": 58,
+        "z": -18
+      },
+      {
+        "x": -1,
+        "y": 59,
+        "z": -20
+      },
+      {
+        "x": 1,
+        "y": 59,
+        "z": -22
+      }
+    ]
+  }
+}
