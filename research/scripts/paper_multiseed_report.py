@@ -363,7 +363,7 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
                   "", "Figures are generated under `artifacts/paper-multiseed/figures/` in 300 DPI PNG and SVG. "
                   "Use `seeds.csv` for per-seed trajectories and `summary.json` for the audit and final intervals.", "",
                   "## Method references", "",
-                  "- [Horizon at the pinned revision](https://github.com/horizon-rust/horizon/commit/41f822b659789780f58d32c63ddfb6887ea1b8bf)",
+                  "- [Horizon at the pinned revision](https://github.com/ludovic111/horizon/commit/41f822b659789780f58d32c63ddfb6887ea1b8bf)",
                   "- [Williams (1992), REINFORCE](https://doi.org/10.1007/BF00992696)",
                   "- [Mnih et al. (2016), advantage actor-critic](https://proceedings.mlr.press/v48/mniha16.html)",
                   "- [Schulman et al. (2017), PPO](https://arxiv.org/abs/1707.06347)",
