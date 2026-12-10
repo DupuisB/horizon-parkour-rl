@@ -10,6 +10,7 @@ from typing import Literal
 import matplotlib
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
+from matplotlib.colors import to_hex, to_rgb
 from matplotlib.lines import Line2D
 import numpy as np
 
@@ -52,10 +53,16 @@ def observations(data, course, method, tick, metric):
     return np.array([data[course, method, tick][seed][metric] for seed in SEEDS])
 
 
+def tint(color, strength):
+    """Blend on white so SVG viewers without opacity support preserve legibility."""
+    return to_hex(tuple(1 - strength * (1 - channel) for channel in to_rgb(color)))
+
+
 def bar(ax, x, values, method):
     mean = float(values.mean())
     se = float(values.std(ddof=1) / np.sqrt(len(values)))
-    ax.bar(x, mean, width=0.68, color=COLORS[method], alpha=0.24, edgecolor=COLORS[method], zorder=2)
+    color = COLORS[method]
+    ax.bar(x, mean, width=0.68, color=tint(color, 0.24), edgecolor=tint(color, 0.30), zorder=0.4)
     ax.scatter(x + np.linspace(-0.27, 0.27, len(values)), values, color=COLORS[method], edgecolor="white",
                linewidth=0.4, s=14, zorder=4, clip_on=False)
     ax.errorbar(x, mean, yerr=se, color="#242A2E", capsize=3, lw=1.05, zorder=5, fmt="_")
@@ -83,7 +90,8 @@ def draw_learning_curves(data, courses, ticks):
             mean, se = values.mean(axis=1), values.std(axis=1, ddof=1) / np.sqrt(len(SEEDS))
             color = COLORS[method]
             stroke, marker = LINE_STYLES[method]
-            ax.fill_between(x, np.maximum(0, mean - se), np.minimum(100, mean + se), color=color, alpha=0.15, lw=0)
+            ax.fill_between(x, np.maximum(0, mean - se), np.minimum(100, mean + se),
+                            color=tint(color, 0.15), lw=0, zorder=0.4)
             ax.plot(x, mean, color=color, linestyle=stroke, linewidth=1.25, marker=marker, markersize=3.7,
                     markerfacecolor="white", markevery=(index / 38, 0.15))
     axes[0].set_ylabel("Actual course completion (%)")
@@ -139,7 +147,7 @@ def main():
                          "axes.spines.right": False, "axes.grid": True, "axes.grid.axis": "y",
                          "axes.axisbelow": True, "grid.color": "#D9DEE2", "grid.linewidth": 0.55,
                          "axes.edgecolor": "#90979C", "axes.linewidth": 0.6, "xtick.major.width": 0.6,
-                         "ytick.major.width": 0.6, "text.color": "#242A2E", "svg.fonttype": "none",
+                         "ytick.major.width": 0.6, "text.color": "#242A2E", "svg.fonttype": "path",
                          "svg.hashsalt": "inf8250ae-paper-multiseed"})
     figures = (
         ("exp1-learning-curves", draw_learning_curves(data, courses, ticks)),

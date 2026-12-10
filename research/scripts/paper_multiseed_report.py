@@ -205,12 +205,12 @@ def interval(stats, scale=100):
     return f"[{low * scale:.2f}, {high * scale:.2f}]"
 
 
-def powershell_path(path):
+def powershell_path(path, *, literal=False):
     path = path.resolve()
     if path.is_relative_to(ROOT):
         path = path.relative_to(ROOT)
     value = path.as_posix()
-    if any(character.isspace() or character in "'`$;&()" for character in value):
+    if literal or any(character.isspace() or character in "'`$;&()" for character in value):
         return "'" + value.replace("'", "''") + "'"
     return value
 
@@ -226,7 +226,11 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
     pilot_dir = f" --root {powershell_path(pilot_root.parent)}" if pilot_root.parent.resolve() != DEFAULT_ROOT else ""
     sweep_dir = f" --root {powershell_path(root)}" if root.resolve() != DEFAULT_ROOT else ""
     initial_pilot = summary.get("initial_pilot")
-    initial_arg = f" --initial-pilot-root {powershell_path(initial_pilot_root)}" if initial_pilot_root else ""
+    initial_args = []
+    if initial_pilot_root:
+        initial_args = ["$initialPilotArgs = @()", f"if (Test-Path {powershell_path(initial_pilot_root / 'manifest.json')}) {{",
+                        "    $initialPilotArgs = @('--initial-pilot-root', "
+                        f"{powershell_path(initial_pilot_root, literal=True)})", "}"]
     lines = [
         "# INF8250AE fixed-course benchmark receipt", "",
         f"Audited {summary['runs']} runs and {summary['evaluation_episodes']:,} evaluation episodes. "
@@ -239,8 +243,10 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
         f"--eval-every {pilot_ticks[1]} --workers 3{pilot_dir}",
         f".\\.venv\\Scripts\\python.exe research/run.py paper_multiseed sweep --ticks {model_ticks} "
         f"--eval-every {delta} --workers {summary['workers']}{sweep_dir}",
+        *initial_args,
         f".\\.venv\\Scripts\\python.exe research/run.py paper_multiseed_report --pilot-root {powershell_path(pilot_root)}"
-        f"{initial_arg}{sweep_dir} --workers {summary['workers']} --receipts research/paper-multiseed",
+        f"{' @initialPilotArgs' if initial_args else ''}{sweep_dir} --workers {summary['workers']} "
+        "--receipts research/paper-multiseed",
         ".\\.venv\\Scripts\\python.exe research/run.py plot_paper_multiseed --receipts research/paper-multiseed",
         ".\\.venv\\Scripts\\python.exe -m unittest discover -s tests/ppo -p 'test_paper_multiseed*.py' -v",
         ".\\.venv\\Scripts\\python.exe -m ruff check python/horizon_parkour scripts research "
@@ -319,7 +325,9 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
                   "percentile bootstrap (20,000 seed resamples) and two-sided Student t. Paired differences use an exact "
                   "two-sided sign-flip test under sign exchangeability, Holm-adjusted within each experiment "
                   "(30 comparisons in Experiment 1 and three for Experiment 2 completion). Endpoint touching counts as overlap. "
-                  "Course instructions rule out superiority claims whenever arm CIs overlap.", "",
+                  "Course instructions rule out superiority claims whenever arm CIs overlap. With ten pairs, "
+                  "the smallest two-sided sign-flip p is 2/1,024. Over 30 tests the minimum Holm-adjusted p is 0.0586, "
+                  "so Experiment 1 cannot reach a 0.05 family-wise threshold with this test.", "",
                   "| Experiment | Course | Right − left | Completion Δ (percentage points) | Paired 95% bootstrap CI | "
                   "Holm p | Arm CI overlaps (bootstrap / t) |",
                   "| --- | --- | --- | ---: | ---: | ---: | --- |"])
