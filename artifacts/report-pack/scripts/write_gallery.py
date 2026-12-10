@@ -85,6 +85,7 @@ def main():
         "- [Retrospective Clearance](receipts/matched/clearance/summary.json) · "
         "[Retrospective V2](receipts/matched/v2/summary.json) · "
         "[Retrospective V3 Runway](receipts/matched/v3-runway/summary.json)",
+        "- [Offscreen Studio playback receipt](receipts/studio-playback.json)",
         "",
         "Regenerate from the repository root using the pinned Windows environment and original artifact "
         "archive. The three retrospective evaluations are already in this pack. The runner's default mode "

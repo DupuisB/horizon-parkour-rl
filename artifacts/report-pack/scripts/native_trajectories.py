@@ -279,6 +279,7 @@ def build(output, chosen):
                     "world_seed": target["world_seed"], "ticks": verified, "landings": target["landings"],
                     "trace": f"studio-replays/{name}.json", "trace_sha256": checksum(trace_file.read_bytes()),
                     "course_file": f"studio-replays/{name}.course.json",
+                    "studio_bounds": [low, high],
                     "studio_volume_blocks": size,
                 })
             pairs.append(entry)

@@ -142,6 +142,18 @@
           "trace": "studio-replays/ordinary-left.json",
           "trace_sha256": "2e66ed7f7e51beb848e72b9a4fdec571f3e353883c3b824f135b494809fb1301",
           "course_file": "studio-replays/ordinary-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              59,
+              0
+            ],
+            [
+              23,
+              65,
+              4
+            ]
+          ],
           "studio_volume_blocks": [
             24,
             7,
@@ -162,6 +174,18 @@
           "trace": "studio-replays/ordinary-right.json",
           "trace_sha256": "8d3c2c0dbc8449f82a73755f738e9902ad3c332f3d29e9cc1ec970fab77ad3db",
           "course_file": "studio-replays/ordinary-right.course.json",
+          "studio_bounds": [
+            [
+              0,
+              59,
+              0
+            ],
+            [
+              22,
+              65,
+              3
+            ]
+          ],
           "studio_volume_blocks": [
             23,
             7,
@@ -197,6 +221,18 @@
           "trace": "studio-replays/early-ordinary-left.json",
           "trace_sha256": "51f6491bec01531c27755340fc4a2a0bd5f108ad632639b826fba4eb660a748a",
           "course_file": "studio-replays/early-ordinary-left.course.json",
+          "studio_bounds": [
+            [
+              -31,
+              67,
+              0
+            ],
+            [
+              0,
+              79,
+              6
+            ]
+          ],
           "studio_volume_blocks": [
             32,
             13,
@@ -217,6 +253,18 @@
           "trace": "studio-replays/early-ordinary-right.json",
           "trace_sha256": "ad51ba580f415beb815b66cb20d0f65eb87eca566cdf79dd997eb08b7ac18002",
           "course_file": "studio-replays/early-ordinary-right.course.json",
+          "studio_bounds": [
+            [
+              -31,
+              73,
+              0
+            ],
+            [
+              0,
+              79,
+              7
+            ]
+          ],
           "studio_volume_blocks": [
             32,
             7,
@@ -252,6 +300,18 @@
           "trace": "studio-replays/v2-to-v3-left.json",
           "trace_sha256": "63a9e4a11db7870a4707139e73756a65bb3b4350d7a0af15c7ab74c2755004e6",
           "course_file": "studio-replays/v2-to-v3-left.course.json",
+          "studio_bounds": [
+            [
+              -25,
+              63,
+              0
+            ],
+            [
+              0,
+              74,
+              3
+            ]
+          ],
           "studio_volume_blocks": [
             26,
             12,
@@ -272,6 +332,18 @@
           "trace": "studio-replays/v2-to-v3-right.json",
           "trace_sha256": "ad3983491224d166bf971fbf897afa30f6b25c830a8a970e369c742f2daedb71",
           "course_file": "studio-replays/v2-to-v3-right.course.json",
+          "studio_bounds": [
+            [
+              -25,
+              69,
+              0
+            ],
+            [
+              0,
+              75,
+              4
+            ]
+          ],
           "studio_volume_blocks": [
             26,
             7,
@@ -307,6 +379,18 @@
           "trace": "studio-replays/runway-regression-left.json",
           "trace_sha256": "e3ddc10fed96b36edf19f39d3c8aef5d8ca6e5b568839a1c6b0d32fefac30273",
           "course_file": "studio-replays/runway-regression-left.course.json",
+          "studio_bounds": [
+            [
+              -4,
+              56,
+              -26
+            ],
+            [
+              1,
+              65,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             6,
             10,
@@ -327,6 +411,18 @@
           "trace": "studio-replays/runway-regression-right.json",
           "trace_sha256": "bae37ec3c387c3a1e3f7651cadf553a8f41b85509437d6df2cb124aa42a0d246",
           "course_file": "studio-replays/runway-regression-right.course.json",
+          "studio_bounds": [
+            [
+              -4,
+              50,
+              -26
+            ],
+            [
+              1,
+              65,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             6,
             16,
@@ -362,6 +458,18 @@
           "trace": "studio-replays/v3-to-v4-left.json",
           "trace_sha256": "433989e28b12969a0dc76e01d0e37a6374f59110de7fe1e51128474786887335",
           "course_file": "studio-replays/v3-to-v4-left.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              65,
+              -4
+            ],
+            [
+              26,
+              77,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             28,
             13,
@@ -382,6 +490,18 @@
           "trace": "studio-replays/v3-to-v4-right.json",
           "trace_sha256": "1a603449f5cdd0789698ab060f4d89ddd2756ac1ec5f49ae7155c6c401af8c35",
           "course_file": "studio-replays/v3-to-v4-right.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              71,
+              -4
+            ],
+            [
+              27,
+              78,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             29,
             8,
@@ -417,6 +537,18 @@
           "trace": "studio-replays/4-plus-0-left.json",
           "trace_sha256": "7512dbe181b692c15ea1e984b4410000c5c438d0b78f983a077b1206cd57839b",
           "course_file": "studio-replays/4-plus-0-left.course.json",
+          "studio_bounds": [
+            [
+              -15,
+              55,
+              3
+            ],
+            [
+              -6,
+              65,
+              3
+            ]
+          ],
           "studio_volume_blocks": [
             10,
             11,
@@ -437,6 +569,18 @@
           "trace": "studio-replays/4-plus-0-right.json",
           "trace_sha256": "5b199016c8438ba9a0381a1ac59fef1e29c2d2360c34d4931a98c9d397bc3cf9",
           "course_file": "studio-replays/4-plus-0-right.course.json",
+          "studio_bounds": [
+            [
+              -15,
+              61,
+              3
+            ],
+            [
+              -6,
+              65,
+              3
+            ]
+          ],
           "studio_volume_blocks": [
             10,
             5,
@@ -472,6 +616,18 @@
           "trace": "studio-replays/3-plus-1-left.json",
           "trace_sha256": "4e527aaae88513943355ceb1b4bacaad03079fc9a85599822f4525d9e3b1e14a",
           "course_file": "studio-replays/3-plus-1-left.course.json",
+          "studio_bounds": [
+            [
+              -7,
+              59,
+              -8
+            ],
+            [
+              -7,
+              67,
+              0
+            ]
+          ],
           "studio_volume_blocks": [
             1,
             9,
@@ -492,6 +648,18 @@
           "trace": "studio-replays/3-plus-1-right.json",
           "trace_sha256": "5abff13239264b9eb3cb60c2b341c2201e1374e68807f73ae49e6c7dc0cf58c4",
           "course_file": "studio-replays/3-plus-1-right.course.json",
+          "studio_bounds": [
+            [
+              -7,
+              65,
+              -8
+            ],
+            [
+              -7,
+              69,
+              0
+            ]
+          ],
           "studio_volume_blocks": [
             1,
             5,
@@ -527,6 +695,18 @@
           "trace": "studio-replays/4-by-1-left.json",
           "trace_sha256": "286f0730bb0993d611912e58ad56e82eaed8ac9c3138e906623ba15587c5829c",
           "course_file": "studio-replays/4-by-1-left.course.json",
+          "studio_bounds": [
+            [
+              6,
+              58,
+              1
+            ],
+            [
+              9,
+              68,
+              10
+            ]
+          ],
           "studio_volume_blocks": [
             4,
             11,
@@ -547,6 +727,18 @@
           "trace": "studio-replays/4-by-1-right.json",
           "trace_sha256": "38e3ecc5f11516f9ae92e1c9adf5b97c89f5d4710b4b9b5d8d4a15372559a695",
           "course_file": "studio-replays/4-by-1-right.course.json",
+          "studio_bounds": [
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              9,
+              68,
+              9
+            ]
+          ],
           "studio_volume_blocks": [
             5,
             5,
@@ -582,6 +774,18 @@
           "trace": "studio-replays/2bc-left.json",
           "trace_sha256": "f61bb491142926b7d989dcf9a314686ff842a09babd85dc6b33d81bb3802bf42",
           "course_file": "studio-replays/2bc-left.course.json",
+          "studio_bounds": [
+            [
+              -14,
+              58,
+              -1
+            ],
+            [
+              -6,
+              69,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             9,
             12,
@@ -602,6 +806,18 @@
           "trace": "studio-replays/2bc-right.json",
           "trace_sha256": "495c314842cb0c924fc098b44d1472da5506668e113884b5abe3777d828cd79d",
           "course_file": "studio-replays/2bc-right.course.json",
+          "studio_bounds": [
+            [
+              -14,
+              64,
+              -1
+            ],
+            [
+              -6,
+              69,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             9,
             6,
@@ -637,6 +853,18 @@
           "trace": "studio-replays/3bc-left.json",
           "trace_sha256": "3c4650d77bee6f364ee7136505750003db4d3e814a52fd95ffe85fecf46e75e3",
           "course_file": "studio-replays/3bc-left.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              60,
+              -9
+            ],
+            [
+              -3,
+              70,
+              -1
+            ]
+          ],
           "studio_volume_blocks": [
             1,
             11,
@@ -657,6 +885,18 @@
           "trace": "studio-replays/3bc-right.json",
           "trace_sha256": "e6d78f07a3620e9bb444bf8801b9c449685c9615fa4fb0bc8cb52b0c451ad894",
           "course_file": "studio-replays/3bc-right.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              66,
+              -9
+            ],
+            [
+              -3,
+              70,
+              -1
+            ]
+          ],
           "studio_volume_blocks": [
             1,
             5,
@@ -692,6 +932,18 @@
           "trace": "studio-replays/flat-single-neo-left.json",
           "trace_sha256": "cae1f1826cd75b66c52b716c329e767b8f8c2b41964e7e5f44601de770dce477",
           "course_file": "studio-replays/flat-single-neo-left.course.json",
+          "studio_bounds": [
+            [
+              3,
+              55,
+              -6
+            ],
+            [
+              6,
+              65,
+              -1
+            ]
+          ],
           "studio_volume_blocks": [
             4,
             11,
@@ -712,6 +964,18 @@
           "trace": "studio-replays/flat-single-neo-right.json",
           "trace_sha256": "19ff28a5a4360d4ced0afdde6d05a0753f73c7ae71b8e24986417ff09fb5c265",
           "course_file": "studio-replays/flat-single-neo-right.course.json",
+          "studio_bounds": [
+            [
+              3,
+              61,
+              -6
+            ],
+            [
+              4,
+              65,
+              -1
+            ]
+          ],
           "studio_volume_blocks": [
             2,
             5,
@@ -747,6 +1011,18 @@
           "trace": "studio-replays/flat-double-neo-left.json",
           "trace_sha256": "339dea55c5c5484e8c625333e8fdcc8c3d718567bfee8c72711cea36de8a5904",
           "course_file": "studio-replays/flat-double-neo-left.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              56,
+              -5
+            ],
+            [
+              4,
+              66,
+              -4
+            ]
+          ],
           "studio_volume_blocks": [
             8,
             11,
@@ -767,6 +1043,18 @@
           "trace": "studio-replays/flat-double-neo-right.json",
           "trace_sha256": "cf4768b5d5ab595fc9cc36b4f29443826d442f483c21d6275e220eb3872881cd",
           "course_file": "studio-replays/flat-double-neo-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              62,
+              -6
+            ],
+            [
+              4,
+              66,
+              -4
+            ]
+          ],
           "studio_volume_blocks": [
             7,
             5,
@@ -802,6 +1090,18 @@
           "trace": "studio-replays/v3-wall-wrap-left.json",
           "trace_sha256": "9ffcf87fa1914ba914f99858455375b98dfd1ec6502dd3425e7b5a6c9693a6fd",
           "course_file": "studio-replays/v3-wall-wrap-left.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              52,
+              -25
+            ],
+            [
+              2,
+              63,
+              0
+            ]
+          ],
           "studio_volume_blocks": [
             5,
             12,
@@ -822,6 +1122,18 @@
           "trace": "studio-replays/v3-wall-wrap-right.json",
           "trace_sha256": "c7c08bee3719eb7f7eaa64bd9e7233814fdbd0050b5530c16f289307208dd8e3",
           "course_file": "studio-replays/v3-wall-wrap-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              58,
+              -25
+            ],
+            [
+              2,
+              63,
+              0
+            ]
+          ],
           "studio_volume_blocks": [
             5,
             6,
@@ -857,6 +1169,18 @@
           "trace": "studio-replays/v3-beam-takeoff-left.json",
           "trace_sha256": "aa6c2f730b75048d30b3daa41dd229a2a2f33b63689ea59b8ea0377dca0ea68f",
           "course_file": "studio-replays/v3-beam-takeoff-left.course.json",
+          "studio_bounds": [
+            [
+              -3,
+              60,
+              0
+            ],
+            [
+              2,
+              68,
+              41
+            ]
+          ],
           "studio_volume_blocks": [
             6,
             9,
@@ -877,6 +1201,18 @@
           "trace": "studio-replays/v3-beam-takeoff-right.json",
           "trace_sha256": "b6ac09bebc535f05cbeb877af214daa5c331274da08e35b768a6ebbf623d3b16",
           "course_file": "studio-replays/v3-beam-takeoff-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              60,
+              0
+            ],
+            [
+              1,
+              67,
+              40
+            ]
+          ],
           "studio_volume_blocks": [
             4,
             8,
@@ -912,6 +1248,18 @@
           "trace": "studio-replays/v3-beam-rhythm-left.json",
           "trace_sha256": "006ee2648990a12ddbd2b03e980ac7d3d9bfee4ad12af7240fdcc9713a090a2d",
           "course_file": "studio-replays/v3-beam-rhythm-left.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              67,
+              0
+            ],
+            [
+              2,
+              73,
+              35
+            ]
+          ],
           "studio_volume_blocks": [
             5,
             7,
@@ -932,6 +1280,18 @@
           "trace": "studio-replays/v3-beam-rhythm-right.json",
           "trace_sha256": "4dc96118802c19326eeaa7e0a672b147aed08596b3a6e6a2496ecbc08ba0fb31",
           "course_file": "studio-replays/v3-beam-rhythm-right.course.json",
+          "studio_bounds": [
+            [
+              -2,
+              67,
+              0
+            ],
+            [
+              2,
+              73,
+              34
+            ]
+          ],
           "studio_volume_blocks": [
             5,
             7,
@@ -967,6 +1327,18 @@
           "trace": "studio-replays/v3-connected-strange-left.json",
           "trace_sha256": "99caea11c90affa2dc9229710dfd62edf522a72347c0dc4de706528cc4ae8b13",
           "course_file": "studio-replays/v3-connected-strange-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              65,
+              -4
+            ],
+            [
+              38,
+              79,
+              2
+            ]
+          ],
           "studio_volume_blocks": [
             39,
             15,
@@ -987,6 +1359,18 @@
           "trace": "studio-replays/v3-connected-strange-right.json",
           "trace_sha256": "d1f4e3e46583ed0dfdd01e584a65678d9a26c51c37d50ac78037c24fd633ae64",
           "course_file": "studio-replays/v3-connected-strange-right.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              71,
+              -4
+            ],
+            [
+              39,
+              79,
+              2
+            ]
+          ],
           "studio_volume_blocks": [
             41,
             9,
@@ -1022,6 +1406,18 @@
           "trace": "studio-replays/dense-8-left.json",
           "trace_sha256": "c00b049580619e1bba460d4e9762876a110e3566e2e2aece5c661022ef7937f0",
           "course_file": "studio-replays/dense-8-left.course.json",
+          "studio_bounds": [
+            [
+              10,
+              55,
+              -27
+            ],
+            [
+              15,
+              67,
+              13
+            ]
+          ],
           "studio_volume_blocks": [
             6,
             13,
@@ -1042,6 +1438,18 @@
           "trace": "studio-replays/dense-8-right.json",
           "trace_sha256": "90e076a1497a10fab962e3aa12bc090e0a458691edd3e9e382e67397827fbdbc",
           "course_file": "studio-replays/dense-8-right.course.json",
+          "studio_bounds": [
+            [
+              11,
+              61,
+              -27
+            ],
+            [
+              15,
+              67,
+              13
+            ]
+          ],
           "studio_volume_blocks": [
             5,
             7,
@@ -1077,6 +1485,18 @@
           "trace": "studio-replays/dense-9-left.json",
           "trace_sha256": "b9bf564d4f23ce916f5f55174889d85b2002dd6e03acf18f9e9544163b5fd14f",
           "course_file": "studio-replays/dense-9-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              56,
+              11
+            ],
+            [
+              41,
+              66,
+              17
+            ]
+          ],
           "studio_volume_blocks": [
             42,
             11,
@@ -1097,6 +1517,18 @@
           "trace": "studio-replays/dense-9-right.json",
           "trace_sha256": "960c07250ab31c07ee419f27c0beffc63522c328926c5dac159c4433502b3eed",
           "course_file": "studio-replays/dense-9-right.course.json",
+          "studio_bounds": [
+            [
+              0,
+              62,
+              11
+            ],
+            [
+              41,
+              66,
+              16
+            ]
+          ],
           "studio_volume_blocks": [
             42,
             5,
@@ -1132,6 +1564,18 @@
           "trace": "studio-replays/dense-11-left.json",
           "trace_sha256": "3fb8c1de40def5c6650e4a2700a5a1d989a1a835c6d4ed43e2bca579730a3b02",
           "course_file": "studio-replays/dense-11-left.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              53,
+              -5
+            ],
+            [
+              50,
+              65,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             52,
             13,
@@ -1152,6 +1596,18 @@
           "trace": "studio-replays/dense-11-right.json",
           "trace_sha256": "ef3eca22e333ee6824b71db2e83361c1b79e9426dc43eef8b110f6859041ce4b",
           "course_file": "studio-replays/dense-11-right.course.json",
+          "studio_bounds": [
+            [
+              -1,
+              59,
+              -4
+            ],
+            [
+              50,
+              65,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             52,
             7,
@@ -1187,6 +1643,18 @@
           "trace": "studio-replays/dense-12-left.json",
           "trace_sha256": "0de990661fdeddb9bf17580b0c6b9c0e0ca8fa66bcb998a6c73d4496281f6daf",
           "course_file": "studio-replays/dense-12-left.course.json",
+          "studio_bounds": [
+            [
+              0,
+              55,
+              -4
+            ],
+            [
+              8,
+              65,
+              49
+            ]
+          ],
           "studio_volume_blocks": [
             9,
             11,
@@ -1207,6 +1675,18 @@
           "trace": "studio-replays/dense-12-right.json",
           "trace_sha256": "b734d947366c057c78feb03223b91eea700fb6130718853f92879266aa7868a1",
           "course_file": "studio-replays/dense-12-right.course.json",
+          "studio_bounds": [
+            [
+              1,
+              61,
+              -4
+            ],
+            [
+              7,
+              65,
+              49
+            ]
+          ],
           "studio_volume_blocks": [
             7,
             5,
@@ -1242,6 +1722,18 @@
           "trace": "studio-replays/sparse-route-left.json",
           "trace_sha256": "e0548a336107bd355f1e22dc0653214686c9d8f83f04de7e6f2df577e5928322",
           "course_file": "studio-replays/sparse-route-left.course.json",
+          "studio_bounds": [
+            [
+              -10,
+              64,
+              -7
+            ],
+            [
+              -7,
+              71,
+              39
+            ]
+          ],
           "studio_volume_blocks": [
             4,
             8,
@@ -1262,6 +1754,18 @@
           "trace": "studio-replays/sparse-route-right.json",
           "trace_sha256": "0ce0c77f68efe86ae5f1e81c06edd0e8ce750c0422593f284ffec449bb27732a",
           "course_file": "studio-replays/sparse-route-right.course.json",
+          "studio_bounds": [
+            [
+              -10,
+              58,
+              -7
+            ],
+            [
+              -7,
+              71,
+              39
+            ]
+          ],
           "studio_volume_blocks": [
             4,
             14,
@@ -1297,6 +1801,18 @@
           "trace": "studio-replays/sparse-route-2-left.json",
           "trace_sha256": "350a2970595ec2f179bb1d4baddf0f85598f1395488dff933da2f264bfda9972",
           "course_file": "studio-replays/sparse-route-2-left.course.json",
+          "studio_bounds": [
+            [
+              1,
+              62,
+              -1
+            ],
+            [
+              45,
+              68,
+              5
+            ]
+          ],
           "studio_volume_blocks": [
             45,
             7,
@@ -1317,6 +1833,18 @@
           "trace": "studio-replays/sparse-route-2-right.json",
           "trace_sha256": "4d7a8965dd31efccf1ed28409d2c946e17b6989ee20e6a46b3d56b7c9cedbb80",
           "course_file": "studio-replays/sparse-route-2-right.course.json",
+          "studio_bounds": [
+            [
+              1,
+              56,
+              -1
+            ],
+            [
+              45,
+              68,
+              5
+            ]
+          ],
           "studio_volume_blocks": [
             45,
             13,
@@ -1352,6 +1880,18 @@
           "trace": "studio-replays/checkpoint-recovery-left.json",
           "trace_sha256": "d1fe09853bdadf350529e66dc850bbe39ad7a112f7c9f5dec84fe37befce9e95",
           "course_file": "studio-replays/checkpoint-recovery-left.course.json",
+          "studio_bounds": [
+            [
+              -30,
+              59,
+              -2
+            ],
+            [
+              0,
+              70,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             31,
             12,
@@ -1372,6 +1912,18 @@
           "trace": "studio-replays/checkpoint-recovery-right.json",
           "trace_sha256": "fb52349418d23163cc99bffd2ffa9f091623a493709e1b3e10912dc0d3c49b12",
           "course_file": "studio-replays/checkpoint-recovery-right.course.json",
+          "studio_bounds": [
+            [
+              -30,
+              65,
+              -2
+            ],
+            [
+              0,
+              71,
+              1
+            ]
+          ],
           "studio_volume_blocks": [
             31,
             7,
@@ -1407,6 +1959,18 @@
           "trace": "studio-replays/remaining-failure-left.json",
           "trace_sha256": "44810225ae241d3fa8ce53e52072f9f311e9d0cbb0bda47506981d4f274b3fab",
           "course_file": "studio-replays/remaining-failure-left.course.json",
+          "studio_bounds": [
+            [
+              -35,
+              60,
+              3
+            ],
+            [
+              4,
+              72,
+              6
+            ]
+          ],
           "studio_volume_blocks": [
             40,
             13,
@@ -1427,6 +1991,18 @@
           "trace": "studio-replays/remaining-failure-right.json",
           "trace_sha256": "c9f0645189638af1e90f3ab03cc6d0f3f0d70ad6b11a887d3ad5ec186ad54360",
           "course_file": "studio-replays/remaining-failure-right.course.json",
+          "studio_bounds": [
+            [
+              -35,
+              60,
+              3
+            ],
+            [
+              4,
+              72,
+              6
+            ]
+          ],
           "studio_volume_blocks": [
             40,
             13,

@@ -102,6 +102,7 @@ The two course sidecars in a row contain the same bytes. Use either sidecar to r
 - [Local evidence inventory](receipts/local-artifact-inventory.tsv) · [Evidence checksums](receipts/key-evidence-sha256.tsv) · [Recounted episode totals](receipts/recounted-episodes.tsv) · [Matched evaluation keys](receipts/diverse-paired-trials.tsv)
 - [Manifest identity audit](receipts/course-manifest-audit.tsv) · [Cross-split occupancy and fingerprint audit](receipts/course-overlap-audit.tsv)
 - [Retrospective Clearance](receipts/matched/clearance/summary.json) · [Retrospective V2](receipts/matched/v2/summary.json) · [Retrospective V3 Runway](receipts/matched/v3-runway/summary.json)
+- [Offscreen Studio playback receipt](receipts/studio-playback.json)
 
 Regenerate from the repository root using the pinned Windows environment and original artifact archive. The three retrospective evaluations are already in this pack. The runner's default mode creates new output directories, and `--verify-only` checks the delivered rows in place.
 

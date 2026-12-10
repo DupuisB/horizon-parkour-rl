@@ -16,4 +16,4 @@ After placing the course in the loaded world, run these commands in game chat. C
 /parkour replay pause
 ```
 
-The two sides can be loaded consecutively or watched side by side in the [video gallery](../GALLERY.md#native-rollout-comparisons). The files record one frame per 20 Hz physics tick. Playback has one initial spawn frame and ends at the actor's native finish, fall, or time limit. Use an empty disposable save for the next comparison if course placement overlaps.
+The two sides can be loaded consecutively or watched side by side in the [video gallery](../GALLERY.md#native-rollout-comparisons). The files record one frame per 20 Hz physics tick. Playback has one initial spawn frame and ends at the actor's native finish, fall, or time limit. Use an empty disposable save for the next comparison if course placement overlaps. [Offscreen Void Parkour World playback receipt](../receipts/studio-playback.json)
