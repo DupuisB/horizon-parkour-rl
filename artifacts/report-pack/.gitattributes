@@ -1,0 +1,3 @@
+# Preserve the exact bytes named by the native replay and evaluation receipts.
+receipts/matched/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
+studio-replays/*.json -text whitespace=trailing-space,space-before-tab,cr-at-eol

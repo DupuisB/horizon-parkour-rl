@@ -1,0 +1,7 @@
+group	manifest_path	manifest_sha256	verified_course_rows	distinct_file_hashes	distinct_course_fingerprints	distinct_occupancy_fingerprints
+train	artifacts/diverse-plr/dataset/train/manifest.jsonl	f0e42a4e41a41181725428d001c5c71b441724e9a1f7d0039bb743d42b394c11	188	188	188	171
+dev	artifacts/diverse-plr/dataset/dev/manifest.jsonl	14b38aa695cac187a2a35d918b5cedf6db2e2490c5ce0a41c21e7c96fe5cf700	188	188	188	171
+held-out	artifacts/diverse-plr/dataset/held-out/manifest.jsonl	2299ac1b12750915189d50b209e7fe310d0ce1cb247a497ece74bb0ead97fe6d	188	188	188	171
+scale	artifacts/diverse-plr-scale/train-pool-v1/manifest.jsonl	b125ad414d4e8a750ac4064ec970d5d9da65dfa2d7ea2986cd98c10ce9bdb81b	1090	1090	1090	1078
+voxel_10k	artifacts/diverse-voxel-10k/train-pool-10k/manifest.jsonl	31d65daa2ab447d24c3527cb28491ddea11722d4cde16bec04efe4266a6245e6	10000	10000	10000	10000
+v3	artifacts/v3-campaign/sealed/suite.json	8ab2ec578bac7ce6b8c1b41fd433047cb1babf17f62baa4d5eda73b73ffa0797	28	28	28	28

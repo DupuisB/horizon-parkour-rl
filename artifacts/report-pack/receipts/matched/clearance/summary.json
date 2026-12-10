@@ -1,0 +1,684 @@
+{
+  "freeze_sha256": "4cce3724fb6c5b1e461a50f927d5b2939ec3a57f396a4be7e36e66c47bd048ee",
+  "v3_suite_sha256": "8ab2ec578bac7ce6b8c1b41fd433047cb1babf17f62baa4d5eda73b73ffa0797",
+  "v3_status": "evaluated",
+  "seed": 70123,
+  "samples": 16,
+  "slots": 16,
+  "pose": "serialized spawn",
+  "novel_occupancy_reference_manifest_sha256": "f0e42a4e41a41181725428d001c5c71b441724e9a1f7d0039bb743d42b394c11",
+  "episodes_sha256": "13fa02544e5c5ed93003f38d840fad29eb1c3616da36e502beec0e5f4f54e294",
+  "results": {
+    "dev": {
+      "checkpoint": {
+        "2bc-gap3": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 27,
+            "solve_rate": 0.2109375,
+            "mean_progress": 0.3069661458333333
+          }
+        },
+        "3+1": {
+          "greedy": {
+            "attempts": 20,
+            "solves": 2,
+            "solve_rate": 0.1,
+            "mean_progress": 0.1
+          },
+          "sampled": {
+            "attempts": 320,
+            "solves": 60,
+            "solve_rate": 0.1875,
+            "mean_progress": 0.30318080357142857
+          }
+        },
+        "3bc-gap3": {
+          "greedy": {
+            "attempts": 16,
+            "solves": 4,
+            "solve_rate": 0.25,
+            "mean_progress": 0.25
+          },
+          "sampled": {
+            "attempts": 256,
+            "solves": 64,
+            "solve_rate": 0.25,
+            "mean_progress": 0.34658668154761907
+          }
+        },
+        "3x2": {
+          "greedy": {
+            "attempts": 1,
+            "solves": 1,
+            "solve_rate": 1.0,
+            "mean_progress": 1.0
+          },
+          "sampled": {
+            "attempts": 16,
+            "solves": 15,
+            "solve_rate": 0.9375,
+            "mean_progress": 0.9375
+          }
+        },
+        "4+0": {
+          "greedy": {
+            "attempts": 18,
+            "solves": 1,
+            "solve_rate": 0.05555555555555555,
+            "mean_progress": 0.05555555555555555
+          },
+          "sampled": {
+            "attempts": 288,
+            "solves": 32,
+            "solve_rate": 0.1111111111111111,
+            "mean_progress": 0.2396453373015873
+          }
+        },
+        "4x1": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          }
+        },
+        "4x2-1": {
+          "greedy": {
+            "attempts": 1,
+            "solves": 1,
+            "solve_rate": 1.0,
+            "mean_progress": 1.0
+          },
+          "sampled": {
+            "attempts": 16,
+            "solves": 5,
+            "solve_rate": 0.3125,
+            "mean_progress": 0.3125
+          }
+        },
+        "all": {
+          "greedy": {
+            "attempts": 188,
+            "solves": 94,
+            "solve_rate": 0.5,
+            "mean_progress": 0.5489085382702404
+          },
+          "sampled": {
+            "attempts": 3008,
+            "solves": 1450,
+            "solve_rate": 0.4820478723404255,
+            "mean_progress": 0.5414285090648122
+          }
+        },
+        "ceilings": {
+          "greedy": {
+            "attempts": 24,
+            "solves": 4,
+            "solve_rate": 0.16666666666666666,
+            "mean_progress": 0.16666666666666666
+          },
+          "sampled": {
+            "attempts": 384,
+            "solves": 91,
+            "solve_rate": 0.23697916666666666,
+            "mean_progress": 0.3333798363095238
+          }
+        },
+        "dense_multi_obstacle": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 10,
+            "solve_rate": 0.078125,
+            "mean_progress": 0.3014322916666667
+          }
+        },
+        "flat_aligned_neos": {
+          "greedy": {
+            "attempts": 12,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 192,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.08485243055555557
+          }
+        },
+        "frontier": {
+          "greedy": {
+            "attempts": 30,
+            "solves": 3,
+            "solve_rate": 0.1,
+            "mean_progress": 0.1
+          },
+          "sampled": {
+            "attempts": 480,
+            "solves": 82,
+            "solve_rate": 0.17083333333333334,
+            "mean_progress": 0.24795386904761904
+          }
+        },
+        "hard_gaps": {
+          "greedy": {
+            "attempts": 28,
+            "solves": 5,
+            "solve_rate": 0.17857142857142858,
+            "mean_progress": 0.17857142857142858
+          },
+          "sampled": {
+            "attempts": 448,
+            "solves": 102,
+            "solve_rate": 0.22767857142857142,
+            "mean_progress": 0.3103077168367347
+          }
+        },
+        "neo-1-aligned-dyp0": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          }
+        },
+        "neo-2-aligned-dyp0": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.12727864583333334
+          }
+        },
+        "novel_occupancy": {
+          "greedy": {
+            "attempts": 155,
+            "solves": 84,
+            "solve_rate": 0.5419354838709678,
+            "mean_progress": 0.6012568077084206
+          },
+          "sampled": {
+            "attempts": 2480,
+            "solves": 1261,
+            "solve_rate": 0.5084677419354838,
+            "mean_progress": 0.5804907077689336
+          }
+        },
+        "sparse_route": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.06589471726190475
+          }
+        },
+        "v1_general": {
+          "greedy": {
+            "attempts": 140,
+            "solves": 85,
+            "solve_rate": 0.6071428571428571,
+            "mean_progress": 0.6728200371057514
+          },
+          "sampled": {
+            "attempts": 2240,
+            "solves": 1267,
+            "solve_rate": 0.565625,
+            "mean_progress": 0.6288388830911152
+          }
+        },
+        "v2": {
+          "greedy": {
+            "attempts": 48,
+            "solves": 9,
+            "solve_rate": 0.1875,
+            "mean_progress": 0.1875
+          },
+          "sampled": {
+            "attempts": 768,
+            "solves": 183,
+            "solve_rate": 0.23828125,
+            "mean_progress": 0.28648158482142855
+          }
+        }
+      }
+    },
+    "held-out": {
+      "checkpoint": {
+        "2bc-gap3": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 21,
+            "solve_rate": 0.1640625,
+            "mean_progress": 0.2655954071969697
+          }
+        },
+        "3+1": {
+          "greedy": {
+            "attempts": 20,
+            "solves": 2,
+            "solve_rate": 0.1,
+            "mean_progress": 0.1
+          },
+          "sampled": {
+            "attempts": 320,
+            "solves": 53,
+            "solve_rate": 0.165625,
+            "mean_progress": 0.29513325216450215
+          }
+        },
+        "3bc-gap3": {
+          "greedy": {
+            "attempts": 16,
+            "solves": 4,
+            "solve_rate": 0.25,
+            "mean_progress": 0.25
+          },
+          "sampled": {
+            "attempts": 256,
+            "solves": 64,
+            "solve_rate": 0.25,
+            "mean_progress": 0.36111886160714285
+          }
+        },
+        "3x2": {
+          "greedy": {
+            "attempts": 1,
+            "solves": 1,
+            "solve_rate": 1.0,
+            "mean_progress": 1.0
+          },
+          "sampled": {
+            "attempts": 16,
+            "solves": 15,
+            "solve_rate": 0.9375,
+            "mean_progress": 0.9375
+          }
+        },
+        "4+0": {
+          "greedy": {
+            "attempts": 18,
+            "solves": 1,
+            "solve_rate": 0.05555555555555555,
+            "mean_progress": 0.05555555555555555
+          },
+          "sampled": {
+            "attempts": 288,
+            "solves": 31,
+            "solve_rate": 0.1076388888888889,
+            "mean_progress": 0.25153694684944683
+          }
+        },
+        "4x1": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          }
+        },
+        "4x2-1": {
+          "greedy": {
+            "attempts": 1,
+            "solves": 1,
+            "solve_rate": 1.0,
+            "mean_progress": 1.0
+          },
+          "sampled": {
+            "attempts": 16,
+            "solves": 8,
+            "solve_rate": 0.5,
+            "mean_progress": 0.5
+          }
+        },
+        "all": {
+          "greedy": {
+            "attempts": 188,
+            "solves": 96,
+            "solve_rate": 0.5106382978723404,
+            "mean_progress": 0.5456416367320622
+          },
+          "sampled": {
+            "attempts": 3008,
+            "solves": 1477,
+            "solve_rate": 0.4910239361702128,
+            "mean_progress": 0.5577050304527034
+          }
+        },
+        "ceilings": {
+          "greedy": {
+            "attempts": 24,
+            "solves": 4,
+            "solve_rate": 0.16666666666666666,
+            "mean_progress": 0.16666666666666666
+          },
+          "sampled": {
+            "attempts": 384,
+            "solves": 85,
+            "solve_rate": 0.22135416666666666,
+            "mean_progress": 0.3292777101370851
+          }
+        },
+        "dense_multi_obstacle": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 6,
+            "solve_rate": 0.046875,
+            "mean_progress": 0.29727943497474746
+          }
+        },
+        "flat_aligned_neos": {
+          "greedy": {
+            "attempts": 12,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 192,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.09924768518518519
+          }
+        },
+        "frontier": {
+          "greedy": {
+            "attempts": 30,
+            "solves": 3,
+            "solve_rate": 0.1,
+            "mean_progress": 0.1
+          },
+          "sampled": {
+            "attempts": 480,
+            "solves": 78,
+            "solve_rate": 0.1625,
+            "mean_progress": 0.24883883477633478
+          }
+        },
+        "hard_gaps": {
+          "greedy": {
+            "attempts": 28,
+            "solves": 5,
+            "solve_rate": 0.17857142857142858,
+            "mean_progress": 0.17857142857142858
+          },
+          "sampled": {
+            "attempts": 448,
+            "solves": 101,
+            "solve_rate": 0.22544642857142858,
+            "mean_progress": 0.3179523229746444
+          }
+        },
+        "neo-1-aligned-dyp0": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          }
+        },
+        "neo-2-aligned-dyp0": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.1488715277777778
+          }
+        },
+        "novel_occupancy": {
+          "greedy": {
+            "attempts": 154,
+            "solves": 85,
+            "solve_rate": 0.551948051948052,
+            "mean_progress": 0.5946794006858942
+          },
+          "sampled": {
+            "attempts": 2464,
+            "solves": 1271,
+            "solve_rate": 0.515827922077922,
+            "mean_progress": 0.5972308163968066
+          }
+        },
+        "sparse_route": {
+          "greedy": {
+            "attempts": 8,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.0
+          },
+          "sampled": {
+            "attempts": 128,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.07336619543650794
+          }
+        },
+        "v1_general": {
+          "greedy": {
+            "attempts": 140,
+            "solves": 87,
+            "solve_rate": 0.6214285714285714,
+            "mean_progress": 0.6684330550401979
+          },
+          "sampled": {
+            "attempts": 2240,
+            "solves": 1297,
+            "solve_rate": 0.5790178571428571,
+            "mean_progress": 0.650059862012987
+          }
+        },
+        "v2": {
+          "greedy": {
+            "attempts": 48,
+            "solves": 9,
+            "solve_rate": 0.1875,
+            "mean_progress": 0.1875
+          },
+          "sampled": {
+            "attempts": 768,
+            "solves": 180,
+            "solve_rate": 0.234375,
+            "mean_progress": 0.2883367717352092
+          }
+        }
+      }
+    },
+    "v3": {
+      "checkpoint": {
+        "all": {
+          "greedy": {
+            "attempts": 28,
+            "solves": 9,
+            "solve_rate": 0.32142857142857145,
+            "mean_progress": 0.48607503607503605
+          },
+          "sampled": {
+            "attempts": 448,
+            "solves": 120,
+            "solve_rate": 0.26785714285714285,
+            "mean_progress": 0.47121115491651205
+          }
+        },
+        "beam_takeoff": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 3,
+            "solve_rate": 0.75,
+            "mean_progress": 0.875
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 40,
+            "solve_rate": 0.625,
+            "mean_progress": 0.7669270833333334
+          }
+        },
+        "connected_strange": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 1,
+            "solve_rate": 0.25,
+            "mean_progress": 0.3854166666666667
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 5,
+            "solve_rate": 0.078125,
+            "mean_progress": 0.30390625
+          }
+        },
+        "low_ceiling": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 2,
+            "solve_rate": 0.5,
+            "mean_progress": 0.68125
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 25,
+            "solve_rate": 0.390625,
+            "mean_progress": 0.6414930555555556
+          }
+        },
+        "neo_left": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.25946969696969696
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.25489267676767674
+          }
+        },
+        "neo_right": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.25946969696969696
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.25556344696969696
+          }
+        },
+        "novel_occupancy": {
+          "greedy": {
+            "attempts": 28,
+            "solves": 9,
+            "solve_rate": 0.32142857142857145,
+            "mean_progress": 0.48607503607503605
+          },
+          "sampled": {
+            "attempts": 448,
+            "solves": 120,
+            "solve_rate": 0.26785714285714285,
+            "mean_progress": 0.47121115491651205
+          }
+        },
+        "ordinary": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 3,
+            "solve_rate": 0.75,
+            "mean_progress": 0.8636363636363636
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 50,
+            "solve_rate": 0.78125,
+            "mean_progress": 0.9391741071428571
+          }
+        },
+        "wall_wrap": {
+          "greedy": {
+            "attempts": 4,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.07828282828282829
+          },
+          "sampled": {
+            "attempts": 64,
+            "solves": 0,
+            "solve_rate": 0.0,
+            "mean_progress": 0.13652146464646464
+          }
+        }
+      }
+    }
+  },
+  "wall_seconds": 61.87682379999751
+}
