@@ -4,8 +4,10 @@ from contextlib import closing
 import os
 import sys
 from pathlib import Path
+from typing import cast
 import unittest
 
+from gymnasium.spaces import MultiDiscrete
 import numpy as np
 import torch
 
@@ -66,10 +68,12 @@ class PaperMultiseedTests(unittest.TestCase):
                 else:
                     model = make_sb3(method, ParkourVecEnv(train), 101)
                 self.assertIsInstance(model.policy.features_extractor, FullMapExtractorV2)
-                self.assertEqual(tuple(model.policy.action_space.nvec), ACTION_SIZES)
-                before = model.policy.action_net.weight.detach().clone()
+                action_space = cast(MultiDiscrete, model.policy.action_space)
+                action_net = cast(torch.nn.Linear, model.policy.action_net)
+                self.assertEqual(tuple(action_space.nvec), ACTION_SIZES)
+                before = action_net.weight.detach().clone()
                 initials.append(before)
-                for bias, prior in zip(model.policy.action_net.bias.split(ACTION_SIZES), ACTION_PRIOR):
+                for bias, prior in zip(action_net.bias.split(ACTION_SIZES), ACTION_PRIOR):
                     torch.testing.assert_close(bias.softmax(dim=0), torch.tensor(prior))
                 if isinstance(model, Reinforce):
                     model.learn_to(ROLLOUT_TICKS, 101)
@@ -77,7 +81,7 @@ class PaperMultiseedTests(unittest.TestCase):
                 else:
                     model.learn(ROLLOUT_TICKS)
                 self.assertEqual(model.num_timesteps, ROLLOUT_TICKS)
-                self.assertFalse(torch.equal(model.policy.action_net.weight, before))
+                self.assertFalse(torch.equal(action_net.weight, before))
         for weights in initials[1:]:
             torch.testing.assert_close(weights, initials[0], rtol=0, atol=0)
 
