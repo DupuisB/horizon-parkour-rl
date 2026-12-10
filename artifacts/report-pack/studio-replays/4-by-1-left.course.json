@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "id": "diverse-v2-111e9-026-hard-4x1-dyp0-corner1",
+  "blocks": [
+    {"position": {"x": 6, "y": 64, "z": 1}, "id": "minecraft:stone"},
+    {"position": {"x": 8, "y": 64, "z": 6}, "id": "minecraft:stone"},
+    {"position": {"x": 8, "y": 64, "z": 7}, "id": "minecraft:stone"},
+    {"position": {"x": 8, "y": 64, "z": 8}, "id": "minecraft:stone"},
+    {"position": {"x": 8, "y": 64, "z": 9}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [8.74, 65.0, 9.69], "yaw": 167, "pitch": 0.0},
+  "goal": {"min": {"x": 6, "y": 64, "z": 1}, "max": {"x": 6, "y": 64, "z": 1}}
+}

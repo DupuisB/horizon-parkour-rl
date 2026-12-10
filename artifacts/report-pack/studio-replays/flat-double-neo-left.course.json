@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "id": "diverse-v2-111e9-042-flat-double-neo",
+  "blocks": [
+    {"position": {"x": -1, "y": 62, "z": -5}, "id": "minecraft:stone"},
+    {"position": {"x": 0, "y": 62, "z": -5}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 0, "y": 63, "z": -5}, "id": "minecraft:stone"},
+    {"position": {"x": 0, "y": 64, "z": -5}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 0, "y": 65, "z": -5}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 1, "y": 62, "z": -5}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 1, "y": 63, "z": -5}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 1, "y": 64, "z": -5}, "id": "minecraft:stone"},
+    {"position": {"x": 1, "y": 65, "z": -5}, "id": "minecraft:stone"},
+    {"position": {"x": 2, "y": 62, "z": -5}, "id": "minecraft:cobblestone"},
+    {"position": {"x": 3, "y": 62, "z": -5}, "id": "minecraft:cobblestone"}
+  ],
+  "spawn": {"position": [3.76, 63.0, -4.26], "yaw": 90.0, "pitch": 0.0},
+  "goal": {"min": {"x": -1, "y": 62, "z": -5}, "max": {"x": -1, "y": 62, "z": -5}}
+}

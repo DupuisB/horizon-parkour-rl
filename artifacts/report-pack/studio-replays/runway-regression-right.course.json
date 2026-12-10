@@ -1,0 +1,261 @@
+{
+  "format_version": 1,
+  "id": "v3-sealed-low-ceiling-04-j10",
+  "spawn": {
+    "position": [
+      0.5,
+      62.0,
+      0.5
+    ],
+    "yaw": 156.0,
+    "pitch": 0.0
+  },
+  "blocks": [
+    {
+      "position": {
+        "x": -4,
+        "y": 57,
+        "z": -24
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -3,
+        "y": 56,
+        "z": -22
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -3,
+        "y": 58,
+        "z": -14
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 58,
+        "z": -26
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 59,
+        "z": -12
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -2,
+        "y": 61,
+        "z": -4
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 56,
+        "z": -20
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 57,
+        "z": -17
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 57,
+        "z": -16
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 60,
+        "z": -19
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 60,
+        "z": -18
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 60,
+        "z": -17
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 61,
+        "z": -4
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": -1,
+        "y": 61,
+        "z": -3
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 60,
+        "z": -17
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 60,
+        "z": -9
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 61,
+        "z": -7
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 61,
+        "z": -6
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 61,
+        "z": 0
+      },
+      "id": "minecraft:stone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": -9
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": -8
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 64,
+        "z": -7
+      },
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "position": {
+        "x": 1,
+        "y": 64,
+        "z": -7
+      },
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "goal": {
+    "min": {
+      "x": -2,
+      "y": 58,
+      "z": -26
+    },
+    "max": {
+      "x": -2,
+      "y": 58,
+      "z": -26
+    }
+  },
+  "route": {
+    "version": 1,
+    "targets": [
+      {
+        "x": -1,
+        "y": 61,
+        "z": -3
+      },
+      {
+        "x": 0,
+        "y": 61,
+        "z": -6
+      },
+      {
+        "x": 0,
+        "y": 60,
+        "z": -9
+      },
+      {
+        "x": -2,
+        "y": 59,
+        "z": -12
+      },
+      {
+        "x": -3,
+        "y": 58,
+        "z": -14
+      },
+      {
+        "x": -1,
+        "y": 57,
+        "z": -16
+      },
+      {
+        "x": -1,
+        "y": 56,
+        "z": -20
+      },
+      {
+        "x": -3,
+        "y": 56,
+        "z": -22
+      },
+      {
+        "x": -4,
+        "y": 57,
+        "z": -24
+      }
+    ]
+  }
+}
