@@ -26,6 +26,11 @@ PPO_KWARGS: dict[str, Any] = {"batch_size": BATCH_SIZE, "n_epochs": 4, "clip_ran
 A2C_KWARGS: dict[str, Any] = {"normalize_advantage": True, "use_rms_prop": False}
 YAW_DEGREES = np.array([-15, -6, -2, 0, 2, 6, 15])
 STATIC_KEYS = ("blocks", "valid_blocks")
+# Course-independent keyboard prior, shared by all three learned methods and both reward arms.
+ACTION_PRIOR = (
+    (0.20, 0.60, 0.20), (0.70, 0.15, 0.15), (0.55, 0.45), (0.25, 0.75),
+    (0.92, 0.08), (0.03, 0.09, 0.18, 0.40, 0.18, 0.09, 0.03),
+)
 
 
 class FixedCourseRolloutBuffer(DictRolloutBuffer):
@@ -55,13 +60,21 @@ def policy_kwargs():
     return {"net_arch": [128, 128], "features_extractor_class": FullMapExtractorV2}
 
 
+def initialize_action_bias(policy):
+    with torch.no_grad():
+        prior = torch.as_tensor([prob for head in ACTION_PRIOR for prob in head], dtype=policy.action_net.bias.dtype)
+        policy.action_net.bias.copy_(prior.log())
+
+
 def make_sb3(method, env, seed, *, rollout_buffer_class=FixedCourseRolloutBuffer) -> PPO | A2C:
     algorithm, extra = (PPO, PPO_KWARGS) if method == "ppo" else (A2C, A2C_KWARGS)
-    return algorithm(
+    model = algorithm(
         FullMapPolicyV2, env, seed=seed, device="cpu", policy_kwargs=policy_kwargs(),
         n_steps=ROLLOUT_STEPS, gamma=GAMMA, gae_lambda=0.95, learning_rate=LEARNING_RATE,
         ent_coef=ENTROPY, vf_coef=0.5, max_grad_norm=0.5, rollout_buffer_class=rollout_buffer_class, **extra,
     )
+    initialize_action_bias(cast(ActorCriticPolicy, model.policy))
+    return model
 
 
 def scripted_actions(obs):
@@ -129,6 +142,7 @@ class Reinforce:
             batch.single_observation_space, batch.single_action_space,
             lambda _: LEARNING_RATE, **policy_kwargs(),
         )
+        initialize_action_bias(self.policy)
         self.num_timesteps = 0
         self.baseline = 0.0
         self.second_moment = 1.0

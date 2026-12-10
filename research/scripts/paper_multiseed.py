@@ -26,7 +26,7 @@ from horizon_parkour.full_map import FullMapBatch, POLICY_VERSION
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime, observation_rows
 
 from paper_multiseed_methods import (
-    A2C_KWARGS, BATCH_SIZE, ENTROPY, LEARNING_RATE, PPO_KWARGS, ROLLOUT_STEPS, ROLLOUT_TICKS, SLOTS,
+    A2C_KWARGS, ACTION_PRIOR, BATCH_SIZE, ENTROPY, LEARNING_RATE, PPO_KWARGS, ROLLOUT_STEPS, ROLLOUT_TICKS, SLOTS,
     Reinforce, evaluation_actions, evaluation_rng, make_sb3,
 )
 from rl_config import ROOT, compose_config, projection, resolve
@@ -252,7 +252,8 @@ def build_manifest(args, resources):
         "checkpoints": schedule(args.ticks, args.eval_every), "sampled_episodes": SAMPLED,
         "world_seed": WORLD_SEED, "policy_seed_offset": POLICY_SEED, "action_sizes": list(ACTION_SIZES),
         "hyperparameters": {"slots": SLOTS, "rollout_steps": ROLLOUT_STEPS, "gamma": GAMMA,
-                            "policy_layers": [128, 128], "learning_rate": LEARNING_RATE, "entropy": ENTROPY,
+                            "policy_layers": [128, 128], "action_prior": [list(head) for head in ACTION_PRIOR],
+                            "learning_rate": LEARNING_RATE, "entropy": ENTROPY,
                             "gae_lambda": 0.95, "value_coef": 0.5, "max_grad_norm": 0.5,
                             "ppo": PPO_KWARGS, "a2c": A2C_KWARGS,
                             "reinforce": {"min_update_ticks": ROLLOUT_TICKS, "grad_batch_size": BATCH_SIZE,

@@ -20,7 +20,8 @@ sys.path[:0] = [str(ROOT / "research/scripts"), str(ROOT / "scripts")]
 
 from paper_multiseed import COURSES, ROLLOUT_TICKS, SLOTS, evaluate, make_batch, profiles, schedule  # noqa: E402
 from paper_multiseed_methods import (  # noqa: E402
-    FixedCourseRolloutBuffer, Reinforce, make_sb3, policy_actions, random_actions, reward_to_go, scripted_actions,
+    ACTION_PRIOR, FixedCourseRolloutBuffer, Reinforce, make_sb3, policy_actions, random_actions, reward_to_go,
+    scripted_actions,
 )
 
 
@@ -68,6 +69,8 @@ class PaperMultiseedTests(unittest.TestCase):
                 self.assertEqual(tuple(model.policy.action_space.nvec), ACTION_SIZES)
                 before = model.policy.action_net.weight.detach().clone()
                 initials.append(before)
+                for bias, prior in zip(model.policy.action_net.bias.split(ACTION_SIZES), ACTION_PRIOR):
+                    torch.testing.assert_close(bias.softmax(dim=0), torch.tensor(prior))
                 if isinstance(model, Reinforce):
                     model.learn_to(ROLLOUT_TICKS, 101)
                     self.assertGreater(model.episode_count, 0)
