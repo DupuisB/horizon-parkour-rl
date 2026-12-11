@@ -26,6 +26,12 @@ The 27M local 3D voxel policy clearing a nine-jump dense obstacle chain mixing w
 
 ![Dense obstacle chain](gifs/ingame-dense-chain-voxel.gif)
 
+## Hard Six-Jump Chain (5M Ray, Zero-Shot)
+
+The 5M ray policy clearing the fixed Hard six-jump course (ending in a tight 4-block sprint jump where both the scripted heuristic and all from-scratch RL models scored 0% completions) greedily in 103 ticks (5.20 s · [MP4](videos/ingame-six-jump-runway.mp4)).
+
+![Hard six-jump chain](gifs/ingame-six-jump-runway.gif)
+
 ## Two-Block Low Ceiling Jump (27M Voxel)
 
 The 27M local 3D voxel policy clearing a tight two-block headhitter ceiling jump (1.40 s · [MP4](videos/ingame-2bc-ceiling.mp4)).
