@@ -1,11 +1,33 @@
 # In-Game Horizon Policy Recordings
 
-All recordings below were rendered directly in the staged Horizon client (1280×720, 20 fps, H.264) from verified native 20 Hz policy rollouts on held-out procedural courses.
+All recordings below were rendered directly in the staged Horizon client (20 fps) from verified native 20 Hz policy rollouts on held-out procedural courses. Animated GIFs play inline below; full 1280×720 H.264 MP4 downloads are linked under each clip.
 
-| Recording | What it shows | Duration |
-| --- | --- | ---: |
-| [ingame-double-neo-compare.mp4](videos/ingame-double-neo-compare.mp4) | Side-by-side in-game comparison on the same flat double Neo: 5M ray model misses while 27M voxel model wraps around the wall and lands | 2.05 s |
-| [ingame-double-neo-voxel.mp4](videos/ingame-double-neo-voxel.mp4) | 27M local 3D voxel model curving around a flat double Neo wall | 2.05 s |
-| [ingame-dense-chain-voxel.mp4](videos/ingame-dense-chain-voxel.mp4) | 27M local 3D voxel model clearing a 9-jump dense multi-obstacle course | 9.25 s |
-| [ingame-2bc-ceiling.mp4](videos/ingame-2bc-ceiling.mp4) | 27M local 3D voxel model clearing a tight 2-block low-ceiling jump | 1.40 s |
-| [ingame-sparse-route-runway.mp4](videos/ingame-sparse-route-runway.mp4) | 5M ray-based model clearing an 8-jump sparse route with unmarked stepping pads | 9.60 s |
+## Side-by-side: Flat Double Neo (5M Ray vs. 27M Voxel)
+
+The 5M ray policy falls below the two-block wall, while the 27M local 3D voxel policy curves around the wall and lands on the finish block (2.05 s · [MP4](videos/ingame-double-neo-compare.mp4)).
+
+![Side-by-side flat double Neo](gifs/ingame-double-neo-compare.gif)
+
+## Close-up: Flat Double Neo (27M Voxel)
+
+The 27M local 3D voxel policy curving around a two-block wall mid-air (2.05 s · [MP4](videos/ingame-double-neo-voxel.mp4)).
+
+![Flat double Neo close-up](gifs/ingame-double-neo-voxel.gif)
+
+## Sparse Route with Unmarked Stepping Pads (5M Ray)
+
+The 5M ray-based policy clearing an eight-jump sparse route where intermediate stepping stones are omitted from route targets (9.60 s · [MP4](videos/ingame-sparse-route-runway.mp4)).
+
+![Sparse route replay](gifs/ingame-sparse-route-runway.gif)
+
+## Dense Multi-Obstacle Chain (27M Voxel)
+
+The 27M local 3D voxel policy clearing a nine-jump dense obstacle chain mixing walls, ceilings, and narrow blocks (9.25 s · [MP4](videos/ingame-dense-chain-voxel.mp4)).
+
+![Dense obstacle chain](gifs/ingame-dense-chain-voxel.gif)
+
+## Two-Block Low Ceiling Jump (27M Voxel)
+
+The 27M local 3D voxel policy clearing a tight two-block headhitter ceiling jump (1.40 s · [MP4](videos/ingame-2bc-ceiling.mp4)).
+
+![Two-block low ceiling](gifs/ingame-2bc-ceiling.gif)
