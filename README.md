@@ -2,6 +2,14 @@
 
 A reproducible, headless Minecraft parkour reinforcement-learning environment and in-game Creative studio built on Horizon's controlled player tick (pinned at `41f822b659789780f58d32c63ddfb6887ea1b8bf`, Minecraft Java 26.3).
 
+Trained policies clearing unseen courses in-game ([more recordings](media/README.md)):
+
+| Unseen multi-obstacle chain | Unseen six-jump course |
+| :---: | :---: |
+| ![Unseen multi-obstacle chain](media/gifs/ingame-dense-chain-voxel.gif) | ![Unseen six-jump course](media/gifs/ingame-six-jump-runway.gif) |
+| **Unseen double Neo** | **Unseen low ceiling** |
+| ![Unseen double Neo](media/gifs/ingame-double-neo-voxel.gif) | ![Unseen low ceiling](media/gifs/ingame-2bc-ceiling.gif) |
+
 ## Core capabilities
 
 - **Deterministic Rust simulation** (`src/`): Static v1 JSON courses, seeded procedural course generator (`generate-course`), and synchronous multi-slot batch stepping through Horizon's real movement and collision tick.
@@ -47,3 +55,4 @@ Run a headless CLI training experiment:
 - [RL environment, rewards & configs](docs/RL_ENVIRONMENT.md)
 - [Course format](docs/COURSE_FORMAT.md)
 - [Windows setup & Parkour Studio](docs/WINDOWS.md)
+- [In-game recordings](media/README.md)
