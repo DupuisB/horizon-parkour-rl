@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "research/scripts"), str(ROOT / "scripts")]
 
-from paper_multiseed_report import describe, episode_metrics, holm, overlap, sign_flip_p  # noqa: E402
+from paper_multiseed_report import describe, episode_metrics, holm, learning_tails, overlap, sign_flip_p  # noqa: E402
 
 
 class PaperMultiseedReportTests(unittest.TestCase):
@@ -38,6 +38,16 @@ class PaperMultiseedReportTests(unittest.TestCase):
         self.assertEqual(metrics["completion"], 0.5)
         self.assertEqual(metrics["mean_finish_ticks"], 80)
         self.assertAlmostEqual(metrics["shaped_return"], 4.55)
+
+    def test_tail_deltas_pair_seeds_and_keep_route_progress_separate(self):
+        rows = [{"mode": "sampled", "course": "six-jump-guided", "method": "a2c", "tick": tick, "seed": seed,
+                 "completion": 0.0, "route_progress": min(tick / 4 + (seed - 101) / 50, 1.0)}
+                for tick in range(5) for seed in range(101, 111)]
+        tail, = learning_tails(rows, list(range(5)))
+        self.assertEqual(tail["ticks"], [2, 3, 4])
+        self.assertEqual(tail["completion"]["checkpoint_means"], [0.0] * 3)
+        self.assertEqual(tail["completion"]["last_minus_first"]["bootstrap_ci95"], [0.0, 0.0])
+        self.assertAlmostEqual(tail["route_progress"]["last_minus_first"]["mean"], 0.41)
 
 
 if __name__ == "__main__":

@@ -22,8 +22,19 @@ ROLLOUT_TICKS = SLOTS * ROLLOUT_STEPS
 BATCH_SIZE = 256
 LEARNING_RATE = 0.0003
 ENTROPY = 0.015
-PPO_KWARGS: dict[str, Any] = {"batch_size": BATCH_SIZE, "n_epochs": 4, "clip_range": 0.2}
-A2C_KWARGS: dict[str, Any] = {"normalize_advantage": True, "use_rms_prop": False}
+PPO_KWARGS: dict[str, Any] = {
+    "n_steps": ROLLOUT_STEPS, "learning_rate": LEARNING_RATE, "ent_coef": ENTROPY, "gae_lambda": 0.95,
+    "batch_size": BATCH_SIZE, "n_epochs": 4, "clip_range": 0.2,
+}
+A2C_STEPS = 5
+A2C_RECIPES: dict[str, dict[str, Any]] = {
+    "adam-entropy": {"n_steps": A2C_STEPS, "learning_rate": LEARNING_RATE, "ent_coef": ENTROPY,
+                     "gae_lambda": 0.95, "normalize_advantage": True, "use_rms_prop": False},
+    "adam": {"n_steps": A2C_STEPS, "learning_rate": LEARNING_RATE, "ent_coef": 0.0,
+             "gae_lambda": 0.95, "normalize_advantage": True, "use_rms_prop": False},
+    "rmsprop": {"n_steps": A2C_STEPS, "learning_rate": 7e-4, "ent_coef": 0.0, "gae_lambda": 1.0,
+                "normalize_advantage": False, "use_rms_prop": True, "rms_prop_eps": 1e-5},
+}
 YAW_DEGREES = np.array([-15, -6, -2, 0, 2, 6, 15])
 STATIC_KEYS = ("blocks", "valid_blocks")
 # Course-independent keyboard prior, shared by all three learned methods and both reward arms.
@@ -66,12 +77,16 @@ def initialize_action_bias(policy):
         policy.action_net.bias.copy_(prior.log())
 
 
-def make_sb3(method, env, seed, *, rollout_buffer_class=FixedCourseRolloutBuffer) -> PPO | A2C:
-    algorithm, extra = (PPO, PPO_KWARGS) if method == "ppo" else (A2C, A2C_KWARGS)
+def make_sb3(method, env, seed, *, a2c_recipe=None, rollout_buffer_class=FixedCourseRolloutBuffer) -> PPO | A2C:
+    if method == "ppo":
+        algorithm, extra = PPO, PPO_KWARGS
+    elif method == "a2c" and a2c_recipe in A2C_RECIPES:
+        algorithm, extra = A2C, A2C_RECIPES[a2c_recipe]
+    else:
+        raise ValueError(f"unknown benchmark learner or A2C recipe: {method}, {a2c_recipe}")
     model = algorithm(
         FullMapPolicyV2, env, seed=seed, device="cpu", policy_kwargs=policy_kwargs(),
-        n_steps=ROLLOUT_STEPS, gamma=GAMMA, gae_lambda=0.95, learning_rate=LEARNING_RATE,
-        ent_coef=ENTROPY, vf_coef=0.5, max_grad_norm=0.5, rollout_buffer_class=rollout_buffer_class, **extra,
+        gamma=GAMMA, vf_coef=0.5, max_grad_norm=0.5, rollout_buffer_class=rollout_buffer_class, **extra,
     )
     initialize_action_bias(cast(ActorCriticPolicy, model.policy))
     return model

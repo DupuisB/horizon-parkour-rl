@@ -8,7 +8,7 @@ from hashlib import sha256
 from importlib import import_module
 from importlib.metadata import version
 import json
-from math import floor
+from math import floor, lcm
 import os
 from pathlib import Path
 import platform
@@ -18,6 +18,7 @@ from tempfile import mkdtemp
 from time import perf_counter
 
 import numpy as np
+from stable_baselines3 import A2C
 import torch
 
 from horizon_parkour import ACTION_SIZES, Resources
@@ -26,7 +27,7 @@ from horizon_parkour.full_map import FullMapBatch, POLICY_VERSION
 from horizon_parkour.ppo import ParkourVecEnv, configure_runtime, observation_rows
 
 from paper_multiseed_methods import (
-    A2C_KWARGS, ACTION_PRIOR, BATCH_SIZE, ENTROPY, LEARNING_RATE, PPO_KWARGS, ROLLOUT_STEPS, ROLLOUT_TICKS, SLOTS,
+    A2C_RECIPES, A2C_STEPS, ACTION_PRIOR, BATCH_SIZE, ENTROPY, LEARNING_RATE, PPO_KWARGS, ROLLOUT_TICKS, SLOTS,
     Reinforce, evaluation_actions, evaluation_rng, make_sb3,
 )
 from rl_config import ROOT, compose_config, projection, resolve
@@ -51,13 +52,16 @@ COURSES = (
 )
 METHODS = ("random", "scripted", "reinforce", "a2c", "ppo", "ppo-sparse")
 BASELINES = METHODS[:2]
+PILOT_METHODS = (*(f"a2c-{recipe}" for recipe in A2C_RECIPES), "reinforce", "ppo", "ppo-sparse")
+PILOT_COURSES = COURSES[:2]
 SEEDS = tuple(range(101, 111))
 PILOT_SEED = 100
 SAMPLED = 32
 WORLD_SEED = 92611
 POLICY_SEED = 61337
 HORIZON_PIN = "41f822b659789780f58d32c63ddfb6887ea1b8bf"
-DEFAULT_ROOT = ROOT / "artifacts/paper-multiseed"
+DEFAULT_ROOT = ROOT / "artifacts/paper-multiseed-v2"
+CHECKPOINT_UNIT = lcm(ROLLOUT_TICKS, SLOTS * A2C_STEPS)
 
 
 def write_json(path, payload):
@@ -131,8 +135,8 @@ def evaluate(batch, method, model, seed, tick, samples=SAMPLED):
 
 
 def schedule(budget, interval):
-    if budget <= 0 or interval <= 0 or budget % ROLLOUT_TICKS or interval % ROLLOUT_TICKS:
-        raise ValueError(f"budget and interval must be positive multiples of {ROLLOUT_TICKS} ticks")
+    if budget <= 0 or interval <= 0 or budget % CHECKPOINT_UNIT or interval % CHECKPOINT_UNIT:
+        raise ValueError(f"budget and interval must be positive multiples of {CHECKPOINT_UNIT} ticks")
     return [*range(0, budget, interval), budget]
 
 
@@ -156,8 +160,9 @@ def worker_init(resources):
     _resources = Resources(str(resources))
 
 
-def run_job(root, course, method, seed, ticks):
+def run_job(root, course, method, seed, ticks, a2c_recipe):
     start = perf_counter()
+    recipe = a2c_recipe if method == "a2c" else method.removeprefix("a2c-") if method.startswith("a2c-") else None
     run_dir = run_path(root, course, method, seed)
     if run_dir.exists():
         return
@@ -182,7 +187,7 @@ def run_job(root, course, method, seed, ticks):
                 model = Reinforce(train_batch, seed)
             else:
                 train_env = ParkourVecEnv(train_batch)
-                model = make_sb3(method.removesuffix("-sparse"), train_env, seed)
+                model = make_sb3("a2c" if recipe else "ppo", train_env, seed, a2c_recipe=recipe)
         episode_log = stack.enter_context((attempt / "episodes.jsonl").open("w", encoding="utf-8"))
         window_log = stack.enter_context((attempt / "checkpoints.jsonl").open("w", encoding="utf-8"))
         previous = 0
@@ -213,6 +218,8 @@ def run_job(root, course, method, seed, ticks):
                 metrics = {"monte_carlo_episodes": model.episode_count, "discarded_ticks": model.discarded_ticks}
             elif train_env is not None and tick:
                 metrics = train_env.metrics.report()
+            if isinstance(model, A2C):
+                metrics["optimizer_updates"] = model._n_updates
             sampled_count = sum(row["mode"] == "sampled" and row["status"] == "success" for row in rows)
             record = {"tick": tick, "training_ticks": tick if model is not None else 0,
                       "training_seconds": training_seconds, "eval_seconds": perf_counter() - eval_start,
@@ -239,24 +246,26 @@ def build_manifest(args, resources):
     if pin != HORIZON_PIN or git_at(horizon, "status", "--porcelain"):
         raise ValueError("benchmark requires a clean Horizon checkout at the released pin")
     code_paths = [Path(__file__), Path(__file__).with_name("paper_multiseed_methods.py")]
+    pilot = args.cohort == "pilot"
     return {
-        "schema": 1, "git_commit": git_at(ROOT, "rev-parse", "HEAD"), "horizon": pin,
+        "schema": 2, "git_commit": git_at(ROOT, "rev-parse", "HEAD"), "horizon": pin,
         "source_sha256": {path.name: file_hash(path) for path in code_paths},
         "resources_manifest_sha256": file_hash(resources / "horizon-resources.json"),
         "platform": platform.platform(), "python": platform.python_version(),
         "packages": {name: version(name) for name in ("numpy", "gymnasium", "stable-baselines3", "torch", "matplotlib")},
-        "cohort": args.cohort, "seeds": [PILOT_SEED] if args.cohort == "pilot" else list(SEEDS),
-        "methods": ["ppo"] if args.cohort == "pilot" else list(METHODS),
+        "cohort": args.cohort, "seeds": [PILOT_SEED] if pilot else list(SEEDS),
+        "methods": list(PILOT_METHODS if pilot else METHODS),
         "courses": [{**asdict(course), "sha256": file_hash(course.path), "profiles": profiles(course)}
-                    for course in COURSES],
+                    for course in (PILOT_COURSES if pilot else COURSES)],
         "checkpoints": schedule(args.ticks, args.eval_every), "sampled_episodes": SAMPLED,
         "world_seed": WORLD_SEED, "policy_seed_offset": POLICY_SEED, "action_sizes": list(ACTION_SIZES),
-        "hyperparameters": {"slots": SLOTS, "rollout_steps": ROLLOUT_STEPS, "gamma": GAMMA,
+        "hyperparameters": {"slots": SLOTS, "gamma": GAMMA,
                             "policy_layers": [128, 128], "action_prior": [list(head) for head in ACTION_PRIOR],
-                            "learning_rate": LEARNING_RATE, "entropy": ENTROPY,
-                            "gae_lambda": 0.95, "value_coef": 0.5, "max_grad_norm": 0.5,
-                            "ppo": PPO_KWARGS, "a2c": A2C_KWARGS,
+                            "value_coef": 0.5, "max_grad_norm": 0.5, "ppo": PPO_KWARGS,
+                            "a2c_recipe": args.a2c_recipe,
+                            "a2c": A2C_RECIPES if pilot else A2C_RECIPES[args.a2c_recipe],
                             "reinforce": {"min_update_ticks": ROLLOUT_TICKS, "grad_batch_size": BATCH_SIZE,
+                                          "learning_rate": LEARNING_RATE, "ent_coef": ENTROPY,
                                           "return_moment_decay": 0.9, "return_std_floor": 0.1}},
     }
 
@@ -268,7 +277,12 @@ def main():
     parser.add_argument("--eval-every", type=int, required=True)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--a2c-recipe", choices=A2C_RECIPES, help="required for sweep; pilot tests all recipes")
     args = parser.parse_args()
+    if (args.cohort == "sweep") != (args.a2c_recipe is not None):
+        parser.error("--a2c-recipe is required for sweep and omitted for pilot")
+    if args.workers <= 0:
+        parser.error("--workers must be positive")
     resources = Path(os.environ.get("HORIZON_RESOURCES") or ROOT / "minecraft/resources/26.3").resolve()
     root = args.root.resolve() / args.cohort
     root.mkdir(parents=True, exist_ok=True)
@@ -288,7 +302,7 @@ def main():
     started = perf_counter()
     errors = []
     with ProcessPoolExecutor(max_workers=args.workers, initializer=worker_init, initargs=(resources,)) as pool:
-        futures = {pool.submit(run_job, root, *job, manifest["checkpoints"]): job for job in incomplete}
+        futures = {pool.submit(run_job, root, *job, manifest["checkpoints"], args.a2c_recipe): job for job in incomplete}
         for future in as_completed(futures):
             course, method, seed = futures[future]
             try:

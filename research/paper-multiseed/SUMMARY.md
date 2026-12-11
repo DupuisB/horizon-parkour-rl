@@ -1,61 +1,50 @@
 # INF8250AE fixed-course benchmark receipt
 
-Audited 180 runs and 35,640 evaluation episodes. Each learned policy received 163,840 native training ticks per course and seed. Shaped PPO is shared across the two experiments.
+Audited 180 runs and 53,460 evaluation episodes. Each learned policy received 491,520 native training ticks per course and seed. Shaped PPO is shared across the two experiments.
 
-Benchmark source commit `07b1c534b17e07c30282fcd8f372e3d34544e09a`. Horizon pin `41f822b659789780f58d32c63ddfb6887ea1b8bf`.
+Benchmark checkout base `f4fe6793f05a33591798daed0a445d06ad914653`. The manifest records the SHA-256 of each training script used for the run. Horizon pin `41f822b659789780f58d32c63ddfb6887ea1b8bf`.
 
 ## Reproduce on Windows
 
 ```powershell
 .\scripts\setup-windows.ps1
-.\.venv\Scripts\python.exe research/run.py paper_multiseed pilot --ticks 163840 --eval-every 32768 --workers 3 --root artifacts/paper-multiseed/locomotion-pilot
-.\.venv\Scripts\python.exe research/run.py paper_multiseed sweep --ticks 163840 --eval-every 32768 --workers 8
-$initialPilotArgs = @()
-if (Test-Path artifacts/paper-multiseed/budget-pilot/pilot/manifest.json) {
-    $initialPilotArgs = @('--initial-pilot-root', 'artifacts/paper-multiseed/budget-pilot/pilot')
-}
-.\.venv\Scripts\python.exe research/run.py paper_multiseed_report --pilot-root artifacts/paper-multiseed/locomotion-pilot/pilot @initialPilotArgs --workers 8 --receipts research/paper-multiseed
-.\.venv\Scripts\python.exe research/run.py plot_paper_multiseed --receipts research/paper-multiseed
+uv pip install --python .\.venv\Scripts\python.exe matplotlib==3.11.2
+.\.venv\Scripts\python.exe research/run.py paper_multiseed pilot --ticks 491520 --eval-every 61440 --workers 12
+.\.venv\Scripts\python.exe research/run.py paper_multiseed sweep --ticks 491520 --eval-every 61440 --a2c-recipe adam --workers 12
+.\.venv\Scripts\python.exe research/run.py paper_multiseed_report --pilot-root artifacts/paper-multiseed-v2/pilot --archived-a2c-root artifacts/paper-multiseed/sweep --pilot-workers 12 --workers 12 --receipts research/paper-multiseed
+.\.venv\Scripts\python.exe research/run.py plot_paper_multiseed --receipts research/paper-multiseed --out artifacts/paper-multiseed-v2/figures
 .\.venv\Scripts\python.exe -m unittest discover -s tests/ppo -p 'test_paper_multiseed*.py' -v
-.\.venv\Scripts\python.exe -m ruff check python/horizon_parkour scripts research tests/ppo/test_paper_multiseed.py tests/ppo/test_paper_multiseed_report.py
+.\.venv\Scripts\python.exe -m ruff check python/horizon_parkour research/scripts/paper_multiseed*.py research/scripts/plot_paper_multiseed.py tests/ppo/test_paper_multiseed*.py
 .\.venv\Scripts\python.exe -m ty check
 .\scripts\verify-windows.ps1
 ```
 
-Completed seed directories are published atomically and skipped on rerun with identical inputs. Interrupted seeds restart from tick zero and leave their partial logs in hidden attempt directories. The receipts audit the complete run matrix, checkpoint and log hashes, episode counts and RNG schedule.
+Completed seed directories are published atomically and skipped on rerun with identical inputs. Interrupted seeds restart from tick zero and leave their partial logs in hidden attempt directories. The receipts audit the complete run matrix, checkpoint and log hashes, A2C optimizer update counts, episode counts and RNG schedule.
 
 ## Pilot
 
-| Course | Tick | Sampled finishes / 32 | Ordered progress | Shaped return |
-| --- | ---: | ---: | ---: | ---: |
-| two-platform-gap | 0 | 8 | 0.250 | 2.326 |
-| two-platform-gap | 32,768 | 6 | 0.188 | 1.691 |
-| two-platform-gap | 65,536 | 5 | 0.156 | 1.372 |
-| two-platform-gap | 98,304 | 26 | 0.812 | 8.062 |
-| two-platform-gap | 131,072 | 30 | 0.938 | 9.339 |
-| two-platform-gap | 163,840 | 31 | 0.969 | 9.658 |
-| diagonal-jump | 0 | 0 | 0.000 | -0.212 |
-| diagonal-jump | 32,768 | 2 | 0.062 | 0.422 |
-| diagonal-jump | 65,536 | 0 | 0.000 | -0.217 |
-| diagonal-jump | 98,304 | 0 | 0.000 | -0.212 |
-| diagonal-jump | 131,072 | 0 | 0.000 | -0.204 |
-| diagonal-jump | 163,840 | 0 | 0.000 | -0.226 |
-| six-jump-guided | 0 | 0 | 0.026 | 0.482 |
-| six-jump-guided | 32,768 | 0 | 0.115 | 1.338 |
-| six-jump-guided | 65,536 | 0 | 0.333 | 3.160 |
-| six-jump-guided | 98,304 | 0 | 0.453 | 4.165 |
-| six-jump-guided | 131,072 | 0 | 0.464 | 4.345 |
-| six-jump-guided | 163,840 | 0 | 0.505 | 4.672 |
+Seed 100 screened the same A2C settings on both courses and was excluded from sweep estimates. All A2C candidates used five steps per slot. RMSprop uses the SB3 defaults for advantage normalization and GAE, with the same gamma as the other arms. Adam used normalized advantages and GAE 0.95 in both candidates.
 
-Pilot seed 100 was excluded from all sweep estimates. Pilot training seconds per course and training throughput are recorded in `summary.json`.
+Pilot checkpoint ticks were 0, 61,440, 122,880, 184,320, 245,760, 307,200, 368,640, 430,080, 491,520. Elapsed run seconds include evaluation and checkpoint writing. Throughput uses training seconds only.
 
-The original SB3-initialized PPO pilot yielded zero sampled finishes on each course at 196,608 ticks. Its audit is in `summary.json`. To reproduce that pilot, run the command below from benchmark source commit `2de5048` in a separate checkout with Horizon and the prepared resources configured as in the Windows setup guide.
+| Course | Method | Sampled finishes / 32 in checkpoint order | Elapsed seconds | Training ticks/s |
+| --- | --- | --- | ---: | ---: |
+| two-platform-gap | A2C Adam (entropy 0.015) | 8, 2, 9, 26, 28, 3, 28, 18, 32 | 2730.5 | 183.1 |
+| two-platform-gap | A2C Adam (entropy 0) | 8, 13, 18, 32, 32, 32, 32, 32, 32 | 2744.2 | 182.3 |
+| two-platform-gap | A2C RMSprop (entropy 0) | 8, 9, 31, 0, 0, 0, 0, 0, 0 | 2748.3 | 189.2 |
+| two-platform-gap | REINFORCE | 8, 4, 11, 27, 31, 31, 31, 31, 32 | 2580.5 | 195.1 |
+| two-platform-gap | PPO | 8, 2, 31, 32, 32, 32, 32, 32, 32 | 2832.2 | 176.3 |
+| two-platform-gap | PPO sparse | 8, 4, 7, 26, 30, 31, 32, 32, 32 | 2825.8 | 177.3 |
+| diagonal-jump | A2C Adam (entropy 0.015) | 0, 0, 0, 0, 20, 16, 31, 0, 31 | 2723.8 | 183.6 |
+| diagonal-jump | A2C Adam (entropy 0) | 0, 0, 2, 9, 32, 32, 32, 32, 32 | 2737.1 | 182.4 |
+| diagonal-jump | A2C RMSprop (entropy 0) | 0, 0, 0, 0, 0, 0, 0, 0, 0 | 2706.1 | 184.6 |
+| diagonal-jump | REINFORCE | 0, 1, 2, 0, 0, 1, 1, 2, 0 | 2588.2 | 193.9 |
+| diagonal-jump | PPO | 0, 0, 0, 0, 0, 0, 0, 0, 0 | 2839.3 | 181.9 |
+| diagonal-jump | PPO sparse | 0, 0, 0, 0, 0, 0, 0, 0, 0 | 2846.8 | 187.9 |
 
-```powershell
-.\.venv\Scripts\python.exe research/run.py paper_multiseed pilot --ticks 196608 --eval-every 32768 --workers 3 --root artifacts/paper-multiseed/budget-pilot
-```
+The sweep used A2C Adam (entropy 0) across all three courses and 491,520 ticks per learner and seed.
 
-The final design initializes all learned actors with a shared, course-independent keyboard prior. The choice was made on pilot seed 100 before the sweep.
+The final design initializes all learned actors with a shared, course-independent keyboard prior. The original benchmark selected that prior using PPO on seed 100.
 
 ## Hyperparameters
 
@@ -66,12 +55,12 @@ The final design initializes all learned actors with a shared, course-independen
 | Actor-critic | Same shared extractor, separate 128 × 128 value MLP for PPO/A2C |
 | Profiles | Easy/medium A0 vs A1, hard G0 vs G2 |
 | Training | CPU, single-thread deterministic PyTorch per worker, 8 Horizon slots |
-| Common | Adam (3e-4, epsilon 1e-5), gamma 0.995, entropy coefficient 0.015, grad norm 0.5 |
+| Common | Gamma 0.995, grad norm 0.5 |
 | Actor initialization | Log prior biases for 60% forward, 70% zero strafe, 45% jump, 75% sprint, 8% crouch and 40% zero yaw. Full six-head probability vectors are in `summary.json`. |
-| PPO | 128 steps × 8 slots, batch 256, 4 epochs, GAE 0.95, clip 0.2, value coefficient 0.5 |
-| A2C | 128 steps × 8 slots, one full-batch update, GAE 0.95, normalized advantage, value coefficient 0.5 |
-| REINFORCE | At least 1,024 ticks per update when possible, then finish in-flight episodes. One Adam step over complete trajectories. Discounted reward-to-go, prior-update EMA moments (decay 0.9, scale floor 0.1), no learned critic. Incomplete checkpoint tails count against budget. |
-| Checkpoints | 0, 32,768, 65,536, 98,304, 131,072, 163,840 |
+| PPO | 128 steps × 8 slots, batch 256, 4 epochs, Adam (3e-4, epsilon 1e-5), entropy 0.015, GAE 0.95, clip 0.2, value coefficient 0.5 |
+| A2C | 5 steps × 8 slots, Adam (0.0003, epsilon 1e-5), entropy 0, GAE 0.95, normalized advantages, value coefficient 0.5, 12,288 full-batch updates per seed |
+| REINFORCE | At least 1,024 ticks per update when possible, then finish in-flight episodes. One Adam step (3e-4, epsilon 1e-5) over complete trajectories, entropy 0.015. Discounted reward-to-go, prior-update EMA moments (decay 0.9, scale floor 0.1), no learned critic. Incomplete checkpoint tails count against budget. |
+| Checkpoints | 0, 61,440, 122,880, 184,320, 245,760, 307,200, 368,640, 430,080, 491,520 |
 | Training seeds | 101–110 |
 | Evaluation | 1 greedy + 32 sampled episodes per checkpoint, from original spawn |
 | Evaluation RNG | World seeds 92611–92643, policy seed 61337 + replicate seed, same at each checkpoint |
@@ -82,36 +71,36 @@ The final design initializes all learned actors with a shared, course-independen
 
 Completion is native finishes per attempt. Each table cell shows the mean ± SE across seed means. Finish ticks condition on success and include only seeds with at least one finish. `summary.json` gives both 95% intervals, available seed counts, and greedy results.
 
-| Course | Method | Completion (%) | 95% bootstrap CI (%) | Greedy finishes / 10 | Finish ticks | Route progress (%) | Shaped return |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| two-platform-gap | Random | 0.94 ± 0.48 | [0.00, 1.88] | 0 | 105.67 ± 57.74 | 0.94 ± 0.48 | -0.13 ± 0.05 |
-| two-platform-gap | Scripted | 100.00 ± 0.00 | [100.00, 100.00] | 10 | 20.00 ± 0.00 | 100.00 ± 0.00 | 9.98 ± 0.00 |
-| two-platform-gap | REINFORCE | 39.69 ± 5.37 | [30.00, 50.00] | 2 | 21.37 ± 1.47 | 39.69 ± 5.37 | 3.83 ± 0.55 |
-| two-platform-gap | A2C | 8.75 ± 1.02 | [6.88, 10.62] | 0 | 31.02 ± 1.71 | 8.75 ± 1.02 | 0.67 ± 0.10 |
-| two-platform-gap | PPO | 89.38 ± 4.52 | [80.00, 96.88] | 10 | 23.73 ± 1.13 | 89.38 ± 4.52 | 8.89 ± 0.46 |
-| diagonal-jump | Random | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | 0.00 ± 0.00 | -0.21 ± 0.00 |
-| diagonal-jump | Scripted | 100.00 ± 0.00 | [100.00, 100.00] | 10 | 17.00 ± 0.00 | 100.00 ± 0.00 | 9.98 ± 0.00 |
-| diagonal-jump | REINFORCE | 7.81 ± 3.88 | [1.56, 15.94] | 0 | 22.65 ± 2.91 | 7.81 ± 3.88 | 0.58 ± 0.39 |
-| diagonal-jump | A2C | 1.88 ± 0.69 | [0.62, 3.12] | 0 | 44.00 ± 8.22 | 1.88 ± 0.69 | -0.03 ± 0.07 |
-| diagonal-jump | PPO | 15.31 ± 9.46 | [0.62, 35.94] | 1 | 153.55 ± 124.49 | 15.31 ± 9.46 | 1.33 ± 0.97 |
-| six-jump-guided | Random | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | 0.10 ± 0.07 | -0.55 ± 0.02 |
-| six-jump-guided | Scripted | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | 83.33 ± 0.00 | 8.07 ± 0.00 |
-| six-jump-guided | REINFORCE | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | 11.98 ± 1.64 | 1.43 ± 0.14 |
-| six-jump-guided | A2C | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | 4.84 ± 0.74 | 0.80 ± 0.07 |
-| six-jump-guided | PPO | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | 52.45 ± 1.88 | 4.87 ± 0.17 |
+| Course | Method | Completion (%) | 95% bootstrap CI (%) | Greedy finishes / 10 | Finish ticks | Finish-tick 95% CI | Route progress (%) | Shaped return |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| two-platform-gap | Random | 0.94 ± 0.48 | [0.00, 1.88] | 0 | 105.67 ± 57.74 | [43.00, 221.00] | 0.94 ± 0.48 | -0.13 ± 0.05 |
+| two-platform-gap | Scripted | 100.00 ± 0.00 | [100.00, 100.00] | 10 | 20.00 ± 0.00 | [20.00, 20.00] | 100.00 ± 0.00 | 9.98 ± 0.00 |
+| two-platform-gap | REINFORCE | 87.19 ± 5.34 | [76.88, 96.25] | 6 | 20.76 ± 1.43 | [18.12, 23.43] | 87.19 ± 5.34 | 8.67 ± 0.54 |
+| two-platform-gap | A2C | 69.38 ± 15.15 | [39.38, 98.12] | 7 | 18.14 ± 0.55 | [17.29, 19.14] | 69.38 ± 15.15 | 6.79 ± 1.58 |
+| two-platform-gap | PPO | 100.00 ± 0.00 | [100.00, 100.00] | 10 | 21.84 ± 1.44 | [19.10, 24.50] | 100.00 ± 0.00 | 9.98 ± 0.00 |
+| diagonal-jump | Random | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | — | 0.00 ± 0.00 | -0.21 ± 0.00 |
+| diagonal-jump | Scripted | 100.00 ± 0.00 | [100.00, 100.00] | 10 | 17.00 ± 0.00 | [17.00, 17.00] | 100.00 ± 0.00 | 9.98 ± 0.00 |
+| diagonal-jump | REINFORCE | 33.12 ± 7.91 | [19.06, 48.12] | 0 | 20.20 ± 1.53 | [17.72, 23.19] | 33.12 ± 7.91 | 3.16 ± 0.81 |
+| diagonal-jump | A2C | 17.50 ± 11.60 | [0.00, 41.56] | 2 | 32.09 ± 14.96 | [17.09, 62.00] | 17.50 ± 11.60 | 1.52 ± 1.19 |
+| diagonal-jump | PPO | 39.69 ± 16.20 | [10.00, 69.69] | 4 | 24.63 ± 1.94 | [20.70, 27.12] | 39.69 ± 16.20 | 3.73 ± 1.68 |
+| six-jump-guided | Random | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | — | 0.10 ± 0.07 | -0.55 ± 0.02 |
+| six-jump-guided | Scripted | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | — | 83.33 ± 0.00 | 8.07 ± 0.00 |
+| six-jump-guided | REINFORCE | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | — | 19.01 ± 1.09 | 2.01 ± 0.09 |
+| six-jump-guided | A2C | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | — | 20.42 ± 7.03 | 2.12 ± 0.57 |
+| six-jump-guided | PPO | 0.00 ± 0.00 | [0.00, 0.00] | 0 | — | — | 81.04 ± 0.70 | 7.72 ± 0.08 |
 
 ## Experiment 2 — final reward ablation
 
 Both PPO arms use the same shaped evaluator within each course. The common sparse score is also archived per seed. The G0/G2 contrast changes progress, terminal coefficients and crouch costs together. A1 and G2 return scales differ across courses.
 
-| Course | PPO training reward | Completion (%) | 95% bootstrap CI (%) | Common shaped return | Route progress (%) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| two-platform-gap | Sparse | 94.38 ± 2.37 | [89.69, 98.44] | 9.40 ± 0.24 | 94.38 ± 2.37 |
-| two-platform-gap | Shaped | 89.38 ± 4.52 | [80.00, 96.88] | 8.89 ± 0.46 | 89.38 ± 4.52 |
-| diagonal-jump | Sparse | 12.19 ± 8.13 | [0.00, 30.31] | 1.00 ± 0.83 | 12.19 ± 8.13 |
-| diagonal-jump | Shaped | 15.31 ± 9.46 | [0.62, 35.94] | 1.33 ± 0.97 | 15.31 ± 9.46 |
-| six-jump-guided | Sparse | 0.00 ± 0.00 | [0.00, 0.00] | -6.82 ± 0.69 | 0.00 ± 0.00 |
-| six-jump-guided | Shaped | 0.00 ± 0.00 | [0.00, 0.00] | 4.87 ± 0.17 | 52.45 ± 1.88 |
+| Course | PPO training reward | Completion (%) | 95% bootstrap CI (%) | Finish ticks | Finish-tick 95% CI | Common shaped return | Route progress (%) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| two-platform-gap | Sparse | 99.69 ± 0.31 | [99.06, 100.00] | 22.40 ± 1.47 | [19.70, 25.10] | 9.95 ± 0.03 | 99.69 ± 0.31 |
+| two-platform-gap | Shaped | 100.00 ± 0.00 | [100.00, 100.00] | 21.84 ± 1.44 | [19.10, 24.50] | 9.98 ± 0.00 | 100.00 ± 0.00 |
+| diagonal-jump | Sparse | 19.69 ± 13.13 | [0.00, 49.06] | 17.79 ± 0.76 | [17.03, 18.55] | 1.76 ± 1.34 | 19.69 ± 13.13 |
+| diagonal-jump | Shaped | 39.69 ± 16.20 | [10.00, 69.69] | 24.63 ± 1.94 | [20.70, 27.12] | 3.73 ± 1.68 | 39.69 ± 16.20 |
+| six-jump-guided | Sparse | 0.00 ± 0.00 | [0.00, 0.00] | — | — | -7.63 ± 0.85 | 0.00 ± 0.00 |
+| six-jump-guided | Shaped | 0.00 ± 0.00 | [0.00, 0.00] | — | — | 7.72 ± 0.08 | 81.04 ± 0.70 |
 
 ## Paired completion checks
 
@@ -120,25 +109,25 @@ The independent unit is the seed. SE uses sample standard deviation divided by �
 | Experiment | Course | Right − left | Completion Δ (percentage points) | Paired 95% bootstrap CI | Holm p | Arm CI overlaps (bootstrap / t) |
 | --- | --- | --- | ---: | ---: | ---: | --- |
 | exp1 | two-platform-gap | Scripted − Random | 99.06 ± 0.48 | [98.12, 100.00] | 0.0586 | no / no |
-| exp1 | two-platform-gap | REINFORCE − Random | 38.75 ± 5.59 | [28.75, 49.38] | 0.0586 | no / no |
-| exp1 | two-platform-gap | A2C − Random | 7.81 ± 1.16 | [5.62, 10.00] | 0.0742 | no / no |
-| exp1 | two-platform-gap | PPO − Random | 88.44 ± 4.84 | [78.44, 96.25] | 0.0586 | no / no |
-| exp1 | two-platform-gap | REINFORCE − Scripted | -60.31 ± 5.37 | [-70.00, -50.00] | 0.0586 | no / no |
-| exp1 | two-platform-gap | A2C − Scripted | -91.25 ± 1.02 | [-93.12, -89.38] | 0.0586 | no / no |
-| exp1 | two-platform-gap | PPO − Scripted | -10.62 ± 4.52 | [-20.00, -3.12] | 0.2656 | no / no |
-| exp1 | two-platform-gap | A2C − REINFORCE | -30.94 ± 5.81 | [-41.88, -20.31] | 0.0742 | no / no |
-| exp1 | two-platform-gap | PPO − REINFORCE | 49.69 ± 5.30 | [40.00, 59.69] | 0.0586 | no / no |
-| exp1 | two-platform-gap | PPO − A2C | 80.62 ± 4.70 | [70.94, 88.12] | 0.0586 | no / no |
+| exp1 | two-platform-gap | REINFORCE − Random | 86.25 ± 5.38 | [75.94, 95.62] | 0.0586 | no / no |
+| exp1 | two-platform-gap | A2C − Random | 68.44 ± 15.40 | [38.12, 97.50] | 0.3594 | no / no |
+| exp1 | two-platform-gap | PPO − Random | 99.06 ± 0.48 | [98.12, 100.00] | 0.0586 | no / no |
+| exp1 | two-platform-gap | REINFORCE − Scripted | -12.81 ± 5.34 | [-23.12, -3.75] | 1.0000 | no / no |
+| exp1 | two-platform-gap | A2C − Scripted | -30.63 ± 15.15 | [-60.62, -1.88] | 1.0000 | no / yes |
+| exp1 | two-platform-gap | PPO − Scripted | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
+| exp1 | two-platform-gap | A2C − REINFORCE | -17.81 ± 18.51 | [-54.06, 14.06] | 1.0000 | yes / yes |
+| exp1 | two-platform-gap | PPO − REINFORCE | 12.81 ± 5.34 | [3.75, 23.12] | 1.0000 | no / no |
+| exp1 | two-platform-gap | PPO − A2C | 30.63 ± 15.15 | [1.88, 60.62] | 1.0000 | no / yes |
 | exp1 | diagonal-jump | Scripted − Random | 100.00 ± 0.00 | [100.00, 100.00] | 0.0586 | no / no |
-| exp1 | diagonal-jump | REINFORCE − Random | 7.81 ± 3.88 | [1.56, 15.94] | 1.0000 | no / yes |
-| exp1 | diagonal-jump | A2C − Random | 1.88 ± 0.69 | [0.62, 3.12] | 1.0000 | no / no |
-| exp1 | diagonal-jump | PPO − Random | 15.31 ± 9.46 | [0.62, 35.94] | 1.0000 | no / yes |
-| exp1 | diagonal-jump | REINFORCE − Scripted | -92.19 ± 3.88 | [-98.44, -84.06] | 0.0586 | no / no |
-| exp1 | diagonal-jump | A2C − Scripted | -98.12 ± 0.69 | [-99.38, -96.88] | 0.0586 | no / no |
-| exp1 | diagonal-jump | PPO − Scripted | -84.69 ± 9.46 | [-99.38, -64.06] | 0.0586 | no / no |
-| exp1 | diagonal-jump | A2C − REINFORCE | -5.94 ± 3.97 | [-14.06, 0.62] | 1.0000 | yes / yes |
-| exp1 | diagonal-jump | PPO − REINFORCE | 7.50 ± 6.46 | [-2.50, 20.94] | 1.0000 | yes / yes |
-| exp1 | diagonal-jump | PPO − A2C | 13.44 ± 9.55 | [-1.56, 34.06] | 1.0000 | yes / yes |
+| exp1 | diagonal-jump | REINFORCE − Random | 33.12 ± 7.91 | [19.06, 48.12] | 0.0977 | no / no |
+| exp1 | diagonal-jump | A2C − Random | 17.50 ± 11.60 | [0.00, 41.56] | 1.0000 | yes / yes |
+| exp1 | diagonal-jump | PPO − Random | 39.69 ± 16.20 | [10.00, 69.69] | 1.0000 | no / no |
+| exp1 | diagonal-jump | REINFORCE − Scripted | -66.88 ± 7.91 | [-80.94, -51.88] | 0.0586 | no / no |
+| exp1 | diagonal-jump | A2C − Scripted | -82.50 ± 11.60 | [-100.00, -58.44] | 0.0977 | no / no |
+| exp1 | diagonal-jump | PPO − Scripted | -60.31 ± 16.20 | [-90.00, -30.31] | 0.3594 | no / no |
+| exp1 | diagonal-jump | A2C − REINFORCE | -15.62 ± 13.00 | [-38.75, 9.38] | 1.0000 | yes / yes |
+| exp1 | diagonal-jump | PPO − REINFORCE | 6.56 ± 15.37 | [-21.88, 35.31] | 1.0000 | yes / yes |
+| exp1 | diagonal-jump | PPO − A2C | 22.19 ± 19.74 | [-15.00, 59.38] | 1.0000 | yes / yes |
 | exp1 | six-jump-guided | Scripted − Random | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
 | exp1 | six-jump-guided | REINFORCE − Random | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
 | exp1 | six-jump-guided | A2C − Random | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
@@ -149,27 +138,50 @@ The independent unit is the seed. SE uses sample standard deviation divided by �
 | exp1 | six-jump-guided | A2C − REINFORCE | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
 | exp1 | six-jump-guided | PPO − REINFORCE | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
 | exp1 | six-jump-guided | PPO − A2C | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
-| exp2 | two-platform-gap | PPO − PPO sparse | -5.00 ± 5.65 | [-16.25, 4.38] | 0.9375 | yes / yes |
-| exp2 | diagonal-jump | PPO − PPO sparse | 3.12 ± 1.47 | [0.62, 5.94] | 0.3750 | yes / yes |
+| exp2 | two-platform-gap | PPO − PPO sparse | 0.31 ± 0.31 | [0.00, 0.94] | 1.0000 | yes / yes |
+| exp2 | diagonal-jump | PPO − PPO sparse | 20.00 ± 13.34 | [-0.31, 49.69] | 1.0000 | yes / yes |
 | exp2 | six-jump-guided | PPO − PPO sparse | 0.00 ± 0.00 | [0.00, 0.00] | 1.0000 | yes / yes |
 
 The common shaped-return contrasts form a secondary family of three comparisons.
 
 | Course | Shaped-trained − sparse-trained return | Paired 95% bootstrap CI | Holm p | Arm CI overlaps (bootstrap / t) |
 | --- | ---: | ---: | ---: | --- |
-| two-platform-gap | -0.51 ± 0.58 | [-1.66, 0.45] | 0.4238 | yes / yes |
-| diagonal-jump | 0.34 ± 0.15 | [0.08, 0.63] | 0.0508 | yes / yes |
-| six-jump-guided | 11.69 ± 0.79 | [10.43, 13.30] | 0.0059 | no / no |
+| two-platform-gap | 0.03 ± 0.03 | [-0.00, 0.10] | 0.8398 | yes / yes |
+| diagonal-jump | 1.98 ± 1.38 | [-0.15, 5.05] | 0.8398 | yes / yes |
+| six-jump-guided | 15.35 ± 0.87 | [13.72, 16.99] | 0.0059 | no / no |
+
+## Late-checkpoint learning
+
+The table reports the last three sampled completion means. The paired bootstrap interval describes the observed change across that window. Zero completion on the guided course can coexist with increasing ordered route progress.
+
+| Course | Method | Last three completion means (%) | Paired 95% CI for change (pp) |
+| --- | --- | ---: | ---: |
+| two-platform-gap | REINFORCE | 82.50 → 84.38 → 87.19 | [1.56, 8.44] |
+| two-platform-gap | A2C | 50.31 → 63.44 → 69.38 | [-0.62, 47.81] |
+| two-platform-gap | PPO | 100.00 → 99.38 → 100.00 | [0.00, 0.00] |
+| two-platform-gap | PPO sparse | 99.69 → 99.38 → 99.69 | [-0.94, 0.94] |
+| diagonal-jump | REINFORCE | 22.81 → 30.31 → 33.12 | [2.19, 19.38] |
+| diagonal-jump | A2C | 19.38 → 10.62 → 17.50 | [-38.75, 34.69] |
+| diagonal-jump | PPO | 37.81 → 39.38 → 39.69 | [-0.62, 5.00] |
+| diagonal-jump | PPO sparse | 19.69 → 19.69 → 19.69 | [0.00, 0.00] |
+| six-jump-guided | REINFORCE | 0.00 → 0.00 → 0.00 | [0.00, 0.00] |
+| six-jump-guided | A2C | 0.00 → 0.00 → 0.00 | [0.00, 0.00] |
+| six-jump-guided | PPO | 0.00 → 0.00 → 0.00 | [0.00, 0.00] |
+| six-jump-guided | PPO sparse | 0.00 → 0.00 → 0.00 | [0.00, 0.00] |
+
+The paired bootstrap interval for late completion change was above zero for REINFORCE on two-platform-gap, REINFORCE on diagonal-jump.
+
+The A2C diagnostic compares the archived 128-step configuration with the selected five-step configuration on the same seeds. Training budgets are printed in the figure. The configurations differ in more than rollout length, so the comparison describes the whole recipe change.
 
 ## Interpretation limits
 
 - The three hand-authored courses are fixed training and evaluation tasks. Treat this as a within-course benchmark with fixed spawns and geometry.
 - Baselines have zero training ticks and use the same scheduled evaluations. The scripted controller uses observable geometry, velocity, support and hints. It repeats a deterministic trajectory when the world reset has no effect. Zero-width all-zero or all-one CIs cannot establish equivalence.
 - Greedy and sampled results stay separate. The 32 sampled attempts estimate each seed’s policy success and do not enlarge the training-seed sample size. For Autonomous tasks route progress is the native finish indicator. For Guided it includes ordered landings and the finish.
-- This is a matched policy-capacity and sample-budget comparison of fixed hyperparameter choices. The common initialization and budget were selected using PPO. Sensitivity to alternative hyperparameters and generalization to new courses were outside this experiment.
+- The methods share policy capacity and a native training tick budget. The pilot screened three A2C settings on one seed. Late-checkpoint changes describe the observed window. The experiment does not estimate asymptotic performance or generalization to new courses.
 - The benchmark code and receipts were produced with AI assistance. Course-report prose remains team-authored.
 
-Figures are generated under `artifacts/paper-multiseed/figures/` in 300 DPI PNG and SVG. Use `seeds.csv` for per-seed trajectories and `summary.json` for the audit and final intervals.
+Figures are generated under `artifacts/paper-multiseed-v2/figures` in 300 DPI PNG and SVG. Ribbons and error bars show one seed-level SE on either side of the mean. Dots in the final comparison, ablation, and A2C diagnostic represent individual seeds. Use `seeds.csv` for per-seed trajectories and `summary.json` for the audit and final intervals.
 
 ## Method references
 

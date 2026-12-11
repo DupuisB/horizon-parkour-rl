@@ -13,14 +13,17 @@ import shutil
 import numpy as np
 
 from paper_multiseed import (
-    BASELINES, COURSES, DEFAULT_ROOT, METHODS, PILOT_SEED, ROOT, SAMPLED, SEEDS, expected_runs, file_hash, run_path,
-    write_json,
+    BASELINES, COURSES, DEFAULT_ROOT, HORIZON_PIN, METHODS, PILOT_COURSES, PILOT_METHODS, PILOT_SEED, POLICY_SEED,
+    ROOT, SAMPLED, SEEDS, WORLD_SEED, expected_runs, file_hash, run_path, schedule, write_json,
 )
+from paper_multiseed_methods import A2C_RECIPES, SLOTS
 
 
 METRICS = ("completion", "mean_finish_ticks", "route_progress", "shaped_return", "sparse_return")
 LABELS = {"random": "Random", "scripted": "Scripted", "reinforce": "REINFORCE", "a2c": "A2C",
           "ppo": "PPO", "ppo-sparse": "PPO sparse"}
+PILOT_LABELS = {**LABELS, "a2c-adam-entropy": "A2C Adam (entropy 0.015)",
+                "a2c-adam": "A2C Adam (entropy 0)", "a2c-rmsprop": "A2C RMSprop (entropy 0)"}
 BOOTSTRAP_SEED = 35410
 BOOTSTRAP_DRAWS = 20_000
 # Two-sided 95% Student t critical values for 1 through 9 degrees of freedom.
@@ -92,6 +95,13 @@ def audit_run(root, manifest, course, method, seed):
         checked(file_hash(path / name) == meta[key], f"{path}: {name} digest mismatch")
     windows = load_jsonl(path / "checkpoints.jsonl")
     checked([window["tick"] for window in windows] == ticks, f"{path}: checkpoint schedule mismatch")
+    a2c_steps = None
+    if manifest["schema"] == 2:
+        a2c = manifest["hyperparameters"]["a2c"]
+        if method == "a2c":
+            a2c_steps = a2c["n_steps"]
+        elif method.startswith("a2c-"):
+            a2c_steps = a2c[method.removeprefix("a2c-")]["n_steps"]
     by_tick = defaultdict(list)
     for row in load_jsonl(path / "episodes.jsonl"):
         checked(row["status"] in ("success", "fell", "truncated"), f"{path}: invalid episode status")
@@ -115,6 +125,10 @@ def audit_run(root, manifest, course, method, seed):
             name = f"{tick:08d}.{suffix}"
             checked(window["training_ticks"] == tick and window["checkpoint"] == name and
                     file_hash(path / name) == window["checkpoint_sha256"], f"{path}: invalid model checkpoint")
+        if a2c_steps:
+            rollout_ticks = manifest["hyperparameters"]["slots"] * a2c_steps
+            checked(not tick % rollout_ticks and window["training_metrics"]["optimizer_updates"] == tick // rollout_ticks,
+                    f"{path}: A2C optimizer update count mismatch at {tick} ticks")
         eval_rows = by_tick[tick]
         slots = {"greedy": 1, "sampled": manifest["sampled_episodes"]}
         checked(len(eval_rows) == sum(slots.values()), f"{path}: incorrect number of evaluation episodes")
@@ -134,13 +148,32 @@ def audit_run(root, manifest, course, method, seed):
 
 def audit_cohort(root, cohort):
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    seeds, methods = (([PILOT_SEED], ("ppo",)) if cohort == "pilot" else (list(SEEDS), METHODS))
-    checked((manifest["schema"], manifest["cohort"], manifest["seeds"], tuple(manifest["methods"]),
-             manifest["sampled_episodes"], [course["name"] for course in manifest["courses"]]) ==
-            (1, cohort, seeds, methods, SAMPLED, [course.name for course in COURSES]),
+    schema = manifest["schema"]
+    specs, seeds, methods = COURSES, list(SEEDS), METHODS
+    if cohort == "pilot":
+        seeds = [PILOT_SEED]
+        if schema == 1:
+            methods = ("ppo",)
+        else:
+            specs, methods = PILOT_COURSES, PILOT_METHODS
+    checked(schema in (1, 2) and
+            (manifest["cohort"], manifest["seeds"], tuple(manifest["methods"]), manifest["sampled_episodes"],
+             manifest["horizon"], manifest["world_seed"], manifest["policy_seed_offset"],
+             [course["name"] for course in manifest["courses"]]) ==
+            (cohort, seeds, methods, SAMPLED, HORIZON_PIN, WORLD_SEED, POLICY_SEED, [course.name for course in specs]),
             f"{root}: unexpected benchmark design")
-    for spec, course in zip(COURSES, manifest["courses"]):
-        checked(course["sha256"] == file_hash(spec.path), f"{root}: fixture digest mismatch for {spec.name}")
+    if schema == 2:
+        ticks = manifest["checkpoints"]
+        checked(len(ticks) >= 2 and ticks == schedule(ticks[-1], ticks[1]), f"{root}: invalid checkpoint schedule")
+        params = manifest["hyperparameters"]
+        recipe = params["a2c_recipe"]
+        expected_a2c = A2C_RECIPES if cohort == "pilot" else A2C_RECIPES.get(recipe)
+        checked(params["slots"] == SLOTS and expected_a2c is not None and params["a2c"] == expected_a2c and
+                (recipe is None) == (cohort == "pilot"), f"{root}: invalid A2C settings")
+    for spec, course in zip(specs, manifest["courses"]):
+        checked(course["sha256"] == file_hash(spec.path) and
+                (course["rung"], course["sparse"], course["shaped"]) == (spec.rung, spec.sparse, spec.shaped),
+                f"{root}: unexpected course inputs for {spec.name}")
     rows, runs = [], []
     for course, method, seed in expected_runs(manifest):
         receipts, meta, windows = audit_run(root, manifest, course, method, seed)
@@ -190,6 +223,24 @@ def final_groups(rows, final_tick):
     return final
 
 
+def learning_tails(rows, ticks):
+    """Describe the late checkpoint changes without inferring an asymptotic plateau."""
+    tail = ticks[-3:]
+    groups = defaultdict(dict)
+    for row in rows:
+        if row["mode"] == "sampled" and row["tick"] in tail:
+            groups[row["course"], row["method"]][row["tick"], row["seed"]] = row
+    output = []
+    for (course, method), group in groups.items():
+        metrics = {}
+        for metric in ("completion", "route_progress"):
+            values = [[group[tick, seed][metric] for seed in SEEDS] for tick in tail]
+            metrics[metric] = {"checkpoint_means": [float(np.mean(checkpoint)) for checkpoint in values],
+                               "last_minus_first": describe([last - first for first, last in zip(values[0], values[-1])])}
+        output.append({"course": course, "method": method, "ticks": tail, **metrics})
+    return output
+
+
 def estimate(stats, scale=1):
     if stats["mean"] is None:
         return "—"
@@ -201,21 +252,23 @@ def estimate(stats, scale=1):
 
 
 def interval(stats, scale=100):
+    if stats["bootstrap_ci95"] is None:
+        return "—"
     low, high = stats["bootstrap_ci95"]
     return f"[{low * scale:.2f}, {high * scale:.2f}]"
 
 
-def powershell_path(path, *, literal=False):
+def powershell_path(path):
     path = path.resolve()
     if path.is_relative_to(ROOT):
         path = path.relative_to(ROOT)
     value = path.as_posix()
-    if literal or any(character.isspace() or character in "'`$;&()" for character in value):
+    if any(character.isspace() or character in "'`$;&()" for character in value):
         return "'" + value.replace("'", "''") + "'"
     return value
 
 
-def markdown(summary, root, pilot_root, initial_pilot_root):
+def markdown(summary, root, pilot_root, archived_root, receipts_root):
     manifest = summary["manifest"]
     checkpoints = manifest["checkpoints"]
     model_ticks = checkpoints[-1]
@@ -223,69 +276,81 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
     groups = {(row["course"], row["method"], row["mode"]): row for row in summary["final"]}
     course_names = [course["name"] for course in manifest["courses"]]
     pilot_ticks = summary["pilot"]["manifest"]["checkpoints"]
+    params = manifest["hyperparameters"]
+    a2c, recipe = params["a2c"], params["a2c_recipe"]
+    a2c_updates = model_ticks // (a2c["n_steps"] * params["slots"])
+    optimizer = "RMSprop" if a2c["use_rms_prop"] else "Adam"
     pilot_dir = f" --root {powershell_path(pilot_root.parent)}" if pilot_root.parent.resolve() != DEFAULT_ROOT else ""
     sweep_dir = f" --root {powershell_path(root)}" if root.resolve() != DEFAULT_ROOT else ""
-    initial_pilot = summary.get("initial_pilot")
-    initial_args = []
-    if initial_pilot_root:
-        initial_args = ["$initialPilotArgs = @()", f"if (Test-Path {powershell_path(initial_pilot_root / 'manifest.json')}) {{",
-                        "    $initialPilotArgs = @('--initial-pilot-root', "
-                        f"{powershell_path(initial_pilot_root, literal=True)})", "}"]
+    archived_arg = f" --archived-a2c-root {powershell_path(archived_root)}" if archived_root else ""
+    receipts_arg = f" --receipts {powershell_path(receipts_root)}" if receipts_root else ""
+    figures = root / "figures"
     lines = [
         "# INF8250AE fixed-course benchmark receipt", "",
         f"Audited {summary['runs']} runs and {summary['evaluation_episodes']:,} evaluation episodes. "
         f"Each learned policy received {model_ticks:,} native training ticks per course and seed. "
         "Shaped PPO is shared across the two experiments.", "",
-        f"Benchmark source commit `{manifest['git_commit']}`. Horizon pin `{manifest['horizon']}`.", "",
+        f"Benchmark checkout base `{manifest['git_commit']}`. The manifest records the SHA-256 of each training "
+        f"script used for the run. Horizon pin `{manifest['horizon']}`.", "",
         "## Reproduce on Windows", "", "```powershell",
         ".\\scripts\\setup-windows.ps1",
+        f"uv pip install --python .\\.venv\\Scripts\\python.exe matplotlib=={manifest['packages']['matplotlib']}",
         f".\\.venv\\Scripts\\python.exe research/run.py paper_multiseed pilot --ticks {pilot_ticks[-1]} "
-        f"--eval-every {pilot_ticks[1]} --workers 3{pilot_dir}",
+        f"--eval-every {pilot_ticks[1]} --workers {summary['pilot_workers']}{pilot_dir}",
         f".\\.venv\\Scripts\\python.exe research/run.py paper_multiseed sweep --ticks {model_ticks} "
-        f"--eval-every {delta} --workers {summary['workers']}{sweep_dir}",
-        *initial_args,
+        f"--eval-every {delta} --a2c-recipe {recipe} --workers {summary['workers']}{sweep_dir}",
         f".\\.venv\\Scripts\\python.exe research/run.py paper_multiseed_report --pilot-root {powershell_path(pilot_root)}"
-        f"{' @initialPilotArgs' if initial_args else ''}{sweep_dir} --workers {summary['workers']} "
-        "--receipts research/paper-multiseed",
-        ".\\.venv\\Scripts\\python.exe research/run.py plot_paper_multiseed --receipts research/paper-multiseed",
+        f"{archived_arg}{sweep_dir} --pilot-workers {summary['pilot_workers']} --workers {summary['workers']}{receipts_arg}",
+        f".\\.venv\\Scripts\\python.exe research/run.py plot_paper_multiseed --receipts "
+        f"{powershell_path(receipts_root or root)} --out {powershell_path(figures)}",
         ".\\.venv\\Scripts\\python.exe -m unittest discover -s tests/ppo -p 'test_paper_multiseed*.py' -v",
-        ".\\.venv\\Scripts\\python.exe -m ruff check python/horizon_parkour scripts research "
-        "tests/ppo/test_paper_multiseed.py tests/ppo/test_paper_multiseed_report.py",
+        ".\\.venv\\Scripts\\python.exe -m ruff check python/horizon_parkour research/scripts/paper_multiseed*.py "
+        "research/scripts/plot_paper_multiseed.py tests/ppo/test_paper_multiseed*.py",
         ".\\.venv\\Scripts\\python.exe -m ty check",
         ".\\scripts\\verify-windows.ps1", "```", "",
         "Completed seed directories are published atomically and skipped on rerun with identical inputs. "
         "Interrupted seeds restart from tick zero and leave their partial logs in hidden attempt directories. "
-        "The receipts audit the complete run matrix, checkpoint and log hashes, episode counts and RNG schedule.", "",
-        "## Pilot", "", "| Course | Tick | Sampled finishes / 32 | Ordered progress | Shaped return |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "The receipts audit the complete run matrix, checkpoint and log hashes, A2C optimizer update counts, "
+        "episode counts and RNG schedule.", "",
+        "## Pilot", "",
+        "Seed 100 screened the same A2C settings on both courses and was excluded from sweep estimates. "
+        "All A2C candidates used five steps per slot. RMSprop uses the SB3 defaults for advantage normalization and "
+        "GAE, with the same gamma as the other arms. Adam used normalized advantages and GAE 0.95 in both candidates.",
+        "",
+        f"Pilot checkpoint ticks were {', '.join(f'{tick:,}' for tick in pilot_ticks)}. "
+        "Elapsed run seconds include evaluation and checkpoint writing. Throughput uses training seconds only.", "",
+        "| Course | Method | Sampled finishes / 32 in checkpoint order | Elapsed seconds | Training ticks/s |",
+        "| --- | --- | --- | ---: | ---: |",
     ]
+    pilot_finishes = defaultdict(list)
     for row in summary["pilot"]["sampled"]:
-        lines.append(f"| {row['course']} | {row['tick']:,} | {row['finishes']} | "
-                     f"{row['route_progress']:.3f} | {row['shaped_return']:.3f} |")
-    lines.extend(["", "Pilot seed 100 was excluded from all sweep estimates. Pilot training seconds per course "
-                  "and training throughput are recorded in `summary.json`."])
-    if initial_pilot:
-        lines.extend(["", "The original SB3-initialized PPO pilot yielded zero sampled finishes on each course at "
-                      "196,608 ticks. Its audit is in `summary.json`. To reproduce that pilot, run the command below "
-                      "from benchmark source commit `2de5048` in a separate checkout with Horizon and the prepared "
-                      "resources configured as in the Windows setup guide.", "", "```powershell",
-                      ".\\.venv\\Scripts\\python.exe research/run.py paper_multiseed pilot --ticks 196608 "
-                      "--eval-every 32768 --workers 3 --root artifacts/paper-multiseed/budget-pilot", "```"])
+        pilot_finishes[row["course"], row["method"]].append(str(row["finishes"]))
+    for run in summary["pilot"]["runs"]:
+        course, method = run["course"], run["method"]
+        lines.append(f"| {course} | {PILOT_LABELS[method]} | {', '.join(pilot_finishes[course, method])} | "
+                     f"{run['seconds']:.1f} | {run['train_ticks_per_second']:.1f} |")
+    lines.extend(["", f"The sweep used {PILOT_LABELS[f'a2c-{recipe}']} across all three courses and "
+                  f"{model_ticks:,} ticks per learner and seed."])
     lines.extend(["", "The final design initializes all learned actors with a shared, course-independent keyboard prior. "
-                  "The choice was made on pilot seed 100 before the sweep.", "",
+                  "The original benchmark selected that prior using PPO on seed 100.", "",
                   "## Hyperparameters", "", "| Setting | Value |", "| --- | --- |",
                   "| Environment | Action v7 (3, 3, 2, 2, 2, 7), Observation v6, scored_deadline_v1 (600 ticks) |",
                   "| Actor | FullMapExtractorV2, shared features, 128 × 128 actor MLP, six categorical heads |",
                   "| Actor-critic | Same shared extractor, separate 128 × 128 value MLP for PPO/A2C |",
                   "| Profiles | Easy/medium A0 vs A1, hard G0 vs G2 |",
                   "| Training | CPU, single-thread deterministic PyTorch per worker, 8 Horizon slots |",
-                  "| Common | Adam (3e-4, epsilon 1e-5), gamma 0.995, entropy coefficient 0.015, grad norm 0.5 |",
+                  f"| Common | Gamma {params['gamma']}, grad norm {params['max_grad_norm']} |",
                   "| Actor initialization | Log prior biases for 60% forward, 70% zero strafe, 45% jump, 75% sprint, "
                   "8% crouch and 40% zero yaw. Full six-head probability vectors are in `summary.json`. |",
-                  "| PPO | 128 steps × 8 slots, batch 256, 4 epochs, GAE 0.95, clip 0.2, value coefficient 0.5 |",
-                  "| A2C | 128 steps × 8 slots, one full-batch update, GAE 0.95, normalized advantage, value coefficient 0.5 |",
+                  "| PPO | 128 steps × 8 slots, batch 256, 4 epochs, Adam (3e-4, epsilon 1e-5), entropy 0.015, "
+                  "GAE 0.95, clip 0.2, value coefficient 0.5 |",
+                  f"| A2C | {a2c['n_steps']} steps × {params['slots']} slots, {optimizer} ({a2c['learning_rate']:g}, "
+                  f"epsilon 1e-5), entropy {a2c['ent_coef']:g}, GAE {a2c['gae_lambda']:g}, "
+                  f"{'normalized' if a2c['normalize_advantage'] else 'unnormalized'} advantages, value coefficient 0.5, "
+                  f"{a2c_updates:,} full-batch updates per seed |",
                   "| REINFORCE | At least 1,024 ticks per update when possible, then finish in-flight episodes. "
-                  "One Adam step over complete trajectories. Discounted reward-to-go, prior-update EMA moments "
+                  "One Adam step (3e-4, epsilon 1e-5) over complete trajectories, entropy 0.015. "
+                  "Discounted reward-to-go, prior-update EMA moments "
                   "(decay 0.9, scale floor 0.1), no learned critic. Incomplete checkpoint tails count against budget. |",
                   f"| Checkpoints | {', '.join(f'{tick:,}' for tick in checkpoints)} |",
                   f"| Training seeds | {SEEDS[0]}–{SEEDS[-1]} |",
@@ -298,28 +363,33 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
                   "Completion is native finishes per attempt. Each table cell shows the mean ± SE across seed means. "
                   "Finish ticks condition on success and include only seeds with at least one finish. "
                   "`summary.json` gives both 95% intervals, available seed counts, and greedy results.", "",
-                  "| Course | Method | Completion (%) | 95% bootstrap CI (%) | Greedy finishes / 10 | Finish ticks | "
+                  "| Course | Method | Completion (%) | 95% bootstrap CI (%) | Greedy finishes / 10 | "
+                  "Finish ticks | Finish-tick 95% CI | "
                   "Route progress (%) | Shaped return |",
-                  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"])
+                  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
     for course in course_names:
         for method in METHODS[:-1]:
             row = groups[course, method, "sampled"]
             greedy = groups[course, method, "greedy"]["finishes"]
             lines.append(f"| {course} | {LABELS[method]} | {estimate(row['completion'], 100)} | "
                          f"{interval(row['completion'])} | {greedy} | {estimate(row['mean_finish_ticks'])} | "
+                         f"{interval(row['mean_finish_ticks'], 1)} | "
                          f"{estimate(row['route_progress'], 100)} | {estimate(row['shaped_return'])} |")
     lines.extend(["", "## Experiment 2 — final reward ablation", "",
                   "Both PPO arms use the same shaped evaluator within each course. The common sparse score is also "
                   "archived per seed. The G0/G2 contrast changes progress, terminal coefficients and crouch costs together. "
                   "A1 and G2 return scales differ across courses.", "",
-                  "| Course | PPO training reward | Completion (%) | 95% bootstrap CI (%) | Common shaped return | "
-                  "Route progress (%) |", "| --- | --- | ---: | ---: | ---: | ---: |"])
+                  "| Course | PPO training reward | Completion (%) | 95% bootstrap CI (%) | Finish ticks | "
+                  "Finish-tick 95% CI | Common shaped return | Route progress (%) |",
+                  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"])
     for course in course_names:
         for method in ("ppo-sparse", "ppo"):
             row = groups[course, method, "sampled"]
             label = "Sparse" if method == "ppo-sparse" else "Shaped"
             lines.append(f"| {course} | {label} | {estimate(row['completion'], 100)} | {interval(row['completion'])} | "
-                         f"{estimate(row['shaped_return'])} | {estimate(row['route_progress'], 100)} |")
+                         f"{estimate(row['mean_finish_ticks'])} | {interval(row['mean_finish_ticks'], 1)} | "
+                         f"{estimate(row['shaped_return'])} | "
+                         f"{estimate(row['route_progress'], 100)} |")
     lines.extend(["", "## Paired completion checks", "",
                   "The independent unit is the seed. SE uses sample standard deviation divided by √N. The intervals are "
                   "percentile bootstrap (20,000 seed resamples) and two-sided Student t. Paired differences use an exact "
@@ -347,6 +417,26 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
         student = "yes" if row["t_intervals_overlap"] else "no"
         lines.append(f"| {row['course']} | {estimate(stats)} | {interval(stats, 1)} | {row['p_holm']:.4f} | "
                      f"{bootstrap} / {student} |")
+    lines.extend(["", "## Late-checkpoint learning", "",
+                  "The table reports the last three sampled completion means. The paired bootstrap interval describes "
+                  "the observed change across that window. Zero completion on the guided course can coexist with "
+                  "increasing ordered route progress.", "",
+                  "| Course | Method | Last three completion means (%) | Paired 95% CI for change (pp) |",
+                  "| --- | --- | ---: | ---: |"])
+    for row in summary["learning_tails"]:
+        if row["method"] not in BASELINES:
+            stats = row["completion"]
+            means = ' → '.join(f"{100 * value:.2f}" for value in stats["checkpoint_means"])
+            lines.append(f"| {row['course']} | {LABELS[row['method']]} | {means} | {interval(stats['last_minus_first'])} |")
+    increasing = [f"{LABELS[row['method']]} on {row['course']}" for row in summary["learning_tails"]
+                  if row["completion"]["last_minus_first"]["bootstrap_ci95"][0] > 0]
+    if increasing:
+        lines.extend(["", "The paired bootstrap interval for late completion change was above zero for "
+                      f"{', '.join(increasing)}."])
+    if archived_root:
+        lines.extend(["", "The A2C diagnostic compares the archived 128-step configuration with the selected five-step "
+                      "configuration on the same seeds. Training budgets are printed in the figure. The configurations "
+                      "differ in more than rollout length, so the comparison describes the whole recipe change."])
     lines.extend(["", "## Interpretation limits", "",
                   "- The three hand-authored courses are fixed training and evaluation tasks. Treat this as a within-course "
                   "benchmark with fixed spawns and geometry.",
@@ -356,11 +446,13 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
                   "- Greedy and sampled results stay separate. The 32 sampled attempts estimate each seed’s policy success "
                   "and do not enlarge the training-seed sample size. For Autonomous tasks route progress is the native finish "
                   "indicator. For Guided it includes ordered landings and the finish.",
-                  "- This is a matched policy-capacity and sample-budget comparison of fixed hyperparameter choices. "
-                  "The common initialization and budget were selected using PPO. Sensitivity to alternative hyperparameters "
-                  "and generalization to new courses were outside this experiment.",
+                  "- The methods share policy capacity and a native training tick budget. The pilot screened three A2C "
+                  "settings on one seed. Late-checkpoint changes describe the observed window. "
+                  "The experiment does not estimate asymptotic performance or generalization to new courses.",
                   "- The benchmark code and receipts were produced with AI assistance. Course-report prose remains team-authored.",
-                  "", "Figures are generated under `artifacts/paper-multiseed/figures/` in 300 DPI PNG and SVG. "
+                  "", f"Figures are generated under `{powershell_path(figures)}` in 300 DPI PNG and SVG. "
+                  "Ribbons and error bars show one seed-level SE on either side of the mean. Dots in the final "
+                  "comparison, ablation, and A2C diagnostic represent individual seeds. "
                   "Use `seeds.csv` for per-seed trajectories and `summary.json` for the audit and final intervals.", "",
                   "## Method references", "",
                   "- [Horizon at the pinned revision](https://github.com/ludovic111/horizon/commit/41f822b659789780f58d32c63ddfb6887ea1b8bf)",
@@ -374,42 +466,70 @@ def markdown(summary, root, pilot_root, initial_pilot_root):
 def pilot_summary(root):
     pilot, rows, runs = audit_cohort(root, "pilot")
     budget = pilot["checkpoints"][-1]
-    return {"manifest": {key: pilot[key] for key in ("checkpoints", "seeds", "source_sha256", "hyperparameters")},
+    return {"manifest": pilot,
             "sampled": [row for row in rows if row["mode"] == "sampled"],
             "runs": [{**run, "train_ticks_per_second": round(budget / run["training_seconds"], 1)} for run in runs]}
+
+
+def archived_a2c(root):
+    manifest, rows, runs = audit_cohort(root, "sweep")
+    params = manifest["hyperparameters"]
+    tick = manifest["checkpoints"][-1]
+    checked((manifest["schema"], tick, params["slots"], params["rollout_steps"]) == (1, 163_840, 8, 128),
+            f"{root}: expected the original 163,840-tick archive")
+    return {"tick": tick, "optimizer_updates": tick // (params["slots"] * params["rollout_steps"]),
+            "manifest_sha256": file_hash(root / "manifest.json"),
+            "logs_digest_sha256": logs_digest(runs),
+            "sampled": [row for row in rows if row["method"] == "a2c" and row["mode"] == "sampled" and row["tick"] == tick]}
+
+
+def logs_digest(runs):
+    return sha256("".join(run["episode_sha256"] + run["checkpoints_sha256"] for run in runs).encode()).hexdigest()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--pilot-root", type=Path)
-    parser.add_argument("--initial-pilot-root", type=Path)
+    parser.add_argument("--archived-a2c-root", type=Path, help="optional read-only original sweep for the diagnostic figure")
     parser.add_argument("--receipts", type=Path)
     parser.add_argument("--workers", type=int, required=True, help="worker count used in the sweep replay command")
+    parser.add_argument("--pilot-workers", type=int, default=12, help="worker count used in the pilot replay command")
     args = parser.parse_args()
     pilot_root = args.pilot_root if args.pilot_root is not None else args.root / "pilot"
     manifest, rows, runs = audit_cohort(args.root / "sweep", "sweep")
     tick = manifest["checkpoints"][-1]
-    checksums = sha256("".join(run["episode_sha256"] + run["checkpoints_sha256"] for run in runs).encode()).hexdigest()
-    summary = {"manifest": manifest, "workers": args.workers, "runs": len(runs),
+    checked(manifest["schema"] == 2, "receipt generation requires the v2 sweep")
+    summary = {"manifest": manifest, "workers": args.workers, "pilot_workers": args.pilot_workers, "runs": len(runs),
                "trained_ticks": len([run for run in runs if run["method"] not in BASELINES]) * tick,
-               "evaluation_episodes": sum(row["attempts"] for row in rows), "logs_digest_sha256": checksums,
+               "evaluation_episodes": sum(row["attempts"] for row in rows), "logs_digest_sha256": logs_digest(runs),
                "timing_seconds_by_method": {method: round(sum(run["seconds"] for run in runs
                                                                if run["method"] == method), 3) for method in METHODS},
+               "a2c_updates_by_seed": [{"course": run["course"], "seed": run["seed"],
+                                        "optimizer_updates": run["final_training_metrics"]["optimizer_updates"]}
+                                       for run in runs if run["method"] == "a2c"],
                "pilot": pilot_summary(pilot_root),
                "final": final_groups(rows, tick),
+               "learning_tails": learning_tails(rows, manifest["checkpoints"]),
                "paired": comparisons([row for row in rows if row["tick"] == tick and row["mode"] == "sampled"],
                                      [course["name"] for course in manifest["courses"]])}
-    checked(summary["pilot"]["manifest"]["source_sha256"] == manifest["source_sha256"],
-            "selected pilot and sweep must share benchmark code")
-    if args.initial_pilot_root:
-        summary["initial_pilot"] = pilot_summary(args.initial_pilot_root)
-    with (args.root / "seeds.csv").open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+    pilot = summary["pilot"]["manifest"]
+    for key in ("schema", "source_sha256", "horizon", "resources_manifest_sha256", "packages"):
+        checked(pilot[key] == manifest[key], f"pilot and sweep must share {key}")
+    for course in pilot["courses"]:
+        checked(course in manifest["courses"], f"pilot and sweep inputs differ on {course['name']}")
+    if args.archived_a2c_root:
+        summary["archived_a2c"] = archived_a2c(args.archived_a2c_root)
+    rendered = markdown(summary, args.root, pilot_root, args.archived_a2c_root, args.receipts)
+    csv_path = args.root / "seeds.csv"
+    with csv_path.with_suffix(".tmp").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+    csv_path.with_suffix(".tmp").replace(csv_path)
+    summary["seeds_csv_sha256"] = file_hash(csv_path)
     write_json(args.root / "summary.json", summary)
-    (args.root / "SUMMARY.md").write_text(markdown(summary, args.root, pilot_root, args.initial_pilot_root), encoding="utf-8")
+    (args.root / "SUMMARY.md").write_text(rendered, encoding="utf-8")
     if args.receipts:
         args.receipts.mkdir(parents=True, exist_ok=True)
         for name in ("seeds.csv", "summary.json", "SUMMARY.md"):
