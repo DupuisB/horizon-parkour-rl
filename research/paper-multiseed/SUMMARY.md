@@ -1,4 +1,4 @@
-# INF8250AE fixed-course benchmark receipt
+# Fixed-course multi-seed benchmark receipt
 
 Audited 180 runs and 53,460 evaluation episodes. Each learned policy received 491,520 native training ticks per course and seed. Shaped PPO is shared across the two experiments.
 
@@ -179,7 +179,6 @@ The A2C diagnostic compares the archived 128-step configuration with the selecte
 - Baselines have zero training ticks and use the same scheduled evaluations. The scripted controller uses observable geometry, velocity, support and hints. It repeats a deterministic trajectory when the world reset has no effect. Zero-width all-zero or all-one CIs cannot establish equivalence.
 - Greedy and sampled results stay separate. The 32 sampled attempts estimate each seed’s policy success and do not enlarge the training-seed sample size. For Autonomous tasks route progress is the native finish indicator. For Guided it includes ordered landings and the finish.
 - The methods share policy capacity and a native training tick budget. The pilot screened three A2C settings on one seed. Late-checkpoint changes describe the observed window. The experiment does not estimate asymptotic performance or generalization to new courses.
-- The benchmark code and receipts were produced with AI assistance. Course-report prose remains team-authored.
 
 Figures are generated under `artifacts/paper-multiseed-v2/figures` in 300 DPI PNG and SVG. Ribbons and error bars show one seed-level SE on either side of the mean. Dots in the final comparison, ablation, and A2C diagnostic represent individual seeds. Use `seeds.csv` for per-seed trajectories and `summary.json` for the audit and final intervals.
 

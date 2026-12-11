@@ -1,4 +1,4 @@
-"""Run the INF8250AE fixed-course benchmark on the released Horizon contract."""
+"""Run the fixed-course multi-seed benchmark on the released Horizon contract."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed

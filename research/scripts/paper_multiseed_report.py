@@ -1,4 +1,4 @@
-"""Audit benchmark artifacts and write seed-level receipts for the final report."""
+"""Audit fixed-course benchmark artifacts and write seed-level receipts."""
 
 import argparse
 from collections import defaultdict
@@ -286,7 +286,7 @@ def markdown(summary, root, pilot_root, archived_root, receipts_root):
     receipts_arg = f" --receipts {powershell_path(receipts_root)}" if receipts_root else ""
     figures = root / "figures"
     lines = [
-        "# INF8250AE fixed-course benchmark receipt", "",
+        "# Fixed-course multi-seed benchmark receipt", "",
         f"Audited {summary['runs']} runs and {summary['evaluation_episodes']:,} evaluation episodes. "
         f"Each learned policy received {model_ticks:,} native training ticks per course and seed. "
         "Shaped PPO is shared across the two experiments.", "",
@@ -449,7 +449,6 @@ def markdown(summary, root, pilot_root, archived_root, receipts_root):
                   "- The methods share policy capacity and a native training tick budget. The pilot screened three A2C "
                   "settings on one seed. Late-checkpoint changes describe the observed window. "
                   "The experiment does not estimate asymptotic performance or generalization to new courses.",
-                  "- The benchmark code and receipts were produced with AI assistance. Course-report prose remains team-authored.",
                   "", f"Figures are generated under `{powershell_path(figures)}` in 300 DPI PNG and SVG. "
                   "Ribbons and error bars show one seed-level SE on either side of the mean. Dots in the final "
                   "comparison, ablation, and A2C diagnostic represent individual seeds. "

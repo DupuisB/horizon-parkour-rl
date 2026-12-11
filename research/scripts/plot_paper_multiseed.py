@@ -1,4 +1,4 @@
-"""Plot the audited INF8250AE seed receipt as 300 DPI PNG and vector SVG."""
+"""Plot the audited fixed-course multi-seed receipt as 300 DPI PNG and vector SVG."""
 
 import argparse
 import csv
@@ -201,7 +201,7 @@ def main():
                          "axes.axisbelow": True, "grid.color": "#D9DEE2", "grid.linewidth": 0.55,
                          "axes.edgecolor": "#90979C", "axes.linewidth": 0.6, "xtick.major.width": 0.6,
                          "ytick.major.width": 0.6, "text.color": "#242A2E", "svg.fonttype": "path",
-                         "svg.hashsalt": "inf8250ae-paper-multiseed"})
+                         "svg.hashsalt": "horizon-parkour-multiseed"})
     figures = [
         ("exp1-learning-curves", draw_learning_curves(data, courses, ticks)),
         ("exp1-final-comparison", draw_final_comparison(data, courses, ticks[-1])),

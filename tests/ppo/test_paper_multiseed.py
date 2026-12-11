@@ -1,4 +1,4 @@
-"""Small native smoke tests for the course-report benchmark."""
+"""Small native smoke tests for the fixed-course multi-seed benchmark."""
 
 from contextlib import closing
 import os
