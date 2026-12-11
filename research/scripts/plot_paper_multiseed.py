@@ -100,9 +100,18 @@ def learning_panel(ax, data, course, methods, ticks, metric):
 
 
 def draw_learning_curves(data, courses, ticks):
-    fig, axes = plt.subplots(1, 3, figsize=(7.5, 2.65), sharey=True, layout="constrained")
-    for ax, course in zip(axes, courses):
-        learning_panel(ax, data, course, METHODS[:-1], ticks, "completion")
+    fig, axes = plt.subplots(1, 3, figsize=(7.8, 2.7), layout="constrained")
+    for idx, (ax, course) in enumerate(zip(axes, courses)):
+        is_hard = course["rung"] == "hard"
+        metric = "route_progress" if is_hard else "completion"
+        learning_panel(ax, data, course, METHODS[:-1], ticks, metric)
+        if is_hard:
+            ax.set_title("Hard · Six-jump (route progress)", loc="left")
+            ax.set_ylabel("Ordered route progress (%)")
+            ax.text(0.5, 0.94, "0% full finishes for all methods", ha="center", va="top",
+                    fontsize=7.2, color="#4E555B", transform=ax.transAxes)
+        elif idx == 1:
+            ax.tick_params(labelleft=False)
     axes[0].set_ylabel("Actual course completion (%)")
     fig.supxlabel("Training ticks (thousands)")
     learning_legend(fig, METHODS[:-1])
