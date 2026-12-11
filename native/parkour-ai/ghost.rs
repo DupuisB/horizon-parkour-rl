@@ -97,7 +97,7 @@ fn sync_actors(
                 || dist_sq(actor.last_pos, frame.position) > 16.0;
             if jumped {
                 *actor = GhostActor::new(frame, yaw, pitch, playing);
-            } else if advance_tick || actor.last_tick != frame.tick {
+            } else if (advance_tick && playing) || actor.last_tick != frame.tick {
                 actor.step(frame, at, yaw, pitch, crouching, playing);
             } else {
                 actor.playing = playing;
@@ -204,4 +204,74 @@ fn wrap(degrees: f32) -> f32 {
         d += 360.0;
     }
     d
+}
+
+#[cfg(test)]
+mod parkour_ghost_tests {
+    use super::*;
+    use crate::replay::Status;
+
+    fn frame(tick: u32, z: f64) -> Frame {
+        Frame {
+            tick,
+            position: [0.5, 64.0, z],
+            velocity: None,
+            grounded: Some(true),
+            jumped: Some(false),
+            status: Status::Running,
+            action: None,
+            crouch: Some(false),
+            heading: None,
+            yaw: Some(0.0),
+        }
+    }
+
+    #[test]
+    fn paused_stepping_matches_continuous_20hz_limb_animation() {
+        let mut live = Vec::new();
+        let mut stepped = Vec::new();
+        let poses: Vec<_> = (0..12)
+            .map(|t| (frame(t, f64::from(t) * 0.28), [0.0_f32, 0.0]))
+            .collect();
+
+        for &(f, angles) in &poses {
+            sync_actors(&mut live, &[(f, angles, true)], true);
+
+            // Simulate /parkour replay step followed by several idle 20 Hz client ticks
+            // (e.g. camera moves and screenshot capture while paused).
+            sync_actors(&mut stepped, &[(f, angles, false)], false);
+            for _ in 0..5 {
+                sync_actors(&mut stepped, &[(f, angles, false)], true);
+            }
+            sync_actors(&mut stepped, &[(f, angles, false)], false);
+
+            let (a, b) = (&live[0], &stepped[0]);
+            assert_eq!(a.limb_position, b.limb_position);
+            assert_eq!(a.limb_speed, b.limb_speed);
+            assert_eq!(a.prev_limb_speed, b.prev_limb_speed);
+            assert_eq!(a.body_yaw, b.body_yaw);
+            assert_eq!(a.age, b.age);
+        }
+        assert!(stepped[0].limb_speed > 0.9);
+        assert!(stepped[0].limb_position > 5.0);
+    }
+
+    #[test]
+    fn live_hold_at_terminal_tick_still_settles_limb_speed() {
+        let mut actors = Vec::new();
+        for t in 0..6 {
+            sync_actors(
+                &mut actors,
+                &[(frame(t, f64::from(t) * 0.28), [0.0, 0.0], true)],
+                true,
+            );
+        }
+        let peak = actors[0].limb_speed;
+        assert!(peak > 0.8);
+        let terminal = (frame(5, 5.0 * 0.28), [0.0, 0.0], true);
+        for _ in 0..4 {
+            sync_actors(&mut actors, &[terminal], true);
+        }
+        assert!(actors[0].limb_speed < peak * 0.25);
+    }
 }
